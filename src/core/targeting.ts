@@ -1,0 +1,28 @@
+/** What the reticle is resting on. */
+import * as THREE from 'three';
+import type { InteractableId, SmithyWorld } from '../contracts/world';
+import type { BilletLocation } from '../game/session';
+
+export const REACH_M = 2.0;
+
+export function createTargeting(world: SmithyWorld, billet: THREE.Object3D) {
+  const raycaster = new THREE.Raycaster();
+  const centre = new THREE.Vector2(0, 0);
+
+  return function target(camera: THREE.Camera, location: BilletLocation): InteractableId | null {
+    raycaster.setFromCamera(centre, camera);
+    raycaster.far = REACH_M;
+    let best: { id: InteractableId; distance: number } | null = null;
+    const consider = (id: InteractableId, object: THREE.Object3D) => {
+      const hit = raycaster.intersectObject(object, true)[0];
+      if (hit && (!best || hit.distance < best.distance)) best = { id, distance: hit.distance };
+    };
+    for (const { id, object } of world.interactables) consider(id, object);
+    // Looking at the bar counts as looking at whatever it is resting on.
+    if (location !== 'held') {
+      billet.updateWorldMatrix(true, false);
+      consider(location, billet);
+    }
+    return (best as { id: InteractableId } | null)?.id ?? null;
+  };
+}

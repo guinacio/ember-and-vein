@@ -1,0 +1,209 @@
+/**
+ * Billet mesh buffers.
+ *
+ * Rings: ring 0 at x = 0 (copy of station 0), rings 1..N at each station's slab centre,
+ * ring N+1 at x = length (copy of station N-1). Each outline point has two vertices per ring,
+ * one for each side face it borders (s = 0: face j-1, s = 1: face j), so creases can split.
+ * Then two flat end caps, each a pole plus a copy of its end ring.
+ *
+ * Coordinates are billet-local: x along the bar, y = v, z = u. Triangles wind counter-clockwise
+ * seen from outside.
+ */
+import type { BilletMeshBuffers, BilletShape } from '../contracts/billet';
+import { N, R, at } from './shape';
+import { MESH } from './tuning';
+
+export const RINGS = N + 2;
+const PER_RING = R * 2;
+const SIDE_VERTS = RINGS * PER_RING;
+const CAP_VERTS = R + 1;
+export const VERTEX_COUNT = SIDE_VERTS + 2 * CAP_VERTS;
+export const INDEX_COUNT = (RINGS - 1) * R * 6 + 2 * R * 3;
+const CAP0 = SIDE_VERTS;
+const CAP1 = SIDE_VERTS + CAP_VERTS;
+const COS_CREASE = Math.cos((MESH.creaseAngleDeg * Math.PI) / 180);
+
+function sideVertex(ring: number, j: number, s: number): number {
+  return ring * PER_RING + (j % R) * 2 + s;
+}
+
+function ringStation(ring: number): number {
+  return Math.min(Math.max(ring - 1, 0), N - 1);
+}
+
+export function createMeshBuffers(): BilletMeshBuffers {
+  const positions = new Float32Array(VERTEX_COUNT * 3);
+  const normals = new Float32Array(VERTEX_COUNT * 3);
+  const indices = new Uint16Array(INDEX_COUNT);
+  const vertexStation = new Uint16Array(VERTEX_COUNT);
+
+  let k = 0;
+  for (let r = 0; r < RINGS - 1; r++) {
+    for (let e = 0; e < R; e++) {
+      const a = sideVertex(r, e, 1);
+      const b = sideVertex(r, e + 1, 0);
+      const c = sideVertex(r + 1, e + 1, 0);
+      const d = sideVertex(r + 1, e, 1);
+      indices[k++] = a;
+      indices[k++] = c;
+      indices[k++] = b;
+      indices[k++] = a;
+      indices[k++] = d;
+      indices[k++] = c;
+    }
+  }
+  for (let j = 0; j < R; j++) {
+    const j1 = (j + 1) % R;
+    // Tang cap faces -x.
+    indices[k++] = CAP0;
+    indices[k++] = CAP0 + 1 + j;
+    indices[k++] = CAP0 + 1 + j1;
+    // Tip cap faces +x.
+    indices[k++] = CAP1;
+    indices[k++] = CAP1 + 1 + j1;
+    indices[k++] = CAP1 + 1 + j;
+  }
+
+  for (let r = 0; r < RINGS; r++) vertexStation.fill(ringStation(r), r * PER_RING, (r + 1) * PER_RING);
+  vertexStation.fill(0, CAP0, CAP0 + CAP_VERTS);
+  vertexStation.fill(N - 1, CAP1, CAP1 + CAP_VERTS);
+
+  return { positions, normals, indices, vertexStation };
+}
+
+// Scratch, reused across calls.
+const ringX = new Float64Array(RINGS);
+/** Area-weighted normal of each side quad between ring g and g+1, face e: [(g * R + e) * 3]. */
+const quadN = new Float64Array((RINGS - 1) * R * 3);
+/** Unit normal of face e at ring r: [(r * R + e) * 3]. */
+const faceN = new Float64Array(RINGS * R * 3);
+
+function setVec(arr: Float32Array, v: number, x: number, y: number, z: number): void {
+  arr[v * 3] = x;
+  arr[v * 3 + 1] = y;
+  arr[v * 3 + 2] = z;
+}
+
+export function writeMesh(shape: BilletShape, buffers: BilletMeshBuffers): void {
+  const { ds, section } = shape;
+  const { positions, normals } = buffers;
+
+  let x = 0;
+  for (let i = 0; i < N; i++) {
+    ringX[i + 1] = x + ds[i]! / 2;
+    x += ds[i]!;
+  }
+  ringX[0] = 0;
+  ringX[RINGS - 1] = x;
+
+  // Positions: both vertices of every outline point.
+  for (let r = 0; r < RINGS; r++) {
+    const base = at(ringStation(r), 0);
+    const rx = ringX[r]!;
+    for (let j = 0; j < R; j++) {
+      const u = section[base + j * 2]!;
+      const v = section[base + j * 2 + 1]!;
+      setVec(positions, sideVertex(r, j, 0), rx, v, u);
+      setVec(positions, sideVertex(r, j, 1), rx, v, u);
+    }
+  }
+
+  // Quad normals. Quad A=(g,e) B=(g,e+1) C=(g+1,e+1) D=(g+1,e) winds A,D,C,B from outside;
+  // its area-weighted normal is (C - A) x (B - D).
+  for (let g = 0; g < RINGS - 1; g++) {
+    const b0 = at(ringStation(g), 0);
+    const b1 = at(ringStation(g + 1), 0);
+    const dx = ringX[g + 1]! - ringX[g]!;
+    for (let e = 0; e < R; e++) {
+      const e1 = (e + 1) % R;
+      // (x, y=v, z=u) components.
+      const cax = dx;
+      const cay = section[b1 + e1 * 2 + 1]! - section[b0 + e * 2 + 1]!;
+      const caz = section[b1 + e1 * 2]! - section[b0 + e * 2]!;
+      const bdx = -dx;
+      const bdy = section[b0 + e1 * 2 + 1]! - section[b1 + e * 2 + 1]!;
+      const bdz = section[b0 + e1 * 2]! - section[b1 + e * 2]!;
+      const o = (g * R + e) * 3;
+      quadN[o] = cay * bdz - caz * bdy;
+      quadN[o + 1] = caz * bdx - cax * bdz;
+      quadN[o + 2] = cax * bdy - cay * bdx;
+    }
+  }
+
+  // Face normals per ring: smooth along the bar across the neighbouring quads.
+  for (let r = 0; r < RINGS; r++) {
+    for (let e = 0; e < R; e++) {
+      let nx = 0;
+      let ny = 0;
+      let nz = 0;
+      if (r > 0) {
+        const o = ((r - 1) * R + e) * 3;
+        nx += quadN[o]!;
+        ny += quadN[o + 1]!;
+        nz += quadN[o + 2]!;
+      }
+      if (r < RINGS - 1) {
+        const o = (r * R + e) * 3;
+        nx += quadN[o]!;
+        ny += quadN[o + 1]!;
+        nz += quadN[o + 2]!;
+      }
+      let len = Math.hypot(nx, ny, nz);
+      if (!(len > 0)) {
+        // Degenerate face: fall back to the outward edge normal in the section plane.
+        const base = at(ringStation(r), 0);
+        const du = section[base + ((e + 1) % R) * 2]! - section[base + e * 2]!;
+        const dv = section[base + ((e + 1) % R) * 2 + 1]! - section[base + e * 2 + 1]!;
+        nx = 0;
+        ny = -du;
+        nz = dv;
+        len = Math.hypot(ny, nz) || 1;
+      }
+      const o = (r * R + e) * 3;
+      faceN[o] = nx / len;
+      faceN[o + 1] = ny / len;
+      faceN[o + 2] = nz / len;
+    }
+  }
+
+  // Vertex normals: smooth across the outline point only when its two faces nearly agree.
+  for (let r = 0; r < RINGS; r++) {
+    for (let j = 0; j < R; j++) {
+      const p = (r * R + ((j + R - 1) % R)) * 3;
+      const q = (r * R + j) * 3;
+      const px = faceN[p]!;
+      const py = faceN[p + 1]!;
+      const pz = faceN[p + 2]!;
+      const qx = faceN[q]!;
+      const qy = faceN[q + 1]!;
+      const qz = faceN[q + 2]!;
+      if (px * qx + py * qy + pz * qz > COS_CREASE) {
+        const sx = px + qx;
+        const sy = py + qy;
+        const sz = pz + qz;
+        const len = Math.hypot(sx, sy, sz);
+        setVec(normals, sideVertex(r, j, 0), sx / len, sy / len, sz / len);
+        setVec(normals, sideVertex(r, j, 1), sx / len, sy / len, sz / len);
+      } else {
+        setVec(normals, sideVertex(r, j, 0), px, py, pz);
+        setVec(normals, sideVertex(r, j, 1), qx, qy, qz);
+      }
+    }
+  }
+
+  // End caps.
+  const capRing = [0, RINGS - 1] as const;
+  const capStart = [CAP0, CAP1] as const;
+  for (let c = 0; c < 2; c++) {
+    const start = capStart[c];
+    const rx = ringX[capRing[c]]!;
+    const base = at(ringStation(capRing[c]), 0);
+    const nx = c === 0 ? -1 : 1;
+    setVec(positions, start, rx, 0, 0);
+    setVec(normals, start, nx, 0, 0);
+    for (let j = 0; j < R; j++) {
+      setVec(positions, start + 1 + j, rx, section[base + j * 2 + 1]!, section[base + j * 2]!);
+      setVec(normals, start + 1 + j, nx, 0, 0);
+    }
+  }
+}

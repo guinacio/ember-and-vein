@@ -1,0 +1,5 @@
+{
+  "summary":  "Comprehensive Three.js + TypeScript technical architecture and engineering specification for Ember & Vein, covering module topology, deformable 3D billet engine, 20 Hz thermodynamics/metallurgy solver, Dual Contouring SDF mine engine, workshop spatial graph, 60 FPS WebGL2 rendering pipeline, OPFS/IndexedDB persistence, and profiling/testing plan.",
+  "updatedAt":  "2026-12-06T13:16:16.748987800Z",
+  "userFacing":  true
+}

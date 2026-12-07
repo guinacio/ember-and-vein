@@ -1,0 +1,31 @@
+/** Audio and HUD contracts. */
+
+export interface AudioApi {
+  /** Must be called from a user gesture; every other method is a safe no-op before it. */
+  unlock(): void;
+  /** Flint on steel. */
+  flint(): void;
+  strike(blow: { tempK: number; energy01: number; cold: boolean }): void;
+  /** Call every frame; implementations smooth the values. */
+  setHearth(state: { fire01: number; airflow01: number }): void;
+  /** Quench boiling intensity 0..1; call every frame. */
+  setQuench(boil01: number): void;
+}
+
+export interface Hud {
+  /** Short chalk prompt near the reticle, or null to hide. */
+  setPrompt(text: string | null): void;
+  /** Reticle opens into a ring over something interactive. */
+  setReticle(mode: 'idle' | 'active' | 'hidden'): void;
+  /** Hammer wind-up 0..1, or null when not winding up. */
+  setCharge(charge01: number | null): void;
+  /** A brief diegetic remark that fades on its own. */
+  remark(text: string): void;
+  /** Developer readout (F3); null hides it. */
+  setDebug(text: string | null): void;
+  /** Title card with controls, shown until the player clicks in. */
+  setTitleVisible(visible: boolean): void;
+}
+
+export type CreateAudio = () => AudioApi;
+export type CreateHud = (root: HTMLElement) => Hud;

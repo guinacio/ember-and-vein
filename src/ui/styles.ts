@@ -1,0 +1,111 @@
+/** HUD styles, every rule scoped under `.ev-hud`. Colours from docs/02. */
+
+const INK = '#1E1815';
+const PAPER = '#DFD3BA';
+const EMBER = '#E85D1A';
+const BRASS = '#CDB075';
+
+const SERIF = "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif";
+const MONO = "ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace";
+const CHALK_SHADOW = `0 1px 2px ${INK}, 0 0 8px ${INK}`;
+
+export const HUD_CSS = `
+.ev-hud {
+  position: absolute; inset: 0; overflow: hidden;
+  pointer-events: none; user-select: none;
+  color: ${PAPER}; font-family: ${SERIF};
+}
+.ev-hud * { box-sizing: border-box; margin: 0; padding: 0; }
+
+.ev-hud .ev-reticle {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 4px; height: 4px; border-radius: 50%;
+  background: ${BRASS}; border: 0 solid ${BRASS};
+  box-shadow: 0 0 3px ${INK};
+  opacity: 0.85;
+  transition: width 0.16s ease-out, height 0.16s ease-out, background-color 0.16s, border-width 0.16s, opacity 0.16s;
+}
+.ev-hud .ev-reticle[data-mode='active'] {
+  width: 18px; height: 18px;
+  background: transparent; border-width: 1.5px;
+  box-shadow: 0 0 6px rgba(205, 176, 117, 0.55), inset 0 0 4px rgba(30, 24, 21, 0.6);
+}
+.ev-hud .ev-reticle[data-mode='hidden'] { opacity: 0; }
+
+.ev-hud .ev-charge {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 48px; height: 48px; opacity: 0; transition: opacity 0.18s;
+  filter: drop-shadow(0 0 2px ${INK});
+}
+.ev-hud .ev-charge.ev-show { opacity: 1; }
+.ev-hud .ev-charge path { fill: none; stroke-width: 2.5; stroke-linecap: round; }
+.ev-hud .ev-charge .ev-track { stroke: ${PAPER}; opacity: 0.22; }
+.ev-hud .ev-charge .ev-fill { stroke: ${BRASS}; stroke-dasharray: 1 2; stroke-dashoffset: 1; }
+.ev-hud .ev-charge.ev-full .ev-fill { stroke: ${EMBER}; }
+
+.ev-hud .ev-prompt {
+  position: absolute; left: 50%; bottom: calc(9% + 64px); transform: translateX(-50%);
+  white-space: nowrap; font-size: 15px; letter-spacing: 0.04em;
+  text-shadow: ${CHALK_SHADOW};
+  opacity: 0; transition: opacity 0.18s;
+}
+.ev-hud .ev-prompt.ev-show { opacity: 0.85; }
+
+.ev-hud .ev-remark {
+  position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%);
+  width: max-content; max-width: min(560px, 86%);
+  text-align: center; font-style: italic; font-size: 18px; line-height: 1.4;
+  text-shadow: ${CHALK_SHADOW};
+  opacity: 0; transition: opacity 1.2s ease-in;
+}
+.ev-hud .ev-remark.ev-show { opacity: 0.92; transition: opacity 0.35s ease-out; }
+
+.ev-hud .ev-debug {
+  position: absolute; left: 12px; top: 12px; z-index: 2;
+  padding: 8px 10px; max-height: calc(100% - 24px); overflow: hidden;
+  white-space: pre; font: 12px/1.45 ${MONO};
+  background: rgba(30, 24, 21, 0.78); border-left: 2px solid ${BRASS};
+}
+.ev-hud .ev-debug[hidden] { display: none; }
+
+.ev-hud .ev-title {
+  position: absolute; inset: 0; z-index: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  padding: 24px; text-align: center;
+  background: rgba(30, 24, 21, 0.72);
+  opacity: 0; visibility: hidden; transition: opacity 0.5s, visibility 0s 0.5s;
+}
+.ev-hud.ev-title-open .ev-title { opacity: 1; visibility: visible; transition: opacity 0.25s; }
+.ev-hud.ev-title-open .ev-reticle,
+.ev-hud.ev-title-open .ev-charge,
+.ev-hud.ev-title-open .ev-prompt { visibility: hidden; }
+
+.ev-hud .ev-title h1 {
+  font-weight: 400; font-size: clamp(36px, 7vw, 68px); letter-spacing: 0.05em;
+  text-shadow: 0 0 24px rgba(232, 93, 26, 0.35), 0 2px 4px ${INK};
+}
+.ev-hud .ev-mood { font-style: italic; font-size: 17px; opacity: 0.82; }
+.ev-hud .ev-enter {
+  color: ${EMBER}; font-size: 20px; letter-spacing: 0.14em;
+  margin: 8px 0; padding: 6px 4px; border-bottom: 1px solid ${EMBER};
+  text-shadow: ${CHALK_SHADOW};
+}
+.ev-hud .ev-controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 18px 48px; }
+.ev-hud .ev-controls h2 {
+  grid-column: 1 / -1; color: ${BRASS};
+  font-weight: 400; font-style: italic; font-size: 15px; margin-bottom: 4px;
+}
+.ev-hud .ev-controls dl {
+  display: grid; grid-template-columns: auto auto; gap: 3px 14px;
+  font-size: 13.5px; text-align: left;
+}
+.ev-hud .ev-controls dt { text-align: right; white-space: nowrap; color: ${BRASS}; }
+.ev-hud .ev-controls dd { opacity: 0.88; }
+
+@media (max-height: 560px) {
+  .ev-hud .ev-title { gap: 8px; padding: 10px; }
+  .ev-hud .ev-title h1 { font-size: 34px; }
+  .ev-hud .ev-enter { margin: 0; font-size: 17px; }
+  .ev-hud .ev-controls dl { font-size: 12px; gap: 1px 10px; }
+}
+`;

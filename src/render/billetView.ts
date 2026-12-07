@@ -1,0 +1,190 @@
+/**
+ * The billet: forge-owned buffers shown with a patched MeshStandardMaterial.
+ *
+ * Per-vertex attributes aTempK / aScale / aDamage are filled from per-station arrays via
+ * `buffers.vertexStation`. The fragment shader adds blackbody emission that shines through the
+ * cracks of a procedural mill-scale crust (cellular noise in billet space), darkens cold scaled
+ * iron, and draws damage as dark fissures with a burnt sparkle when white hot.
+ */
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  DynamicDrawUsage,
+  Mesh,
+  MeshStandardMaterial,
+  type IUniform,
+} from 'three';
+import type { BilletMeshBuffers } from '../contracts/billet';
+import type { BilletView, CreateBilletView } from '../contracts/world';
+import { TEMP_K } from '../contracts/constants';
+import { blackbodyGlsl, createBlackbodyLUT } from './blackbody';
+import { bumpGlsl, noiseGlsl } from './glsl';
+
+/** Scales the blackbody curve; 1 keeps its calibration, so bare steel shows its true heat colour. */
+const EMISSIVE_GAIN = 1;
+
+export interface BilletUniforms {
+  uBlackbodyLUT: IUniform;
+  uTime: IUniform<number>;
+  uEmissiveGain: IUniform<number>;
+}
+
+export function createBilletMaterial(): { material: MeshStandardMaterial; uniforms: BilletUniforms } {
+  const material = new MeshStandardMaterial({
+    color: new Color(0.03, 0.028, 0.027),
+    roughness: 0.7,
+    metalness: 0.4,
+  });
+  const uniforms: BilletUniforms = {
+    uBlackbodyLUT: { value: createBlackbodyLUT() },
+    uTime: { value: 0 },
+    uEmissiveGain: { value: EMISSIVE_GAIN },
+  };
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute float aTempK;
+attribute float aScale;
+attribute float aDamage;
+varying float vTempK;
+varying float vScale;
+varying float vDamage;
+varying vec3 vBilletPos;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vTempK = aTempK;
+vScale = aScale;
+vDamage = aDamage;
+vBilletPos = position;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform sampler2D uBlackbodyLUT;
+uniform float uTime;
+uniform float uEmissiveGain;
+varying float vTempK;
+varying float vScale;
+varying float vDamage;
+varying vec3 vBilletPos;
+${blackbodyGlsl}
+${noiseGlsl}
+${bumpGlsl}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+// Mill-scale plates: cellular noise in billet space (~6 mm plates), with a finer flake layer.
+vec3 bp = vBilletPos * vec3(150.0, 175.0, 175.0);
+vec3 cellA = ev_cells(bp);
+float plateEdge = cellA.y - cellA.x;               // 0 on a crack, grows toward plate centres
+float crack = 1.0 - smoothstep(0.02, 0.08, plateEdge);
+float flake = ev_vnoise(vBilletPos * 420.0);
+float scaleCover = clamp(vScale * (1.0 - crack) * mix(0.75, 1.0, flake), 0.0, 1.0);
+// Damage: transverse fissures (cells stretched across the bar) and a grainy burnt surface.
+vec3 cellD = ev_cells(vBilletPos * vec3(40.0, 260.0, 260.0) + 11.0);
+float fissure = vDamage * (1.0 - smoothstep(0.02, 0.09, cellD.y - cellD.x));
+float grain = ev_vnoise(vBilletPos * 900.0);
+// Cold look: dark blue-black scale over grey bare steel, dull where damaged.
+// Kept dark and a little blue: bright metal picks up the firelight and reads as heat.
+vec3 bareSteel = vec3(0.05, 0.053, 0.062) * mix(0.85, 1.1, flake);
+vec3 scaleCol = vec3(0.022, 0.022, 0.026) * mix(0.7, 1.3, cellA.z);
+diffuseColor.rgb = mix(bareSteel, scaleCol, scaleCover);
+diffuseColor.rgb *= 1.0 - 0.85 * fissure;
+diffuseColor.rgb *= 1.0 - 0.35 * vDamage * grain;
+float evHeight = scaleCover * 0.6 + flake * 0.15 - fissure;`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix(0.55, 0.78, scaleCover) + 0.15 * fissure + 0.1 * vDamage;`,
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+metalnessFactor = mix(0.65, 0.2, scaleCover) * (1.0 - 0.5 * fissure);`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+normal = ev_bump(-vViewPosition, normal, evHeight, 0.0004);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+{
+  vec3 glow = blackbody(vTempK);
+  // The crust glows dimmer than the steel beneath, so the cracks read as bright veins.
+  float plateAtten = mix(0.45, 0.95, smoothstep(0.0, 0.7, crack + (1.0 - vScale)));
+  float atten = mix(1.0, plateAtten, vScale);
+  atten *= 1.0 - 0.75 * fissure;
+  // Overheated steel throws a sparkle of white points as it burns.
+  float burnHeat = smoothstep(${(TEMP_K.lemon - 30).toFixed(1)}, ${TEMP_K.white.toFixed(1)}, vTempK) * vDamage;
+  float sparkle = step(0.985, ev_hash13(floor(vBilletPos * 600.0) + floor(uTime * 14.0)));
+  totalEmissiveRadiance += glow * atten * uEmissiveGain + burnHeat * sparkle * vec3(6.0, 5.0, 3.5);
+}`,
+      );
+  };
+  material.customProgramCacheKey = () => 'ev-billet-v1';
+  return { material, uniforms };
+}
+
+export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): BilletView => {
+  const vertexCount = buffers.positions.length / 3;
+  const geometry = new BufferGeometry();
+  const position = new BufferAttribute(buffers.positions, 3).setUsage(DynamicDrawUsage);
+  const normal = new BufferAttribute(buffers.normals, 3).setUsage(DynamicDrawUsage);
+  const temp = new BufferAttribute(new Float32Array(vertexCount).fill(TEMP_K.ambient), 1).setUsage(DynamicDrawUsage);
+  const scale = new BufferAttribute(new Float32Array(vertexCount).fill(1), 1).setUsage(DynamicDrawUsage);
+  const damage = new BufferAttribute(new Float32Array(vertexCount), 1).setUsage(DynamicDrawUsage);
+  geometry.setAttribute('position', position);
+  geometry.setAttribute('normal', normal);
+  geometry.setAttribute('aTempK', temp);
+  geometry.setAttribute('aScale', scale);
+  geometry.setAttribute('aDamage', damage);
+  geometry.setIndex(new BufferAttribute(buffers.indices, 1));
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+
+  const { material, uniforms } = createBilletMaterial();
+  const mesh = new Mesh(geometry, material);
+  mesh.name = 'billet';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.onBeforeRender = () => {
+    uniforms.uTime.value = performance.now() / 1000;
+  };
+
+  const station = buffers.vertexStation;
+  const tempArr = temp.array as Float32Array;
+  const scaleArr = scale.array as Float32Array;
+  const damageArr = damage.array as Float32Array;
+
+  return {
+    mesh,
+    markGeometryChanged() {
+      position.needsUpdate = true;
+      normal.needsUpdate = true;
+      geometry.computeBoundingBox();
+      geometry.computeBoundingSphere();
+    },
+    setHeat(surfaceK, scale01, damage01) {
+      for (let i = 0; i < vertexCount; i++) {
+        const s = station[i]!;
+        tempArr[i] = surfaceK[s] ?? TEMP_K.ambient;
+        scaleArr[i] = scale01[s] ?? 0;
+        damageArr[i] = damage01[s] ?? 0;
+      }
+      temp.needsUpdate = true;
+      scale.needsUpdate = true;
+      damage.needsUpdate = true;
+    },
+  };
+};

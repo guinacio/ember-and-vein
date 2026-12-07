@@ -1,0 +1,110 @@
+/**
+ * Dusk lighting (doc 02 §2.1, signature dusk): indigo sky fill, low amber-violet sun through the
+ * doorway (shadow slot 1), cool spill inside the door, and a small equirect environment for IBL.
+ * The hearth's lights (shadow slot 2) live in hearth.ts.
+ */
+import {
+  Color,
+  DataTexture,
+  DataUtils,
+  DirectionalLight,
+  EquirectangularReflectionMapping,
+  HalfFloatType,
+  HemisphereLight,
+  LinearFilter,
+  RGBAFormat,
+  SpotLight,
+  Vector3,
+  type Object3D,
+} from 'three';
+import { DOOR, ROOM } from './layout';
+
+/** Direction toward the low sun: front-right, just above the ridge line. */
+export const SUN_DIR = new Vector3(0.52, 0.27, 0.81).normalize();
+
+export interface DuskLights {
+  hemi: HemisphereLight;
+  sun: DirectionalLight;
+  doorFill: SpotLight;
+}
+
+export function createDuskLights(parent: Object3D): DuskLights {
+  // ACES has a firm toe, so the dusk fill is generous: the cold smithy must still be readable.
+  const hemi = new HemisphereLight(0x7488a8, 0x54473a, 2.4);
+  hemi.name = 'sky:hemi';
+
+  const sun = new DirectionalLight(0xd4805a, 2.2);
+  sun.name = 'sky:sun';
+  const target = new Vector3(0.6, 0, 0.2);
+  sun.position.copy(target).addScaledVector(SUN_DIR, 12);
+  sun.target.position.copy(target);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  const cam = sun.shadow.camera;
+  cam.left = -5.5;
+  cam.right = 5.5;
+  cam.top = 5.5;
+  cam.bottom = -5.5;
+  cam.near = 2;
+  cam.far = 24;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = 4;
+
+  // Cool sky spill just inside the doorway, falling across the floor.
+  const doorFill = new SpotLight(0x8aa4c8, 7, 7, 0.95, 1, 2);
+  doorFill.name = 'sky:door';
+  doorFill.position.set((DOOR.minX + DOOR.maxX) / 2, DOOR.topY - 0.1, ROOM.maxZ + 0.6);
+  doorFill.target.position.set(0.2, 0, 0.0);
+  doorFill.castShadow = false;
+
+  parent.add(hemi, sun, sun.target, doorFill, doorFill.target);
+  return { hemi, sun, doorFill };
+}
+
+/**
+ * A tiny HDR equirect of the room as seen from the anvil: dark stone all round, cool sky through
+ * the door (+Z, right) and the roof gap, warm glow low toward the hearth (-Z, left).
+ * three converts it to a PMREM on first use.
+ */
+export function createEnvironment(): DataTexture {
+  const W = 64;
+  const H = 32;
+  const data = new Uint16Array(W * H * 4);
+  const sky = new Color(0x5a6e8c).multiplyScalar(0.5);
+  const stone = new Color(0x2a2622).multiplyScalar(0.4);
+  const warm = new Color(0xff8a3d).multiplyScalar(0.6);
+  const floor = new Color(0x231d18).multiplyScalar(0.25);
+  const dir = new Vector3();
+  const c = new Color();
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const u = (x + 0.5) / W;
+      const v = (y + 0.5) / H;
+      const phi = u * Math.PI * 2;
+      const theta = v * Math.PI;
+      // three's equirect: +Y up at v = 0
+      dir.set(-Math.cos(phi) * Math.sin(theta), Math.cos(theta), Math.sin(phi) * Math.sin(theta));
+      c.copy(dir.y < 0 ? floor : stone);
+      const door = Math.max(0, dir.dot(new Vector3(0.35, 0.15, 0.93).normalize()));
+      c.lerp(sky, Math.pow(door, 10) * 0.9);
+      const gap = Math.max(0, dir.dot(new Vector3(0.5, 0.75, 0.43).normalize()));
+      c.lerp(sky, Math.pow(gap, 16) * 0.7);
+      const hearth = Math.max(0, dir.dot(new Vector3(-0.3, -0.05, -0.95).normalize()));
+      c.add(warm.clone().multiplyScalar(Math.pow(hearth, 6)));
+      const i = (y * W + x) * 4;
+      data[i] = DataUtils.toHalfFloat(c.r);
+      data[i + 1] = DataUtils.toHalfFloat(c.g);
+      data[i + 2] = DataUtils.toHalfFloat(c.b);
+      data[i + 3] = DataUtils.toHalfFloat(1);
+    }
+  }
+  const tex = new DataTexture(data, W, H, RGBAFormat, HalfFloatType);
+  tex.mapping = EquirectangularReflectionMapping;
+  tex.magFilter = LinearFilter;
+  tex.minFilter = LinearFilter;
+  tex.flipY = false;
+  tex.needsUpdate = true;
+  tex.name = 'smithy.env';
+  return tex;
+}

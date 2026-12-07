@@ -1,0 +1,5 @@
+{
+  "summary":  "Comprehensive design specification for Ember & Vein's metallurgy and smithing simulation (04_metallurgy_and_smithing_system.md), detailing the segmented 1D/2D thermodynamic and blackbody solver, fuel chemistry and hearth zones, bellows airflow, bloomery and crucible smelting, 3D anvil deformation and forge/pattern welding, metallurgical failure modes, heat treatment (normalizing, quenching, clay hamon, tempering), and grinding/hafting/testing mechanics.",
+  "updatedAt":  "2026-12-06T13:16:18.968773800Z",
+  "userFacing":  true
+}

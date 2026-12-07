@@ -1,0 +1,116 @@
+/** Deterministic heat, hearth and damage simulation. Pure TypeScript: no DOM, no timers. */
+import type { BilletGeometrySummary } from '../contracts/billet';
+import { SIM } from '../contracts/constants';
+import type { Placement, SimCommand, SimCore, SimSnapshot } from '../contracts/sim';
+import { createBar, type BarState } from './bar';
+import { anyBurning, applyStrikeDamage, stepDamage } from './damage';
+import { buildGeometry, coverage } from './geometry';
+import { createHearth, setAirflow, stepHearth, type HearthState } from './hearth';
+import { createScratch, stepThermal, type ThermalScratch } from './thermal';
+import { WATER } from './tuning';
+
+const AT_REST: Placement = { medium: 'air', from01: 0, to01: 1, airSpeed: 0 };
+
+function sanitizePlacement(p: Placement): Placement {
+  const medium = p.medium === 'hearth' || p.medium === 'anvil' || p.medium === 'water' ? p.medium : 'air';
+  const airSpeed = Number.isFinite(p.airSpeed) && p.airSpeed > 0 ? Math.min(p.airSpeed, 50) : 0;
+  return { medium, from01: p.from01, to01: p.to01, airSpeed };
+}
+
+/**
+ * The engine behind the SimCore contract. Exported for tests that need to inspect or seed state;
+ * the app should use `createSimCore()`.
+ */
+export class SimEngine implements SimCore {
+  tick = 0;
+  private generation = 0;
+  bar: BarState = createBar();
+  readonly hearth: HearthState = createHearth();
+  boil01 = 0;
+  private placement: Placement = AT_REST;
+  private readonly coverage = new Float64Array(this.bar.n);
+  private readonly scratch: ThermalScratch = createScratch(this.bar.n);
+
+  constructor() {
+    this.refreshCoverage();
+  }
+
+  handle(command: SimCommand): void {
+    switch (command.type) {
+      case 'reset':
+        this.bar = createBar(command.geometry, command.carbonPct);
+        this.generation++;
+        this.refreshCoverage();
+        break;
+      case 'ignite':
+        this.hearth.lit = true;
+        break;
+      case 'airflow':
+        setAirflow(this.hearth, command.flow01);
+        break;
+      case 'placement':
+        this.placement = sanitizePlacement(command.placement);
+        this.refreshCoverage();
+        break;
+      case 'strike':
+        this.strike(command.strain, command.energyJ, command.geometry);
+        break;
+    }
+  }
+
+  step(): void {
+    const dt = SIM.dt;
+    stepHearth(this.hearth, dt);
+    const env = {
+      medium: this.placement.medium,
+      coverage: this.coverage,
+      airSpeed: this.placement.airSpeed,
+      hearth: this.hearth,
+    };
+    const steamW = stepThermal(this.bar, env, this.scratch, dt);
+    stepDamage(this.bar, this.placement.medium, this.coverage, this.hearth.flow01, dt);
+
+    const target = steamW > 0 ? 1 - Math.exp(-steamW / WATER.boilRefW) : 0;
+    const tau = target > this.boil01 ? WATER.boilRiseTauS : WATER.boilDecayTauS;
+    this.boil01 = target + (this.boil01 - target) * Math.exp(-dt / tau);
+    if (this.boil01 < 1e-3) this.boil01 = 0;
+    this.tick++;
+  }
+
+  snapshot(): SimSnapshot {
+    const b = this.bar;
+    return {
+      tick: this.tick,
+      generation: this.generation,
+      surfaceK: Float32Array.from(b.surfaceK),
+      coreK: Float32Array.from(b.coreK),
+      scale01: Float32Array.from(b.scale01),
+      workHardening: Float32Array.from(b.workHardening),
+      crack: Float32Array.from(b.crack),
+      burn: Float32Array.from(b.burn),
+      bedK: this.hearth.bedK,
+      fire01: this.hearth.fire01,
+      boil01: this.boil01,
+      burning: anyBurning(b),
+    };
+  }
+
+  private strike(strain: Float32Array, energyJ: number, summary: BilletGeometrySummary): void {
+    // Station mass is conserved, so temperatures carry over to the new geometry unchanged.
+    const geometry = buildGeometry(summary);
+    if (geometry) {
+      this.bar.geometry = geometry;
+      this.refreshCoverage();
+    }
+    applyStrikeDamage(this.bar, strain, energyJ);
+  }
+
+  private refreshCoverage(): void {
+    const p = this.placement;
+    coverage(this.bar.geometry, p.from01, p.to01, this.coverage);
+  }
+}
+
+export function createSimCore(): SimCore {
+  return new SimEngine();
+}
