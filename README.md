@@ -1,77 +1,99 @@
 # Ember & Vein
 
-> *A Tactile Study in Stone, Iron, and Ash*  
-> A realistic, painterly Three.js browser simulator of geological mining, bloomery & crucible metallurgy, tactile blacksmithing, and physical 3D workshop construction.
+*A tactile study in stone, iron, and ash*
 
----
+Ember & Vein is a first-person blacksmithing simulator built with TypeScript and Three.js. In a small workshop at dusk, you light the hearth, work the bellows, carry hot iron to the anvil and shape it one blow at a time. Turn the bar over and the marks you made are still there.
 
-## Project Documentation
+**Playable today** — One workshop, one bar at a time, freehand forging, four assisted patterns and a quench tub. This is a desktop WebGL2 prototype. The wider journey from mining ore to building a workshop is in design.
 
-All product, game design, visual, audio, and Three.js technical documentation lives in [`docs/`](./docs/):
+## Run locally
 
-1. **[00 — Master Vision & Index](./docs/00_master_index.md)** — Executive pitch, design pillars, world topology, and canonical simulation constants.
-2. **[01 — Product Requirements Document (PRD)](./docs/01_prd.md)** — Personas, core/meta loops, MVP vs. roadmap scope, functional & browser performance requirements, KPIs, and risk register.
-3. **[02 — Art, Shaders & Audio Direction](./docs/02_art_and_audio_direction.md)** — *Painterly Folk-Industrial* visual style, color scripts, custom Three.js GLSL shaders (blackbody, temper thin-film, ink-crease, brushwork), lighting budgets, and procedural Web Audio foley.
-4. **[03 — Mining & Geological Simulation](./docs/03_mining_and_geology_system.md)** — Stratigraphy, acoustic rock sounding, feather-and-wedge cleavage splitting, timber shoring & cave-ins, ventilation/water hazards, and ore crushing/sluicing/roasting.
-5. **[04 — Metallurgy & Smithing Mechanics](./docs/04_metallurgy_and_smithing_system.md)** — Thermodynamic node solver, bellows/chimney draft, bloomery slag consolidation, crucible steel, 3D anvil deformation, forge-welding, differential clay quenching (*hamon*), tempering, and hafting.
-6. **[05 — Workshop Building & Toolcrafting](./docs/05_workshop_building_and_crafting.md)** — Ruined smithy restoration, masonry hearth & chimney physics, timber joinery (shelves, pegboards, racks, slack tubs), toolsmithing (tongs, hammers, hardies, files), and waterwheel mechanization.
-7. **[06 — Gameplay Loops, Progression & Originality](./docs/06_gameplay_loop_progression_and_originality.md)** — Spatial thermodynamic choreography, Wabi-Sabi metallurgical provenance, diagnostic engineering commissions, seasonal weather coupling, diegetic Workshop Ledger UI, and difficulty modes.
-8. **[07 — Three.js System Architecture & Tech Spec](./docs/07_system_architecture_and_tech_spec.md)** — TypeScript + Three.js + Web Worker + Rapier3D architecture, pre-allocated deformable billet mesh engine, SDF/Dual-Contouring mine chunks, thermal solver math, OPFS/IndexedDB persistence, and 60 FPS performance budgets.
+Use Node.js 24, npm and a desktop browser with WebGL2. A mouse and keyboard are recommended.
 
----
-
-## Play the proof of concept
-
-"Cold Hearth → Glowing Taper": light the hearth, pump the bellows, heat a bar, draw a taper on the
-anvil and quench it. Needs Node 24 and a desktop browser with WebGL2.
-
-```
-npm install
+```sh
+npm ci
 npm run dev
 ```
 
-Open the address Vite prints and click to enter.
+Open the local URL printed by Vite. Click the game to capture the mouse and enable audio. Press `Esc` to pause and release the pointer. Click again to resume. There are no saved games yet.
 
-1. `E` at the hearth to light it, `E` at the rack to take a bar, `E` at the hearth to bury it.
-2. At the bellows, press and release the left mouse button in a steady rhythm.
-3. When the bar glows orange to yellow, take it (`E`) to the anvil (`E`).
-4. Move the mouse to aim, hold and release the left button to strike, `Q` to turn the bar,
-   right click for the cross-peen.
-5. Quench it in the tub. `R` fetches a fresh bar, `F3` shows the numbers, `Esc` pauses.
+## Your first session
 
-### Working at the anvil
+1. Walk with `W A S D` and look with the mouse. Face the hearth and press `E` to light it.
+2. Take a bar from the rack with `E`. Return to the hearth and press `E` to put it in the coals.
+3. Face the bellows. Press and release the left mouse button in a steady rhythm. Each downward stroke delivers a puff of air. Holding the button down leaves the handle at the bottom.
+4. When the bar glows orange, take it with `E` and set it on the anvil with `E`. The camera moves closer and the mouse now aims the hammer.
+5. Try a light hit, then a stronger one nearby. Watch the upper edge in the side view. Press `Q` twice to inspect the opposite face. If the bar cools, take it back to the hearth. Reheating preserves the shape.
+6. Take the bar to the tub and press `E` to quench. You can set the piece back on the rack or start over with `R`.
 
-Hold the left button to build power and release to strike. A tap delivers 15 J in game.
-Use `1`, `2`, or `3` to cap a swing at 30, 60, or 90 J. The panel shows the current
-or last hit beside the selected limit. Hold Shift while aiming for finer movement.
+## Controls
 
-Press `P` to cycle through Spatula, Paddle, Knife, Short sword, and Freehand.
-The coloured strip shows the current profile and heat along the bar. The white tick
-marks the aim point. Rotate the bar to see the other dimension. The side view shows the struck face above the supported face.
-A brass line marks the target upper surface and the fit score accounts for both dimensions.
+| Input | In the workshop |
+| --- | --- |
+| W A S D / mouse | Walk / look around |
+| E | Use the targeted station, take the bar or set it down |
+| Left mouse at the bellows | Press and release to pump |
+| R | Discard the current piece and put fresh stock on the rack |
+| F3 | Toggle simulation and rendering diagnostics |
+| Esc | Pause and release the mouse |
 
-Patterns are a game assist. A virtual die moves only the hot material around each hit
-toward a stylised silhouette. A pattern is ready for the tub at 94% fit. Switching
-patterns keeps your work. Freehand uses the selected hammer face and bar rotation
-to determine how the metal spreads. The result is a shaped bar without separate
-handles or assembly.
+| Input | At the anvil |
+| --- | --- |
+| Mouse / Shift + mouse | Aim along the bar / fine aim |
+| Hold left mouse, then release | Build power and strike. A quick tap delivers 15 J in game |
+| 1 / 2 / 3 | Set the power limit to 30 / 60 / 90 J |
+| Q / wheel | Turn the bar a quarter turn / turn in either direction |
+| Right mouse | Switch between the flat face and cross-peen |
+| P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand |
+| E | Lift the bar and leave the anvil view |
+
+### Reading the work
+
+The coloured strip is a side view of the bar. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim. The numbers show the current or last blow, selected power limit and surface temperature at the aim point.
+
+**Freehand** starts with plain stock. The selected hammer face changes how broadly a hit spreads and how much the bar lengthens. The game recognizes a drawn taper near the end of the bar and acknowledges it after quenching.
+
+**Assisted patterns** add a brass target line. Each hit moves nearby hot sections toward a stylized shape. The fit score measures both width and thickness, so rotate the bar to inspect both. At 94% fit the game prompts you to quench. Switching patterns keeps your existing work. The result is a shaped blank. Handles and assembly are future work.
+
+## Design direction
+
+The goal is a workshop the player can learn by watching, listening and experimenting. A few principles guide development.
+
+- **Let the material remember.** Heat fades, scale builds up and a dent stays on the face that took the blow. Each action should leave evidence the next action can build on.
+- **Connect the workshop.** Airflow changes the fire. Cold stock draws heat from the coals. Hot iron casts light on nearby objects. The same simulation state should drive the mechanics, sound and image.
+- **Make cause and effect visible.** The ring of a hit, the colour of the bar and the response of the metal should help players judge their work. The side view and optional diagnostics make those relationships easier to learn.
+- **Keep freehand play central.** Patterns provide a guided way to explore shapes. The longer-term goal is to let grip, contact, temperature and impact determine what players can make.
+- **Keep the painterly workshop readable.** Cool dusk light, warm coals, worn materials and procedural sound give the room character. The player should still be able to see the edge of the work against the anvil.
+
+### What the simulation models
+
+A 20 Hz worker tracks surface and core heat, conduction between sections, cooling, scale, work hardening and damage. The bar has 48 sections with 16 outline points each. Blows redistribute metal while conserving section volume. Each section can move away from the original axis, so compressing one face leaves the lower face at its previous height.
+
+The model uses accelerated heating and simplified support. The bar turns in quarter turns, aim follows its length and the solver assumes local support even across a gap. Quenching cools the work and produces steam. Phase transformations, quench hardening and tempering are outside the current build.
+
+**Next milestone** — [Continuous handling and anvil contact](./docs/08_freehand_forging_plan.md). The plan starts with continuous rotation, tilt, sliding and a cross-section display. Later steps cover localized impacts, contact-dependent cooling and bending over an unsupported span.
 
 ## Development
 
-| Command | What it does |
-| :--- | :--- |
-| `npm run typecheck` | TypeScript, no output |
-| `npm test` | unit tests (Vitest, node) |
-| `npm run build` | production build into `dist/` |
-| `npm run e2e` | plays the whole loop in Chromium (first time: `npx playwright install chromium`) |
+| Command | Purpose |
+| --- | --- |
+| `npm run typecheck` | Check TypeScript without emitting files |
+| `npm test` | Run the Vitest suite |
+| `npm run build` | Typecheck and produce the production build in `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm run e2e` | Run the workshop loop and anvil controls in Chromium |
 
-Browser automation must take `test` from `e2e/fixtures.ts`, which fakes pointer lock. A real
-`requestPointerLock()` takes your mouse cursor even from a headless browser.
+Install Chromium once with `npx playwright install chromium`. Stop the local Vite dev server before running the default browser suite. Playwright starts its own server on port 5199. Import `test` from [the browser fixtures](./e2e/fixtures.ts) to fake pointer lock and keep automated tests from capturing the desktop cursor.
 
-Scope, architecture and where the build departs from the design documents: [`PLAN.md`](./PLAN.md).
+The pure simulation and geometry code lives in [sim](./src/sim/) and [forge](./src/forge/). [Game rules](./src/game/) and [core](./src/core/) connect input to the [world](./src/world/), [renderer](./src/render/), [audio](./src/audio/) and [HUD](./src/ui/). Shared types and constants live in [contracts](./src/contracts/).
 
-## Quick Status
+## Design documents
 
-- **Phase:** first vertical slice built (proof of concept)
-- **Target Runtime:** Modern Desktop Browsers (WebGL2 / WebGPU-ready, 60 FPS @ 1080p)
-- **Next Step:** play it and judge the feel of heating and hammering before widening the scope.
+The [original prototype plan](./PLAN.md) records the first milestone. The design documents below describe the broader vision and include systems that have yet to ship.
+
+| Vision and experience | Simulation and engineering |
+| --- | --- |
+| [00 · Master vision](./docs/00_master_index.md) | [03 · Mining and geology](./docs/03_mining_and_geology_system.md) |
+| [01 · Product requirements](./docs/01_prd.md) | [04 · Metallurgy and smithing](./docs/04_metallurgy_and_smithing_system.md) |
+| [02 · Art and audio](./docs/02_art_and_audio_direction.md) | [05 · Workshop and toolcraft](./docs/05_workshop_building_and_crafting.md) |
+| [06 · Gameplay and progression](./docs/06_gameplay_loop_progression_and_originality.md) | [07 · Technical architecture](./docs/07_system_architecture_and_tech_spec.md) |
