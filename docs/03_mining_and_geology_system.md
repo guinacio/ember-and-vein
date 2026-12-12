@@ -2,8 +2,8 @@
 
 **Version:** 1.0  
 **Status:** System Design Specification  
-**Parent Index:** [00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md)  
-**Product Requirements:** [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md)
+**Parent Index:** [00_master_index.md](./00_master_index.md)  
+**Product Requirements:** [01_prd.md](./01_prd.md)
 
 ---
 
@@ -11,7 +11,7 @@
 
 In *Ember & Vein*, the Highland Drift Mine is not a randomized voxel piñata where holding left-click fills a backpack with abstract "Iron Ore ×12." It is an **anisotropic geological body** governed by sedimentary bedding, hydrothermal fault lines, gravity drainage, rock mechanics, and mineral chemistry.
 
-Every mining system answers directly to the project's five pillars from [00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md):
+Every mining system answers directly to the project's five pillars from [00_master_index.md](./00_master_index.md):
 1. **Material Truth:** Rock breaks along natural cleavage planes; quartz dulls soft iron picks; unroasted pyrite makes forged blades tear at red heat (`S > 0.08%`).
 2. **Diegetic Reading:** No floating ore outlines, no block health bars, and no oxygen percentage HUD. You read veins with a geology hammer's ring, a pocket compass needle, rust stains on limestone, and the height of your oil lamp's flame.
 3. **Spatial Ergonomics:** Every drift you drive is a permanent physical tunnel—you lay wooden rails for ore carts, grade ditches so water runs out the portal, and cut air raises so smoke and blackdamp clear.
@@ -20,7 +20,7 @@ Every mining system answers directly to the project's five pillars from [00_mast
 
 ### Requirement & Milestone Mapping
 
-| Requirement ID (from [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md)) | System Covered in This Doc | Release Scope |
+| Requirement ID (from [01_prd.md](./01_prd.md)) | System Covered in This Doc | Release Scope |
 | :--- | :--- | :--- |
 | `FR-MIN-01` | Chunked 3D SDF rock deformation & rigid block calving | **MVP (Tiers 1–3)** |
 | `FR-MIN-02` | Modal acoustic hammer sounding & compass/stream prospecting | **MVP** |
@@ -363,7 +363,7 @@ flowchart LR
 
 ## 6. Canonical Ore, Fuel & Industrial Mineral Reference Table
 
-All composition percentages align with the canonical alloy & chemistry vector `{ Fe, C, Cu, Sn, Zn, Mn, P, S, Slag }` defined in [00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md) (normalized to dry mineral/smeltable equivalent mass; non-metallic oxygen/water/carbonate volatiles release during roasting/reduction and are omitted from the post-roast metallic-slag accounting, with `Slag` representing entrapped gangue silicates).
+All composition percentages align with the canonical alloy & chemistry vector `{ Fe, C, Cu, Sn, Zn, Mn, P, S, Slag }` defined in [00_master_index.md](./00_master_index.md) (normalized to dry mineral/smeltable equivalent mass; non-metallic oxygen/water/carbonate volatiles release during roasting/reduction and are omitted from the post-roast metallic-slag accounting, with `Slag` representing entrapped gangue silicates).
 
 ### 6.1 Metallic Ores (Raw -> Dressed Composition Vectors)
 
@@ -397,7 +397,7 @@ All composition percentages align with the canonical alloy & chemistry vector `{
 
 ## 7. Performance & Simulation Integration Notes
 
-To preserve the `<= 160` draw calls and `60 FPS` @ `1080p` browser budget defined in [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md), the mining engine partitions into strict deterministic layers (detailed fully in `07_system_architecture_and_tech_spec.md`):
+To preserve the `<= 160` draw calls and `60 FPS` @ `1080p` browser budget defined in [01_prd.md](./01_prd.md), the mining engine partitions into strict deterministic layers (detailed fully in `07_system_architecture_and_tech_spec.md`):
 
 - **Chunked SDF + Surface Nets / Dual Contouring (`4 × 4 × 4 m` chunks):** Only actively excavated chunks regenerate vertex buffers on a background Web Worker, keeping main-thread frame spikes `< 1.5 ms`.
 - **Material & Orientation Packing:** Vertex attributes pack `stratumId`, `oreConcentration`, `fractureDensity`, and quantized `beddingNormal` into compact `Uint8Array` / `Float16` attributes—driving triplanar strata striations, joint creases, and gossan halos in a single batched draw call per chunk group.

@@ -2,8 +2,8 @@
 
 **Version:** 1.0  
 **Status:** Pre-Production Master Plan  
-**Parent Index:** [00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md)  
-**Product Vision & Scope:** [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md)
+**Parent Index:** [00_master_index.md](./00_master_index.md)  
+**Product Vision & Scope:** [01_prd.md](./01_prd.md)
 
 ---
 
@@ -49,7 +49,7 @@ Your workshop is not a backdrop—it is a **thermal engine you arrange with your
 - **Player Psychology:** Turns base-building from cosmetic busywork into *kinetic mastery*. You feel your own improvement not as a `+10% speed` perk, but as the moment you realize rotating your horn toward the hearth saves two steps per heat.
 
 #### 2. Acoustic & Chromatic Diegesis
-Every piece of critical simulation data speaks through **light, color, spark, and sound** rather than floating UI meters (matching `FR-SYS-01` and `FR-SYS-02` in [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md)):
+Every piece of critical simulation data speaks through **light, color, spark, and sound** rather than floating UI meters (matching `FR-SYS-01` and `FR-SYS-02` in [01_prd.md](./01_prd.md)):
 - **Light & Color:** Blackbody incandescence (`750 K` faint dull red -> `1073 K` cherry red -> `1273 K` bright orange -> `1473 K` lemon yellow -> `1623 K` sparkling white/burn threshold), scale flaking at forging heat, and thin-film oxide temper bands creeping up ground steel (`470 K` pale straw -> `520 K` bronze -> `570 K` violet -> `600 K` peacock blue).
 - **Sound:** A hollow limestone seam rings lower and muddier under your geology hammer; a solid billet *thuds* dull when hot and *rings* crisp as it cools; a hardened edge skates a steel file with a glassy *skitter* instead of a gritty *bite*; a cracked blade buzzes dead instead of sustaining a clear bell tone.
 - **Player Psychology:** Creates deep **embodied flow state**. You stop staring at numbers and start *listening* to iron and rock.
@@ -258,7 +258,7 @@ The Homestead Valley runs on a **living diurnal and seasonal clock** where time,
 ## 5. Diegetic UI & The Workshop Ledger
 
 ### 5.1 Zero HUD Philosophy (Viewport Budget `< 5%`)
-Consistent with `FR-SYS-01` in [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md):
+Consistent with `FR-SYS-01` in [01_prd.md](./01_prd.md):
 - **Normal Play:** Only a faint `3 px` center dot (which shifts subtly to an open-hand, hammer, or tongs glyph within `1.8 m` reach) and quiet, context-sensitive hand-grip cues (`LMB` / `RMB` / `Scroll`) that fade away completely after 4 seconds of uninterrupted flow.
 - **No Health/Stamina/Temperature Bars:**
   - *Exhaustion / Heavy Breathing:* Subtle vignette pulse, lowered camera sway, and audible heavy exhale after swinging a `4 kg` sledgehammer relentlessly—cured by pausing 3 seconds at the anvil or resting.
@@ -312,7 +312,7 @@ sequenceDiagram
 
 ### 6.2 Progression Tiers I–IV
 
-Progression in *Ember & Vein* follows the **Self-Bootstrapped Craft** pillar ([00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md)): every new capability is physically built by your own hands out of materials you mined, smelted, or carpentered.
+Progression in *Ember & Vein* follows the **Self-Bootstrapped Craft** pillar ([00_master_index.md](./00_master_index.md)): every new capability is physically built by your own hands out of materials you mined, smelted, or carpentered.
 
 | Tier | Milestone Name | Geological & Fuel Base | Hearth & Machinery | Tooling & Metallurgical Unlocks | Signature Craft & Commissions |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -325,7 +325,7 @@ Progression in *Ember & Vein* follows the **Self-Bootstrapped Craft** pillar ([0
 
 ### 6.3 Difficulty & Accessibility Presets
 
-To honor both hardcore metallurgy buffs ("Tomas") and cozy tactile crafters ("Clara" and "Mina" from [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md)), *Ember & Vein* separates **simulation authenticity** from **punishment severity** via clean presets and granular accessibility toggles:
+To honor both hardcore metallurgy buffs ("Tomas") and cozy tactile crafters ("Clara" and "Mina" from [01_prd.md](./01_prd.md)), *Ember & Vein* separates **simulation authenticity** from **punishment severity** via clean presets and granular accessibility toggles:
 
 | Setting / Aspect | **Purist Master** | **Artisan Standard** *(Recommended)* | **Cozy Journeyman** |
 | :--- | :--- | :--- | :--- |
@@ -344,6 +344,6 @@ To honor both hardcore metallurgy buffs ("Tomas") and cozy tactile crafters ("Cl
 
 ## 7. Cross-Document Verification Checklist
 
-- [x] **Canonical Constants Respected:** World scale (`1 unit = 1.0 m`), eye height (`1.68 m`), anvil height (`0.78 m`), Kelvin temperature milestones (`750 K`–`1623 K`), `{ Fe, C, Cu, Sn, Zn, Mn, P, S, Slag }` alloy vector, and `20 Hz` fixed thermal/metallurgical tick aligned with [00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md).
-- [x] **PRD Requirements Addressed:** `FR-SYS-01` (Zero HUD `< 5%` & Leather Ledger), `FR-SYS-02` (Acoustic feedback), `FR-SYS-04` (Color-Assist & Cozy presets), `FR-WKS-05` (Spatial cooling ergonomics), and the `10-Minute Glow Test` KPI aligned with [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md).
+- [x] **Canonical Constants Respected:** World scale (`1 unit = 1.0 m`), eye height (`1.68 m`), anvil height (`0.78 m`), Kelvin temperature milestones (`750 K`–`1623 K`), `{ Fe, C, Cu, Sn, Zn, Mn, P, S, Slag }` alloy vector, and `20 Hz` fixed thermal/metallurgical tick aligned with [00_master_index.md](./00_master_index.md).
+- [x] **PRD Requirements Addressed:** `FR-SYS-01` (Zero HUD `< 5%` & Leather Ledger), `FR-SYS-02` (Acoustic feedback), `FR-SYS-04` (Color-Assist & Cozy presets), `FR-WKS-05` (Spatial cooling ergonomics), and the `10-Minute Glow Test` KPI aligned with [01_prd.md](./01_prd.md).
 - [x] **Scope Alignment:** Tier I–III fit cleanly inside MVP + Milestone 2, while Tier IV waterwheel mechanization & flooded Adits 4–5 align cleanly with Milestone 3–4 Expansion Roadmap.

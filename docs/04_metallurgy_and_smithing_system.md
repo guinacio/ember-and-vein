@@ -2,8 +2,8 @@
 
 **Version:** 1.0  
 **Status:** Pre-Production Master Specification  
-**Parent Index:** [00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md)  
-**Product Requirements:** [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md)
+**Parent Index:** [00_master_index.md](./00_master_index.md)  
+**Product Requirements:** [01_prd.md](./01_prd.md)
 
 ---
 
@@ -12,7 +12,7 @@
 In **Ember & Vein**, metal is never an abstract crafting token—it is a continuous thermal, chemical, and geometric body governed by deterministic physical laws. Every ingot, bloom, bar, and finished blade shares a unified data model running on a fixed **`20 Hz` (`dt = 0.05 s`) thermal-metallurgical solver** coupled with a **`60 Hz` Rapier3D / anvil-contact interaction loop**.
 
 ### 1.1 Canonical Alloy Composition & State Vector
-Every metallic object (or weld-layered sub-region) carries the canonical composition vector defined in [00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md):
+Every metallic object (or weld-layered sub-region) carries the canonical composition vector defined in [00_master_index.md](./00_master_index.md):
 
 $$\mathbf{C}_{\text{alloy}} = \{ \text{Fe},\; \text{C},\; \text{Cu},\; \text{Sn},\; \text{Zn},\; \text{Mn},\; \text{P},\; \text{S},\; \text{Slag} \} \quad (\text{mass fraction, } \Sigma = 1.0)$$
 
@@ -432,8 +432,8 @@ Every completed piece seals its permanent **Metallurgical Biography** (`oreVein`
 
 | Connected Document | Key Interfaces & Contracts |
 | :--- | :--- |
-| [00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md) | Canonical `20 Hz` solver tick, Kelvin scale, `C_alloy` vector, Wabi-Sabi Provenance contract. |
-| [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md) | `FR-SMT-01` through `FR-SMT-07`, Station Focus Mode, Color-Assist accessibility, Milestone 1 vs. 2 gating. |
+| [00_master_index.md](./00_master_index.md) | Canonical `20 Hz` solver tick, Kelvin scale, `C_alloy` vector, Wabi-Sabi Provenance contract. |
+| [01_prd.md](./01_prd.md) | `FR-SMT-01` through `FR-SMT-07`, Station Focus Mode, Color-Assist accessibility, Milestone 1 vs. 2 gating. |
 | `02_art_and_audio_direction.md` | Blackbody GLSL LUT (`750–1623 K`), thin-film temper shader (`473–613 K`), Damascus etch shader, spark particles, modal anvil/quench audio. |
 | `03_mining_and_geology_system.md` | Supplies iron ore grades, sulfur/phosphorus impurity profiles, coal/limestone/clay/quartz-sand feedstocks. |
 | `05_workshop_building_and_crafting.md` | Masonry chimney height $H_{\text{flue}}$ -> $Q_{\text{chimney}}$ airflow; hearth-to-anvil distance -> transit cooling; self-forged tongs/hammers/hardies. |
