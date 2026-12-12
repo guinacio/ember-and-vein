@@ -2,8 +2,8 @@
 
 **Version:** 1.0  
 **Status:** Pre-Production Design Specification  
-**Parent Index:** [00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md)  
-**Related PRD:** [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md)
+**Parent Index:** [00_master_index.md](./00_master_index.md)  
+**Related PRD:** [01_prd.md](./01_prd.md)
 
 ---
 
@@ -71,7 +71,7 @@ Every piece of workshop equipment, furniture, and tool storage places freely in 
 Building a forge that survives `1500–1700 K` requires understanding the difference between **structural stone**, **calcareous binder**, and **refractory ceramic**:
 
 1. **Dressing Building Stone (Limestone & Sandstone):**
-   - Raw irregular boulders extracted from the drift-mine overburden or quarry face ([03_mining_and_geology_system.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/03_mining_and_geology_system.md)) are split along bedding planes with **feathers & wedges**, then squared using a **pitching chisel** and **stone-dresser's hammer** into standardized `40 × 22 × 18 cm` ashlar blocks.
+   - Raw irregular boulders extracted from the drift-mine overburden or quarry face ([03_mining_and_geology_system.md](./03_mining_and_geology_system.md)) are split along bedding planes with **feathers & wedges**, then squared using a **pitching chisel** and **stone-dresser's hammer** into standardized `40 × 22 × 18 cm` ashlar blocks.
    - *Material Truth:* Limestone is abundant and dresses cleanly for walls and outer chimney stacks, **but calcines and crumbles if exposed directly to `> 1100 K` hearth flames**!
 2. **Burning Quicklime & Slaking Mortar:**
    - Crushed limestone cobbles (`CaCO3`) are stacked in an outdoor dome-shaped **Lime Kiln** over hardwood fuel and fired at `>= 1173 K` for 1 full day cycle, driving off `CO2` to yield caustic **Quicklime (`CaO`)**.
@@ -165,7 +165,7 @@ Felled timber starts **Green (`45–65% MC`)**:
 ### 4.4 Physical 3D Persistence & Spatial Rules
 - **No Abstract Slots:** An item placed on a shelf retains its exact local transform `(x, y, z, yaw)`, resting collider, and thermal/surface state.
 - **Snap-Assisted Ergonomics:** When holding a tool near a valid rack, hook, or shelf plane, a subtle warm chalk-outline ghost shows the natural resting orientation (e.g., hammer vertical in slot, tongs straddling rail) so placement feels crisp and satisfying rather than fumbly.
-- **Pile & Basket Physics:** Small raw items (lump charcoal, roasted ore nodules, forged nails) can be poured loose into wooden ore baskets, buckets, or coal bunkers—rendered via batched `InstancedMesh` fill height + top-layer physics props to stay strictly under the `<= 220` draw call budget ([01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md)).
+- **Pile & Basket Physics:** Small raw items (lump charcoal, roasted ore nodules, forged nails) can be poured loose into wooden ore baskets, buckets, or coal bunkers—rendered via batched `InstancedMesh` fill height + top-layer physics props to stay strictly under the `<= 220` draw call budget ([01_prd.md](./01_prd.md)).
 
 ---
 
@@ -229,7 +229,7 @@ Every hammer interacts with the billet's 3D deformation lattice (`04_metallurgy_
 | **Frame Saw** | Mortised beech/ash H-frame + tensioned cord & toggle stick + `0.75% C` thin rolled/hammered blade with filed & set teeth. | Required to rip seasoned timber into smooth planks/shelves and cut clean tenon shoulders `3x` faster than rough axe hewing. |
 | **Wood Chisels** | Forge tapered socket or tang -> weld high-carbon `0.9% C` steel bit -> grind `25°` single bevel -> fit turned/carved ash handle with iron ferrule hoop. | Cuts tight **mortise-and-tenon joints** for workbenches, racks, waterwheel buckets, and mine shoring. |
 | **Drawknife** | Curved `0.8% C` blade with twin forged tangs bent `90°` into turned ash handles. | Shaves split seasoned ash billets along the grain into ergonomic oval **hammer/axe handles** and coopered **slack tub staves**. |
-| **Star-Drills & Feathers/Wedges** | Forged `0.75% C` cruciform (`+`) bit on octagonal shaft + matched curved iron *feathers* and tapered *wedges*. | Bores cylindrical blast/split holes in mine granite & quarry limestone; driving wedges splits clean ashlar masonry blocks ([03_mining_and_geology_system.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/03_mining_and_geology_system.md)). |
+| **Star-Drills & Feathers/Wedges** | Forged `0.75% C` cruciform (`+`) bit on octagonal shaft + matched curved iron *feathers* and tapered *wedges*. | Bores cylindrical blast/split holes in mine granite & quarry limestone; driving wedges splits clean ashlar masonry blocks ([03_mining_and_geology_system.md](./03_mining_and_geology_system.md)). |
 | **Geology Hammer** | One square flat sounding poll + one sharp tempered square pick; solid ash haft. | Acoustic rock-face tapping in the drift mine; pitch & decay reveal hidden ore pockets vs. hollow collapse voids. |
 | **Mason's Trowel** | Thin, spring-tempered (`0.65% C`, peacock-blue `570 K`) leaf blade with swan-neck tang & ash grip. | Scoops slaked-lime mortar cleanly and butters stone/firebrick courses without snapping under wrist flex. |
 
@@ -296,7 +296,7 @@ A working smithy naturally accumulates physical byproducts and wear. Ignoring th
 
 ## 7. Waterwheel & Mechanization (Tier 3 / Milestone 3)
 
-Unlocking Milestone 3 ("Water & Iron" from [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md)) transforms the smithy from solo manual labor into an early-industrial water-powered workshop—still completely tactile, hand-built, and mechanically transparent.
+Unlocking Milestone 3 ("Water & Iron" from [01_prd.md](./01_prd.md)) transforms the smithy from solo manual labor into an early-industrial water-powered workshop—still completely tactile, hand-built, and mechanically transparent.
 
 ### 7.1 Hydraulic Chain: Stream Weir -> Flume -> Overshot Wheel -> Line-Shaft
 
@@ -344,7 +344,7 @@ Mechanization adds authentic industrial upkeep:
 
 ## 8. Integration & Cross-System Reference
 
-- **Thermodynamics & Billet Deformation:** Chimney draft (`ΔP`), tuyere airflow (`ṁ_air`), transit Kelvin loss (`ΔT`), and hammer/tong deformation footprints couple directly to the `20 Hz` solver and half-edge billet engine defined in [04_metallurgy_and_smithing_system.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/04_metallurgy_and_smithing_system.md) and [07_system_architecture_and_tech_spec.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/07_system_architecture_and_tech_spec.md).
-- **Quarry & Fireclay Extraction:** Limestone/sandstone cleavage splitting, under-clay seams, and quartz grog derive from strata mechanics in [03_mining_and_geology_system.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/03_mining_and_geology_system.md).
-- **Audio & Shader Cues:** Shelf sag creaks, mushroomed-chisel spall pings, tuyere roar pitch, waterwheel splash cadence, and lime-mortar wetness shaders align with [02_art_and_audio_direction.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/02_art_and_audio_direction.md).
-- **Performance & Serialization:** All placed furniture, individual shelf-mounted tools, nail instances (`InstancedMesh`), and modular chimney stacks serialize cleanly as compact transform + provenance records into OPFS/IndexedDB every `60 s` with `< 150 ms` frame impact ([01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md)).
+- **Thermodynamics & Billet Deformation:** Chimney draft (`ΔP`), tuyere airflow (`ṁ_air`), transit Kelvin loss (`ΔT`), and hammer/tong deformation footprints couple directly to the `20 Hz` solver and half-edge billet engine defined in [04_metallurgy_and_smithing_system.md](./04_metallurgy_and_smithing_system.md) and [07_system_architecture_and_tech_spec.md](./07_system_architecture_and_tech_spec.md).
+- **Quarry & Fireclay Extraction:** Limestone/sandstone cleavage splitting, under-clay seams, and quartz grog derive from strata mechanics in [03_mining_and_geology_system.md](./03_mining_and_geology_system.md).
+- **Audio & Shader Cues:** Shelf sag creaks, mushroomed-chisel spall pings, tuyere roar pitch, waterwheel splash cadence, and lime-mortar wetness shaders align with [02_art_and_audio_direction.md](./02_art_and_audio_direction.md).
+- **Performance & Serialization:** All placed furniture, individual shelf-mounted tools, nail instances (`InstancedMesh`), and modular chimney stacks serialize cleanly as compact transform + provenance records into OPFS/IndexedDB every `60 s` with `< 150 ms` frame impact ([01_prd.md](./01_prd.md)).

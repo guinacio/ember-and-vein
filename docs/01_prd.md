@@ -2,7 +2,7 @@
 
 **Version:** 1.0  
 **Status:** Pre-Production Master Plan  
-**Parent Index:** [00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md)
+**Parent Index:** [00_master_index.md](./00_master_index.md)
 
 ---
 
@@ -146,7 +146,7 @@ The MVP must be a complete, replayable, deeply satisfying sandbox + commission l
 
 | Risk | Severity | Likelihood | Mitigation |
 | :--- | :---: | :---: | :--- |
-| **Real-time 3D billet deformation causes WebGL buffer stalls or ugly self-intersecting meshes.** | High | Medium | Use a constrained **Half-Edge / Segmented Cross-Section Loft + FFD Control Lattice** updated in-place on pre-allocated `Float32Array` vertex buffers (see [07_system_architecture_and_tech_spec.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/07_system_architecture_and_tech_spec.md)). |
+| **Real-time 3D billet deformation causes WebGL buffer stalls or ugly self-intersecting meshes.** | High | Medium | Use a constrained **Half-Edge / Segmented Cross-Section Loft + FFD Control Lattice** updated in-place on pre-allocated `Float32Array` vertex buffers (see [07_system_architecture_and_tech_spec.md](./07_system_architecture_and_tech_spec.md)). |
 | **Zero-HUD realism feels opaque or frustrating to casual players.** | High | Medium | Layer **diegetic cues** (sound pitch, spark color/shape, scale pop, lamp flicker) + a richly illustrated **Workshop Ledger** with charcoal sketches + optional "Apprentice Observations" subtle tooltip mode. |
 | **Dynamic point-light shadows (forge + lamp + torches) tank laptop GPU frame rate.** | High | High | Allow max **2 shadow-casting lights** (sun/moon directional OR hearth shadow + held lamp); simulate secondary ember/torch bounce via custom vertex/fragment light-probe & emissive bounce shader. |
 | **Pointer-lock + precision station interaction feels clumsy in browser.** | Medium | Medium | Clean split between **Locomotion Mode** (Pointer Lock) and **Station Focus Mode** (cursor unlocked or direct 3D raycast manipulation with orbital micro-pan via RMB). |

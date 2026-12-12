@@ -2,17 +2,17 @@
 
 **Version:** 1.0  
 **Status:** Technical Architecture Baseline  
-**Parent Index:** [00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md)  
-**Requirements Baseline:** [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md)
+**Parent Index:** [00_master_index.md](./00_master_index.md)  
+**Requirements Baseline:** [01_prd.md](./01_prd.md)
 
 ---
 
 ## 1. Engineering Principles & Canonical Constraints
 
-This specification translates the product goals of [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md) into a deterministic, zero-stutter browser engine designed to sustain **60 FPS (`16.67 ms` frame budget) at `1920×1080`** on mid-tier laptop GPUs (Apple M1 / Intel Iris Xe / NVIDIA GTX 1650).
+This specification translates the product goals of [01_prd.md](./01_prd.md) into a deterministic, zero-stutter browser engine designed to sustain **60 FPS (`16.67 ms` frame budget) at `1920×1080`** on mid-tier laptop GPUs (Apple M1 / Intel Iris Xe / NVIDIA GTX 1650).
 
 ### 1.1 Canonical Shared Constants
-All modules adhere to the shared constants established in [00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md):
+All modules adhere to the shared constants established in [00_master_index.md](./00_master_index.md):
 - **World Scale:** `1.0 Three.js unit = 1.0 meter`. Player eye height = `1.68 m`. Standard anvil face height = `0.78 m`.
 - **Thermal Scale:** Internal Kelvin (`K`). Diegetic blackbody ramp: `750 K` (faint dull red) → `1073 K` (cherry red) → `1273 K` (bright orange) → `1473 K` (lemon yellow) → `1623 K` (sparkling white / burn threshold).
 - **Simulation Rates:**
@@ -700,5 +700,5 @@ Toggling `F3` mounts a lightweight Preact canvas/SVG sparkline fed by a `120`-fr
 
 ## 10. Cross-Reference Alignment
 
-- **Product & Non-Functional Requirements:** [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md) (`FR-MIN-*`, `FR-SMT-*`, `FR-WKS-*`, `FR-SYS-*`, Section 5 Budgets).
-- **Canonical Constants & System Map:** [00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md).
+- **Product & Non-Functional Requirements:** [01_prd.md](./01_prd.md) (`FR-MIN-*`, `FR-SMT-*`, `FR-WKS-*`, `FR-SYS-*`, Section 5 Budgets).
+- **Canonical Constants & System Map:** [00_master_index.md](./00_master_index.md).

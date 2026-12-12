@@ -2,8 +2,8 @@
 
 **Version:** 1.0  
 **Status:** Pre-Production Visual & Acoustic Bible  
-**Parent Index:** [00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md)  
-**Upstream PRD:** [01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md)
+**Parent Index:** [00_master_index.md](./00_master_index.md)  
+**Upstream PRD:** [01_prd.md](./01_prd.md)
 
 ---
 
@@ -354,7 +354,7 @@ Plunging a hot billet into the quench tub triggers a real-time 3-phase synthesis
 ---
 
 ## 7. Cross-Document Alignment Checklist
-* **Scale & Ergonomics:** `1 unit = 1.0 m`, eye `1.68 m`, anvil `0.78 m` ([00_master_index.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/00_master_index.md)).
+* **Scale & Ergonomics:** `1 unit = 1.0 m`, eye `1.68 m`, anvil `0.78 m` ([00_master_index.md](./00_master_index.md)).
 * **Thermal & Temper Ranges:** Blackbody `750 K – 1623 K+`, temper oxide `473 K – 603 K`, `20 Hz` fixed thermal step driving shader uniforms.
-* **Browser Budgets:** `60 FPS @ 1080p`, max `2` shadow casters, `<= 220` workshop draw calls / `<= 160` mine draw calls, `<= 450 MB` heap, `< 20 MB` initial bundle ([01_prd.md](file:///C:/Users/guina/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ce39f39c-f3d1-4f4f-90ce-4ed387d237fb/01_prd.md)).
+* **Browser Budgets:** `60 FPS @ 1080p`, max `2` shadow casters, `<= 220` workshop draw calls / `<= 160` mine draw calls, `<= 450 MB` heap, `< 20 MB` initial bundle ([01_prd.md](./01_prd.md)).
 * **Accessibility (`FR-SYS-04`):** Color-Assist thermal isotherm contour toggle, camera bob/shake sliders, clean audio limiter.
