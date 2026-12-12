@@ -97,3 +97,7 @@ The [original prototype plan](./PLAN.md) records the first milestone. The design
 | [01 · Product requirements](./docs/01_prd.md) | [04 · Metallurgy and smithing](./docs/04_metallurgy_and_smithing_system.md) |
 | [02 · Art and audio](./docs/02_art_and_audio_direction.md) | [05 · Workshop and toolcraft](./docs/05_workshop_building_and_crafting.md) |
 | [06 · Gameplay and progression](./docs/06_gameplay_loop_progression_and_originality.md) | [07 · Technical architecture](./docs/07_system_architecture_and_tech_spec.md) |
+
+## License
+
+Released under the [MIT License](./LICENSE).
