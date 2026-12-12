@@ -17,6 +17,14 @@ export const HUD_CSS = `
 }
 .ev-hud * { box-sizing: border-box; margin: 0; padding: 0; }
 
+.ev-hud .ev-anvil {
+  position: absolute; top: 4%; left: 50%; transform: translateX(-50%);
+  width: min(440px, 96%); padding: 12px 18px;
+  background: rgba(19,16,14,.88); border-top: 1px solid ${BRASS};
+  font: 12px/1.4 ${MONO}; text-align: center;
+}
+.ev-hud .ev-anvil div:first-child { color: ${BRASS}; font: 17px ${SERIF}; }
+.ev-hud .ev-anvil canvas { display: block; width: 100%; margin: 6px 0; }
 .ev-hud .ev-reticle {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: 4px; height: 4px; border-radius: 50%;

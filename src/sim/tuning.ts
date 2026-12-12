@@ -53,6 +53,8 @@ export const AIR = {
 } as const;
 
 export const HEARTH = {
+  // Effective heat capacity of the coals and surrounding masonry.
+  capacityJPerK: 6500,
   /** Fire takes this long to go from kindling to established (s). */
   fireGrowS: 3.5,
   /** Bed relaxation: it rises faster than it falls. */

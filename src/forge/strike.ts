@@ -6,11 +6,13 @@
  * and the slab length by exp(a e), where a is the hammer's elongation share (less once the station
  * nears its maximum length). The map has
  * determinant exp(-a e), so area * ds (station volume) is conserved exactly, and a linear map keeps
- * a convex outline convex with the same orientation.
+ * a convex outline convex with the same orientation. A separate translation pins the
+ * lower surface to its pre-impact height without changing the area or strain.
  */
 import type { BilletMaterialState, BilletShape, StrikeInput, StrikeResult } from '../contracts/billet';
 import { TEMP_K } from '../contracts/constants';
 import { N, R, at, minWidth, recentre, sectionArea, stationCentres } from './shape';
+import { press } from './patterns';
 import { FLOW, HAMMERS, STRIKE } from './tuning';
 
 /** Flow stress (Pa) at temperature `tempK`, docs/07 §3.2. */
@@ -88,6 +90,16 @@ function limitByThickness(section: Float32Array, i: number, nu: number, nv: numb
   return lo;
 }
 
+// Lowest projection relative to the section centre in the current hammer frame.
+function underside(section: Float32Array, i: number, nu: number, nv: number) {
+  let low = Infinity;
+  for (let j = 0; j < R; j++) {
+    const k = at(i, j);
+    low = Math.min(low, section[k]! * nu + section[k + 1]! * nv);
+  }
+  return low;
+}
+
 export function applyStrike(
   shape: BilletShape,
   state: BilletMaterialState,
@@ -140,11 +152,22 @@ export function applyStrike(
     // A station that is nearly fully drawn out takes the rest of the blow as sideways spread.
     const room = Math.max(0, Math.log(STRIKE.maxStationM / shape.ds[i]!));
     const share = Math.min(a, room / e);
-    e = limitByThickness(shape.section, i, nu, nv, e, share);
-    if (!(e > 1e-9)) continue;
+    const support = underside(shape.section, i, nu, nv);
     const volume = sectionArea(shape.section, i) * shape.ds[i]!;
-    mapSection(shape.section, i, nu, nv, e, share, shape.section, at(i, 0));
+    if (strike.pattern) {
+      if (cold || state.surfaceK[i]! < TEMP_K.plasticFloor) continue;
+      e = press(shape, strike.pattern, i, e);
+    } else {
+      e = limitByThickness(shape.section, i, nu, nv, e, share);
+      mapSection(shape.section, i, nu, nv, e, share, shape.section, at(i, 0));
+    }
+    if (!(e > 1e-9)) continue;
     recentre(shape.section, i);
+    // Keep the support point fixed along the blow axis. Lateral spread stays
+    // centred on the displaced material, including after a turn of the bar.
+    const shift = support - underside(shape.section, i, nu, nv);
+    shape.offset[2 * i]! += shift * nu;
+    shape.offset[2 * i + 1]! += shift * nv;
     // ds *= exp(a e) analytically; dividing the stored volume by the stored area instead keeps
     // float32 rounding from drifting the volume over many blows.
     shape.ds[i] = volume / sectionArea(shape.section, i);

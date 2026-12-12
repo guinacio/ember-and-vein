@@ -14,6 +14,8 @@ export interface BilletShape {
    * length = BILLET.stations * BILLET.radial * 2, indexed [(station * radial + j) * 2 + (0:u | 1:v)]
    */
   section: Float32Array;
+  /** Cross-section centres relative to the tong axis, packed (u, v) in metres. */
+  offset: Float32Array;
 }
 
 export interface StockDims {
@@ -33,16 +35,19 @@ export interface BilletGeometrySummary {
 
 export type HammerKind = 'face' | 'peen';
 
+export type Pattern = 'Spatula' | 'Paddle' | 'Knife' | 'Short sword';
+
 export interface StrikeInput {
   /** Hit position, metres along the bar from the tang end. */
   atM: number;
   /**
    * Billet roll about its long axis (rad). The renderer applies mesh.rotation.x = rollRad.
-   * The blow compresses the cross-section axis (u, v) = (-sin roll, cos roll), from both faces.
+   * The blow compresses the cross-section axis (u, v) = (-sin roll, cos roll), with the lower face supported.
    */
   rollRad: number;
   energyJ: number;
   hammer: HammerKind;
+  pattern?: Pattern;
 }
 
 /** Per-station state a blow depends on. Arrays of length BILLET.stations. */

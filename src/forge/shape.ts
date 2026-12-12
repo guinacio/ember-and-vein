@@ -39,7 +39,7 @@ export function createStock(dims: StockDims): BilletShape {
       }
     }
   }
-  return { ds, section };
+  return { ds, section, offset: new Float32Array(N * 2) };
 }
 
 /** Signed (shoelace) area of a station's outline; positive for CCW. */
@@ -65,7 +65,7 @@ export function sectionPerimeter(section: Float32Array, station: number): number
   return sum;
 }
 
-/** Moves a station's outline so its area centroid sits on the spine (0, 0). */
+/** Moves a station's outline so its area centroid sits at its local origin (0, 0). */
 export function recentre(section: Float32Array, station: number): void {
   const base = at(station, 0);
   let a2 = 0;

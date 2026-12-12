@@ -86,7 +86,10 @@ export function createEffects(parent: Object3D, steamOrigin: { x: number; y: num
       const r = Math.sqrt(rng()) * 0.15;
       const a = rng() * Math.PI * 2;
       const i = flames.spawn(fire.x + Math.cos(a) * r, fire.y - 0.01, fire.z + Math.sin(a) * r * 0.8, 0, 0.35 + rng() * 0.35 + air * 0.6, 0, 0.25 + rng() * 0.3);
-      if (i >= 0) flames.a[i] = 1 - r / 0.16;
+      if (i >= 0) {
+        flames.a[i] = 1 - r / 0.16;
+        flames.b[i] = rng() * Math.PI * 2;
+      }
     }
     for (let i = 0; i < flames.count; ) {
       flames.age[i]! += d;
@@ -98,13 +101,20 @@ export function createEffects(parent: Object3D, steamOrigin: { x: number; y: num
       }
       const p = flames.pos;
       const v = flames.vel;
+      // Shared rising plume with individual eddies. Narrow as the gas cools.
+      const phase = t * 8 - age * 12 + flames.b[i]!;
+      const drift = .09 * Math.sin(t * 4.3) + .14 * Math.sin(phase);
+      const vx = drift - (p[i * 3]! - fire.x) * (1 + air);
+      const vz = .12 * Math.cos(phase) - (p[i * 3 + 2]! - fire.z) * 1.5;
+      v[i * 3 + 1]! += (air * 1.4 + heat * .6) * d;
       p[i * 3 + 1]! += v[i * 3 + 1]! * d;
-      p[i * 3]! += Math.sin(t * 9 + i) * 0.04 * d;
+      p[i * 3]! += vx * d;
+      p[i * 3 + 2]! += vz * d;
       const k = age / life;
       blackbodyRGB(Math.max(900, bedK + 120) * (1 - 0.25 * k), c);
       const a = Math.sin(Math.PI * k) * 0.16 * (0.5 + 0.5 * flames.a[i]!) * fire01;
       const len = 0.06 + 0.1 * (1 - k) + air * 0.06;
-      flames.setVisual(i, 0, -len, 0, c.r * 0.7, c.g * 0.6, c.b * 0.5, a, 0.022 * (1 - 0.5 * k) + 0.008);
+      flames.setVisual(i, -vx * .18, -len, -vz * .18, c.r * 0.7, c.g * 0.6, c.b * 0.5, a, 0.038 * (1 - 0.85 * k) + 0.005);
       i++;
     }
     flames.commit();

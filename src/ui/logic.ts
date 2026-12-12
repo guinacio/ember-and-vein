@@ -49,7 +49,9 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
   {
     heading: 'At the anvil',
     controls: [
-      ['Mouse', 'aim'],
+      ['Mouse', 'aim · hold Shift for precision'],
+      ['1 / 2 / 3', 'light / medium / full power limit'],
+      ['P', 'cycle patterns and freehand'],
       ['Hold left mouse', 'wind up; release to strike'],
       ['Q or scroll', 'turn the bar a quarter'],
       ['Right click', 'switch hammer face / cross-peen'],

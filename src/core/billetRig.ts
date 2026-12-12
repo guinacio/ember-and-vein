@@ -25,6 +25,10 @@ export function createBilletRig(world: SmithyWorld) {
   const roll = new THREE.Group();
   roll.add(view.mesh, world.tongs);
   root.add(roll);
+  // Approximate the glowing surface by a light at its radiance-weighted centre.
+  const spill = new THREE.PointLight(0xff5720, 0, 1.65, 2);
+  spill.name = 'billet:spill';
+  root.add(spill);
   world.scene.add(root);
 
   const changed = () => {
@@ -34,15 +38,19 @@ export function createBilletRig(world: SmithyWorld) {
 
   /** Extent of one station along the rolled "up" axis: y = v cos(roll) - u sin(roll). */
   const extent = (station: number, rollRad: number) => {
+    const u = shape.offset[2 * station]!;
+    const v = shape.offset[2 * station + 1]!;
+    const cos = Math.cos(rollRad);
+    const sin = Math.sin(rollRad);
     let min = Infinity;
     let max = -Infinity;
     for (let j = 0; j < BILLET.radial; j++) {
       const k = (station * BILLET.radial + j) * 2;
-      const y = shape.section[k + 1]! * Math.cos(rollRad) - shape.section[k]! * Math.sin(rollRad);
+      const y = (shape.section[k + 1]! + v) * cos - (shape.section[k]! + u) * sin;
       min = Math.min(min, y);
       max = Math.max(max, y);
     }
-    return { min, max };
+    return { min, max, lateral: u * cos + v * sin };
   };
 
   const stationAt = (atM: number) => {
@@ -55,6 +63,8 @@ export function createBilletRig(world: SmithyWorld) {
   };
 
   return {
+    stationAt,
+    extent,
     mesh: view.mesh,
     shape: () => shape,
     summary: () => forge.summarize(shape),
@@ -62,6 +72,7 @@ export function createBilletRig(world: SmithyWorld) {
     volumeM3: () => forge.volumeM3(shape),
 
     reset() {
+      spill.intensity = 0;
       shape = forge.createStock(STOCK);
       changed();
       // The old bar's glow must not carry over while the worker catches up.
@@ -78,7 +89,8 @@ export function createBilletRig(world: SmithyWorld) {
     /** World point on top of the bar, for the hammer to land on. Assumes it is on the anvil. */
     surfacePoint(atM: number, rollRad: number, target: THREE.Vector3): THREE.Vector3 {
       root.updateMatrixWorld();
-      return root.localToWorld(target.set(atM, extent(stationAt(atM), rollRad).max, 0));
+      const { max, lateral } = extent(stationAt(atM), rollRad);
+      return root.localToWorld(target.set(atM, max, lateral));
     },
 
     place(location: BilletLocation, camera: THREE.Camera, rollRad: number) {
@@ -96,13 +108,28 @@ export function createBilletRig(world: SmithyWorld) {
       if (location === 'anvil') {
         // Rest the lowest part of the bar that lies over the face on the face.
         let lowest = 0;
-        const first = Math.floor(BILLET.stations * IMMERSION_FROM.anvil);
+        const first = stationAt(forge.lengthM(shape) * IMMERSION_FROM.anvil);
         for (let i = first; i < BILLET.stations; i++) lowest = Math.min(lowest, extent(i, rollRad).min);
         root.position.y -= lowest;
       }
     },
 
     showHeat(snapshot: SimSnapshot) {
+      let x = 0, flux = 0, moment = 0, temperature = 0;
+      for (let i = 0; i < BILLET.stations; i++) {
+        const ds = shape.ds[i]!;
+        const heat = Math.max(0, (snapshot.surfaceK[i]! - TEMP_K.faintRed) / 700);
+        const weight = ds * heat ** 4 * (1 - .45 * snapshot.scale01[i]!);
+        flux += weight;
+        moment += weight * (x + ds / 2);
+        temperature += weight * heat;
+        x += ds;
+      }
+      spill.intensity = Math.min(.16, flux * .42);
+      if (flux > 0) {
+        spill.position.set(moment / flux, .035, 0);
+        spill.color.setRGB(1, .035 + .18 * temperature / flux, .028 * temperature / flux);
+      }
       const damage = snapshot.crack.map((crack, i) => Math.max(crack, snapshot.burn[i]!));
       view.setHeat(snapshot.surfaceK, snapshot.scale01, damage);
     },

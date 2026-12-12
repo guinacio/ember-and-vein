@@ -7,7 +7,7 @@ import { anyBurning, applyStrikeDamage, stepDamage } from './damage';
 import { buildGeometry, coverage } from './geometry';
 import { createHearth, setAirflow, stepHearth, type HearthState } from './hearth';
 import { createScratch, stepThermal, type ThermalScratch } from './thermal';
-import { WATER } from './tuning';
+import { HEARTH, WATER } from './tuning';
 
 const AT_REST: Placement = { medium: 'air', from01: 0, to01: 1, airSpeed: 0 };
 
@@ -68,6 +68,7 @@ export class SimEngine implements SimCore {
       hearth: this.hearth,
     };
     const steamW = stepThermal(this.bar, env, this.scratch, dt);
+    this.hearth.bedK -= this.scratch.bedW * dt / HEARTH.capacityJPerK;
     stepDamage(this.bar, this.placement.medium, this.coverage, this.hearth.flow01, dt);
 
     const target = steamW > 0 ? 1 - Math.exp(-steamW / WATER.boilRefW) : 0;

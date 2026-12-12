@@ -39,6 +39,23 @@ Open the address Vite prints and click to enter.
    right click for the cross-peen.
 5. Quench it in the tub. `R` fetches a fresh bar, `F3` shows the numbers, `Esc` pauses.
 
+### Working at the anvil
+
+Hold the left button to build power and release to strike. A tap delivers 15 J in game.
+Use `1`, `2`, or `3` to cap a swing at 30, 60, or 90 J. The panel shows the current
+or last hit beside the selected limit. Hold Shift while aiming for finer movement.
+
+Press `P` to cycle through Spatula, Paddle, Knife, Short sword, and Freehand.
+The coloured strip shows the current profile and heat along the bar. The white tick
+marks the aim point. Rotate the bar to see the other dimension. The side view shows the struck face above the supported face.
+A brass line marks the target upper surface and the fit score accounts for both dimensions.
+
+Patterns are a game assist. A virtual die moves only the hot material around each hit
+toward a stylised silhouette. A pattern is ready for the tub at 94% fit. Switching
+patterns keeps your work. Freehand uses the selected hammer face and bar rotation
+to determine how the metal spreads. The result is a shaped bar without separate
+handles or assembly.
+
 ## Development
 
 | Command | What it does |

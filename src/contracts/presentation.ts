@@ -12,7 +12,20 @@ export interface AudioApi {
   setQuench(boil01: number): void;
 }
 
+export interface AnvilReadout {
+  name: string;
+  stats: string;
+  aim: number;
+  top: number[];
+  bottom: number[];
+  target: number[];
+  heat: Float32Array;
+  edges: number[];
+  power: number;
+}
+
 export interface Hud {
+  setAnvil(data: AnvilReadout | null): void;
   /** Short chalk prompt near the reticle, or null to hide. */
   setPrompt(text: string | null): void;
   /** Reticle opens into a ring over something interactive. */

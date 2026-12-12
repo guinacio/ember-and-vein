@@ -15,6 +15,7 @@ export interface HammerState {
   /** Seconds spent in the current phase. */
   t: number;
   charge01: number;
+  limit01: number;
   kind: HammerKind;
   /** Bar rotation in quarter turns. */
   quarterTurns: number;
@@ -26,6 +27,7 @@ export const newHammer = (barLengthM: number): HammerState => ({
   phase: 'ready',
   t: 0,
   charge01: 0,
+  limit01: 1,
   kind: 'face',
   quarterTurns: 0,
   aimM: barLengthM * 0.85,
@@ -63,7 +65,7 @@ export const tickHammer = (state: HammerState, dtS: number, atAnvil: boolean): R
 export function stepHammer(state: HammerState, dtS: number): { state: HammerState; impact: { energyJ: number; energy01: number } | null } {
   const t = state.t + dtS;
   if (state.phase === 'windup') {
-    return { state: { ...state, t, charge01: Math.min(1, t / HAMMERING.windUpS) }, impact: null };
+    return { state: { ...state, t, charge01: Math.min(state.limit01, t / HAMMERING.windUpS) }, impact: null };
   }
   if (state.phase === 'down' && t >= HAMMERING.downswingS) {
     const energy01 = state.charge01;

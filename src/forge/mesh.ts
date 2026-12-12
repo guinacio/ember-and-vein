@@ -72,6 +72,8 @@ export function createMeshBuffers(): BilletMeshBuffers {
 }
 
 // Scratch, reused across calls.
+// Absolute outlines feed both the vertices and the longitudinal normal differences.
+const section = new Float32Array(N * R * 2);
 const ringX = new Float64Array(RINGS);
 /** Area-weighted normal of each side quad between ring g and g+1, face e: [(g * R + e) * 3]. */
 const quadN = new Float64Array((RINGS - 1) * R * 3);
@@ -85,11 +87,16 @@ function setVec(arr: Float32Array, v: number, x: number, y: number, z: number): 
 }
 
 export function writeMesh(shape: BilletShape, buffers: BilletMeshBuffers): void {
-  const { ds, section } = shape;
+  const { ds, offset } = shape;
   const { positions, normals } = buffers;
 
   let x = 0;
   for (let i = 0; i < N; i++) {
+    for (let j = 0; j < R; j++) {
+      const k = at(i, j);
+      section[k] = shape.section[k]! + offset[2 * i]!;
+      section[k + 1] = shape.section[k + 1]! + offset[2 * i + 1]!;
+    }
     ringX[i + 1] = x + ds[i]! / 2;
     x += ds[i]!;
   }
@@ -199,7 +206,8 @@ export function writeMesh(shape: BilletShape, buffers: BilletMeshBuffers): void 
     const rx = ringX[capRing[c]]!;
     const base = at(ringStation(capRing[c]), 0);
     const nx = c === 0 ? -1 : 1;
-    setVec(positions, start, rx, 0, 0);
+    const centre = ringStation(capRing[c]) * 2;
+    setVec(positions, start, rx, offset[centre + 1]!, offset[centre]!);
     setVec(normals, start, nx, 0, 0);
     for (let j = 0; j < R; j++) {
       setVec(positions, start + 1 + j, rx, section[base + j * 2 + 1]!, section[base + j * 2]!);

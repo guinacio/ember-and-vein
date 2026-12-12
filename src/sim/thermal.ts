@@ -23,6 +23,7 @@ export interface ThermalEnvironment {
 }
 
 export interface ThermalScratch {
+  bedW: number;
   sNum: Float64Array;
   sDen: Float64Array;
   cNum: Float64Array;
@@ -30,7 +31,7 @@ export interface ThermalScratch {
 }
 
 export function createScratch(n: number): ThermalScratch {
-  return { sNum: new Float64Array(n), sDen: new Float64Array(n), cNum: new Float64Array(n), cDen: new Float64Array(n) };
+  return { bedW: 0, sNum: new Float64Array(n), sDen: new Float64Array(n), cNum: new Float64Array(n), cDen: new Float64Array(n) };
 }
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -79,6 +80,7 @@ function addBoundary(bar: BarState, env: ThermalEnvironment, i: number, s: Therm
         const tb = env.hearth.bedK;
         medArea = w * total;
         const G = HEARTH.transferGain * (bedContactH(env.hearth) + radiationG(bedEmissivity(eps), ts, tb)) * medArea;
+        s.bedW += G * (tb - ts);
         num += G * tb;
         den += G;
         break;
@@ -124,6 +126,7 @@ function gatherConductances(bar: BarState, env: ThermalEnvironment, s: ThermalSc
   const fS = SHELLS.surfaceMassFraction;
   const ts = bar.surfaceK;
   const tc = bar.coreK;
+  s.bedW = 0;
   s.sNum.fill(0);
   s.sDen.fill(0);
   s.cNum.fill(0);
@@ -183,9 +186,11 @@ export function stepThermal(bar: BarState, env: ThermalEnvironment, s: ThermalSc
   const h = dt / steps;
   const g = bar.geometry;
   const fS = SHELLS.surfaceMassFraction;
+  let bedEnergy = 0;
   let steamEnergy = 0;
   for (let k = 0; k < steps; k++) {
     steamEnergy += gatherConductances(bar, env, s, false) * h;
+    bedEnergy += s.bedW * h;
     for (let i = 0; i < g.n; i++) {
       const ts = bar.surfaceK[i]!;
       const tc = bar.coreK[i]!;
@@ -201,6 +206,7 @@ export function stepThermal(bar: BarState, env: ThermalEnvironment, s: ThermalSc
       }
     }
   }
+  s.bedW = bedEnergy / dt;
   return steamEnergy / dt;
 }
 

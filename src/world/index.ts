@@ -78,7 +78,7 @@ function toolGroup(name: string, mats: SmithyMaterials, build: (out: ToolParts) 
       const tile = TILES[k] ?? [0.3, 0.3];
       boxUV(geo, tile[0], tile[1]);
       const n = geo.getAttribute('position').count;
-      const tint = new Color(k === 'timber' ? 0xb8a690 : k === 'iron' ? 0x5a5450 : 0xffffff);
+      const tint = new Color(k === 'timber' ? 0xb8a690 : k === 'iron' ? 0xd2caca : 0xffffff);
       const col = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) col.set([tint.r, tint.g, tint.b], i * 3);
       geo.setAttribute('color', new BufferAttribute(col, 3));
@@ -98,7 +98,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
   scene.name = 'smithy';
   scene.fog = new Fog(new Color(0x1a2130), 25, 260);
   scene.environment = createEnvironment();
-  scene.environmentIntensity = 0.5;
+  scene.environmentIntensity = 1.1;
 
   const textures = smithyTextures(ROOM);
   const surface = createSurfaceUniforms();
@@ -211,7 +211,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
         n.offset.y = (n.offset.y + dtS * (0.004 + 0.04 * s.boil01)) % 1;
       }
       mats.water.normalScale.setScalar(0.2 + 0.8 * s.boil01);
-      scene.environmentIntensity = 0.5 + 0.3 * Math.min(1, power);
+      scene.environmentIntensity = 1.1 + 0.3 * Math.min(1, power);
     },
     burstSparks(at: Vector3, count: number, tempK: number) {
       effects.burstSparks(at, count, tempK);

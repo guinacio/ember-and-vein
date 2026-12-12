@@ -94,7 +94,7 @@ float fissure = vDamage * (1.0 - smoothstep(0.02, 0.09, cellD.y - cellD.x));
 float grain = ev_vnoise(vBilletPos * 900.0);
 // Cold look: dark blue-black scale over grey bare steel, dull where damaged.
 // Kept dark and a little blue: bright metal picks up the firelight and reads as heat.
-vec3 bareSteel = vec3(0.05, 0.053, 0.062) * mix(0.85, 1.1, flake);
+vec3 bareSteel = vec3(0.135, 0.145, 0.16) * mix(0.85, 1.1, flake);
 vec3 scaleCol = vec3(0.022, 0.022, 0.026) * mix(0.7, 1.3, cellA.z);
 diffuseColor.rgb = mix(bareSteel, scaleCol, scaleCover);
 diffuseColor.rgb *= 1.0 - 0.85 * fissure;
@@ -104,12 +104,12 @@ float evHeight = scaleCover * 0.6 + flake * 0.15 - fissure;`,
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-roughnessFactor = mix(0.55, 0.78, scaleCover) + 0.15 * fissure + 0.1 * vDamage;`,
+roughnessFactor = mix(0.29 + grain * 0.12, 0.78, scaleCover) + 0.15 * fissure + 0.1 * vDamage;`,
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-metalnessFactor = mix(0.65, 0.2, scaleCover) * (1.0 - 0.5 * fissure);`,
+metalnessFactor = mix(0.86, 0.2, scaleCover) * (1.0 - 0.5 * fissure);`,
       )
       .replace(
         '#include <normal_fragment_maps>',

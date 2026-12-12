@@ -52,7 +52,7 @@ export function createDuskLights(parent: Object3D): DuskLights {
   sun.shadow.radius = 4;
 
   // Cool sky spill just inside the doorway, falling across the floor.
-  const doorFill = new SpotLight(0x8aa4c8, 7, 7, 0.95, 1, 2);
+  const doorFill = new SpotLight(0x9cb9dc, 19, 7, 0.95, 1, 2);
   doorFill.name = 'sky:door';
   doorFill.position.set((DOOR.minX + DOOR.maxX) / 2, DOOR.topY - 0.1, ROOM.maxZ + 0.6);
   doorFill.target.position.set(0.2, 0, 0.0);
@@ -71,9 +71,9 @@ export function createEnvironment(): DataTexture {
   const W = 64;
   const H = 32;
   const data = new Uint16Array(W * H * 4);
-  const sky = new Color(0x5a6e8c).multiplyScalar(0.5);
-  const stone = new Color(0x2a2622).multiplyScalar(0.4);
-  const warm = new Color(0xff8a3d).multiplyScalar(0.6);
+  const sky = new Color(0x92add4).multiplyScalar(1.6);
+  const stone = new Color(0x413e3d).multiplyScalar(0.55);
+  const warm = new Color(0xff8a3d).multiplyScalar(0.12);
   const floor = new Color(0x231d18).multiplyScalar(0.25);
   const dir = new Vector3();
   const c = new Color();
@@ -83,8 +83,8 @@ export function createEnvironment(): DataTexture {
       const v = (y + 0.5) / H;
       const phi = u * Math.PI * 2;
       const theta = v * Math.PI;
-      // three's equirect: +Y up at v = 0
-      dir.set(-Math.cos(phi) * Math.sin(theta), Math.cos(theta), Math.sin(phi) * Math.sin(theta));
+      // With flipY off, three samples +Y at v = 1.
+      dir.set(-Math.cos(phi) * Math.sin(theta), -Math.cos(theta), -Math.sin(phi) * Math.sin(theta));
       c.copy(dir.y < 0 ? floor : stone);
       const door = Math.max(0, dir.dot(new Vector3(0.35, 0.15, 0.93).normalize()));
       c.lerp(sky, Math.pow(door, 10) * 0.9);

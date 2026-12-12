@@ -455,7 +455,7 @@ export function smithyTextures(room: { minX: number; maxX: number; minZ: number;
     floor: floor(room.minX, room.maxX, room.minZ, room.maxZ),
     timber: timber(),
     leather: noiseSet('leather', 256, 0x6a4329, { freq: 6, contrast: 0.5, roughness: [0.55, 0.85], bump: 60, wrinkle: 0.004, seed: 401 }),
-    iron: noiseSet('iron', 256, 0x45403c, { freq: 5, contrast: 0.6, roughness: [0.45, 0.85], bump: 40, dimple: 0.003, seed: 501 }),
+    iron: noiseSet('iron', 256, 0xa6a4a0, { freq: 5, contrast: 0.6, roughness: [0.45, 0.85], bump: 40, dimple: 0.003, seed: 501 }),
     hessian: noiseSet('hessian', 256, 0x8a7656, { freq: 32, contrast: 0.35, roughness: [0.85, 1.0], bump: 50, seed: 601, stretch: 1 }),
     ground: noiseSet('ground', 256, 0x4a4e34, { freq: 8, contrast: 0.7, roughness: [0.85, 1.0], bump: 30, seed: 701 }),
     water: waterNormals(),

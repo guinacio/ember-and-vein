@@ -48,7 +48,7 @@ function checkMesh(shape: BilletShape, buf: BilletMeshBuffers): void {
   expect(minX).toBe(0);
   expect(maxX).toBeCloseTo(forge.lengthM(shape), 6);
 
-  // Outward winding: for a convex section, each face normal points away from the spine
+  // Outward winding: for a convex section, each face normal points away from the displaced local centre
   // (side faces) or out of the end (caps). Vertex normals agree with their faces.
   const L = forge.lengthM(shape);
   for (let t = 0; t < buf.indices.length; t += 3) {
@@ -64,7 +64,12 @@ function checkMesh(shape: BilletShape, buf: BilletMeshBuffers): void {
     if (isCap) {
       expect(Math.sign(fn[0]!)).toBe(cx < L / 2 ? -1 : 1);
     } else {
-      expect(fn[1]! * cy + fn[2]! * cz).toBeGreaterThan(0);
+      const centre = (axis: number) => (
+        shape.offset[2 * buf.vertexStation[ia]! + axis]! +
+        shape.offset[2 * buf.vertexStation[ib]! + axis]! +
+        shape.offset[2 * buf.vertexStation[ic]! + axis]!
+      ) / 3;
+      expect(fn[1]! * (cy - centre(1)) + fn[2]! * (cz - centre(0))).toBeGreaterThan(0);
     }
     for (const i of [ia, ib, ic]) {
       const n = vec(buf.normals, i);
@@ -127,5 +132,58 @@ describe('forge mesh', () => {
       expect(px).toBeGreaterThanOrEqual(lo - 1e-6);
       expect(px).toBeLessThanOrEqual(hi + 1e-6);
     }
+  });
+});
+
+describe('one-sided impacts', () => {
+  // Read back the actual rendered ring, including the displaced centre.
+  function bounds(shape: BilletShape, station: number, roll: number) {
+    const mesh = forge.createMeshBuffers();
+    forge.writeMesh(shape, mesh);
+    const heights: number[] = [];
+    mesh.vertexStation.forEach((s, vertex) => {
+      if (s !== station) return;
+      const [, y, z] = vec(mesh.positions, vertex);
+      heights.push(y * Math.cos(roll) - z * Math.sin(roll));
+    });
+    return { low: Math.min(...heights), high: Math.max(...heights) };
+  }
+
+  it.each([0, Math.PI / 2, Math.PI, -Math.PI / 2, .37])('pins the supported face at roll %f', (rollRad) => {
+    const bar = forge.createStock(STOCK);
+    const volume = forge.volumeM3(bar);
+    const before = bounds(bar, 38, rollRad);
+    for (let blow = 0; blow < 3; blow++) {
+      forge.applyStrike(bar, hotState(), { atM: .24, rollRad, energyJ: 90, hammer: 'face' }, STOCK.carbonPct);
+    }
+    const after = bounds(bar, 38, rollRad);
+    expect(after.low).toBeCloseTo(before.low, 8);
+    expect(after.high).toBeLessThan(before.high - .001);
+    expect(forge.volumeM3(bar) / volume).toBeCloseTo(1, 6);
+    expect(bounds(bar, 0, rollRad)).toEqual(before);
+  });
+
+  it('preserves the first dent when the opposite face is struck after a flip', () => {
+    const bar = forge.createStock(STOCK);
+    const hit = (rollRad: number) => forge.applyStrike(bar, hotState(),
+      { atM: .24, rollRad, energyJ: 90, hammer: 'peen' }, STOCK.carbonPct);
+    hit(0);
+    const first = bounds(bar, 38, 0);
+    hit(Math.PI);
+    const second = bounds(bar, 38, 0);
+    expect(first.high).toBeLessThan(STOCK.thicknessM / 2);
+    expect(second.high).toBeCloseTo(first.high, 8);
+    expect(second.low).toBeGreaterThan(first.low);
+  });
+
+  it('keeps the underside of a guided pattern in place at the end cap', () => {
+    const bar = forge.createStock(STOCK);
+    const before = bounds(bar, N - 1, 0);
+    forge.applyStrike(bar, hotState(), {
+      atM: .30, rollRad: 0, energyJ: 90, hammer: 'face', pattern: 'Spatula',
+    }, STOCK.carbonPct);
+    const after = bounds(bar, N - 1, 0);
+    expect(after.low).toBeCloseTo(before.low, 8);
+    expect(after.high).toBeLessThan(before.high);
   });
 });

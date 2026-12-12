@@ -139,3 +139,23 @@ test('cold hearth to glowing taper', async ({ page }, info) => {
   expect(end.drawCalls).toBeLessThanOrEqual(220);
   expect(errors).toEqual([]);
 });
+
+test('pattern selection and repeatable light blow', async ({ page }, info) => {
+  await page.goto('/');
+  await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
+  await page.mouse.click(800, 450);
+  await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());
+  await use(page, 'rack', { location: 'held' });
+  await use(page, 'anvil', { location: 'anvil' });
+  await page.keyboard.press('p');
+  await page.keyboard.press('1');
+  const panel = page.locator('.ev-anvil');
+  await expect(panel).toContainText('Spatula');
+  await page.mouse.down();
+  await expect(panel).toContainText('30 / 30 J');
+  await page.mouse.up();
+  await expect.poll(async () => (await state(page)).swing).toBe('ready');
+  await expect(panel).toContainText('30 / 30 J');
+  await expect(panel).toContainText('Too cold');
+  await page.screenshot({ path: info.outputPath('pattern.png') });
+});

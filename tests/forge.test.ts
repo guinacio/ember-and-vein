@@ -304,7 +304,7 @@ describe('a heavily drawn bar', () => {
     for (let step = 0; step <= 200; step++) {
       for (const hammer of ['face', 'peen'] as const) {
         const moved = [0, Math.PI / 2].some((rollRad) => {
-          const copy = { ds: shape.ds.slice(), section: shape.section.slice() };
+          const copy = { ds: shape.ds.slice(), offset: shape.offset.slice(), section: shape.section.slice() };
           const atM = (length * step) / 200;
           return forge.applyStrike(copy, hot, { atM, rollRad, energyJ: 90, hammer }, STOCK.carbonPct).peakStrain > 0;
         });
