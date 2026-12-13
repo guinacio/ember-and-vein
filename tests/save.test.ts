@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { BilletMaterialState } from '../src/contracts/billet';
 import { BILLET, STOCK } from '../src/contracts/constants';
 import { SAVE_VERSION, type SaveGame, type SaveStore } from '../src/contracts/save';
-import { createAutosave, createIndexedDbSaves, createMemorySaves, loadWithin } from '../src/core/save';
+import { beginLoad, createAutosave, createIndexedDbSaves, createMemorySaves, loadWithin } from '../src/core/save';
 import { createWorkpieceStore, newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { planCut } from '../src/forge/cut';
@@ -264,6 +264,17 @@ describe('loadWithin', () => {
     const loaded = await loadWithin(throwing, 20);
     expect(loaded.game).toBeNull();
     expect(loaded.writable()).toBe(false);
+  });
+
+  // Regression: under load, decoding textures on the main thread used up the whole deadline, so a healthy
+  // store timed out and the game started fresh with saving switched off.
+  it('starts the deadline at within, so time spent before it does not count', async () => {
+    const game = freshGame();
+    const load = beginLoad(store(() => after(40).then(() => game)));
+    await after(80); // the textures
+    const loaded = await load.within(5);
+    expect(loaded.game).toBe(game);
+    expect(loaded.writable()).toBe(true);
   });
 
   it('turns saving on after a timeout only if the late load finds the store empty', async () => {
