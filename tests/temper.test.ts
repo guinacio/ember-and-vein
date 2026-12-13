@@ -81,6 +81,14 @@ describe('the plate reading', () => {
     expect(plateTail({ bright01: 1, oxide01: 0.02, plateK: 313.15 })).toBe('no colour yet · plate 40 °C');
   });
 
+  // Regression (GPU harness, 2026-12-13): a strip ground on a bar still at 517 °C ran past blue on the plate, and
+  // the tail said "no colour yet", telling the player to wait for a colour that cannot come back.
+  it('says the colours have run once the film is past grey-blue, not that none has come yet', () => {
+    expect(plateTail({ bright01: 1, oxide01: FILM_GONE, plateK: 547.15 })).toBe('past blue: the colours have run · plate 274 °C');
+    expect(plateTail({ bright01: 1, oxide01: 1.4, plateK: 547.15 })).toMatch(/^past blue/);
+    expect(plateTail({ bright01: 1, oxide01: FILM_FROM, plateK: 547.15 })).toMatch(/^no colour yet/);
+  });
+
   it('counts a plate as warm only well above ambient', () => {
     const scaled = { bright01: 0, oxide01: 0.2 };
     expect(scaledAtPlate({ ...scaled, plateK: TEMP_K.ambient + 5 })).toBe(false);

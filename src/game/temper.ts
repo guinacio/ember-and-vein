@@ -84,8 +84,11 @@ export function scaledAtPlate(reading: PlateReading): boolean {
 export const SCALED_OVER_REMARK =
   'The working end is scaled over: no colour will show. Stone or grind a strip bright first.';
 
+/** What the tail says once the film has grown past grey-blue: waiting will not bring a colour back. */
+export const COLOURS_RUN = 'past blue: the colours have run';
+
 /** The tail of the plate prompt for a bright strip: its colour and the plate's heat, e.g. `golden straw · plate 240 °C`. */
 export function plateTail(reading: PlateReading): string {
-  const name = colourName(reading.oxide01) ?? 'no colour yet';
+  const name = colourName(reading.oxide01) ?? (reading.oxide01 >= FILM_GONE ? COLOURS_RUN : 'no colour yet');
   return `${name} · plate ${Math.round(reading.plateK - 273.15)} °C`;
 }
