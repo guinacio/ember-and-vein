@@ -93,6 +93,20 @@ Recommendation: **S1**, with the contract change recorded below. Fallback withou
 
 **Decided (Gui, 2026-12-13): S1.** The set-down bends only toward a finite gap (onto the anvil). A station over nothing (past an edge, off the horn's tip) stays lifted until M3 bends round an edge. No per-blow angle cap at first; add about 0.15 rad only if the kink looks wrong on screen. The one remaining true "lifted" case (rests only toward the free end, held up by the tongs or the tilt) keeps zero energy and says how to lower the tongs (right mouse).
 
+**S1 as built (approved by the lead, 2026-12-13).** Two things differ from the sketch above.
+
+- **A carried station is set down only when that is cheap.** M1 already forged a station hovering up to 1 cm with every rest it has within 4 cm (bridged, overhung, and now its mirror, hung): the hammer's face carries it. Such a station is set down only when landing it costs 10 % of the blow or less (`SUPPORT.carriedShare` in `forge/tuning.ts`), all or nothing; otherwise the blow forges it where it hovers, exactly as in M1. A station that is not carried (deeper than 1 cm, or a rest further than 4 cm) is always set down first, as far as the blow's energy goes. The reason is the ordinary hit-and-turn draw, which leaves stout stock a few millimetres proud at every blow. Length gained over 14 heavy blows at 1200 K, a quarter turn between:
+
+  | Rule | Face | Peen |
+  | --- | --- | --- |
+  | M1 (no set-down) | ×1.130 | ×1.125 |
+  | Always set down (the literal rule) | ×1.075, 396 J bent | forges nothing with two quarter turns |
+  | As built (10 % share) | ×1.125, 25 J bent | ×1.123 |
+
+  A thin hot tip costs about a joule to land, so the playtest's turned-over tip is still set down by the first blow. `tests/bend.test.ts` pins both sides of the threshold.
+- **Carrying ends where forging does.** A station is carried only while it hovers no deeper than twice the thickness it has left to forge (its thickness along the blow less the 3 mm minimum; `SUPPORT.carriedDepth`). Deeper than that the blow could do little to it where it hangs, so it is set down first, whatever that takes. The browser test found why this is needed: a drawn tip turned over came half down with the first blow, then sat arched 8.4 mm up, 5.6 mm thick, between rests 6 mm and 25 mm away. Landing it took about 40 % of a blow, so every blow after was refused and only thinned the tip in the air: the same dead end in another place. With the line at 2 that tip comes down with the second blow, and the quarter-turn draws in the table are unchanged to four figures at 1000, 1200 and 1300 K over 14 and 40 blows. Draws with a half turn between blows change little (face ×1.098 unchanged, peen ×1.120 to ×1.099 at 1200 K). One band is left as M1 had it: stout stock hovering 7 to 10 mm between near rests is still forged where it hangs, at the small share of the blow that reaches that deep.
+- **Several hinges in one blow.** A blow keeps bending while energy is left and the aim is still off the anvil: a cantilever hinge until the bar first touches, then three-point hinges between the rests. `SUPPORT.maxHinges` (8) bounds it; 1 reproduces the prototype's one hinge per blow.
+
 ## Contract changes (frozen by the lead, all additive)
 
 | Contract | Change | For |
