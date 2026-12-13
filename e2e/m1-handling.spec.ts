@@ -85,9 +85,10 @@ async function slideZTo(page: Page, atLeast: number, fine = false) {
   await page.waitForTimeout(150);
 }
 
+/** Pushes the bar to the far end of the tongs hand's reach (z 0.1 m), clear of the anvil. */
 async function unsupported(page: Page) {
-  await slideZTo(page, 0.0999);
-  expect((await state(page)).bar.z).toBeGreaterThan(0.0999);
+  await slideZTo(page, 0.1);
+  expect((await state(page)).bar.z).toBeCloseTo(0.1, 9);
 }
 
 const placements: Record<string, (page: Page) => Promise<void>> = {
