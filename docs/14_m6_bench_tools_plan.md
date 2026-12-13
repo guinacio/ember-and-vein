@@ -32,7 +32,7 @@ The leg vise stands at the end of the workbench nearest the anvil. The piece is 
 | Wheel | Tilt the tool about the bar, 5° a notch (Shift: 1°). Shows as the tool's angle and on the section diagram. |
 | 1 | Hacksaw. |
 | 2 | File. Press again to switch between cross-filing and draw-filing. |
-| 3 | Brace drill (waits for the hole representation, below). |
+| 3 | Brace drill. Press again to change bits (5 mm tang hole, 3 mm pin hole). Drills across the bar along the turned piece's up face (see Holes). |
 | 4 | Whetstones. Press again for coarse → fine → strop. |
 | LMB, held then released | One stroke: the tool travels forward while held and cuts on the push, then returns when released. Steady full strokes cut best; holding at the end of the stroke does nothing. |
 | Shift + LMB | Bear down: more bite, same hardness limits. |
@@ -111,19 +111,21 @@ Pressing at the wheel converts power `μ · N · v` into heat: μ = 0.5, N = 25 
   - It exposes a `vFinish` varying, so the track that merges second can show temper colours only on filed, ground or polished metal (docs/11).
   - `billetRig` calls `setFinish` on `'shape'`, `'surface'` and `'replaced'` changes.
 
-## Holes (proposal for the lead)
+## Holes (approved by the lead, with amendments)
 
-Convex outlines cannot hold a hole, so a hole needs its own representation beside the shape on the `Workpiece` contract, which is the lead's. **Drilling waits for the lead's answer; everything else proceeds.** Proposal:
+Convex outlines cannot hold a hole, so a hole has its own representation beside the shape on the `Workpiece` contract (`contracts/workpiece.ts`):
 
 ```ts
+export const MAX_HOLES = 8;
+
 /** M6: a hole drilled across the piece. Convex outlines cannot hold one, so it lives beside the shape. */
 export interface Hole {
   /** The station holding the hole's centre, and where in that slab: 0 at its tang side, 1 at its tip side. */
   station: number;
   along01: number;
-  /** Drill axis in the section plane, as an angle in (u, v): π/2 drills through the thickness (v). */
+  /** Drilling direction in the section plane (u, v), from the entry face inward, in [0, 2π). */
   axisRad: number;
-  /** Offset of the axis from the station's centroid, perpendicular to the axis in the section plane (m). */
+  /** Offset of the axis from the station's centre, perpendicular to the axis in the section plane (m). */
   acrossM: number;
   diameterM: number;
   /** Depth drilled so far (m). Through once it reaches the section's extent along the axis. */
@@ -137,34 +139,44 @@ export interface Workpiece {
 }
 ```
 
-- **Following the shape.** Station plus fraction follows strikes for free, because a blow changes `ds` and never the station count. `remove` remaps holes through `source`: a hole whose station was cut away is dropped, and when a trim splits slabs the fraction is rescaled. The store owns this, next to `remapFinish`.
-- **Rules.** A hole needs a wall of at least 1.5 mm around it on every side in the section, and the drill bites only below 45 HRC like a file. A brace drill advances 0.4 mm per turn: holding LMB turns the brace, with the stroke rhythm. Tang holes are 5 mm and pin holes 3 mm (press `3` again to change bits).
-- **Heat and mass.** A 5 mm hole removes under 1 % of a station's mass, so the worker's geometry summary ignores it. Forging a drilled section hot leaves the hole round for now; M2's die squeeze can ovalise it later.
-- **Rendering.** The billet shader discards fragments inside up to four hole cylinders (uniforms in billet-local space, recomputed from station and fraction when the shape changes), and a short dark tube mesh per hole draws the bore.
-- **Saves.** `holes` rides in the piece. `parseSave` (M5's) would check it: an array of at most 8 holes with finite fields, `station` in range, and positive `diameterM`.
+The rules live in `game/holes.ts`:
+
+- **Following the material.** A blow changes `ds` and never the station count, so station plus fraction follows strikes for free. `remove` remaps holes by material position (`remapHoles`), next to `remapFinish` in the store:
+  - A trim or a saw cut maps each hole's position through `source` into the new slabs, so a hole in the tang stays within 0.1 mm of where it was when the tip is cut off.
+  - A hole whose slab was cut away, or cut through, is dropped.
+  - Bench removal recentres each section (`preservePosition`). The store compensates: `acrossM −= Δoffset · n̂`, so filing one face never moves a hole (within 1e-6 m).
+- **Drilling** (`planDrill`). The brace advances `DRILL_M_PER_TURN` = 0.4 mm per full push, scaled by the stroke rhythm, and bites only below 45 HRC, like a file. The drill direction is the turned piece's up face, inward.
+  - A hole needs a wall of `HOLE_WALL_M` = 1.5 mm to the outline and to either bar end, checked on every station it spans.
+  - At most `MAX_HOLES` holes. The drill, `parseHoles` and the shader share that constant.
+  - Drilling where a hole already is deepens it until it is through.
+- **Heat and mass.** A 5 mm hole removes under 1 % of a station's mass, so the sim ignores it. A hot blow leaves the hole round: it keeps its station and fraction, and its diameter does not change. M2's die squeeze can ovalise it later.
+- **Rendering.** `BilletView.setHoles(HoleView[])` (billet-local mesh space, computed by `holeView` from the shape). The billet shader discards fragments inside up to `MAX_HOLES` hole cylinders, and a back-faced tube per hole draws the bore.
+- **Saves.** `holes` rides in the piece with no version bump. `parseHoles` in `game/holes.ts` validates it and normalises `axisRad`; `parseSave` calls it once. Each hole needs finite fields, `station` in range, `along01` in [0, 1], and `diameterM` above 0 and at most 5 cm. A list longer than `MAX_HOLES` is rejected. M5 owns `save.ts` and is moving to v2; whichever track merges second keeps `holes` and `LOCATIONS` through the migration.
 - **M7** reads `holes` to check pin and tang-hole positions against the handle scales.
 
 ## Contract changes (all additive)
 
 | File | Change | Area |
 | --- | --- | --- |
-| `contracts/station.ts` | `StationId` += `vise`, `grindstone`. `StationEffect` += `surface` (reserved) and `friction` (`{ heatJ: Float32Array }`, forwarded to the sim) | reserved names; `friction` effect is M6's |
+| `contracts/station.ts` | `StationId` += `vise`, `grindstone`. `StationEffect` += `surface` (reserved), `friction` (`{ heatJ: Float32Array }`, forwarded to the sim) and `holes` (`{ holes: Hole[] }`, to the store) | reserved names; `friction` and `holes` effects are M6's |
 | `contracts/workpiece.ts` | `PieceLocation` += `vise`, `grindstone` | reserved |
-| `contracts/world.ts` | `InteractableId` += `vise`, `grindstone`. `BilletAnchorId` += `vise`, `grindstone`. `BilletView.setFinish`. `SmithyWorld.bench` (vise jaws, tools, grindstone wheel and trough, focus cameras) | reserved names; `SmithyWorld.bench` is M6's props |
+| `contracts/presentation.ts` | `BenchSound` | tool audio (M6) |
+| `contracts/world.ts` | `InteractableId` += `vise`, `grindstone`. `BilletAnchorId` += `vise`, `grindstone`. `BilletView.setFinish`, `BilletView.setHoles(HoleView[])` and `HoleView`. `BenchTool`, `BenchProps` and `SmithyWorld.bench` (vise jaws, tools, grindstone wheel and trough, focus cameras) | reserved names; `SmithyWorld.bench` is M6's props |
 | `contracts/billet.ts` | `BilletMeshBuffers.vertexEdge` | finish rendering (M6) |
 | `contracts/presentation.ts` | `AudioApi.setBench(...)`, a continuous tool sound per frame | tool audio (M6) |
-| `contracts/workpiece.ts` | `Hole`, `Workpiece.holes?` | **lead's call** (proposal above) |
+| `contracts/workpiece.ts` | `MAX_HOLES`, `Hole`, `Workpiece.holes?` | approved by the lead (Holes, above) |
 
 `InteractableId` `bench` stays reserved and unused in M6; M7's handle work is the natural owner.
 
 ### Shared files (small additive edits)
 
 - `game/session.ts`: place prompts for the vise and grindstone, and "in station focus, `E` takes the piece" for both. A `FOCUS_STATION` map from location to station, which the roam rule uses instead of `location === 'anvil'`.
-- `game/save.ts`: `LOCATIONS` lists `vise` and `grindstone` (forced by the type; the save's shape does not change).
+- `game/save.ts`: `LOCATIONS` lists `vise` and `grindstone` (forced by the type), and `validPiece` calls `parseHoles` once. The save version does not change.
 - `core/engine.ts`: register the two stations; start in the station of a saved location; pass the active station's focus camera to the camera rig; apply the heat-scaling rule; wire `setBench` audio.
 - `core/cameraRig.ts`: `update` takes the focus pose. It adopts a new one only while focused, so gliding out starts from the right place.
-- `core/stations/effects.ts`: apply `surface` and `friction`.
-- `core/billetRig.ts`: a new `mount(anchor, holdM, rollRad)` that places the bar with point `holdM` at a station's anchor; `setFinish` on store changes. `place` is untouched (M1 owns the bar pose).
+- `core/stations/effects.ts`: apply `surface`, `friction` and `holes`.
+- `core/billetRig.ts`: a new `mount(position, quaternion, rollRad)` that places the bar at a pose the bench controllers compute; `setFinish` and `setHoles` on store changes. `place` is untouched (M1 owns the bar pose).
+- `core/workpiece.ts`: `setFinish`, `setHoles`, and `remove` remaps holes.
 - `core/readouts.ts`: new keys only (`station`, the vise and grindstone debug state, finish counts, per-station surface temperatures).
 - `world/index.ts`: register the bench props, colliders, proxies and anchors. `world/props.ts`: remove the decorative leg-vise post that the real vise replaces.
 
@@ -180,9 +192,9 @@ From the `STATIONS` table in docs/09's HTML companion:
 
 - `tests/bench.test.ts` (forge): file and wheel strokes converge to the predicted plane, and the facet lies on it; the removed volume matches; hardness stops the file at 45 and the saw at 50; the edge-width limit holds per tool; `sever` keeps either end with exact volume bookkeeping and a correct `source`; slots mark the new facet as `FRESH_FACET` and leave `cutEdges` alone.
 - `tests/bench-stations.test.ts` (rules): the vise rule's tool choice, sliding, turning and tilting; a stroke only applies on the push; the work point stays out of the jaws; skating gives a remark and no removal; the saw severs once the kerf is through and keeps the clamped part; the grindstone's treadle rhythm, pressure, wet and dry heat, and trough. `stroke.ts` and `treadle.ts` directly.
-- `tests/workpiece.test.ts` additions: `setFinish`; the heat-scaling rule leaves tempering heats alone.
-- `tests/effects.test.ts` additions: `surface` reaches the store; `friction` reaches the sim.
-- `tests/sim-friction.test.ts` style: grinding heat on the band only, so the edge heats locally.
+- `tests/bench-store.test.ts`: `setFinish` and `setHoles` in the store; `surface`, `holes` and `friction` effects reach the store and the sim; `passEffects`; `heatPerStation`; the save accepts the new locations. The heat-scaling rule leaving tempering heats alone is in `bench-stations.test.ts`.
+- `tests/grind-heat.test.ts`: the grindstone rule's heat, through `heatPerStation` into the sim, warms only the band under the wheel; a wet wheel much less.
+- `tests/holes.test.ts`: drilling, walls, `MAX_HOLES`, remapping through trims, saw cuts and bench removal (a filed face leaves the hole within 1e-6 m), `holeView`, and `parseHoles`.
 - `tests/render.world.test.ts` additions: the bench props register anchors, proxies and colliders; `setFinish` maps finish to vertices through `vertexEdge`.
 - `e2e/m6-bench.spec.ts` on port 5206, from a fresh page (no `R` or RMB at the anvil): take stock to the vise; file a bevel and see volume fall and filed faces appear; saw through and see the bar get shorter; stone it; then take it to the grindstone, pedal, grind dry and see the band heat while the tang stays cool, and fill the trough and see the heating slow.
 
