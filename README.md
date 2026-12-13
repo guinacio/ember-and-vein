@@ -72,11 +72,11 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 | Mouse left or right | Move the tool along the bar. It stays out of the jaws |
 | A / D | Loosen the jaws and slide the piece through them |
 | Q / X | Turn the piece a quarter turn / over in the jaws |
-| Wheel / Shift + wheel | Tilt the tool about the bar, 5° / 1° a notch |
+| Wheel / Shift + wheel | Tilt the tool about the bar, 5° / 1° a notch. Tilted, the readout gives the width of the bevel under the tool and the thickness left at that edge |
 | 1 | Hacksaw |
 | 2 | File. Press again to switch between cross-filing and draw-filing |
-| 3 | Brace drill. Press again to change the bit (5 mm or 3 mm) |
-| 4 | Whetstones. Press again for coarse, fine and the strop |
+| 3 | Brace drill. Press again to change the bit (5 mm or 3 mm). The readout gives the hole's depth against the metal it has to go through |
+| 4 | Whetstones. Press again for coarse, fine and the strop. They take a hundredth of a millimetre a stroke at most: cut a bevel with the file or at the wheel first |
 | Hold left mouse, then release | One stroke: the tool cuts on the push and returns on release. Files, saw and drill skate on hardened steel |
 | Shift + left mouse | Bear down for more bite |
 | E | Loosen the vise and take the piece |
@@ -85,8 +85,8 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 | --- | --- |
 | Space, pressed and released in a rhythm | Tread the pedal. The wheel runs down by itself and under load |
 | Hold left mouse / Shift + left mouse | Press the piece to the wheel / bear down |
-| Mouse left or right | Move the piece across the wheel |
-| Wheel | Tilt the piece against the wheel |
+| Mouse left or right | Move the piece across the wheel. The strip is drawn as you see the bar, tip on the left, and its marker follows the mouse; the readout says where the wheel touches |
+| Wheel | Tilt the piece against the wheel. Tilted, the readout gives the bevel's width and the thickness left at the edge |
 | Q / X | Turn the piece a quarter turn / over in the hands |
 | T | Fill the trough. A wet wheel carries away most of the heat; dry grinding can draw a hardened blade's temper |
 | E | Take the piece away from the wheel |

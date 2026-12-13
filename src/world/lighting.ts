@@ -1,7 +1,9 @@
 /**
  * Dusk lighting (doc 02 §2.1, signature dusk): indigo sky fill, low amber-violet sun through the
  * doorway (shadow slot 1), cool spill inside the door, and a small equirect environment for IBL.
- * The hearth's lights (shadow slot 2) live in hearth.ts.
+ * The hearth's lights (shadow slot 2) live in hearth.ts, and the two bench lamps (small unshadowed point lights,
+ * always on) in bench.ts. With them the scene holds eight lights: this hemisphere, sun and two fills, the hearth's
+ * glow and mouth, and the lamps. The count is fixed at build time; the billet's own spill light is the engine's.
  */
 import {
   Color,

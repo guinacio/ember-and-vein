@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { BILLET, STOCK } from '../src/contracts/constants';
 import { FRESH_FACET } from '../src/contracts/station';
 import { forge } from '../src/forge';
-import { abrade, edgeWidth, extentAlong, sever, stationAt, stationsIn, supportOf, toolNormal, workedEdge } from '../src/forge/bench';
+import {
+  abrade, bevelsMeet, edgeThickness, edgeWidth, extentAlong, flatWidth, MEET_FLAT_M, sever, stationAt, stationsIn, supportOf, toolNormal,
+  workedEdge,
+} from '../src/forge/bench';
 import { at, sectionArea } from '../src/forge/shape';
 
 const N = BILLET.stations;
@@ -277,5 +280,85 @@ describe('the edge limit on a double-edged blade', () => {
     const b = edgeWidth(shape.section, i, [1, 0]).widthM;
     expect(b).toBeGreaterThanOrEqual(0.0005 - 1e-6);
     expect(b).toBeLessThan(0.0012);
+  });
+});
+
+// Playtest fix R1: three players stoned or ground an edge for minutes while the readout stayed "1.00 mm blunt".
+describe('the bevel readout', () => {
+  const band = { fromM: 0.14, toM: 0.16 };
+  const tilt = deg(15);
+  /** The tool on the +u edge of a flat blank: the top face at roll 0, the bottom face at roll pi. */
+  const faces = [{ roll: 0, tilt }, { roll: Math.PI, tilt: -tilt }] as const;
+  const blank = () => forge.createStock({ ...STOCK, widthM: 0.03, thicknessM: 0.006 });
+  /** One coarse-stone stroke (10 um) on one face. */
+  const stroke = (shape: ReturnType<typeof blank>, face: (typeof faces)[number], minEdgeM = 0) => {
+    const [nu, nv] = toolNormal(face.roll, face.tilt);
+    return abrade(shape, { ...band, nu, nv, depthM: 0.00001, minEdgeM, edgeDir: workedEdge(face.roll, face.tilt) });
+  };
+
+  it('shows no facet on a corner the tool has not touched, and the whole edge face as the edge', () => {
+    const shape = blank();
+    const i = stationAt(shape, 0.15);
+    expect(flatWidth(shape.section, i, ...toolNormal(0, tilt))).toBe(0);
+    expect(edgeThickness(shape.section, i, workedEdge(0, tilt)!).widthM).toBeCloseTo(0.006, 6);
+    // Flat on a face reads that face.
+    expect(flatWidth(shape.section, i, 0, 1)).toBeCloseTo(0.03, 6);
+    expect(flatWidth(shape.section, i, 1, 0)).toBeCloseTo(0.006, 6);
+  });
+
+  it('the facet grows and the edge thickness falls stroke by stroke on a stone-ground bar', () => {
+    let shape = blank();
+    const i = stationAt(shape, 0.15);
+    const dir = workedEdge(0, tilt)!;
+    expect(workedEdge(Math.PI, -tilt)![0]).toBeCloseTo(1, 12);
+    const [nu, nv] = toolNormal(0, tilt);
+    let facet = 0, edge = edgeThickness(shape.section, i, dir).widthM;
+    const edgeAtPair: number[] = [];
+    for (let pair = 1; pair <= 250; pair++) {
+      for (const face of faces) shape = stroke(shape, face).shape;
+      const nextFacet = flatWidth(shape.section, i, nu, nv);
+      const nextEdge = edgeThickness(shape.section, i, dir).widthM;
+      // Every stroke on the top face widens its facet: 10 um down the normal is 40 um of facet at 15 degrees.
+      expect(nextFacet - facet, `facet at pair ${pair}`).toBeCloseTo(0.00001 / Math.tan(tilt) + 0.00001 * Math.tan(tilt), 6);
+      expect(nextEdge, `edge at pair ${pair}`).toBeLessThanOrEqual(edge + 1e-9);
+      // Once the bevels reach 0.5 mm behind the edge face (13 strokes), every pair thins the edge there.
+      if (pair > 14) expect(edge - nextEdge, `edge at pair ${pair}`).toBeGreaterThan(0.00001);
+      facet = nextFacet;
+      edge = nextEdge;
+      edgeAtPair[pair] = nextEdge;
+    }
+    expect(facet).toBeCloseTo(0.01, 4);
+    expect(edgeAtPair[50]!).toBeCloseTo(0.005233, 5);
+    expect(edgeAtPair[100]!).toBeCloseTo(0.004197, 5);
+    expect(edgeAtPair[250]!).toBeCloseTo(0.001092, 5);
+    // What the readout used to show: the other corners are still square, so the finest chord has not moved.
+    expect(edgeWidth(shape.section, i).widthM).toBeCloseTo(0.001, 5);
+  });
+
+  it('the bevels meet once: the flat on the edge closes on one stroke, and the stone still stops at its limit', () => {
+    let shape = blank();
+    const i = stationAt(shape, 0.15);
+    const dir = workedEdge(0, tilt)!;
+    const met: number[] = [];
+    let limited = 0;
+    for (let k = 0; k < 700; k++) {
+      const pass = stroke(shape, faces[k % 2]!, 0.0003);
+      if (bevelsMeet(shape.section, pass.shape.section, i, dir)) met.push(k);
+      if (pass.limited.includes(i)) limited++;
+      shape = pass.shape;
+    }
+    expect(met).toHaveLength(1);
+    expect(limited).toBeGreaterThan(0);
+    expect(flatWidth(shape.section, i, dir[0], dir[1])).toBeLessThanOrEqual(MEET_FLAT_M);
+    // The coarse stone's limit is on the narrowest chord toward the edge, as before.
+    const width = edgeWidth(shape.section, i, dir).widthM;
+    expect(width).toBeGreaterThanOrEqual(0.0003 - 1e-6);
+    expect(width).toBeLessThan(0.00035);
+    expect(edgeThickness(shape.section, i, dir).widthM).toBeCloseTo(width, 6);
+  });
+
+  it('measures a section too thin for the 0.5 mm chord by its whole thickness', () => {
+    const shape = forge.createStock({ ...STOCK, widthM: 0.0008, thicknessM: 0.004 });
+    expect(edgeThickness(shape.section, 5, [1, 0]).widthM).toBeCloseTo(0.004, 6);
   });
 });

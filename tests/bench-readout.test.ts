@@ -1,0 +1,432 @@
+/**
+ * What the vise and the grindstone tell the smith (playtest fixes R1, R2, R3, R7): the bevel under a tilted tool,
+ * the grindstone strip the way the camera shows the bar, a strip that stays up while the worker answers a stroke,
+ * and the drill's depth. The controllers run against a stand-in world, billet rig and worker.
+ */
+import { describe, expect, it } from 'vitest';
+import { Quaternion, Vector3 } from 'three';
+import { BILLET, STOCK } from '../src/contracts/constants';
+import type { SimSnapshot } from '../src/contracts/sim';
+import type { StationEffect } from '../src/contracts/station';
+import { FINISH, type Workpiece } from '../src/contracts/workpiece';
+import {
+  benchReadout, contactText, createReadoutMemory, edgeAt, edgeText, MEET_REMARK, passEffects, READOUT_HOLD_S,
+} from '../src/core/stations/bench';
+import { createGrindstone } from '../src/core/stations/grindstone';
+import type { StationController, StationHud } from '../src/core/stations/station';
+import { createVise } from '../src/core/stations/vise';
+import { newPiece } from '../src/core/workpiece';
+import { forge } from '../src/forge';
+import { stationAt } from '../src/forge/bench';
+import { projectRange } from '../src/forge/section';
+import { TOOLS } from '../src/game/stations/vise';
+
+const N = BILLET.stations;
+const DT = 1 / 60;
+const deg = (d: number) => (d * Math.PI) / 180;
+
+const blade = (): Workpiece => ({ ...newPiece(), shape: forge.createStock({ ...STOCK, widthM: 0.03, thicknessM: 0.006 }) });
+
+/** A snapshot with a heat gradient along the bar, so a reversed strip can be told from a plain one. */
+function snapshotOf(generation: number): SimSnapshot {
+  return {
+    generation,
+    surfaceK: Float32Array.from({ length: N }, (_, i) => 300 + i),
+    hardnessHRC: new Float32Array(N).fill(20),
+  } as SimSnapshot;
+}
+
+/** The parts of the billet rig a bench readout reads. */
+function billetOf(piece: () => Workpiece) {
+  return {
+    stationAt: (atM: number) => stationAt(piece().shape, atM),
+    extent(station: number, rollRad: number, scale = 1) {
+      const { shape } = piece();
+      const [low, high] = projectRange(shape.section, station, -Math.sin(rollRad), Math.cos(rollRad));
+      return { min: low * scale, max: high * scale, lateral: 0 };
+    },
+    mount() {},
+  };
+}
+
+type Remark = Extract<StationEffect, { type: 'remark' }>;
+const isRemove = (e: StationEffect) => e.type === 'remove';
+
+/**
+ * A station controller with the engine's part played: effects change the piece, and a `remove` leaves no snapshot
+ * until the worker answers, `latency` frames later (Infinity: it never does).
+ */
+function rig(make: (deps: never) => StationController, start: Workpiece = newPiece()) {
+  let piece = start;
+  let generation = 0;
+  let snapshot: SimSnapshot | null = snapshotOf(generation);
+  let waiting = 0;
+  let t = 0;
+  const pose = { position: new Vector3(), quaternion: new Quaternion() };
+  const world = { billetAnchors: { vise: pose, grindstone: pose }, bench: { holdTool() {}, setVise() {}, setGrindstone() {} } };
+  const controller = make({ world, billet: billetOf(() => piece), sound() {} } as never);
+  const held = new Set<string>(), pressed = new Set<string>();
+  const mouse = { left: false, wheel: 0, dx: 0 };
+  const input = {
+    pressed: (key: string) => pressed.has(key),
+    held: (key: string) => held.has(key),
+    leftHeld: () => mouse.left,
+    look: () => ({ dx: mouse.dx, dy: 0 }),
+    wheel: () => mouse.wheel,
+  };
+  // As the engine's `frameNow`: every call reads the piece and the snapshot as they are now.
+  const frame = () => ({ dtS: DT, timeS: t, active: true, input, piece, snapshot }) as never;
+  const r = {
+    controller, held, mouse,
+    latency: 3,
+    piece: () => piece,
+    snapshot: () => snapshot,
+    /** Loses the snapshot as a `cut` does, without a stroke. */
+    loseSnapshot(latency: number) {
+      snapshot = null;
+      waiting = latency;
+    },
+    /** One frame: the worker, the step and its effects, then the HUD. */
+    tick(): { effects: StationEffect[]; hud: StationHud } {
+      if (!snapshot && --waiting < 0) snapshot = snapshotOf(++generation);
+      const { effects } = controller.step(frame());
+      for (const effect of effects) {
+        if (effect.type === 'remove') {
+          piece = { ...piece, shape: effect.shape };
+          snapshot = null;
+          waiting = r.latency;
+        } else if (effect.type === 'surface') {
+          piece = { ...piece, surface: { finish: effect.finish } };
+        } else if (effect.type === 'holes') {
+          piece = { ...piece, holes: effect.holes };
+        }
+      }
+      pressed.clear();
+      mouse.wheel = 0;
+      mouse.dx = 0;
+      const hud = controller.hud(frame());
+      t += DT;
+      return { effects, hud };
+    },
+    run(seconds: number, each?: (out: { effects: StationEffect[]; hud: StationHud }) => void) {
+      for (let k = Math.round(seconds / DT); k > 0; k--) {
+        const out = r.tick();
+        each?.(out);
+      }
+    },
+    press(key: string) {
+      pressed.add(key);
+      return r.tick();
+    },
+    wheel(steps: number) {
+      for (let k = 0; k < Math.abs(steps); k++) {
+        mouse.wheel = Math.sign(steps);
+        r.tick();
+      }
+    },
+    /** A full push stroke and its return; the effects of the frame the push ended on. */
+    stroke(): StationEffect[] {
+      const landed: StationEffect[] = [];
+      mouse.left = true;
+      r.run(0.75, (out) => landed.push(...out.effects));
+      mouse.left = false;
+      r.run(0.5, (out) => landed.push(...out.effects));
+      return landed;
+    },
+  };
+  controller.enter(frame(), 'roam');
+  return r;
+}
+
+const stats = (hud: StationHud) => hud.anvil?.stats ?? '';
+const bevelMm = (hud: StationHud) => Number(/bevel (\d+\.\d) mm/.exec(stats(hud))?.[1]);
+
+describe('the bevel in the stats line', () => {
+  it('reads as before under an untilted tool', () => {
+    const piece = blade();
+    expect(edgeText(edgeAt(piece, 20))).toBe('edge 1.00 mm blunt');
+    expect(edgeText(edgeAt(piece, 20, { rollRad: 0, tiltRad: 0 }))).toBe('edge 1.00 mm blunt');
+  });
+
+  it('shows the bevel growing and the edge thinning under a coarse stone, then says once that the bevels met', () => {
+    let piece = blade();
+    const i = stationAt(piece.shape, 0.15);
+    const stone = TOOLS.coarseStone;
+    const top = { rollRad: 0, tiltRad: deg(15) }, bottom = { rollRad: Math.PI, tiltRad: -deg(15) };
+    const said: Remark[] = [];
+    const read: Record<number, string> = { 0: edgeText(edgeAt(piece, i, top)) };
+    for (let pair = 1; pair <= 320; pair++) {
+      for (const face of [top, bottom]) {
+        const out = passEffects(piece, { fromM: 0.14, toM: 0.16, depthM: stone.biteM, ...face, minEdgeM: stone.minEdgeM, finish: stone.finish });
+        for (const effect of out.effects) {
+          if (effect.type === 'remove') piece = { ...piece, shape: effect.shape };
+          if (effect.type === 'surface') piece = { ...piece, surface: { finish: effect.finish } };
+          if (effect.type === 'remark') said.push(effect);
+        }
+      }
+      read[pair] = edgeText(edgeAt(piece, i, top));
+      // What the stats line used to say: the finest chord anywhere, held at 1 mm by the square corners of the spine.
+      if (pair === 250) expect(edgeText(edgeAt(piece, i))).toBe('edge 1.00 mm blunt');
+    }
+    expect(read[0]).toBe('bevel 0.0 mm @15° · edge 6.00 mm');
+    expect(read[10]).toBe('bevel 0.4 mm @15° · edge 6.00 mm');
+    expect(read[50]).toBe('bevel 2.0 mm @15° · edge 5.23 mm');
+    expect(read[100]).toBe('bevel 4.0 mm @15° · edge 4.20 mm');
+    expect(read[200]).toBe('bevel 8.0 mm @15° · edge 2.13 mm');
+    // At its limit the stone has made a coarse edge: the grade follows the number once it is past blunt.
+    expect(read[320]).toMatch(/^bevel 1\d\.\d mm @15° · edge 0\.3\d mm coarse$/);
+    expect(said.map((remark) => remark.text)).toEqual([MEET_REMARK]);
+    expect(said[0]).toMatchObject({ key: 'meet' });
+    expect(piece.surface.finish[i * BILLET.radial]).toBeGreaterThanOrEqual(FINISH.scale);
+  });
+});
+
+describe('the vise readout', () => {
+  it('shows the bevel under a tilted file from the first stroke', () => {
+    const r = rig(createVise);
+    expect(stats(r.tick().hud)).toContain('edge 1.00 mm blunt');
+    r.wheel(3);
+    const before = r.tick().hud;
+    expect(before.anvil!.name).toContain('tilt 15°');
+    expect(stats(before)).toContain('bevel 0.0 mm @15° · edge 24.00 mm');
+    let last = 0;
+    for (let k = 0; k < 3; k++) {
+      expect(r.stroke().some(isRemove), `stroke ${k}`).toBe(true);
+      const now = bevelMm(r.tick().hud);
+      expect(now, `stroke ${k}`).toBeGreaterThan(last);
+      last = now;
+    }
+    // 60 um a stroke at 15 degrees is 0.24 mm of facet.
+    expect(last).toBeCloseTo(0.7, 1);
+  });
+
+  it('with a stone in hand, the prompt points to the file and the wheel for cutting a bevel', () => {
+    const r = rig(createVise);
+    expect(r.tick().hud.prompt).not.toContain('cut the bevel');
+    for (const tool of ['Coarse stone', 'Fine stone', 'Leather strop']) {
+      const { hud } = r.press('Digit4');
+      expect(hud.anvil!.name, tool).toContain(tool);
+      expect(hud.prompt, tool).toContain('cut the bevel with the file (2) or at the wheel');
+    }
+    expect(r.press('Digit2').hud.prompt).not.toContain('cut the bevel');
+  });
+
+  it('shows the drill depth against the metal, and tells a dimple from a hole', () => {
+    const r = rig(createVise);
+    expect(stats(r.press('Digit3').hud)).toContain('new 5 mm hole · 0 / 24.0 mm   ·   no holes');
+    r.stroke();
+    expect(stats(r.tick().hud)).toContain('5 mm bit · 0.4 / 24.0 mm deep   ·   1 hole (0 through)');
+    r.stroke();
+    expect(stats(r.tick().hud)).toContain('5 mm bit · 0.8 / 24.0 mm deep   ·   1 hole (0 through)');
+  });
+
+  it('keeps the strip up while the worker answers a file stroke, for half a second at most', () => {
+    // A stroke's own cut: the strip is there on the frame the metal comes off, with no snapshot behind it.
+    const r = rig(createVise);
+    r.latency = Infinity;
+    r.mouse.left = true;
+    let onRemove: StationHud | null = null;
+    r.run(0.75, ({ effects, hud }) => { if (effects.some(isRemove)) onRemove = hud; });
+    expect(onRemove, 'the stroke took metal').not.toBeNull();
+    expect(r.snapshot()).toBeNull();
+    expect(onRemove!.anvil).not.toBeNull();
+    // How long it stays, counted from a loss on a known frame.
+    const fresh = rig(createVise);
+    fresh.tick();
+    fresh.loseSnapshot(Infinity);
+    let shown = 0;
+    fresh.run(1, ({ hud }) => { if (hud.anvil) shown++; });
+    expect(shown).toBeGreaterThanOrEqual(Math.floor(READOUT_HOLD_S / DT) - 1);
+    expect(shown).toBeLessThanOrEqual(Math.ceil(READOUT_HOLD_S / DT) + 1);
+    expect(fresh.tick().hud.anvil).toBeNull();
+    expect(fresh.tick().hud.prompt).toContain('LMB stroke');
+  });
+
+  it('a stroke still waits for the live snapshot while the strip shows the kept one', () => {
+    const r = rig(createVise);
+    r.tick();
+    r.loseSnapshot(Infinity);
+    r.mouse.left = true;
+    const seen: boolean[] = [];
+    const landed: StationEffect[] = [];
+    r.run(0.4, ({ hud, effects }) => { seen.push(hud.anvil !== null); landed.push(...effects); });
+    r.mouse.left = false;
+    r.run(0.05, ({ hud, effects }) => { seen.push(hud.anvil !== null); landed.push(...effects); });
+    expect(seen.every(Boolean)).toBe(true);
+    expect(landed.some(isRemove)).toBe(false);
+  });
+
+  it('drops the kept snapshot when the saw severs the bar: its stations are not the new bar\'s', () => {
+    const r = rig(createVise, blade());
+    r.latency = Infinity;
+    r.press('Digit1');
+    r.held.add('ShiftLeft');
+    let severed: { effects: StationEffect[]; hud: StationHud } | null = null;
+    for (let k = 0; k < 8 && !severed; k++) {
+      // Between strokes the worker answers; the cut itself is never answered.
+      r.loseSnapshot(0);
+      r.mouse.left = true;
+      r.run(0.75, (out) => { if (out.effects.some(isRemove)) severed = out; });
+      r.mouse.left = false;
+      r.run(0.5);
+    }
+    expect(severed, 'the saw went through').not.toBeNull();
+    expect(severed!.effects.some((e) => e.type === 'remark' && e.text.startsWith('Sawn through'))).toBe(true);
+    // The very frame of the cut: no snapshot, and none kept.
+    expect(severed!.hud.anvil).toBeNull();
+  });
+
+  it('drops the kept snapshot when the piece is replaced', () => {
+    const r = rig(createVise);
+    expect(r.tick().hud.anvil).not.toBeNull();
+    r.controller.reset(newPiece());
+    r.loseSnapshot(Infinity);
+    expect(r.tick().hud.anvil).toBeNull();
+  });
+});
+
+describe('the readout memory', () => {
+  it('passes a live snapshot through, keeps the last one for the hold, then lets go', () => {
+    const memory = createReadoutMemory();
+    const a = snapshotOf(0), b = snapshotOf(1);
+    expect(memory.read(null, 0)).toBeNull();
+    expect(memory.read(a, 1)).toBe(a);
+    expect(memory.read(null, 1.2)).toBe(a);
+    expect(memory.read(null, 1.5)).toBe(a);
+    expect(memory.read(null, 1.51)).toBeNull();
+    // Once let go it does not come back, even if the clock does.
+    expect(memory.read(null, 1.2)).toBeNull();
+    expect(memory.read(b, 2)).toBe(b);
+    memory.drop();
+    expect(memory.read(null, 2.01)).toBeNull();
+  });
+});
+
+describe('the grindstone strip', () => {
+  it('mirrored, reverses edges, profile, heat and aim, and leaves the tip cap out', () => {
+    const piece = blade();
+    // An uneven bar: unequal slabs, a thinner tip end and an old tapered tip.
+    piece.shape.ds[0]! *= 2;
+    for (let j = 0; j < BILLET.radial; j++) piece.shape.section[((N - 1) * BILLET.radial + j) * 2 + 1]! *= 0.5;
+    piece.shape.endScale = 0.3;
+    piece.shape.endBias = [0, 0];
+    const billet = billetOf(() => piece) as never;
+    const snapshot = snapshotOf(0);
+    const view = { name: 'n', stats: 's', aimM: 0.1, rollRad: 0, power: 0.4 };
+    const plain = benchReadout(piece, billet, snapshot, view);
+    const mirrored = benchReadout(piece, billet, snapshot, { ...view, mirror: true });
+    expect(plain.cap).toBeDefined();
+    expect(mirrored.cap).toBeUndefined();
+    expect(mirrored.aim).toBeCloseTo(1 - plain.aim, 12);
+    expect(mirrored.edges).toHaveLength(N + 1);
+    mirrored.edges.forEach((edge, k) => expect(edge).toBeCloseTo(1 - plain.edges[N - k]!, 12));
+    expect(mirrored.edges[0]).toBeCloseTo(0, 12);
+    expect(mirrored.edges[1]! - mirrored.edges[0]!).toBeCloseTo(plain.edges[N]! - plain.edges[N - 1]!, 12);
+    expect(mirrored.top).toEqual([...plain.top].reverse());
+    expect(mirrored.bottom).toEqual([...plain.bottom].reverse());
+    expect(mirrored.top[0]).toBeCloseTo(plain.top[0]! / 2, 9);
+    expect(Array.from(mirrored.heat)).toEqual(Array.from(plain.heat).reverse());
+    // The snapshot is the worker's: untouched.
+    expect(snapshot.surfaceK[0]).toBe(300);
+    expect(plain.heat).toBe(snapshot.surfaceK);
+    // The section at the aim and the rest are the same.
+    expect(mirrored.section).toEqual(plain.section);
+    expect(mirrored).toMatchObject({ name: 'n', stats: 's', power: 0.4 });
+  });
+
+  it('says where the wheel touches, in words', () => {
+    expect(contactText(0.133, 0.3)).toBe('contact 133 mm from tang · 167 mm to tip');
+    expect(contactText(0.3, 0.3)).toBe('contact 300 mm from tang · 0 mm to tip');
+  });
+});
+
+describe('the grindstone readout', () => {
+  /** Treads the wheel up to speed, as tests/grindstone-controller.test.ts does. */
+  const spinUp = (r: ReturnType<typeof rig>, seconds = 6) => {
+    let t = 0;
+    r.run(seconds, () => {
+      t += DT;
+      if (t % 0.85 < 0.4) r.held.add('Space');
+      else r.held.delete('Space');
+    });
+  };
+  const keepTreading = (r: ReturnType<typeof rig>, k: number) => {
+    if ((k * DT) % 0.85 < 0.4) r.held.add('Space');
+    else r.held.delete('Space');
+  };
+
+  it('draws the tip on the left, as the camera shows it, with the contact in words', () => {
+    const r = rig(createGrindstone);
+    const { hud } = r.tick();
+    // A fresh bar meets the wheel 4 cm from its tip.
+    expect(stats(hud)).toContain('contact 260 mm from tang · 40 mm to tip');
+    expect(hud.anvil!.aim).toBeCloseTo(0.04 / 0.3, 6);
+    // The hot end of the gradient (the tip) is the first cell of the strip.
+    expect(hud.anvil!.heat[0]).toBe(300 + N - 1);
+    expect(hud.anvil!.heat[N - 1]).toBe(300);
+  });
+
+  it('moves the marker the way the mouse goes', () => {
+    const r = rig(createGrindstone);
+    const start = r.tick().hud.anvil!.aim;
+    r.mouse.dx = 100;
+    const right = r.tick().hud;
+    expect(right.anvil!.aim).toBeGreaterThan(start);
+    expect(stats(right)).toContain('contact 220 mm from tang · 80 mm to tip');
+    r.mouse.dx = -50;
+    const left = r.tick().hud.anvil!.aim;
+    expect(left).toBeLessThan(right.anvil!.aim);
+    expect(left).toBeGreaterThan(start);
+  });
+
+  it('keeps the strip up through every grind, and shows the bevel growing', () => {
+    const r = rig(createGrindstone);
+    r.wheel(4);
+    spinUp(r);
+    const before = r.tick().hud;
+    expect(stats(before)).toContain('bevel 0.0 mm @20° · edge 24.00 mm');
+    r.mouse.left = true;
+    let removes = 0, blank = 0, lost = 0, k = 0;
+    r.run(4, ({ effects, hud }) => {
+      keepTreading(r, k++);
+      if (effects.some(isRemove)) removes++;
+      if (!r.snapshot()) lost++;
+      if (!hud.anvil) blank++;
+    });
+    expect(removes).toBeGreaterThanOrEqual(5);
+    // The worker was silent for some frames after each grind, and the strip never went away.
+    expect(lost).toBeGreaterThanOrEqual(removes * 3);
+    expect(blank).toBe(0);
+    expect(bevelMm(r.tick().hud)).toBeGreaterThan(0.3);
+  });
+
+  it('lets the strip go after half a second without an answer, and grinds nothing meanwhile', () => {
+    const r = rig(createGrindstone);
+    spinUp(r);
+    r.latency = Infinity;
+    r.mouse.left = true;
+    let k = 0, removes = 0;
+    const shownAfter: boolean[] = [];
+    r.run(3, ({ effects, hud }) => {
+      keepTreading(r, k++);
+      if (removes > 0) shownAfter.push(hud.anvil !== null);
+      if (effects.some(isRemove)) removes++;
+    });
+    // One grind landed; with no snapshot since, pressing a turning wheel for seconds took nothing more.
+    expect(removes).toBe(1);
+    const kept = shownAfter.indexOf(false);
+    expect(kept).toBeGreaterThanOrEqual(Math.floor(READOUT_HOLD_S / DT) - 2);
+    expect(kept).toBeLessThanOrEqual(Math.ceil(READOUT_HOLD_S / DT) + 1);
+    expect(shownAfter.slice(kept).some(Boolean)).toBe(false);
+    expect(r.tick().hud.prompt).toContain('Space treadle');
+  });
+
+  it('drops the kept snapshot when the piece is replaced', () => {
+    const r = rig(createGrindstone);
+    expect(r.tick().hud.anvil).not.toBeNull();
+    r.loseSnapshot(Infinity);
+    expect(r.tick().hud.anvil).not.toBeNull();
+    r.controller.reset(newPiece());
+    expect(r.tick().hud.anvil).toBeNull();
+  });
+});

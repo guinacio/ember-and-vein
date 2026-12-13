@@ -9,7 +9,7 @@ import type { SimSnapshot } from '../../contracts/sim';
 import type { StationEffect } from '../../contracts/station';
 import type { FinishLevel, Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
-import { abrade, edgeWidth, stationsIn, supportOf, toolNormal, workedEdge } from '../../forge/bench';
+import { abrade, bevelsMeet, edgeThickness, edgeWidth, flatWidth, stationsIn, supportOf, toolNormal, workedEdge } from '../../forge/bench';
 import { crossSection } from '../../forge/shape';
 import { edgeGrade, withToolFinish } from '../../game/finish';
 import { remapFinish } from '../workpiece';
@@ -81,36 +81,105 @@ export function passEffects(piece: Readonly<Workpiece>, pass: {
   fromM: number; toM: number; depthM: number; rollRad: number; tiltRad: number; minEdgeM: number; finish: FinishLevel;
 }): { effects: StationEffect[]; removedM3: number; limited: boolean } {
   const [nu, nv] = toolNormal(pass.rollRad, pass.tiltRad);
+  const edgeDir = workedEdge(pass.rollRad, pass.tiltRad);
   const result = abrade(piece.shape, {
-    fromM: pass.fromM, toM: pass.toM, nu, nv, depthM: pass.depthM, minEdgeM: pass.minEdgeM,
-    edgeDir: workedEdge(pass.rollRad, pass.tiltRad),
+    fromM: pass.fromM, toM: pass.toM, nu, nv, depthM: pass.depthM, minEdgeM: pass.minEdgeM, edgeDir,
   });
   if (result.touched.length === 0) return { effects: [], removedM3: 0, limited: result.limited.length > 0 };
   const finish = withToolFinish(remapFinish(piece.surface.finish, result.source, result.slots), result.slots, pass.finish);
-  return {
-    effects: [
-      { type: 'remove', shape: result.shape, source: result.source, slots: result.slots },
-      { type: 'surface', finish },
-    ],
-    removedM3: result.removedM3,
-    limited: result.limited.length > 0,
-  };
+  const effects: StationEffect[] = [
+    { type: 'remove', shape: result.shape, source: result.source, slots: result.slots },
+    { type: 'surface', finish },
+  ];
+  // Said once as the flat on the worked edge closes, not on every station of a sweep along the blade.
+  if (edgeDir && result.touched.some((i) => bevelsMeet(piece.shape.section, result.shape.section, i, edgeDir))) {
+    effects.push({ type: 'remark', text: MEET_REMARK, key: 'meet', everyS: 30 });
+  }
+  return { effects, removedM3: result.removedM3, limited: result.limited.length > 0 };
 }
 
-/** The edge at station `i`: its width just behind the apex, the finish there, and the grade. */
-export function edgeAt(piece: Readonly<Workpiece>, i: number) {
-  const { widthM, apex } = edgeWidth(piece.shape.section, i);
+export const MEET_REMARK = 'The bevels meet: the flat on the edge is gone.';
+
+/** A tool as it lies on the bar: the piece's roll and the tool's tilt about the bar (rad). */
+export interface ToolAngle {
+  rollRad: number;
+  tiltRad: number;
+}
+
+/**
+ * The edge at station `i`: its width just behind the apex, the finish there, and the grade.
+ *
+ * Under a tilted tool this is the edge that tool works (`workedEdge`), measured along that one direction, with the
+ * width of the bevel facet the tool lies on: both move from the first stroke. Untilted (or with no tool), it is
+ * the finest edge anywhere on the section, which a square corner holds at 1 mm until every corner is worked.
+ */
+export function edgeAt(piece: Readonly<Workpiece>, i: number, tool?: ToolAngle) {
+  const { section } = piece.shape;
+  const dir = tool && workedEdge(tool.rollRad, tool.tiltRad);
+  const { widthM, apex } = dir ? edgeThickness(section, i, dir) : edgeWidth(section, i);
   const finish = piece.surface.finish;
   const apexFinish = Math.min(finish[i * R + apex]!, finish[i * R + ((apex + R - 1) % R)]!);
-  return { widthM, apexFinish, grade: edgeGrade(widthM, apexFinish) };
+  const bevel = tool && dir
+    ? { facetM: flatWidth(section, i, ...toolNormal(tool.rollRad, tool.tiltRad)), tiltRad: Math.abs(tool.tiltRad) }
+    : null;
+  return { widthM, apexFinish, grade: edgeGrade(widthM, apexFinish), bevel };
+}
+
+/**
+ * The edge in the stats line: `edge 1.00 mm blunt` under an untilted tool, `bevel 4.0 mm @15° · edge 4.20 mm`
+ * under a tilted one (the grade follows once the edge is past blunt).
+ */
+export function edgeText(edge: ReturnType<typeof edgeAt>): string {
+  const width = `edge ${(edge.widthM * 1000).toFixed(2)} mm`;
+  if (!edge.bevel) return `${width} ${edge.grade}`;
+  return `bevel ${(edge.bevel.facetM * 1000).toFixed(1)} mm @${degrees(edge.bevel.tiltRad)} · ${width}${edge.grade === 'blunt' ? '' : ` ${edge.grade}`}`;
+}
+
+/** Where a tool touches the bar, in words: `contact 133 mm from tang · 167 mm to tip`. */
+export const contactText = (aimM: number, lengthM: number) =>
+  `contact ${Math.round(aimM * 1000)} mm from tang · ${Math.round(Math.max(0, lengthM - aimM) * 1000)} mm to tip`;
+
+/** How long a readout may be drawn from a snapshot the worker has since replaced (s). */
+export const READOUT_HOLD_S = 0.5;
+
+/**
+ * The snapshot a bench readout draws from. Every `remove` sends the worker a `cut`, and the sim client has no
+ * snapshot until the worker answers, so a readout that needs one would blink off on every stroke. This keeps the
+ * last one for at most `READOUT_HOLD_S`. It is for drawing only: whether a stroke may land is decided from the
+ * live snapshot. A controller must `drop` it when station indices change (a sever) or the piece is replaced.
+ */
+export function createReadoutMemory(holdS = READOUT_HOLD_S) {
+  let kept: SimSnapshot | null = null;
+  let keptAtS = 0;
+  return {
+    /** This frame's snapshot, or the last one seen if it is no older than the hold. */
+    read(snapshot: SimSnapshot | null, timeS: number): SimSnapshot | null {
+      if (snapshot) {
+        kept = snapshot;
+        keptAtS = timeS;
+      } else if (kept && !(timeS >= keptAtS && timeS - keptAtS <= holdS)) {
+        kept = null;
+      }
+      return kept;
+    },
+    drop() {
+      kept = null;
+    },
+  };
 }
 
 const FINISH_NAMES = ['scale', 'forged', 'filed', 'ground', 'polished'];
 export const finishName = (level: number) => FINISH_NAMES[level] ?? 'scale';
 
-/** The side view and section of the bar at the work point, in the anvil readout's form. */
+/**
+ * The side view and section of the bar at the work point, in the anvil readout's form.
+ *
+ * The strip is drawn tang left, tip right. `mirror` draws it tip left for a station whose camera shows the bar that
+ * way round (the grindstone): edges, profile, heat and aim are reversed, and a tapered tip's cap, which the strip
+ * can only draw on its right-hand end, is left out.
+ */
 export function benchReadout(piece: Readonly<Workpiece>, billet: ReturnType<typeof createBilletRig>, snapshot: SimSnapshot,
-  view: { name: string; stats: string; aimM: number; rollRad: number; power: number }): AnvilReadout {
+  view: { name: string; stats: string; aimM: number; rollRad: number; power: number; mirror?: boolean }): AnvilReadout {
   const { shape } = piece;
   const length = forge.lengthM(shape);
   const edges = [0], top: number[] = [], bottom: number[] = [];
@@ -121,11 +190,21 @@ export function benchReadout(piece: Readonly<Workpiece>, billet: ReturnType<type
     bottom.push(min);
   }
   const i = billet.stationAt(view.aimM);
-  return {
+  const readout: AnvilReadout = {
     name: view.name, stats: view.stats, aim: view.aimM / length, edges, top, bottom, guideTop: [], guideBottom: [],
     heat: snapshot.surfaceK, power: Math.max(0, Math.min(1, view.power)),
     section: crossSection(shape, i, view.rollRad),
     cap: shape.endScale === undefined ? undefined : billet.extent(shape.ds.length - 1, view.rollRad, shape.endScale),
+  };
+  if (!view.mirror) return readout;
+  return {
+    ...readout,
+    aim: 1 - readout.aim,
+    edges: edges.map((edge) => 1 - edge).reverse(),
+    top: top.reverse(),
+    bottom: bottom.reverse(),
+    heat: Float32Array.from(snapshot.surfaceK).reverse(),
+    cap: undefined,
   };
 }
 

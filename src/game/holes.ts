@@ -232,6 +232,28 @@ export function planDrill(shape: BilletShape, holes: readonly Hole[], atM: numbe
   return blocked ? { blocked } : { start };
 }
 
+const mm = (m: number, digits = 1) => (m * 1000).toFixed(digits);
+/** A bit or hole size as it is named: `5 mm`. */
+const sizeMm = (diameterM: number) => `${Number(mm(diameterM))} mm`;
+
+/**
+ * What the smith reads at the brace, from the plan for the work point: how deep the hole under the bit is against
+ * the metal it has to go through (`5 mm bit · 0.7 / 6.0 mm deep`), what a new hole would have to go through
+ * (`new 5 mm hole · 0 / 6.0 mm`), or why the bit cannot go here. `count` tells a dimple from a hole:
+ * `2 holes (1 through)`.
+ */
+export function drillReadout(shape: BilletShape, holes: readonly Hole[], plan: DrillPlan): { work: string; count: string } {
+  const through = holes.filter((hole) => isThrough(shape, hole)).length;
+  const count = holes.length === 0 ? 'no holes' : `${holes.length} ${holes.length === 1 ? 'hole' : 'holes'} (${through} through)`;
+  if ('blocked' in plan) return { work: plan.blocked, count };
+  if ('start' in plan) {
+    return { work: `new ${sizeMm(plan.start.diameterM)} hole · 0 / ${mm(throughDepthM(shape, plan.start))} mm`, count };
+  }
+  const hole = holes[plan.index]!;
+  const chord = throughDepthM(shape, hole);
+  return { work: `${sizeMm(hole.diameterM)} bit · ${mm(Math.min(hole.depthM, chord))} / ${mm(chord)} mm deep`, count };
+}
+
 /** A hole as the billet shader draws it (contracts/world.ts `HoleView`), in billet-local mesh space. */
 export function holeView(shape: BilletShape, hole: Hole): HoleView {
   const du = Math.cos(hole.axisRad), dv = Math.sin(hole.axisRad);
