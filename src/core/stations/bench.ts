@@ -9,7 +9,9 @@ import type { SimSnapshot } from '../../contracts/sim';
 import type { StationEffect } from '../../contracts/station';
 import type { FinishLevel, Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
-import { abrade, bevelsMeet, edgeThickness, edgeWidth, flatWidth, stationsIn, supportOf, toolNormal, workedEdge } from '../../forge/bench';
+import {
+  abrade, bevelsMeet, edgeThickness, edgeWidth, flatWidth, readoutEdge, stationsIn, supportOf, toolNormal, workedEdge,
+} from '../../forge/bench';
 import { crossSection } from '../../forge/shape';
 import { edgeGrade, withToolFinish } from '../../game/finish';
 import { remapFinish } from '../workpiece';
@@ -81,9 +83,9 @@ export function passEffects(piece: Readonly<Workpiece>, pass: {
   fromM: number; toM: number; depthM: number; rollRad: number; tiltRad: number; minEdgeM: number; finish: FinishLevel;
 }): { effects: StationEffect[]; removedM3: number; limited: boolean } {
   const [nu, nv] = toolNormal(pass.rollRad, pass.tiltRad);
-  const edgeDir = workedEdge(pass.rollRad, pass.tiltRad);
   const result = abrade(piece.shape, {
-    fromM: pass.fromM, toM: pass.toM, nu, nv, depthM: pass.depthM, minEdgeM: pass.minEdgeM, edgeDir,
+    fromM: pass.fromM, toM: pass.toM, nu, nv, depthM: pass.depthM, minEdgeM: pass.minEdgeM,
+    edgeDir: workedEdge(pass.rollRad, pass.tiltRad),
   });
   if (result.touched.length === 0) return { effects: [], removedM3: 0, limited: result.limited.length > 0 };
   const finish = withToolFinish(remapFinish(piece.surface.finish, result.source, result.slots), result.slots, pass.finish);
@@ -91,7 +93,8 @@ export function passEffects(piece: Readonly<Workpiece>, pass: {
     { type: 'remove', shape: result.shape, source: result.source, slots: result.slots },
     { type: 'surface', finish },
   ];
-  // Said once as the flat on the worked edge closes, not on every station of a sweep along the blade.
+  // Said once as the flat on the edge the readout shows closes, not on every station of a sweep along the blade.
+  const edgeDir = readoutEdge(pass.rollRad, pass.tiltRad);
   if (edgeDir && result.touched.some((i) => bevelsMeet(piece.shape.section, result.shape.section, i, edgeDir))) {
     effects.push({ type: 'remark', text: MEET_REMARK, key: 'meet', everyS: 30 });
   }
@@ -109,13 +112,14 @@ export interface ToolAngle {
 /**
  * The edge at station `i`: its width just behind the apex, the finish there, and the grade.
  *
- * Under a tilted tool this is the edge that tool works (`workedEdge`), measured along that one direction, with the
- * width of the bevel facet the tool lies on: both move from the first stroke. Untilted (or with no tool), it is
- * the finest edge anywhere on the section, which a square corner holds at 1 mm until every corner is worked.
+ * Under a tilted tool this is the edge that tool's facet closes on (`readoutEdge`), measured along that one
+ * direction, with the width of the bevel facet the tool lies on: both move from the first stroke. Untilted (or with
+ * no tool), it is the finest edge anywhere on the section, which a square corner holds at 1 mm until every corner is
+ * worked.
  */
 export function edgeAt(piece: Readonly<Workpiece>, i: number, tool?: ToolAngle) {
   const { section } = piece.shape;
-  const dir = tool && workedEdge(tool.rollRad, tool.tiltRad);
+  const dir = tool && readoutEdge(tool.rollRad, tool.tiltRad);
   const { widthM, apex } = dir ? edgeThickness(section, i, dir) : edgeWidth(section, i);
   const finish = piece.surface.finish;
   const apexFinish = Math.min(finish[i * R + apex]!, finish[i * R + ((apex + R - 1) % R)]!);
