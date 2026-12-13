@@ -36,7 +36,9 @@ export interface SurfacePoint {
   kind: number;
 }
 
-function hornAt(anvil: AnvilGeometry, x: number): { axisY: number; radius: number } | null {
+/** The horn's section at x, written to `hornHere` (no allocation: this runs for every outline point). */
+const hornHere = { axisY: 0, radius: 0 };
+function hornAt(anvil: AnvilGeometry, x: number): typeof hornHere | null {
   const h = anvil.horn;
   // Samples run from the base (largest x) toward the tip (x decreasing).
   if (h.length < 2 || x > h[0]!.x || x < h[h.length - 1]!.x) return null;
@@ -44,11 +46,14 @@ function hornAt(anvil: AnvilGeometry, x: number): { axisY: number; radius: numbe
     const a = h[i - 1]!, b = h[i]!;
     if (x >= b.x) {
       const t = a.x === b.x ? 0 : (a.x - x) / (a.x - b.x);
-      return { axisY: a.axisY + (b.axisY - a.axisY) * t, radius: a.radius + (b.radius - a.radius) * t };
+      hornHere.axisY = a.axisY + (b.axisY - a.axisY) * t;
+      hornHere.radius = a.radius + (b.radius - a.radius) * t;
+      return hornHere;
     }
   }
   return null;
 }
+
 
 /** The anvil's top at anvil (x, z). Where surfaces overlap the higher wins. */
 export function surfaceAt(anvil: AnvilGeometry, x: number, z: number, out: SurfacePoint = { y: -Infinity, kind: 0 }): SurfacePoint {
@@ -92,13 +97,20 @@ export function surfaceAt(anvil: AnvilGeometry, x: number, z: number, out: Surfa
   return out;
 }
 
-/** Anvil z values at x where the top changes form: flat to round, round to nothing, hole edges, horn crown. */
+/** Points across a round surface checked besides its ends, so a flat side cannot sink into the curve between them. */
+const ROUND_STEPS = [0.2, 0.4, 0.6, 0.8] as const;
+
+/**
+ * Anvil z values at x where the top changes form (flat to round, round to nothing, hole edges, the horn's crown),
+ * and points across the round parts.
+ */
 function breakpoints(anvil: AnvilGeometry, x: number, out: number[]): number[] {
   out.length = 0;
   const { face, step, hardy, pritchel } = anvil;
   if (x >= face.x0 && x <= face.x1) {
     const flat = face.halfWidth - face.edgeRadius;
     out.push(-face.halfWidth, -flat, flat, face.halfWidth);
+    for (const t of ROUND_STEPS) out.push(-flat - t * face.edgeRadius, flat + t * face.edgeRadius);
     if (Math.abs(x - hardy.x) < hardy.halfSize) out.push(-hardy.halfSize, hardy.halfSize);
     const dx = x - pritchel.x;
     if (Math.abs(dx) < pritchel.radius) {
@@ -108,7 +120,10 @@ function breakpoints(anvil: AnvilGeometry, x: number, out: number[]): number[] {
   }
   if (x >= step.x0 && x < step.x1) out.push(-step.halfWidth, step.halfWidth);
   const horn = hornAt(anvil, x);
-  if (horn) out.push(-horn.radius, 0, horn.radius);
+  if (horn) {
+    out.push(-horn.radius, 0, horn.radius);
+    for (const t of ROUND_STEPS) out.push(-t * horn.radius, t * horn.radius);
+  }
   return out;
 }
 
@@ -206,36 +221,127 @@ const touchAt = new Float64Array(N);
 const breaks: number[] = [];
 const surface: SurfacePoint = { y: -Infinity, kind: 0 };
 const SAMPLES = 3;
+/** Positions along a slab checked this call: the SAMPLES regular ones first. */
+const along: number[] = [];
+
+/** Anvil x values where a surface starts or ends. */
+const edgesOf = new WeakMap<AnvilGeometry, number[]>();
+function edgesAlong(anvil: AnvilGeometry): number[] {
+  let out = edgesOf.get(anvil);
+  if (!out) {
+    const { face, step, horn, hardy, pritchel } = anvil;
+    out = [face.x0, face.x1, step.x0, step.x1, hardy.x - hardy.halfSize, hardy.x + hardy.halfSize,
+      pritchel.x - pritchel.radius, pritchel.x + pritchel.radius];
+    if (horn.length) out.push(horn[0]!.x, horn[horn.length - 1]!.x);
+    edgesOf.set(anvil, out);
+  }
+  return out;
+}
 const lo = new Float64Array(N * SAMPLES);
 const hi = new Float64Array(N * SAMPLES);
 const hole = new Uint8Array(N);
 
-/** Visits every point of the bar that can touch: per station, slab ends and middle; outline points and the
- * outline's underside over each surface breakpoint. */
-function eachPoint(
-  pose: Readonly<BarPose>,
-  anvil: AnvilGeometry,
-  visit: (station: number, sample: number, x: number, z: number, rise: number, lateral: number) => void,
-) {
+type Visit = (station: number, sample: number, x: number, z: number, rise: number, lateral: number) => void;
+
+/** Visits every point of station `i` that can touch: the slab's ends and middle (samples 0..SAMPLES−1), and where
+ * it crosses the end of a surface; at each, the outline's points and its underside over each surface breakpoint. */
+function visitStation(i: number, pose: Readonly<BarPose>, anvil: AnvilGeometry, cos: number, sin: number, visit: Visit) {
+  const sec = sections[i]!;
+  // A tilted underside can dip over a corner between the regular samples, hence the crossings.
+  along.length = 0;
+  for (let k = 0; k < SAMPLES; k++) along.push(near[i]! + (far[i]! - near[i]!) * (k / (SAMPLES - 1)));
+  for (const edge of edgesAlong(anvil)) {
+    const a = (edge - pose.x - sec.minV * sin) / cos;
+    if (a - 1e-6 > near[i]! && a - 1e-6 < far[i]!) along.push(a - 1e-6);
+    if (a + 1e-6 > near[i]! && a + 1e-6 < far[i]!) along.push(a + 1e-6);
+  }
+  for (let k = 0; k < along.length; k++) {
+    const a = along[k]!;
+    for (let j = 0; j < R; j++) {
+      const v = sec.vertical[j]!;
+      visit(i, k, pose.x + a * cos + v * sin, pose.z + sec.lateral[j]!, -a * sin + v * cos, sec.lateral[j]!);
+    }
+    const xMid = pose.x + a * cos + sec.minV * sin;
+    for (const zb of breakpoints(anvil, xMid, breaks)) {
+      const lateral = zb - pose.z;
+      if (lateral <= sec.minLat || lateral >= sec.maxLat) continue;
+      const v = boundaryAt(sec, lateral, -1);
+      if (Number.isNaN(v)) continue;
+      visit(i, k, pose.x + a * cos + v * sin, zb, -a * sin + v * cos, lateral);
+    }
+  }
+}
+
+function eachPoint(pose: Readonly<BarPose>, anvil: AnvilGeometry, visit: Visit) {
+  const cos = Math.cos(pose.tiltRad), sin = Math.sin(pose.tiltRad);
+  for (let i = 0; i < N; i++) visitStation(i, pose, anvil, cos, sin, visit);
+}
+
+/** The highest the anvil's top reaches for x in [x0, x1] (m); −Infinity where there is nothing. */
+function topWithin(anvil: AnvilGeometry, x0: number, x1: number): number {
+  let top = -Infinity;
+  const { face, step, horn } = anvil;
+  // The face's rounded edges and holes are all below its plane.
+  if (x1 >= face.x0 && x0 <= face.x1) top = 0;
+  if (x1 >= step.x0 && x0 < step.x1) top = Math.max(top, step.topY);
+  // The horn's crown is piecewise linear in x: its highest point is at a sample or at an end of the range.
+  for (const h of horn) if (h.x >= x0 && h.x <= x1) top = Math.max(top, h.axisY + h.radius);
+  for (const x of [x0, x1]) {
+    const h = hornAt(anvil, x);
+    if (h) top = Math.max(top, h.axisY + h.radius);
+  }
+  return top;
+}
+
+const bound = new Float64Array(N);
+const order = Array.from({ length: N }, (_, i) => i);
+
+/**
+ * The height of the tong axis at the held end where the bar rests (m), for the sections and spans in scratch:
+ * the lowest at which nothing is inside the anvil; with nothing under the bar, the face plane.
+ *
+ * Branch and bound: each station's points need at most (highest top under it − lowest rise of it), so stations
+ * are visited in falling order of that bound and the rest skipped once it cannot beat what is already needed.
+ * The answer is exactly that of visiting them all.
+ */
+function restOn(pose: Readonly<BarPose>, anvil: AnvilGeometry): number {
   const cos = Math.cos(pose.tiltRad), sin = Math.sin(pose.tiltRad);
   for (let i = 0; i < N; i++) {
     const sec = sections[i]!;
-    for (let k = 0; k < SAMPLES; k++) {
-      const a = near[i]! + (far[i]! - near[i]!) * (k / (SAMPLES - 1));
-      for (let j = 0; j < R; j++) {
-        const v = sec.vertical[j]!;
-        visit(i, k, pose.x + a * cos + v * sin, pose.z + sec.lateral[j]!, -a * sin + v * cos, sec.lateral[j]!);
-      }
-      const xMid = pose.x + a * cos + sec.minV * sin;
-      for (const zb of breakpoints(anvil, xMid, breaks)) {
-        const lateral = zb - pose.z;
-        if (lateral <= sec.minLat || lateral >= sec.maxLat) continue;
-        const v = boundaryAt(sec, lateral, -1);
-        if (Number.isNaN(v)) continue;
-        visit(i, k, pose.x + a * cos + v * sin, zb, -a * sin + v * cos, lateral);
-      }
-    }
+    // Within reach cos > 0: X and rise are monotonic in a and in v over the slab and the outline.
+    const xs = [near[i]! * cos, far[i]! * cos];
+    const vs = [sec.minV * sin, sec.maxV * sin];
+    const x0 = pose.x + Math.min(...xs) + Math.min(...vs), x1 = pose.x + Math.max(...xs) + Math.max(...vs);
+    const lowestRise = -(sin > 0 ? far[i]! : near[i]!) * sin + sec.minV * cos;
+    bound[i] = topWithin(anvil, x0, x1) - lowestRise;
   }
+  order.sort((p, q) => bound[q]! - bound[p]!);
+  let need = -Infinity;
+  let plane = -Infinity;
+  const visit: Visit = (_i, _k, x, z, rise) => {
+    if (-rise > plane) plane = -rise;
+    const y = surfaceAt(anvil, x, z, surface).y;
+    if (y - rise > need) need = y - rise;
+  };
+  for (const i of order) {
+    // Stations are only skipped once something is under the bar, so `plane` is complete whenever it is used.
+    if (need > -Infinity && bound[i]! <= need) break;
+    visitStation(i, pose, anvil, cos, sin, visit);
+  }
+  return need === -Infinity ? plane : need;
+}
+
+/** Where the bar rests in `pose`: `solveContact(...).heldY` without the rest of the contact. */
+export function restHeight(
+  shape: Readonly<BilletShape>,
+  grip: Readonly<Grip>,
+  pose: Readonly<BarPose>,
+  rollRad: number,
+  anvil: AnvilGeometry,
+): number {
+  slabSpans(shape, grip, near, far);
+  for (let i = 0; i < N; i++) rollStation(shape, i, rollRad, grip, sections[i]!);
+  return restOn(pose, anvil);
 }
 
 /**
@@ -252,17 +358,7 @@ export function solveContact(
 ): BarContact {
   const length = slabSpans(shape, grip, near, far);
   for (let i = 0; i < N; i++) rollStation(shape, i, rollRad, grip, sections[i]!);
-
-  // The lowest height at which nothing is inside the anvil; and the face plane, for a bar over nothing.
-  let need = -Infinity;
-  let plane = -Infinity;
-  eachPoint(pose, anvil, (_i, _k, x, z, rise) => {
-    if (-rise > plane) plane = -rise;
-    const y = surfaceAt(anvil, x, z, surface).y;
-    if (y - rise > need) need = y - rise;
-  });
-  const floating = need === -Infinity;
-  const heldY = floating ? plane : need;
+  const heldY = restOn(pose, anvil);
 
   const { clearanceM, contact01, support, surfaceY, spanM, bottomY } = out;
   clearanceM.fill(Infinity);
@@ -285,7 +381,7 @@ export function solveContact(
       support[i] = s.kind;
       surfaceY[i] = s.y;
     }
-    if (gap <= CONTACT_TOL_M) {
+    if (gap <= CONTACT_TOL_M && k < SAMPLES) {
       const n = i * SAMPLES + k;
       if (lateral < lo[n]!) lo[n] = lateral;
       if (lateral > hi[n]!) hi[n] = lateral;
@@ -305,6 +401,12 @@ export function solveContact(
       if (hi[n]! >= lo[n]!) share += Math.min(1, Math.max(hi[n]! - lo[n]!, 0.001) / width);
     }
     contact01[i] = share / SAMPLES;
+    // Resting on the face with its edge under the bar: the support ends within the bar's width.
+    if (support[i] === KIND.face) {
+      const flat = anvil.face.halfWidth - anvil.face.edgeRadius;
+      if (pose.z + sec.maxLat > flat) support[i] = KIND.nearEdge;
+      else if (pose.z + sec.minLat < -flat) support[i] = KIND.farEdge;
+    }
     if (contact01[i]! > 0) {
       touchAt[touching++] = (near[i]! + far[i]!) / 2;
       if (far[i]! > farthest) farthest = far[i]!;

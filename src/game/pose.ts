@@ -10,7 +10,7 @@ import type { AnvilGeometry } from '../contracts/anvil';
 import type { BilletShape } from '../contracts/billet';
 import type { BarPose } from '../contracts/handling';
 import type { Grip } from '../contracts/workpiece';
-import { newContact, solveContact } from './contact';
+import { restHeight } from './contact';
 
 /** Where the bar lands when laid on the anvil: today's anvil anchor (`BAR_POSES.anvil`) in the anvil frame. */
 export const ANVIL_HOME: Readonly<BarPose> = { x: -0.235, z: 0, tiltRad: 0 };
@@ -34,12 +34,11 @@ export interface PoseContext {
 
 const AXES = ['x', 'z', 'tiltRad'] as const;
 const BISECTIONS = 16;
-const scratch = newContact();
 const clamp = (value: number, [min, max]: readonly [number, number]) => Math.max(min, Math.min(max, value));
 
 /** How far the tong end is outside what the hand can hold (m); 0 for a pose that can be held. */
 export function strain(pose: Readonly<BarPose>, ctx: PoseContext): number {
-  const { heldY } = solveContact(ctx.shape, ctx.grip, pose, ctx.rollRad, ctx.anvil, scratch);
+  const heldY = restHeight(ctx.shape, ctx.grip, pose, ctx.rollRad, ctx.anvil);
   const [low, high] = REACH.heldY;
   return Math.max(0, heldY - high, low - heldY);
 }
@@ -62,7 +61,8 @@ export function resolvePose(current: Readonly<BarPose>, delta: Readonly<BarPose>
     const from = pose[axis];
     const to = clamp(from + delta[axis], REACH[axis]);
     if (to === from) continue;
-    const at = (t: number): BarPose => ({ ...pose, [axis]: from + (to - from) * t });
+    // t = 1 lands exactly on the target: `from + (to - from)` can round past a reach limit.
+    const at = (t: number): BarPose => ({ ...pose, [axis]: t === 1 ? to : from + (to - from) * t });
     const ok = (t: number) => strain(at(t), ctx) <= base;
     if (ok(1)) {
       pose = at(1);
