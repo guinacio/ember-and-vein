@@ -210,6 +210,13 @@ export function stepThermal(bar: BarState, env: ThermalEnvironment, s: ThermalSc
   return steamEnergy / dt;
 }
 
+/** Adds heat (J) to the surface shell of station i only, as friction does. */
+export function addSurfaceHeat(bar: BarState, i: number, joules: number): void {
+  if (!(joules > 0) || !Number.isFinite(joules)) return;
+  const cS = SHELLS.surfaceMassFraction * bar.geometry.mass[i]! * specificHeat(bar.surfaceK[i]!);
+  bar.surfaceK[i] = clampK(bar.surfaceK[i]! + joules / cS);
+}
+
 /** Adds heat (J) to station i, split between the shells so both rise by the same amount. */
 export function addStationHeat(bar: BarState, i: number, joules: number): void {
   if (!(joules > 0)) return;

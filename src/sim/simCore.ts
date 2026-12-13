@@ -6,8 +6,8 @@ import { createBar, type BarState } from './bar';
 import { anyBurning, applyStrikeDamage, stepDamage } from './damage';
 import { buildGeometry, coverage } from './geometry';
 import { createHearth, setAirflow, stepHearth, type HearthState } from './hearth';
-import { clamp01, clampK } from './steel';
-import { createScratch, stepThermal, type ThermalScratch } from './thermal';
+import { annealedHardnessHRC, clamp01, clampK } from './steel';
+import { addSurfaceHeat, createScratch, stepThermal, type ThermalScratch } from './thermal';
 import { HEARTH, WATER } from './tuning';
 
 const AT_REST: Placement = { medium: 'air', from01: 0, to01: 1, airSpeed: 0 };
@@ -72,6 +72,12 @@ export class SimEngine implements SimCore {
       case 'strike':
         this.strike(command.strain, command.energyJ, command.geometry);
         break;
+      case 'friction': {
+        const { heatJ } = command;
+        if (!(heatJ instanceof Float32Array) || heatJ.length !== this.bar.n) break;
+        for (let i = 0; i < this.bar.n; i++) addSurfaceHeat(this.bar, i, heatJ[i]!);
+        break;
+      }
       case 'restore':
         this.restore(command.state);
         break;
@@ -134,6 +140,7 @@ export class SimEngine implements SimCore {
       workHardening: Float32Array.from(b.workHardening),
       crack: Float32Array.from(b.crack),
       burn: Float32Array.from(b.burn),
+      hardnessHRC: new Float32Array(b.n).fill(annealedHardnessHRC(b.carbonPct)),
       bedK: this.hearth.bedK,
       lit: this.hearth.lit,
       fire01: this.hearth.fire01,

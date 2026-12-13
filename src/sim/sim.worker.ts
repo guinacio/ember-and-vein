@@ -31,7 +31,10 @@ let paused = false;
 
 function post(): void {
   const s = core.snapshot();
-  scope.postMessage(s, [s.surfaceK.buffer, s.coreK.buffer, s.scale01.buffer, s.workHardening.buffer, s.crack.buffer, s.burn.buffer]);
+  scope.postMessage(s, [
+    s.surfaceK.buffer, s.coreK.buffer, s.scale01.buffer, s.workHardening.buffer, s.crack.buffer, s.burn.buffer,
+    s.hardnessHRC.buffer,
+  ]);
 }
 
 scope.onmessage = (event) => {
