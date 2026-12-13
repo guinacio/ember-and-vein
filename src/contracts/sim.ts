@@ -22,6 +22,11 @@ export type SimCommand =
   | { type: 'placement'; placement: Placement }
   | { type: 'cut'; geometry: BilletGeometrySummary; source: Uint8Array }
   | { type: 'strike'; strain: Float32Array; energyJ: number; geometry: BilletGeometrySummary }
+  /**
+   * Heat from friction (grindstone, file), in joules per station, put into the surface shell only. Length
+   * BILLET.stations; a command of another length is ignored, and so are non-finite or negative entries.
+   */
+  | { type: 'friction'; heatJ: Float32Array }
   /** Replace the bar and hearth with saved state. Starts a new generation, like `reset`. */
   | { type: 'restore'; state: SimRestore };
 
@@ -62,6 +67,11 @@ export interface SimSnapshot {
   crack: Float32Array;
   /** Overheating damage, 0..1, irreversible. */
   burn: Float32Array;
+  /**
+   * Hardness per station on the Rockwell C scale. Values below 20 extend the scale downward for soft steel.
+   * Until M5 this is the annealed hardness for the bar's carbon; M5 computes it from the phases.
+   */
+  hardnessHRC: Float32Array;
   /** Coal bed temperature. */
   bedK: number;
   /** The kindling has been lit (the fire may still be building or dying). */

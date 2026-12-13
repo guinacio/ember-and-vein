@@ -120,10 +120,13 @@ test('a piece worked mid-heat survives a reload', async ({ page }) => {
   }, { message: 'the autosave holds the worked piece' }).toBe(true);
   // The worker is paused, so what the HUD reads now is what was saved, give or take one tick.
   const saved = await state(page);
+  // How far the tip cools before the save depends on wall-clock time under load, so the bar only has to be
+  // well clear of a fresh bar at room temperature; the restore itself is checked against what was saved.
+  expect(saved.tipK, 'the piece was saved hot').toBeGreaterThan(600);
 
   await page.reload();
   await page.waitForFunction(() => '__ev' in window);
-  await expect.poll(async () => (await state(page)).tipK, { message: 'the restored heat arrives' }).toBeGreaterThan(1000);
+  await expect.poll(async () => Math.abs((await state(page)).tipK - saved.tipK), { message: 'the restored heat arrives' }).toBeLessThan(10);
   const after = await state(page);
   expect(after).toMatchObject({ location: 'anvil', lit: true, pose: saved.pose });
   expect(after.lengthM).toBeCloseTo(saved.lengthM, 9);
@@ -140,8 +143,21 @@ test('a piece worked mid-heat survives a reload', async ({ page }) => {
   await strike(page);
   expect((await state(page)).lengthM).toBeGreaterThan(after.lengthM);
 
-  // Tooling can start over from nothing.
+  // Tooling can start over from nothing. While the game runs, the blow above is autosaved about a second later,
+  // so step out first (which saves at once and stops autosaving) and clear only after that save has landed.
+  const struck = await state(page);
+  const pausedAt = new Date().toISOString();
+  await page.evaluate(() => {
+    document.exitPointerLock();
+    (window as unknown as { __ev: Hook }).__ev.leave();
+  });
+  await expect.poll(async () => {
+    const save = await stored(page);
+    return save !== null && save.savedAt >= pausedAt && Math.abs(save.lengthM - struck.lengthM) < 1e-9;
+  }, { message: 'stepping out saves the struck piece' }).toBe(true);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.clearSave());
   expect(await stored(page)).toBeNull();
+  await page.waitForTimeout(1500);
+  expect(await stored(page), 'nothing saves again while the game is paused').toBeNull();
   expect(errors).toEqual([]);
 });

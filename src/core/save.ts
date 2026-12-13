@@ -82,10 +82,14 @@ export interface LoadResult {
 }
 
 /**
- * The saved game within `ms`, so a broken or slow store never blocks the game. Gives up with `game: null` on a
- * timeout or any failure, and then keeps saving switched off unless the store turns out to be empty.
+ * Starts reading the save at once. `within(ms)` then waits at most `ms` more, so a broken or slow store never
+ * blocks the game. It gives up with `game: null` on a timeout or any failure, and then keeps saving switched off
+ * unless the store turns out to be empty.
+ *
+ * The deadline starts at `within`, not at `beginLoad`: the textures are decoded on the main thread first, and a
+ * busy machine must not turn that work into a timeout (which once started a fresh game over a good save).
  */
-export async function loadWithin(saves: SaveStore, ms: number): Promise<LoadResult> {
+export function beginLoad(saves: SaveStore) {
   let outcome: 'pending' | 'empty' | 'found' | 'failed' = 'pending';
   // Even a store that throws synchronously must not reach the caller.
   const loading = Promise.resolve().then(() => saves.load()).then(
@@ -98,13 +102,20 @@ export async function loadWithin(saves: SaveStore, ms: number): Promise<LoadResu
       return null;
     },
   );
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<'late'>((resolve) => (timer = setTimeout(() => resolve('late'), ms)));
-  const first = await Promise.race([loading, late]);
-  clearTimeout(timer);
-  if (first === 'late') return { game: null, writable: () => outcome === 'empty' };
-  return { game: first, writable: () => outcome !== 'failed' };
+  return {
+    async within(ms: number): Promise<LoadResult> {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<'late'>((resolve) => (timer = setTimeout(() => resolve('late'), ms)));
+      const first = await Promise.race([loading, late]);
+      clearTimeout(timer);
+      if (first === 'late') return { game: null, writable: () => outcome === 'empty' };
+      return { game: first, writable: () => outcome !== 'failed' };
+    },
+  };
 }
+
+/** `beginLoad(saves).within(ms)`: start reading and wait at most `ms`. */
+export const loadWithin = (saves: SaveStore, ms: number): Promise<LoadResult> => beginLoad(saves).within(ms);
 
 export interface AutosaveOptions {
   saves: SaveStore;
