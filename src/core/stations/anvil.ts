@@ -258,7 +258,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       aim: hammer.aimM / length, edges, top, bottom, guideTop, guideBottom, heat: snapshot.surfaceK,
       cap: shape.endScale === undefined ? undefined : billet.extent(shape.ds.length - 1, rollRad, shape.endScale),
       power: hammer.phase === 'ready' ? 0 : hammer.charge01 / hammer.limit01,
-      under: surfaceUnder(shape, piece.grip, state.pose, contact),
+      under: surfaceUnder(shape, piece.grip, state.pose, rollRad, contact),
       contact: Array.from(contact.contact01),
       support: cut ? undefined : sectionSupport(piece, i),
       sight: state.sighting && !cut ? Array.from({ length: shape.ds.length }, (_, n) => outline(shape, tip, order(n))) : undefined,

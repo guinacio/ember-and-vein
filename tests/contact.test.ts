@@ -232,14 +232,31 @@ describe('what the HUD draws', () => {
     expect(Math.min(...across)).toBeCloseTo(-A.face.halfWidth - p.z, 5);
     const free = solveContact(shape, TANG_GRIP, pose({ z: .1 }), 0, A);
     expect(surfaceAcross(shape, TANG_GRIP, pose({ z: .1 }), 0, A, free, 30)).toEqual([]);
-    expect(surfaceUnder(shape, TANG_GRIP, pose({ z: .1 }), free).every(Number.isNaN)).toBe(true);
+    expect(surfaceUnder(shape, TANG_GRIP, pose({ z: .1 }), 0, free).every(Number.isNaN)).toBe(true);
   });
 
   it('the side profile reads the anvil under each station against the tong axis', () => {
     const c = solveContact(stock(), TANG_GRIP, pose(), 0, A);
-    const under = surfaceUnder(stock(), TANG_GRIP, pose(), c);
+    const under = surfaceUnder(stock(), TANG_GRIP, pose(), 0, c);
     expect(under[N - 1]).toBeCloseTo(-STOCK.thicknessM / 2, 9);
     expect(under[0]).toBeCloseTo(A.step.topY - STOCK.thicknessM / 2, 9);
+  });
+
+  it("the side profile shows the solver's gap even where a station straddles the step and the face", () => {
+    // Tilted, the station over the step's end has its underside over the step and a side point closest to the face.
+    for (const tiltRad of [.15, -.1, .05]) {
+      for (const roll of [0, .4]) {
+        const p = pose({ tiltRad });
+        const c = solveContact(stock(), TANG_GRIP, p, roll, A);
+        const under = surfaceUnder(stock(), TANG_GRIP, p, roll, c);
+        const sec = newRolledSection();
+        for (let i = 0; i < N; i++) {
+          if (!Number.isFinite(c.clearanceM[i]!)) continue;
+          rollStation(stock(), i, roll, TANG_GRIP, sec);
+          expect((sec.minV - under[i]!) * Math.cos(tiltRad), `station ${i}`).toBeCloseTo(c.clearanceM[i]!, 9);
+        }
+      }
+    }
   });
 
   it('pointOnBar finds the top where the hammer lands', () => {

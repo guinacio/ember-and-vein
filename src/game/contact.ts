@@ -556,15 +556,30 @@ export function patchAcross(
   return hi >= lo ? [lo, hi] : null;
 }
 
-/** The anvil's top under each station relative to its tong axis (the side profile's frame); NaN over nothing. */
-export function surfaceUnder(shape: Readonly<BilletShape>, grip: Readonly<Grip>, pose: Readonly<BarPose>, contact: Readonly<BarContact>): number[] {
-  slabSpans(shape, grip, near, far);
-  const cos = Math.cos(pose.tiltRad), sin = Math.sin(pose.tiltRad);
+/**
+ * The anvil's top under each station for the side profile, relative to its tong axis and across the bar's own
+ * vertical: drawn the station's clearance below its underside, so the gap the profile shows is the solver's even
+ * where a station straddles two surfaces (its underside over the step, a side point closest to the face). NaN
+ * over nothing.
+ */
+export function surfaceUnder(
+  shape: Readonly<BilletShape>,
+  grip: Readonly<Grip>,
+  pose: Readonly<BarPose>,
+  rollRad: number,
+  contact: Readonly<BarContact>,
+): number[] {
+  const cos = Math.cos(pose.tiltRad);
+  const sec = newRolledSection();
   const out: number[] = [];
   for (let i = 0; i < N; i++) {
-    const axisY = contact.heldY - ((near[i]! + far[i]!) / 2) * sin;
-    const y = contact.surfaceY[i]!;
-    out.push(Number.isNaN(y) ? NaN : (y - axisY) / cos);
+    const gap = contact.clearanceM[i]!;
+    if (!Number.isFinite(gap)) {
+      out.push(NaN);
+      continue;
+    }
+    rollStation(shape, i, rollRad, grip, sec);
+    out.push(sec.minV - gap / cos);
   }
   return out;
 }
