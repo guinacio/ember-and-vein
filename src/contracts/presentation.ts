@@ -65,7 +65,7 @@ export interface SectionSupport {
  * - `none`: outside the guide (the handle), or no guide;
  * - `done`: matches the guide within tolerance;
  * - `thick`: thicker than the guide; `wide`: wider; `thickWide`: both;
- * - `thin`: thinner or narrower than the guide: over-worked, and a hammer cannot put it back;
+ * - `thin`: thinner or narrower than the guide: over-worked; a blow gives one back only at the other's cost;
  * - `cut`: the guide is finer here than a hammer can draw it: cut or grind it at the bench.
  */
 export const GUIDE_MARKS = ['none', 'done', 'thick', 'wide', 'thickWide', 'thin', 'cut'] as const;
