@@ -1,9 +1,10 @@
-import { Mesh, Raycaster, Vector3, type BufferAttribute } from 'three';
+import { Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferAttribute } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BILLET } from '../src/contracts/constants';
 import { FINISH } from '../src/contracts/workpiece';
 import { createMeshBuffers } from '../src/forge/mesh';
 import { createBilletView } from '../src/render/billetView';
+import { FINISH_LOOK, FORGED_LOOK, ladderArgs, SCALE_LOOK, shadedBrightness } from '../src/render/finishLook';
 
 const R = BILLET.radial;
 
@@ -77,5 +78,49 @@ describe('hole bores', () => {
       .toContainEqual([0, 1, 0]);
     view.setHoles([hole(true)]);
     expect(boreOf(view).geometry.name).toBe('bore:open');
+  });
+});
+
+// Lead review regression: the finish ladder was invisible: filed and ground faces shaded as dark as mill scale.
+describe('the finish ladder', () => {
+  // The smithy at the vise: dim warm lamp and fire light, a dark room to reflect.
+  const lights = [
+    { diffuse: 0.6, env: 0.25 },
+    { diffuse: 0.3, env: 0.15 },
+    { diffuse: 1.0, env: 0.4 },
+  ];
+  const ladder = [SCALE_LOOK, FORGED_LOOK, FINISH_LOOK[1]!, FINISH_LOOK[2]!, FINISH_LOOK[3]!];
+
+  it('brightens at every step, scale to polished, in the smithy light', () => {
+    for (const { diffuse, env } of lights) {
+      const shades = ladder.map((look) => shadedBrightness(look, diffuse, env));
+      for (let k = 1; k < shades.length; k++) {
+        // Each step clearly brighter than the one before: at least 25 % more.
+        expect(shades[k]!, `step ${k} under ${diffuse}/${env}: ${shades.map((x) => x.toFixed(3)).join(' ')}`).toBeGreaterThan(shades[k - 1]! * 1.25);
+      }
+    }
+  });
+
+  it('gets glossier from filed to ground to polished, and only polish is a mirror', () => {
+    expect(FINISH_LOOK[1]!.roughness).toBeGreaterThan(FINISH_LOOK[2]!.roughness);
+    expect(FINISH_LOOK[2]!.roughness).toBeGreaterThan(FINISH_LOOK[3]!.roughness);
+    expect(FINISH_LOOK[3]!.roughness).toBeLessThan(0.1);
+    expect(FINISH_LOOK[3]!.metalness).toBeGreaterThan(0.9);
+    for (let k = 2; k < 4; k++) expect(FINISH_LOOK[k]!.albedo).toBeGreaterThan(FINISH_LOOK[k - 1]!.albedo);
+    for (let k = 1; k < 4; k++) expect(FINISH_LOOK[k]!.envBoost).toBeGreaterThanOrEqual(FINISH_LOOK[k - 1]!.envBoost);
+  });
+
+  it('the billet shader is built from the ladder table', () => {
+    const view = createBilletView(createMeshBuffers());
+    const material = view.mesh.material as MeshStandardMaterial;
+    const chunks = ['common', 'clipping_planes_fragment', 'color_fragment', 'roughnessmap_fragment', 'metalnessmap_fragment',
+      'normal_fragment_maps', 'emissivemap_fragment', 'lights_fragment_maps', 'opaque_fragment'];
+    const shader = {
+      uniforms: {}, vertexShader: ['common', 'begin_vertex', 'project_vertex'].map((c) => `#include <${c}>`).join(String.fromCharCode(10)),
+      fragmentShader: chunks.map((c) => `#include <${c}>`).join(String.fromCharCode(10)),
+    };
+    material.onBeforeCompile(shader as never, undefined as never);
+    for (const field of ['albedo', 'metalness', 'envBoost'] as const) expect(shader.fragmentShader).toContain(ladderArgs(field));
+    expect(shader.fragmentShader).toContain('radiance *= evEnvBoost;');
   });
 });

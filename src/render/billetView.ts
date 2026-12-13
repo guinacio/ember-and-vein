@@ -26,6 +26,7 @@ import type { BilletMeshBuffers } from '../contracts/billet';
 import type { BilletView, CreateBilletView } from '../contracts/world';
 import { BILLET, TEMP_K } from '../contracts/constants';
 import { blackbodyGlsl, createBlackbodyLUT } from './blackbody';
+import { FINISH_LOOK, finishLadderGlsl, ladderArgs } from './finishLook';
 import { bumpGlsl, noiseGlsl } from './glsl';
 
 /** `BilletMeshBuffers.vertexEdge` value of an end-cap vertex. */
@@ -108,7 +109,8 @@ varying float vDamage;
 varying vec3 vBilletPos;
 ${blackbodyGlsl}
 ${noiseGlsl}
-${bumpGlsl}`,
+${bumpGlsl}
+${finishLadderGlsl}`,
       )
       .replace(
         '#include <clipping_planes_fragment>',
@@ -161,8 +163,10 @@ float hatch = .5 * (ev_vnoise(vec3(hA.x * 70., hA.y * 1300., 3.)) + ev_vnoise(ve
 // Ground: fine straight scratches across the bar (they vary quickly along its length).
 float scratch = ev_vnoise(vec3(vBilletPos.x * 1900., hw * 45., 5.));
 float brushF = mix(mix(mix(brushing, hatch, fl), scratch, gl), .5, pl);
-float brushAmp = mix(mix(.22, .3, fl), .05, pl);
-float finLum = mix(mix(mix(1., .85, fl), 1.15, gl), 1.6, pl);
+// Filed faces show their file marks strongly, ground faces fine scratches, a polish almost none.
+float brushAmp = mix(mix(mix(.22, .5, fl), .2, gl), .03, pl);
+// Brightness per finish from FINISH_LOOK (render/finishLook.ts), relative to level 1, M0's cut satin.
+float finLum = evLadder(evF, ${ladderArgs('albedo')}) / ${FINISH_LOOK[0]!.albedo.toFixed(3)};
 vec3 satin = vec3(.46,.51,.57) * (.78 + .13*flake + brushAmp*brushF) * finLum;
 float exposed = max(vFresh, fl) * (1. - smoothstep(600.,950.,vTempK));
 diffuseColor.rgb = mix(diffuseColor.rgb, satin, exposed);
@@ -175,13 +179,22 @@ float evHeight = mix(scaleCover * 0.6 + flake * 0.15, (.025*brushF+.035*flake) *
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 roughnessFactor = mix(0.54 + grain * 0.13, 0.78, scaleCover) + 0.15 * fissure + 0.1 * vDamage;
-float finRough = mix(mix(mix(.32+.10*grain, .45+.06*grain, fl), .28, gl), .08, pl);
+float finRough = evLadder(evF, .32 + .10*grain, ${FINISH_LOOK[1]!.roughness.toFixed(3)} + .06*grain, ${FINISH_LOOK[2]!.roughness.toFixed(3)}, ${FINISH_LOOK[3]!.roughness.toFixed(3)});
 roughnessFactor = mix(roughnessFactor, finRough, exposed);`,
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-metalnessFactor = mix(mix(0.86, 0.2, scaleCover), mix(mix(mix(.64, .75, fl), .85, gl), 1., pl), exposed) * (1.0 - 0.5 * fissure);`,
+metalnessFactor = mix(mix(0.86, 0.2, scaleCover), evLadder(evF, ${ladderArgs('metalness')}), exposed) * (1.0 - 0.5 * fissure);
+// Ground and polished faces show the room in them.
+float evEnvBoost = mix(1., evLadder(evF, ${ladderArgs('envBoost')}), exposed);`,
+      )
+      .replace(
+        '#include <lights_fragment_maps>',
+        `#include <lights_fragment_maps>
+#if defined( RE_IndirectSpecular )
+radiance *= evEnvBoost;
+#endif`,
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -213,7 +226,7 @@ normal = ev_bump(-vViewPosition, normal, evHeight, 0.0004);`,
       outgoingLight += vec3(1.,.63,.18)*(1.-smoothstep(.0,edge*1.25,abs(vCut)));
       #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => 'ev-billet-v4';
+  material.customProgramCacheKey = () => 'ev-billet-v5';
   return { material, uniforms };
 }
 

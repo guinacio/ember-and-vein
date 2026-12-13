@@ -18,6 +18,7 @@ interface State {
   surfaceK: number[];
   hardnessHRC: number;
   viseTool: string;
+  viseAimM: number;
   viseTiltRad: number;
   kerfDepthM: number;
   clampM: number;
@@ -78,38 +79,64 @@ function collectErrors(page: Page) {
   return errors;
 }
 
-test('the vise: file, stone, drill and saw a bar', async ({ page }) => {
-  test.setTimeout(150_000);
+test('the vise: file, stone, drill and saw a bar', async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
   const errors = collectErrors(page);
+  const shot = (name: string) => page.screenshot({ path: testInfo.outputPath(`vise-${name}.png`) });
   await enterGame(page);
   await use(page, 'rack', { location: 'held' });
   const stock = await state(page);
   await use(page, 'vise', { location: 'vise', station: 'vise' });
   await expect.poll(async () => (await state(page)).surfaceK.length).toBeGreaterThan(0);
   expect((await state(page)).hardnessHRC, 'annealed stock is soft enough to file').toBeLessThan(45);
+  await page.waitForTimeout(400);
+  await shot('0-stock');
 
   // Cross-file the top face: material comes off and the face shows filed.
   expect((await state(page)).viseTool).toBe('file');
+  const aim0 = (await state(page)).viseAimM;
   for (let k = 0; k < 4; k++) await stroke(page);
   const filed = await state(page);
   expect(filed.volumeM3).toBeLessThan(stock.volumeM3 - 1e-8);
   expect(filed.finish.filed).toBeGreaterThan(0);
   expect(filed.lengthM).toBeCloseTo(stock.lengthM, 9);
+  await shot('1-filed');
 
-  // Tilt the file for a bevel: the wheel tilts it 5° a notch.
+  // Each finish on its own stretch of the bar, toward the jaws: the coarse stone 4 cm in, the fine stone 8 cm in.
+  // The mouse is at x = 800 after the click; each move is relative to where it was, so it never returns.
+  let mouseX = 800;
+  const moveAim = async (px: number) => {
+    for (let step = 1; step <= 10; step++) await page.mouse.move(mouseX + (step * px) / 10, 450);
+    mouseX += px;
+  };
+  await page.keyboard.press('4');
+  await expect.poll(async () => (await state(page)).viseTool).toBe('coarseStone');
+  await moveAim(-100);
+  await expect.poll(async () => (await state(page)).viseAimM).toBeLessThan(aim0 - 0.03);
+  for (let k = 0; k < 3; k++) await stroke(page);
+  expect((await state(page)).finish.ground).toBeGreaterThan(0);
+  await shot('2-ground');
+
+  await page.keyboard.press('4');
+  await expect.poll(async () => (await state(page)).viseTool).toBe('fineStone');
+  await moveAim(-100);
+  for (let k = 0; k < 3; k++) await stroke(page);
+  expect((await state(page)).finish.polished).toBeGreaterThan(0);
+  await shot('3-ladder');
+
+  // Back to the file, tilted for a bevel: the wheel tilts it 5 degrees a notch.
+  await page.keyboard.press('2');
+  await expect.poll(async () => (await state(page)).viseTool).toBe('file');
+  await moveAim(200);
   for (let notch = 0; notch < 3; notch++) {
     await page.mouse.wheel(0, 120);
     await page.waitForTimeout(220);
   }
   await expect.poll(async () => Math.abs((await state(page)).viseTiltRad)).toBeCloseTo((15 * Math.PI) / 180, 6);
+  const flat = await state(page);
   for (let k = 0; k < 3; k++) await stroke(page);
-  expect((await state(page)).volumeM3).toBeLessThan(filed.volumeM3);
-
-  // A coarse stone over the filed faces leaves them ground.
-  await page.keyboard.press('4');
-  await expect.poll(async () => (await state(page)).viseTool).toBe('coarseStone');
-  for (let k = 0; k < 3; k++) await stroke(page);
-  expect((await state(page)).finish.ground).toBeGreaterThan(0);
+  expect((await state(page)).volumeM3).toBeLessThan(flat.volumeM3);
+  await shot('4-bevel');
 
   // The brace starts a hole.
   await page.keyboard.press('3');
@@ -118,6 +145,7 @@ test('the vise: file, stone, drill and saw a bar', async ({ page }) => {
   const drilled = await state(page);
   expect(drilled.holes).toHaveLength(1);
   expect(drilled.holes[0]!.depthM).toBeGreaterThan(0);
+  await shot('5-drilled');
 
   // The hacksaw cuts through and the offcut falls; the clamped tang side stays in the jaws.
   await page.keyboard.press('1');
@@ -136,6 +164,7 @@ test('the vise: file, stone, drill and saw a bar', async ({ page }) => {
   expect(sawn.lengthM).toBeGreaterThan(0.06);
   expect(sawn.volumeM3).toBeLessThan(before.volumeM3);
   expect(sawn.holes, 'the hole on the kept side survives the cut').toHaveLength(1);
+  await shot('6-sawn');
 
   // Loosen the vise and take the piece.
   await page.keyboard.press('e', { delay: 60 });
@@ -143,7 +172,7 @@ test('the vise: file, stone, drill and saw a bar', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('the grindstone: dry grinding heats the edge locally, a wet wheel much less', async ({ page }) => {
+test('the grindstone: dry grinding heats the edge locally, a wet wheel much less', async ({ page }, testInfo) => {
   test.setTimeout(150_000);
   const errors = collectErrors(page);
   await enterGame(page);
@@ -168,6 +197,7 @@ test('the grindstone: dry grinding heats the edge locally, a wet wheel much less
   await page.keyboard.up('Shift');
 
   expect(dry.volumeM3, 'the wheel took metal off').toBeLessThan(stock.volumeM3);
+  await page.screenshot({ path: testInfo.outputPath('grindstone-ground.png') });
   expect(dry.finish.ground).toBeGreaterThan(0);
   // The band under the wheel (4 cm from the tip) is the hottest part; the tang end stays at ambient.
   const hottest = dry.surfaceK.indexOf(Math.max(...dry.surfaceK));
