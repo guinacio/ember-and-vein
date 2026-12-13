@@ -183,7 +183,7 @@ export const OIL = {
 /** Temper plate at the hearth edge (docs/13 §1.11). */
 export const PLATE = {
   /** The plate settles at ambient + gain·(bed − ambient). */
-  gain: 0.45,
+  gain: 0.38,
   tauS: 90,
   /** Contact with the bar, as on the anvil. */
   hContact: 1400,
