@@ -25,7 +25,7 @@ import { quenchRipples } from './water';
 import { createEffects } from './effects';
 import { buildCoalBed, buildHearthMasonry, buildHood, createFireLights } from './hearth';
 import { boxUV, StaticBatch, trs } from './kit';
-import { ANVIL, ANVIL_GEOMETRY, BAR_POSES, BELLOWS, HEARTH, OIL_POT, RACK, ROOM, SPAWN, TUB } from './layout';
+import { ANVIL, ANVIL_GEOMETRY, BAR_POSES, BELLOWS, HEARTH, OIL_POT, PLATE, RACK, ROOM, SPAWN, TUB } from './layout';
 import { createDuskLights, createEnvironment, SUN_DIR } from './lighting';
 import { createMaterials, TILES, type SmithyMaterials } from './materials';
 import { addBlob, buildAnvil, buildDressing, buildRack, buildTub, createBlobMaterial, hammerParts, tongsParts, type ToolParts } from './props';
@@ -52,7 +52,8 @@ export const COLLIDERS: readonly FloorBox[] = [
 
 /** Raycast proxies (generous, and enclosing the billet where it rests). */
 const PROXIES: Record<Exclude<InteractableId, 'oil' | 'plate' | 'magnet'>, { min: [number, number, number]; max: [number, number, number] }> = {
-  hearth: { min: [HEARTH.minX - 0.02, 0.55, ROOM.minZ + 0.05], max: [HEARTH.maxX + 0.02, 1.35, HEARTH.maxZ + 0.12] },
+  // M5: stops short of the temper plate on the capstone's right end, which has its own proxy; nearest hit wins.
+  hearth: { min: [HEARTH.minX - 0.02, 0.55, ROOM.minZ + 0.05], max: [PLATE.minX - 0.04, 1.35, HEARTH.maxZ + 0.12] },
   bellows: { min: [ROOM.minX + 0.05, 0.3, ROOM.minZ + 0.05], max: [HEARTH.minX - 0.04, 1.6, -1.3] },
   anvil: { min: [ANVIL.x - 0.6, 0.45, ANVIL.z - 0.2], max: [ANVIL.x + 0.3, 1.0, ANVIL.z + 0.2] },
   tub: { min: [TUB.x - 0.36, 0, TUB.z - 0.36], max: [TUB.x + 0.36, 0.95, TUB.z + 0.36] },
