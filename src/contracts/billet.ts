@@ -56,6 +56,29 @@ export interface StrikeInput {
   rollRad: number;
   energyJ: number;
   hammer: HammerKind;
+  /**
+   * Playtest S1 and F7 (docs/15): what the bar rests on. Absent, the blow is the M1 strike: the whole footprint
+   * counts as supported. Present, a station off the anvil is first set down toward it (a set-down bend), the
+   * footprint is bounded by the support, and the horn spreads the bar.
+   */
+  rest?: StrikeRest;
+}
+
+/**
+ * The lower die, first slice of M2's squeeze between two dies: what the bar rests on under a blow. The anvil rule
+ * copies it from the contact solve (`BarContact`, `contracts/handling.ts`) for every blow at the anvil. Arrays have
+ * length BILLET.stations, are indexed by station from the tang whichever end is held, and are copies the forge may
+ * keep (never the solver's reused buffers).
+ */
+export interface StrikeRest {
+  /** The end in the tongs. The bar is carried from it: resting only toward this end makes a cantilever. */
+  held: 'tang' | 'tip';
+  /** Gap between each station's underside and the surface below it, along the blow (m); Infinity over nothing. */
+  clearanceM: Float32Array;
+  /** Share of each station's underside touching the anvil, 0..1. */
+  contact01: Float32Array;
+  /** The surface under each station, as an index into `SUPPORT_KINDS` (`contracts/handling.ts`). */
+  support: Uint8Array;
 }
 
 /** Per-station state a blow depends on. Arrays of length BILLET.stations. */
@@ -73,6 +96,10 @@ export interface StrikeResult {
   cold: boolean;
   /** Surface temperature at the hit point. */
   tempAtHitK: number;
+  /** Playtest S1: the largest distance any station was set down toward the anvil by this blow (m); absent or 0: none. */
+  setDownM?: number;
+  /** Playtest S1: blow energy the set-down used (J, part of `StrikeInput.energyJ`); the rest forged the metal. */
+  bendJ?: number;
 }
 
 export interface BilletMeshBuffers {

@@ -60,6 +60,17 @@ export interface SectionSupport {
   hammer: { x: number; y: number; halfWidth: number; tiltRad: number; kind: HammerKind };
 }
 
+/**
+ * Playtest F1 (docs/15): what a station still needs against the guide, in `AnvilReadout.guideMarks`.
+ * - `none`: outside the guide (the handle), or no guide;
+ * - `done`: matches the guide within tolerance;
+ * - `thick`: thicker than the guide; `wide`: wider; `thickWide`: both;
+ * - `thin`: thinner or narrower than the guide: over-worked, and a hammer cannot put it back;
+ * - `cut`: the guide is finer here than a hammer can draw it: cut or grind it at the bench.
+ */
+export const GUIDE_MARKS = ['none', 'done', 'thick', 'wide', 'thickWide', 'thin', 'cut'] as const;
+export type GuideMark = (typeof GUIDE_MARKS)[number];
+
 export interface AnvilReadout {
   name: string;
   stats: string;
@@ -85,6 +96,10 @@ export interface AnvilReadout {
    * the free end. The HUD draws these end-on in place of the cross-section.
    */
   sight?: number[][];
+  /** Playtest F1: per station, in the order of `top`, an index into `GUIDE_MARKS`; absent without a guide. */
+  guideMarks?: number[];
+  /** Playtest F1 and F2: one line of advice for the station at the aim; absent when there is nothing to say. */
+  advice?: string;
 }
 
 export interface Hud {

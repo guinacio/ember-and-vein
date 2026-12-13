@@ -26,6 +26,8 @@ Done already (`e15afa8`): the README teaches the order of heat treatment, the st
 
 ## Part 1 · Readability (approved; no contract change)
 
+Done: merged into `playtest/fixes` as `0218065` (heat: R4, R5, R6) and `1226bc5` (bench: R1, R2, R3, R7, R8).
+
 All of these read state that already exists. Pure rules stay in `src/forge` and `src/game`, controllers in `src/core/stations`, text through the existing `AnvilReadout.stats` and remark effects.
 
 **R1. Bevel readout.** Add to `src/forge/bench.ts`: `flatWidth(section, i, nu, nv)` (the length of outline lying on the tool plane, the bevel facet) and `edgeThickness(section, i, dir)` (the 0.5 mm chord along the single worked direction `workedEdge(roll, tilt)`). The vise and grindstone stats read `bevel 4.0 mm @15° · edge 4.20 mm`, falling continuously from the edge-face thickness to the apex; untilted tools keep today's text. A remark marks the moment the bevels meet. `edgeWidth`, `edgeGrade` and the tools' `minEdgeM` limit stay as they are, so the limit tests hold. The stones' prompt points to the file and the wheel for cutting a bevel.
@@ -66,6 +68,14 @@ Not recommended: more metal per blow. At 1200 K the game already moves several t
 
 Recommendation: **F1 + F2 + F3 + F4** now, **F5** after a measurement. Then take **M2 next** on the roadmap with F6 and F7 as its first slice, and F8 with M3; the bladesmith's and the chisel maker's core complaints (no point, no wedge from an angled blow, the horn and the edges do nothing) are the pre-M2 strike, and patching them now would be replaced by M2.
 
+**Decided (Gui, 2026-12-13): F1, F2, F3, F4, F5, and F6 + F7 now as the first slice of M2.** F8 stays with M3. M2 is the next milestone after this PR.
+
+**F7 as built: the support bounds the blow from below.** The M1 pose has no yaw, so the bar always lies along the anvil: it crosses the face's ends, but it lies *along* the horn, never across it. A bar along the horn is fullered lengthwise, so the horn **spreads** the bar (metal moves across a fuller, not along it), the way a straight peen does. That covers F9 without a new hammer. Drawing across the horn waits for a yaw pose. Three rules, all in the forge, all fed by the lower die (`StrikeInput.rest`, below):
+
+- **Footprint clipped by the support.** A station under the hammer that hangs over air, deeper than the blow can reach, takes no strain. A half-face blow over the heel end or the step edge sets a shoulder, as docs/09 M2 asks.
+- **Over the horn, spread.** When the aim station rests on the horn, the elongation share drops (face about 0.2, peen about 0.4; tuned by test) and the rest of the strain widens the bar.
+- **A bar lying flat on the face strikes exactly as before**: with every station under the footprint touching, the result is bit-identical to a blow without `rest`.
+
 ## Part 3 · Straightening (options; needs a contract decision)
 
 | Option | What | Size | Contract |
@@ -79,7 +89,29 @@ Measured in a scratch prototype of S1 (tang grip, level, flat face): a turned-ov
 
 S1 changes three behaviours M1 pinned on purpose (`tests/handling.test.ts`: a deep hollow is lifted, a bar spanning a gap moves no metal, a bar resting only toward the free end is lifted). A single blow can kink a hot thin tip by 0.3-0.4 rad, drawn as a shear; a per-blow cap of about 0.15 rad would hide it at the cost of an extra blow.
 
-Recommendation: **S1**, with the contract change recorded in docs/11's contract log. Fallback without a contract change: S3 + S2.
+Recommendation: **S1**, with the contract change recorded below. Fallback without a contract change: S3 + S2.
+
+**Decided (Gui, 2026-12-13): S1.** The set-down bends only toward a finite gap (onto the anvil). A station over nothing (past an edge, off the horn's tip) stays lifted until M3 bends round an edge. No per-blow angle cap at first; add about 0.15 rad only if the kink looks wrong on screen. The one remaining true "lifted" case (rests only toward the free end, held up by the tongs or the tilt) keeps zero energy and says how to lower the tongs (right mouse).
+
+## Contract changes (frozen by the lead, all additive)
+
+| Contract | Change | For |
+| --- | --- | --- |
+| `contracts/billet.ts` | `StrikeRest { held; clearanceM; contact01; support }` and optional `StrikeInput.rest`: the lower die, copied from `BarContact` for every blow at the anvil. Without it a blow is exactly today's | S1, F7 (M2's die) |
+| `contracts/billet.ts` | Optional `StrikeResult.setDownM` (largest drop this blow) and `bendJ` (blow energy the set-down used) | S1 remarks and sound |
+| `contracts/presentation.ts` | `GUIDE_MARKS`; optional `AnvilReadout.guideMarks` (per station) and `AnvilReadout.advice` (one line at the aim) | F1, F2 |
+
+Not changed: `BilletShape`, `BarContact`, the save shape, `SimCommand`, the worker. F6 feeds the contact span into the anvil `Placement`'s existing `from01` / `to01`.
+
+## Delegation (forging feel and straightening)
+
+Three agents in their own worktrees off `playtest/fixes`, scopes disjoint except two small hunks in `core/stations/anvil.ts` (the lead merges them):
+
+| Agent | Items | Files | Model |
+| --- | --- | --- | --- |
+| **Strike** | S1, F7, F6 | new `forge/bend.ts`; `forge/strike.ts`, `forge/tuning.ts`, `game/contact.ts`, `game/stations/anvil.ts`, `core/stations/effects.ts`, the support caption in `core/stations/anvil.ts`, `game/session.ts`, `core/engine.ts`; `tests/handling.test.ts`, `tests/forge.test.ts`, new `tests/bend.test.ts`; `e2e/m1-handling.spec.ts` | Fable |
+| **Guidance** | F1, F2, F3 | new `game/guidance.ts`; `forge/patterns.ts`, the readout and stats in `core/stations/anvil.ts`, `ui/anvilDraw.ts`, `ui/styles.ts`, `ui/logic.ts`; tests | Sonnet |
+| **Heat** | F4, F5 | `sim/tuning.ts`, `game/bellows.ts`, `world/bellows.ts`; tests; measurements before and after | Sonnet |
 
 ## QA gate
 
