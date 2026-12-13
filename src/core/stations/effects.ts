@@ -1,0 +1,113 @@
+/**
+ * The one place every `StationEffect` is applied, for stations and global keys alike, and where control moves
+ * between stations.
+ */
+import type { StrikeInput, StrikeResult } from '../../contracts/billet';
+import type { SimClient } from '../simClient';
+import type { StationEffect, StationId } from '../../contracts/station';
+import { forge } from '../../forge';
+import type { WorkpieceStore } from '../workpiece';
+import type { StationController, StationFrame } from './station';
+
+/** Everything effects reach outside the store and the sim. Fakes in tests. */
+export interface EffectPorts {
+  store: WorkpieceStore;
+  sim: Pick<SimClient, 'send' | 'latest'>;
+  /** Seconds of game time, for remark cooldowns. */
+  timeS(): number;
+  remark(text: string): void;
+  /** Flint on steel. */
+  flint(): void;
+  /** A blow landed: sound, camera shake and sparks. */
+  landed(blow: StrikeInput, energy01: number, result: StrikeResult): void;
+  /** A different piece is in hand: reset what is not a station (the roll in the tongs). */
+  newPiece(): void;
+}
+
+export interface Effects {
+  /** The controller with the smith's hands. */
+  active(): StationController;
+  lit(): boolean;
+  /** Apply in order, then make the last station change asked for: `exit` on the old, `enter` on the new. */
+  apply(effects: readonly StationEffect[], frame: () => StationFrame): void;
+}
+
+export function createEffects(
+  ports: EffectPorts,
+  stations: Record<StationId, StationController>,
+  start: { station: StationId; lit: boolean },
+): Effects {
+  const { store, sim } = ports;
+  const cooldowns = new Map<string, number>();
+  let active = stations[start.station];
+  let lit = start.lit;
+
+  const remark = (text: string, key?: string, everyS = 20) => {
+    if (key !== undefined) {
+      if ((cooldowns.get(key) ?? 0) > ports.timeS()) return;
+      cooldowns.set(key, ports.timeS() + everyS);
+    }
+    ports.remark(text);
+  };
+
+  /** Returns the station this effect hands control to, if any. */
+  const applyOne = (effect: StationEffect): StationId | null => {
+    switch (effect.type) {
+      case 'remark':
+        remark(effect.text, effect.key, effect.everyS);
+        return null;
+      case 'enter':
+        return effect.station;
+      case 'ignite':
+        lit = true;
+        ports.flint();
+        sim.send({ type: 'ignite' });
+        return null;
+      case 'move':
+        store.move(effect.to);
+        return null;
+      case 'strike': {
+        const snapshot = sim.latest();
+        if (!snapshot) return null;
+        const result = store.strike(snapshot, effect.blow);
+        sim.send({ type: 'strike', strain: result.strain, energyJ: effect.blow.energyJ, geometry: forge.summarize(store.piece().shape) });
+        ports.landed(effect.blow, effect.energy01, result);
+        if (result.cold) remark('A dead clink. Too cold to move — back to the coals.', 'cold', 8);
+        return null;
+      }
+      case 'remove':
+        store.remove(effect.shape, effect.source, effect.slots);
+        sim.send({ type: 'cut', geometry: forge.summarize(effect.shape), source: effect.source });
+        return null;
+      case 'status':
+        store.setStatus(effect.patch);
+        return null;
+      case 'guide':
+        store.setGuide(effect.guide);
+        return null;
+      case 'freshStock': {
+        store.fresh();
+        ports.newPiece();
+        const piece = store.piece();
+        for (const station of Object.values(stations)) station.reset(piece);
+        remark('');
+        sim.send({ type: 'reset', geometry: forge.summarize(piece.shape), carbonPct: store.carbonPct() });
+        return 'roam';
+      }
+    }
+  };
+
+  return {
+    active: () => active,
+    lit: () => lit,
+    apply(effects, frame) {
+      let next: StationId | null = null;
+      for (const effect of effects) next = applyOne(effect) ?? next;
+      if (next === null || next === active.id) return;
+      const from = active;
+      from.exit(frame());
+      active = stations[next];
+      active.enter(frame(), from.id);
+    },
+  };
+}

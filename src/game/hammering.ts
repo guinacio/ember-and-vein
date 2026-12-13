@@ -1,6 +1,8 @@
-/** Hammer wind-up, swing timing, aim and bar rotation at the anvil. */
+/** Hammer wind-up, swing timing and aim at the anvil. The bar's roll is the hand's (hands.ts). */
 import { IMMERSION_FROM, STRIKE_ENERGY_J } from '../contracts/constants';
 import type { HammerKind } from '../contracts/billet';
+import type { Grip } from '../contracts/workpiece';
+import { freeSpan, TANG_GRIP } from './grip';
 
 export const HAMMERING = {
   windUpS: 0.7,
@@ -17,8 +19,6 @@ export interface HammerState {
   charge01: number;
   limit01: number;
   kind: HammerKind;
-  /** Bar rotation in quarter turns. */
-  quarterTurns: number;
   /** Aim, metres along the bar from the tang. */
   aimM: number;
 }
@@ -29,19 +29,15 @@ export const newHammer = (barLengthM: number): HammerState => ({
   charge01: 0,
   limit01: 1,
   kind: 'face',
-  quarterTurns: 0,
   aimM: barLengthM * 0.85,
 });
 
-export function moveAim(state: HammerState, deltaM: number, barLengthM: number): HammerState {
-  const min = barLengthM * IMMERSION_FROM.anvil;
-  return { ...state, aimM: Math.min(barLengthM, Math.max(min, state.aimM + deltaM)) };
+/** Keeps the aim on the free part of the bar that lies over the face, measured from the free end. */
+export function moveAim(state: HammerState, deltaM: number, barLengthM: number, grip: Readonly<Grip> = TANG_GRIP): HammerState {
+  const { from01, to01 } = freeSpan(grip, IMMERSION_FROM.anvil);
+  const min = barLengthM * from01;
+  return { ...state, aimM: Math.min(barLengthM * to01, Math.max(min, state.aimM + deltaM)) };
 }
-
-export const turnBar = (state: HammerState, direction: 1 | -1 = 1): HammerState => ({
-  ...state,
-  quarterTurns: state.quarterTurns + direction,
-});
 
 export const swapFace = (state: HammerState): HammerState => ({
   ...state,

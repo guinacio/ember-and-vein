@@ -2,6 +2,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { planCut } from '../src/forge/cut';
 import { createBilletRig } from '../src/core/billetRig';
+import { createWorkpieceStore } from '../src/core/workpiece';
+import { forge } from '../src/forge';
 import { createSimCore } from '../src/sim/simCore';
 import { Box3, Group, Scene, PerspectiveCamera, Light, Mesh, Object3D, Raycaster, Vector3 } from 'three';
 import { IMMERSION_FROM, STOCK, WORLD } from '../src/contracts/constants';
@@ -266,16 +268,17 @@ it('inspects the player mesh without changing its geometry or its next placement
   const scene = new Scene();
   const tongs = new Group();
   const patternTrim = world.patternTrim.clone();
-  const rig = createBilletRig({ ...world, scene, tongs, patternTrim });
+  const store = createWorkpieceStore();
+  const rig = createBilletRig({ ...world, scene, tongs, patternTrim }, store);
   const camera = new PerspectiveCamera(70, 16 / 9, .05, 120);
   const snapshot = createSimCore().snapshot();
   snapshot.surfaceK.fill(1300);
   snapshot.coreK.fill(1200);
-  rig.strike(snapshot, { atM: .24, rollRad: 0, energyJ: 75, hammer: 'face' });
-  const cut = planCut(rig.shape(), 'Bevel', .18, 1, .4);
+  store.strike(snapshot, { atM: .24, rollRad: 0, energyJ: 75, hammer: 'face' });
+  const cut = planCut(store.piece().shape, 'Bevel', .18, 1, .4);
   expect(cut.blocked).toBeUndefined();
-  rig.replaceShape(cut.shape);
-  const metal = structuredClone(rig.shape());
+  store.remove(cut.shape, cut.source, cut.slots);
+  const metal = structuredClone(store.piece().shape);
   const mesh = rig.mesh;
   const exposed = mesh.geometry.getAttribute('aFresh').array.slice();
   expect(exposed.some(Boolean)).toBe(true);
@@ -290,7 +293,7 @@ it('inspects the player mesh without changing its geometry or its next placement
     scene.updateMatrixWorld(true);
     expect(patternTrim.visible).toBe(true);
     expect(tongs.visible).toBe(false);
-    for (const end of [0, rig.lengthM()]) {
+    for (const end of [0, forge.lengthM(store.piece().shape)]) {
       const p = mesh.localToWorld(new Vector3(end, 0, 0)).project(camera);
       expect(Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z))).toBeLessThan(1);
     }
@@ -312,12 +315,12 @@ it('inspects the player mesh without changing its geometry or its next placement
   expect(new Box3().setFromObject(mesh).min.y).toBeCloseTo(WORLD.anvilFaceHeightM, 4);
   rig.place('tub', camera, 0, true);
   rig.place('rack', camera, 0, true);
-  expect(rig.shape()).toEqual(metal);
+  expect(store.piece().shape).toEqual(metal);
   expect(mesh.geometry.getAttribute('position').array).toEqual(vertices);
   expect(mesh.geometry.getAttribute('aFresh').array).toEqual(exposed);
   expect(mesh.getWorldScale(new Vector3()).x).toBeCloseTo(1);
   expect(patternTrim.visible).toBe(true);
-  rig.reset();
+  store.fresh();
   expect(patternTrim.visible).toBe(false);
 });
 
@@ -329,7 +332,7 @@ it('moves the reflection with the hot zone and clears it when the bar leaves', (
     scene: new Scene(),
     tongs: new Group(),
     reflectBar: (...values) => reflections.push(values),
-  });
+  }, createWorkpieceStore());
   const snapshot = createSimCore().snapshot();
   rig.place('anvil', camera, 0);
   rig.showHeat(snapshot);

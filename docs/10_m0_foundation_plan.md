@@ -7,7 +7,7 @@ M0 changes how the game is built, not how it plays. A player should not be able 
 
 ## Exit check
 
-- `npm run typecheck`, `npx vitest run`, `npx vite build` and `npx playwright test` pass. The existing unit and e2e tests pass **without edits**, except for test imports that follow code moved by item 3.
+- `npm run typecheck`, `npx vitest run`, `npx vite build` and `npx playwright test` pass. The existing unit and e2e tests pass **without edits**, with two exceptions. Imports may follow code moved by items 2 and 3. Call sites may follow the shape API that item 2 moves from `billetRig` to the workpiece store. In both cases every assertion stays as it was.
 - `__ev.state()` returns the same keys with the same meanings. New keys may be added; none are renamed or removed.
 - Controls, prompts, remarks, HUD text and timing are unchanged. Frame order is unchanged (see the comment in `src/core/stations/station.ts`).
 - A save made mid-heat reloads with the same shape, temperatures, damage, location, hearth state and player pose. An e2e test proves it with a page reload.

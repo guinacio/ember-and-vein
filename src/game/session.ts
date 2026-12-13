@@ -1,9 +1,12 @@
 /** Where the bar is, what `E` does about it, and what that means for the heat solver. */
-import { IMMERSION_FROM } from '../contracts/constants';
+import { IMMERSION_FROM, STOCK } from '../contracts/constants';
 import type { Placement } from '../contracts/sim';
 import type { InteractableId } from '../contracts/world';
+import type { Grip, PieceLocation } from '../contracts/workpiece';
+import { freeSpan, TANG_GRIP } from './grip';
 
-export type BilletLocation = 'rack' | 'held' | 'hearth' | 'anvil' | 'tub';
+/** The piece's location (contracts/workpiece.ts). */
+export type BilletLocation = PieceLocation;
 
 export interface SessionState {
   /** `anvil` also means the smith is in station focus. */
@@ -59,12 +62,23 @@ export function promptFor(state: SessionState, target: InteractableId | null, fi
   return PLACE_PROMPT[action.at as Station];
 }
 
-export function placementFor(location: BilletLocation, walkSpeed: number): Placement {
+/**
+ * What the heat solver sees. Coverage runs from the free end, so it follows the grip. In the hearth and the
+ * tub the tongs stay a fixed distance from the rim as the bar grows, so the held part is a fixed length of
+ * stock rather than a fixed fraction of the bar.
+ */
+export function placementFor(
+  location: BilletLocation,
+  walkSpeed: number,
+  grip: Readonly<Grip> = TANG_GRIP,
+  lengthM: number = STOCK.lengthM,
+): Placement {
   const medium = location === 'hearth' ? 'hearth' : location === 'anvil' ? 'anvil' : location === 'tub' ? 'water' : 'air';
+  let held01: number = IMMERSION_FROM[medium];
+  if (medium === 'hearth' || medium === 'water') held01 *= STOCK.lengthM / lengthM;
   return {
     medium,
-    from01: IMMERSION_FROM[medium],
-    to01: 1,
+    ...freeSpan(grip, held01),
     airSpeed: location === 'held' ? walkSpeed : 0,
   };
 }

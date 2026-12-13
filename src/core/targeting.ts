@@ -1,7 +1,7 @@
 /** What the reticle is resting on. */
 import * as THREE from 'three';
 import type { InteractableId, SmithyWorld } from '../contracts/world';
-import type { BilletLocation } from '../game/session';
+import type { PieceLocation } from '../contracts/workpiece';
 
 export const REACH_M = 2.0;
 
@@ -9,7 +9,7 @@ export function createTargeting(world: SmithyWorld, billet: THREE.Object3D) {
   const raycaster = new THREE.Raycaster();
   const centre = new THREE.Vector2(0, 0);
 
-  return function target(camera: THREE.Camera, location: BilletLocation): InteractableId | null {
+  return function target(camera: THREE.Camera, location: PieceLocation): InteractableId | null {
     raycaster.setFromCamera(centre, camera);
     raycaster.far = REACH_M;
     let best: { id: InteractableId; distance: number } | null = null;
