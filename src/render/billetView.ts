@@ -21,7 +21,7 @@ import {
   type IUniform,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MAX_HOLES } from '../contracts/workpiece';
+import { FINISH, MAX_HOLES } from '../contracts/workpiece';
 import type { BilletMeshBuffers } from '../contracts/billet';
 import type { BilletView, CreateBilletView } from '../contracts/world';
 import { BILLET, TEMP_K } from '../contracts/constants';
@@ -90,6 +90,24 @@ ${TEMPER_BANDS.slice(1)
   })
   .join('\n')}
   return c;
+}`;
+
+/**
+ * M5 x M6 (docs/11): how much of the temper film a face can show, 0..1. Temper colours are thin oxide films on
+ * bright steel; over mill scale or forged black they cannot be seen. So only bare metal shows them: a filed, ground
+ * or polished face, or a fresh cut (`fresh`: cut faces and trimmed ends). `finish` is the face's level as the shader
+ * gets it (`aFinish`: the FinishLevel on the sides, -1 on the end caps, which only `fresh` makes bare).
+ */
+export function temperGate(finish: number, fresh: number): number {
+  const bright = finish < -0.5 ? 0 : Math.min(1, Math.max(0, finish - FINISH.forged));
+  return Math.max(Math.min(1, Math.max(0, fresh)), bright);
+}
+
+/** GLSL twin of temperGate. */
+export const temperGateGlsl = `
+float ev_temperGate(float finish, float fresh) {
+  float bright = finish < -0.5 ? 0.0 : clamp(finish - ${FINISH.forged.toFixed(1)}, 0.0, 1.0);
+  return max(clamp(fresh, 0.0, 1.0), bright);
 }`;
 
 export interface BilletUniforms {
@@ -170,6 +188,7 @@ varying float vOxide;
 varying vec3 vBilletPos;
 ${blackbodyGlsl}
 ${temperGlsl}
+${temperGateGlsl}
 ${noiseGlsl}
 ${bumpGlsl}
 ${finishLadderGlsl}`,
@@ -232,9 +251,10 @@ float finLum = evLadder(evF, ${ladderArgs('albedo')}) / ${FINISH_LOOK[0]!.albedo
 vec3 satin = vec3(.46,.51,.57) * (.78 + .13*flake + brushAmp*brushF) * finLum;
 float exposed = max(vFresh, fl) * (1. - smoothstep(600.,950.,vTempK));
 diffuseColor.rgb = mix(diffuseColor.rgb, satin, exposed);
-// Temper film: interference colour replaces most of the albedo on any surface (subtler over heavy scale),
-// and fades out where the bar is hot enough for emission to dominate.
-float temperT = ev_temperStrength(vOxide) * mix(1.0, 0.6, scaleCover) * (1.0 - smoothstep(600.0, 900.0, vTempK));
+// Temper film: interference colour replaces most of the albedo, on bright metal only (filed, ground, polished or
+// freshly cut: ev_temperGate); on scale or forged black it is lost. It fades out where the bar is hot enough for
+// emission to dominate.
+float temperT = ev_temperStrength(vOxide) * ev_temperGate(vFinish, vFresh) * (1.0 - smoothstep(600.0, 900.0, vTempK));
 diffuseColor.rgb = mix(diffuseColor.rgb, ev_temperColour(vOxide) * 0.85, temperT * 0.85);
 diffuseColor.rgb *= 1.0 - 0.85 * fissure;
 diffuseColor.rgb *= 1.0 - 0.35 * vDamage * grain;
@@ -293,7 +313,7 @@ normal = ev_bump(-vViewPosition, normal, evHeight, 0.0004);`,
       outgoingLight += vec3(1.,.63,.18)*(1.-smoothstep(.0,edge*1.25,abs(vCut)));
       #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => 'ev-billet-v6';
+  material.customProgramCacheKey = () => 'ev-billet-v7';
   return { material, uniforms };
 }
 

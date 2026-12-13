@@ -127,7 +127,8 @@ export interface BilletView {
   setHeat(surfaceK: Float32Array, scale01: Float32Array, damage01: Float32Array): void;
   /**
    * M5: temper oxide film per station (length BILLET.stations), `SimSnapshot.oxide01`: 0 = bright, then straw,
-   * bronze, purple, blue and grey, 1 = scaled over (no colour). Shown on any surface until M6 adds finish.
+   * bronze, purple, blue and grey, 1 = scaled over (no colour). Shown only on bright metal: filed, ground or polished
+   * faces (`setFinish`) and fresh cuts; on scale or forged black a temper colour cannot be seen.
    */
   setTemper(oxide01: Float32Array): void;
   /** M6: surface finish per station and outline edge (`SurfaceState.finish`, N * R FinishLevel values). */
