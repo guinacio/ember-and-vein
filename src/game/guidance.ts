@@ -137,7 +137,7 @@ export function stationStatus(mark: GuideMark): string {
   return mark === 'none' ? 'Outside pattern' : mark === 'done' ? 'Matched here' : 'Workable';
 }
 
-/** The fit as the panel prints it: one decimal, and the change since the last blow when there is one. */
+/** The fit as the panel prints it: one decimal, and the change the last blow made when there is one. */
 export function fitText(percent: number, change: number | null): string {
   const tail = change === null || Math.abs(change) < 0.05 ? '' : ` (${change > 0 ? '+' : '-'}${Math.abs(change).toFixed(1)})`;
   return `${percent.toFixed(1)}% fit${tail}`;
