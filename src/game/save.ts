@@ -1,0 +1,102 @@
+/**
+ * Building a save from the game, and refusing anything that is not exactly a version 1 save. Pure rules.
+ * A save comes back through structured clone (IndexedDB), so typed arrays must still be typed arrays.
+ */
+import type { BilletGeometrySummary, BilletShape, Pattern } from '../contracts/billet';
+import { BILLET, STEELS } from '../contracts/constants';
+import { SAVE_VERSION, type SaveGame } from '../contracts/save';
+import type { SimRestore, SimSnapshot } from '../contracts/sim';
+import { FINISH, type PieceLocation, type Workpiece } from '../contracts/workpiece';
+import type { PlayerPose } from './stations/roam';
+
+const N = BILLET.stations;
+const R = BILLET.radial;
+
+/**
+ * A save of the piece and the latest snapshot of it. The snapshot must be of the current generation (the sim
+ * client only keeps those), so a new shape is never paired with the old bar's heat. `lit` is the game's own
+ * flag, which is set the moment the flint strikes, ahead of the worker. `geometry` is the shape's summary.
+ */
+export function toSave(
+  piece: Readonly<Workpiece>,
+  location: PieceLocation,
+  player: Readonly<PlayerPose>,
+  snapshot: SimSnapshot,
+  lit: boolean,
+  geometry: BilletGeometrySummary,
+  savedAt: string = new Date().toISOString(),
+): SaveGame {
+  const { x, z, yaw, pitch } = player;
+  return {
+    version: SAVE_VERSION,
+    savedAt,
+    piece,
+    location,
+    player: { x, z, yaw, pitch },
+    sim: {
+      geometry,
+      carbonPct: STEELS[piece.steel].carbonPct,
+      bar: {
+        surfaceK: snapshot.surfaceK,
+        coreK: snapshot.coreK,
+        scale01: snapshot.scale01,
+        workHardening: snapshot.workHardening,
+        crack: snapshot.crack,
+        burn: snapshot.burn,
+      },
+      hearth: { lit, fire01: snapshot.fire01, bedK: snapshot.bedK },
+    },
+  };
+}
+
+// Type-checked against `Pattern`: adding a guide without listing it here fails to compile.
+const GUIDES: Record<Pattern, true> = { Spatula: true, Paddle: true, Knife: true, 'Short sword': true };
+const LOCATIONS: Record<PieceLocation, true> = { rack: true, held: true, hearth: true, anvil: true, tub: true };
+const MAX_FINISH = Math.max(...Object.values(FINISH));
+
+type Obj = Record<string, unknown>;
+const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);
+const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const has = <K extends string>(map: Record<K, unknown>, x: unknown): x is K => typeof x === 'string' && Object.hasOwn(map, x);
+const floats = (x: unknown, length: number, ok: (v: number) => boolean = Number.isFinite): x is Float32Array =>
+  x instanceof Float32Array && x.length === length && x.every(ok);
+const bytes = (x: unknown, length: number, max: number): x is Uint8Array =>
+  x instanceof Uint8Array && x.length === length && x.every((v) => v <= max);
+
+function validShape(s: unknown): s is BilletShape {
+  if (!isObj(s)) return false;
+  if (!floats(s.ds, N, (v) => Number.isFinite(v) && v > 0)) return false;
+  if (!floats(s.section, N * R * 2) || !floats(s.offset, N * 2)) return false;
+  if (s.endScale !== undefined && !(finite(s.endScale) && s.endScale >= 0)) return false;
+  if (s.endBias !== undefined && !(Array.isArray(s.endBias) && s.endBias.length === 2 && s.endBias.every(finite))) return false;
+  if (s.cutEdges !== undefined && !bytes(s.cutEdges, N * R, 1)) return false;
+  return s.trimmed === undefined || typeof s.trimmed === 'boolean';
+}
+
+function validPiece(p: unknown): p is Workpiece {
+  if (!isObj(p) || !validShape(p.shape)) return false;
+  if (!has(STEELS, p.steel)) return false;
+  const { grip, surface, status } = p;
+  if (!isObj(grip) || (grip.end !== 'tang' && grip.end !== 'tip') || !finite(grip.fromEndM) || grip.fromEndM < 0) return false;
+  if (!isObj(surface) || !bytes(surface.finish, N * R, MAX_FINISH)) return false;
+  if (!isObj(status) || !['worked', 'finished', 'decorativeGrip'].every((k) => typeof status[k] === 'boolean')) return false;
+  return p.guide === null || has(GUIDES, p.guide);
+}
+
+function validSim(s: unknown): s is SimRestore {
+  if (!isObj(s) || !finite(s.carbonPct)) return false;
+  const { geometry, bar, hearth } = s;
+  if (!isObj(geometry) || !['ds', 'area', 'perimeter'].every((k) => floats(geometry[k], N))) return false;
+  const fields = ['surfaceK', 'coreK', 'scale01', 'workHardening', 'crack', 'burn'];
+  if (!isObj(bar) || !fields.every((k) => floats(bar[k], N))) return false;
+  return isObj(hearth) && typeof hearth.lit === 'boolean' && finite(hearth.fire01) && finite(hearth.bedK);
+}
+
+/** The save if `raw` is exactly a version 1 save with the right array lengths and finite numbers, else null. */
+export function parseSave(raw: unknown): SaveGame | null {
+  if (!isObj(raw) || raw.version !== SAVE_VERSION || typeof raw.savedAt !== 'string') return null;
+  if (!validPiece(raw.piece) || !has(LOCATIONS, raw.location) || !validSim(raw.sim)) return null;
+  const { player } = raw;
+  if (!isObj(player) || !['x', 'z', 'yaw', 'pitch'].every((k) => finite(player[k]))) return null;
+  return raw as unknown as SaveGame;
+}

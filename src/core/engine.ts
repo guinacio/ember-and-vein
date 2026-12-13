@@ -5,12 +5,14 @@
  */
 import * as THREE from 'three';
 import { TEMP_K } from '../contracts/constants';
+import type { SaveGame, SaveStore } from '../contracts/save';
 import type { StationEffect, StationId } from '../contracts/station';
 import type { GraphicsQuality, InteractableId } from '../contracts/world';
 import { createAudio } from '../audio';
 import { forge } from '../forge';
 import { restingBellows, stepBellows } from '../game/bellows';
 import { narrate, resultLine } from '../game/narration';
+import { toSave } from '../game/save';
 import { placementFor } from '../game/session';
 import { createRenderPipeline } from '../render';
 import { createHud } from '../ui';
@@ -21,6 +23,7 @@ import { createHammerRig } from './hammerRig';
 import { createInput } from './input';
 import { createPresence } from './presence';
 import { createReadouts } from './readouts';
+import { createAutosave } from './save';
 import { createSimClient } from './simClient';
 import { createAnvil } from './stations/anvil';
 import { createEffects } from './stations/effects';
@@ -31,7 +34,13 @@ import type { StationController, StationFrame } from './stations/station';
 import { createTargeting } from './targeting';
 import { createWorkpieceStore } from './workpiece';
 
-export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
+export interface EngineOptions {
+  saves: SaveStore;
+  /** A save to resume, already checked by `parseSave`. */
+  saved: SaveGame | null;
+}
+
+export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { saves, saved }: EngineOptions) {
   const pipeline = createRenderPipeline(canvas);
   const world = createSmithy();
   const hud = createHud(hudRoot);
@@ -47,6 +56,10 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
   const findTarget = createTargeting(world, billet.mesh);
   const hands = createHands();
   const player = { x: world.spawn.x, z: world.spawn.z, yaw: world.spawn.yaw, pitch: -0.12 };
+  if (saved) {
+    store.load(saved.piece, saved.location);
+    Object.assign(player, saved.player);
+  }
 
   const stations: Record<StationId, StationController> = {
     roam: createRoam({ world, player, billet, hands, findTarget }),
@@ -84,12 +97,25 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
       }
     },
     newPiece: () => hands.reset(),
-  }, stations, { station: 'roam', lit: false });
+  }, stations, { station: store.location() === 'anvil' ? 'anvil' : 'roam', lit: saved?.sim.hearth.lit ?? false });
 
   const frameNow = (): StationFrame => ({
     dtS, timeS, active, input, camera, target,
     piece: store.piece(), location: store.location(), lit: effects.lit(), snapshot: sim.latest(),
   });
+
+  const autosave = createAutosave({
+    saves,
+    now: () => performance.now() / 1000,
+    collect() {
+      // Only a snapshot of the current generation: never a new shape with the old bar's heat.
+      const snapshot = sim.latest();
+      if (!snapshot) return null;
+      const piece = store.piece();
+      return toSave(piece, store.location(), player, snapshot, effects.lit(), forge.summarize(piece.shape));
+    },
+  });
+  store.subscribe(() => autosave.changed());
 
   const globalKeys = () => {
     const out: StationEffect[] = [];
@@ -109,6 +135,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
     if (!on) {
       // A wind-up cut off by Esc must not become a blow on the next click.
       effects.active().release();
+      autosave.flush();
     } else if (!greeted) {
       greeted = true;
       effects.apply([{ type: 'remark', text: 'A note on the bellows post: “Pump slow and steady till the heart turns white-gold.”' }], frameNow);
@@ -131,6 +158,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
     const step = effects.active().step(frameNow());
     effects.apply(step.effects, frameNow);
     presence.set(active);
+    autosave.tick(active);
     // Read after the input: a fresh bar discards the old bar's snapshot.
     const snapshot = sim.latest();
 
@@ -187,12 +215,16 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
   resize();
   hud.setTitleVisible(true);
   sim.setPaused(true);
-  sim.send({ type: 'reset', geometry: forge.summarize(store.piece().shape), carbonPct: store.carbonPct() });
+  const geometry = forge.summarize(store.piece().shape);
+  // A save's geometry and carbon are derived from its piece, so they are rebuilt rather than trusted.
+  sim.send(saved
+    ? { type: 'restore', state: { ...saved.sim, geometry, carbonPct: store.carbonPct() } }
+    : { type: 'reset', geometry, carbonPct: store.carbonPct() });
 
   return {
     start: () => pipeline.renderer.setAnimationLoop(frame),
     /** For the dev tooling in debugHook.ts only. */
-    internals: { world, camera, input, player, cameraRig, findTarget, state },
+    internals: { world, camera, input, player, cameraRig, findTarget, state, clearSave: () => saves.clear() },
   };
 }
 

@@ -9,7 +9,7 @@ import { isBlocked } from '../game/movement';
 import type { Engine } from './engine';
 
 export function installDebugHook(engine: Engine) {
-  const { world, camera, input, player, cameraRig, findTarget, state } = engine.internals;
+  const { world, camera, input, player, cameraRig, findTarget, state, clearSave } = engine.internals;
 
   /** Find a spot the player can really stand where the reticle rests on `id`. */
   const standAt = (id: InteractableId): boolean => {
@@ -43,6 +43,6 @@ export function installDebugHook(engine: Engine) {
   };
 
   Object.assign(window, {
-    __ev: { state, standAt, enter: () => input.forceActive(true), leave: () => input.forceActive(false) },
+    __ev: { state, standAt, enter: () => input.forceActive(true), leave: () => input.forceActive(false), clearSave },
   });
 }

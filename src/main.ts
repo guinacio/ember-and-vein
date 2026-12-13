@@ -1,12 +1,15 @@
 import { prepareSurfaces } from './world/textures';
 import { createEngine } from './core/engine';
+import { createIndexedDbSaves, loadWithin } from './core/save';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const hudRoot = document.querySelector<HTMLElement>('#hud')!;
 
 try {
-  await prepareSurfaces();
-  const engine = createEngine(canvas, hudRoot);
+  const saves = createIndexedDbSaves();
+  // A broken IndexedDB must not block the game: give up on the save after about a second.
+  const [, saved] = await Promise.all([prepareSurfaces(), loadWithin(saves, 1000)]);
+  const engine = createEngine(canvas, hudRoot, { saves, saved });
   if (import.meta.env.DEV) {
     void import('./core/debugHook').then(({ installDebugHook }) => installDebugHook(engine));
   }
