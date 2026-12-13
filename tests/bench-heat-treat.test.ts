@@ -133,5 +133,6 @@ describe('grinding heat draws the temper', () => {
     expect(wet.sentJ).toBeLessThan(dry.sentJ * 0.25);
     expect(wet.peakK - TEMP_K.ambient).toBeLessThan((dry.peakK - TEMP_K.ambient) * 0.5);
     expect(wet.before - wet.after).toBeLessThan((dry.before - dry.after) * 0.25);
-  });
+    // Five minutes of simulated grinding: about 6 s when every test file runs at once.
+  }, 30_000);
 });
