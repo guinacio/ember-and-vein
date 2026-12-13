@@ -1,7 +1,7 @@
 /** docs/15 R6: the anvil label above and below the plastic floor. */
 import { describe, expect, it } from 'vitest';
 import { TEMP_K } from '../src/contracts/constants';
-import { COOLING_BAND_K, workability } from '../src/core/stations/anvil';
+import { COOLING_BAND_K, heatTier, workability } from '../src/core/stations/anvil';
 
 describe('the anvil workability label', () => {
   it('reads exactly "Too cold" below the plastic floor, whatever the guide says', () => {
@@ -19,5 +19,12 @@ describe('the anvil workability label', () => {
   it('reads Workable (or the guide status) above the band', () => {
     expect(workability(COOLING_BAND_K, null)).toBe('Workable');
     expect(workability(1100, 'Matched here')).toBe('Matched here');
+  });
+
+  it('gives the advice line the same tiers: cold below the floor, cooling to the band, then ok', () => {
+    expect(heatTier(TEMP_K.plasticFloor - 1)).toBe('cold');
+    expect(heatTier(TEMP_K.plasticFloor)).toBe('cooling');
+    expect(heatTier(COOLING_BAND_K - 1)).toBe('cooling');
+    expect(heatTier(COOLING_BAND_K)).toBe('ok');
   });
 });

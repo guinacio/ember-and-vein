@@ -2,10 +2,12 @@
 import type { CreateHud, Hud } from '../contracts/presentation';
 import { chargeArc, element, titleCard } from './dom';
 import {
-  centroid, fitCaption, fitOutlines, hammerLine, isTouching, lowestY, patchSpanPx, profileRadius, sightAlpha, SLICE_H, SLICE_W,
+  BAND_H, BAND_Y, centroid, fitCaption, fitOutlines, hammerLine, isTouching, lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
+  patchSpanPx, profileRadius, sightAlpha, SLICE_H, SLICE_W, stationAtAim, STRIP_H, STRIP_W,
   supportCaption,
   sliceX, sliceY, splitRuns,
 } from './anvilDraw';
+import { GUIDE_MARKS } from '../contracts/presentation';
 import { settingsPanel } from './settings';
 import { onChange, quantiseCharge, remarkDurationMs } from './logic';
 import { HUD_CSS } from './styles';
@@ -31,8 +33,8 @@ export const createHud: CreateHud = (root) => {
   result.setAttribute('role', 'status');
   const name = element(doc, 'div');
   const graph = element(doc, 'canvas');
-  graph.width = 800;
-  graph.height = 104;
+  graph.width = STRIP_W;
+  graph.height = STRIP_H;
   const ctx = graph.getContext('2d')!;
   const stats = element(doc, 'div');
   const profile = element(doc, 'div', 'ev-profile');
@@ -43,7 +45,16 @@ export const createHud: CreateHud = (root) => {
   profile.append(graph, slice);
   // What is under the aim, in words: legible at the panel's size, unlike text drawn into the small inset.
   const underLine = element(doc, 'div', 'ev-under');
-  panel.append(name, profile, underLine, stats);
+  // F1: what the band's colours mean, and the one line of advice for the station at the aim.
+  const legend = element(doc, 'div', 'ev-legend');
+  for (const { mark, label } of MARK_LEGEND) {
+    const chip = element(doc, 'span', 'ev-chip');
+    chip.dataset.mark = mark;
+    chip.textContent = label;
+    legend.append(chip);
+  }
+  const advice = element(doc, 'div', 'ev-advice');
+  panel.append(name, profile, legend, advice, underLine, stats);
   panel.hidden = true;
   hud.append(
     result,
@@ -79,7 +90,13 @@ export const createHud: CreateHud = (root) => {
       if (!data) return;
       if (name.textContent !== data.name) name.textContent = data.name;
       if (stats.textContent !== data.stats) stats.textContent = data.stats;
-      ctx.clearRect(0, 0, 800, 104);
+      ctx.clearRect(0, 0, STRIP_W, STRIP_H);
+      const marks = data.guideMarks;
+      legend.hidden = !marks;
+      const line = marks && !data.cut ? data.advice ?? '' : '';
+      advice.hidden = !line;
+      if (advice.textContent !== line) advice.textContent = line;
+      if (marks) advice.dataset.mark = GUIDE_MARKS[marks[stationAtAim(data.edges, data.aim)]] ?? 'none';
       // Use the original axis as the fixed reference even as the piece turns.
       const radius = profileRadius(Math.max(.016, -Math.min(...data.bottom, ...data.guideBottom), ...data.top, ...data.guideTop), data.under);
       const y = (height: number) => 46 - height * 40 / radius;
@@ -171,6 +188,31 @@ export const createHud: CreateHud = (root) => {
           ctx.lineTo(x(data.top.length), y(side[last]));
           ctx.stroke();
         }
+      }
+      if (marks) {
+        // The guide band: its own row under the strip, one colour per run of stations, hatched where it is cut work.
+        ctx.save();
+        for (const run of markRuns(marks)) {
+          const x0 = x(run.from), w = x(run.to) - x0;
+          ctx.fillStyle = MARK_COLOURS[run.mark]!;
+          ctx.fillRect(x0, BAND_Y, w, BAND_H);
+          if (run.mark === 'cut') {
+            ctx.beginPath();
+            ctx.rect(x0, BAND_Y, w, BAND_H);
+            ctx.clip();
+            ctx.strokeStyle = '#3b3430';
+            ctx.lineWidth = 2;
+            for (let hx = x0 - BAND_H; hx < x0 + w; hx += 6) {
+              ctx.beginPath();
+              ctx.moveTo(hx, BAND_Y + BAND_H);
+              ctx.lineTo(hx + BAND_H, BAND_Y);
+              ctx.stroke();
+            }
+          }
+        }
+        ctx.restore();
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(2 + data.aim * 792, BAND_Y - 3, 4, BAND_H + 6);
       }
       ctx.fillStyle = '#fff';
       ctx.fillRect(2 + (cut?.start ?? data.aim) * 792, 0, 4, 92);

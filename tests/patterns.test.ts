@@ -2,17 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { BILLET, STOCK } from '../src/contracts/constants';
 import { planCut } from '../src/forge/cut';
 import { forge } from '../src/forge';
-import { fit, guideBounds, patterns, profile, sectionStatus } from '../src/forge/patterns';
+import { compareStation, fit, guideBounds, patterns, profile } from '../src/forge/patterns';
 import { newHammer, release, startWindUp, stepHammer } from '../src/game/hammering';
 import { SimEngine } from '../src/sim/simCore';
 
 describe('anvil controls', () => {
   it('distinguishes the unscored area from remaining and matched sections', () => {
     const bar = forge.createStock(STOCK);
-    expect(sectionStatus(bar, 'Paddle', 0)).toBe('Outside pattern');
-    expect(sectionStatus(bar, 'Paddle', 30)).toBe('Workable');
+    expect(compareStation(bar, 'Paddle', 0)).toBeNull();
+    expect(compareStation(bar, 'Paddle', 30)!.thicknessErrM).toBeGreaterThan(0);
     const target = forge.createStock({ ...STOCK, widthM: profile('Paddle', 30).width, thicknessM: profile('Paddle', 30).height });
-    expect(sectionStatus(target, 'Paddle', 30)).toBe('Matched here');
+    const matched = compareStation(target, 'Paddle', 30)!;
+    expect(Math.abs(matched.thicknessErrM)).toBeLessThan(1e-6);
+    expect(Math.abs(matched.widthErrM)).toBeLessThan(1e-6);
     expect(fit(bar, 'Paddle')).toBeLessThan(.94);
   });
 
@@ -32,7 +34,7 @@ describe('anvil controls', () => {
     for (const rollRad of [0, Math.PI, Math.PI / 2, 0]) {
       for (let i = 0; i < BILLET.stations; i++) {
         guideBounds(pattern, i, Math.sin(rollRad), Math.cos(rollRad));
-        sectionStatus(bar, pattern, i);
+        compareStation(bar, pattern, i);
       }
       fit(bar, pattern);
       const hit = { atM: .297, rollRad, energyJ: 90, hammer: 'face' } as const;

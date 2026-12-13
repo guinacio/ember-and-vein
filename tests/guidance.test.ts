@@ -1,0 +1,322 @@
+import { describe, expect, it } from 'vitest';
+import type { BilletShape, Pattern } from '../src/contracts/billet';
+import { BILLET, STOCK } from '../src/contracts/constants';
+import { GUIDE_MARKS } from '../src/contracts/presentation';
+import { forge } from '../src/forge';
+import { compareStation, dimensions, fit, patterns, profile, reachableTarget } from '../src/forge/patterns';
+import { at, sectionArea } from '../src/forge/shape';
+import { STRIKE } from '../src/forge/tuning';
+import {
+  adviceFor, DONE, fitText, HEAT_ADVICE, markAt, markIndex, markOf, stationStatus, toleranceM,
+  type AdviceFacts, type GuideNumbers,
+} from '../src/game/guidance';
+import { greedySmith, hotState } from './helpers/smith';
+
+const N = BILLET.stations;
+const R = BILLET.radial;
+const FIRST = Math.ceil(N * 0.42) + 1;
+
+/** Station `i` set to a `width` by `height` rectangle, its length drawn out to keep the volume, as forging would. */
+function setStation(shape: BilletShape, i: number, width: number, height: number): void {
+  const volume = sectionArea(shape.section, i) * shape.ds[i]!;
+  const part = forge.createStock({ ...STOCK, widthM: width, thicknessM: height });
+  for (let j = 0; j < R; j++) {
+    shape.section[at(i, j)] = part.section[at(i, j)]!;
+    shape.section[at(i, j) + 1] = part.section[at(i, j) + 1]!;
+  }
+  shape.ds[i] = volume / (width * height);
+}
+
+/** A bar whose every scored station is exactly the section a hammer can reach for `pattern`. */
+function worked(pattern: Pattern): BilletShape {
+  const shape = forge.createStock(STOCK);
+  for (let i = FIRST; i < N; i++) {
+    const target = reachableTarget(shape, pattern, i);
+    setStation(shape, i, target.width, target.height);
+  }
+  return shape;
+}
+
+const numbers = (over: Partial<GuideNumbers> = {}): GuideNumbers => ({
+  thicknessErrM: 0, widthErrM: 0, targetThicknessM: 0.008, targetWidthM: 0.03, unreachable: false, ...over,
+});
+
+const facts = (over: Partial<Omit<AdviceFacts, 'numbers'>> & { numbers?: Partial<GuideNumbers> } = {}): AdviceFacts => ({
+  struck: 'thickness', hammer: 'face', heat: 'ok', tipwardWork: false, ...over, numbers: numbers(over.numbers),
+});
+
+describe('forge/patterns: the comparison against the guide', () => {
+  it('has no comparison for the handle', () => {
+    const bar = forge.createStock(STOCK);
+    for (const pattern of patterns) expect(compareStation(bar, pattern, 0)).toBeNull();
+    expect(compareStation(bar, 'Paddle', FIRST - 1)).toBeNull();
+    expect(compareStation(bar, 'Paddle', FIRST)).not.toBeNull();
+  });
+
+  it('reads signed errors on stock: positive is thicker or wider than the guide', () => {
+    const bar = forge.createStock(STOCK);
+    const guide = profile('Paddle', 30);
+    const c = compareStation(bar, 'Paddle', 30)!;
+    expect(c.thicknessErrM).toBeCloseTo(STOCK.thicknessM - guide.height, 6);
+    expect(c.widthErrM).toBeCloseTo(STOCK.widthM - guide.width, 6);
+    expect(c.thicknessErrM).toBeGreaterThan(0);
+    expect(c.unreachable).toBe(false);
+    // The Spatula's blade is wider than the stock: stock is too narrow there, and too thick.
+    const blade = compareStation(bar, 'Spatula', 44)!;
+    expect(blade.widthErrM).toBeLessThan(0);
+    expect(blade.thicknessErrM).toBeGreaterThan(0);
+  });
+
+  it('marks as unreachable only the guide section finer than a hammer can draw', () => {
+    const bar = forge.createStock(STOCK);
+    const stockFloor = (STOCK.widthM * STOCK.thicknessM * (STOCK.lengthM / N)) / STRIKE.maxStationM;
+    expect(stockFloor).toBeCloseTo(144e-6, 9);
+    const knife = Array.from({ length: N - FIRST }, (_, k) => FIRST + k).filter((i) => compareStation(bar, 'Knife', i)!.unreachable);
+    expect(knife).toEqual([47]);
+    for (const i of knife) {
+      const g = profile('Knife', i);
+      expect(g.width * g.height).toBeLessThan(stockFloor);
+    }
+    // The other guides never ask for less than a hammer can draw.
+    for (const pattern of ['Spatula', 'Paddle', 'Short sword'] as const) {
+      for (let i = FIRST; i < N; i++) expect(compareStation(bar, pattern, i)!.unreachable).toBe(false);
+    }
+  });
+
+  it('aims an unreachable station at the nearest section a hammer can reach', () => {
+    const bar = forge.createStock(STOCK);
+    const c = compareStation(bar, 'Knife', N - 1)!;
+    const g = profile('Knife', N - 1);
+    // The guide's tip is 2.9 mm wide, under the 3 mm floor, and 4 % of the stock's area, under the area floor.
+    expect(g.width).toBeLessThan(STRIKE.minThicknessM);
+    expect(c.targetWidthM * c.targetThicknessM).toBeCloseTo(144e-6, 9);
+    expect(Math.min(c.targetWidthM, c.targetThicknessM)).toBeGreaterThanOrEqual(STRIKE.minThicknessM);
+    expect(c.targetWidthM / c.targetThicknessM).toBeCloseTo(g.width / g.height, 1);
+  });
+
+  it('reads a station worked to its target as zero error', () => {
+    const bar = worked('Paddle');
+    for (let i = FIRST; i < N; i++) {
+      const c = compareStation(bar, 'Paddle', i)!;
+      expect(Math.abs(c.thicknessErrM)).toBeLessThan(1e-5);
+      expect(Math.abs(c.widthErrM)).toBeLessThan(1e-5);
+    }
+  });
+});
+
+describe('forge/patterns: fit counts only what a hammer can reach', () => {
+  /** The fit as it was before F3: against the guide itself. */
+  function guideFit(shape: BilletShape, pattern: Pattern) {
+    let remaining = 0, total = 0;
+    const diff = (w: number, h: number, cw: number, ch: number) => {
+      const u = Math.log(w / cw), v = Math.log(h / ch);
+      return Math.max(Math.abs(u), Math.abs(v), Math.abs(u + v));
+    };
+    for (let i = FIRST; i < N; i++) {
+      const g = profile(pattern, i), c = dimensions(shape, i);
+      total += diff(g.width, g.height, STOCK.widthM, STOCK.thicknessM);
+      remaining += diff(g.width, g.height, c.width, c.height);
+    }
+    return Math.max(0, 1 - remaining / total);
+  }
+
+  it('is unchanged where nothing is out of reach', () => {
+    for (const pattern of ['Spatula', 'Paddle', 'Short sword'] as const) {
+      expect(fit(forge.createStock(STOCK), pattern)).toBeCloseTo(guideFit(forge.createStock(STOCK), pattern), 9);
+      const smith = greedySmith((s) => guideFit(s, pattern), { maxBlows: 12, stride: 3, energies: [30, 90] });
+      expect(fit(smith.shape, pattern)).toBeCloseTo(guideFit(smith.shape, pattern), 9);
+    }
+  });
+
+  it('reads 0 on stock and 100 % on a bar worked to the reachable target, even where the guide is not reachable', () => {
+    for (const pattern of patterns) {
+      expect(fit(forge.createStock(STOCK), pattern)).toBeCloseTo(0, 9);
+      expect(fit(worked(pattern), pattern)).toBeGreaterThan(0.999);
+    }
+    // For the Knife the guide itself is out of reach at the tip, so the old fit could never read 100 %.
+    expect(guideFit(worked('Knife'), 'Knife')).toBeLessThan(0.999);
+  });
+
+  it('does not let the area floor move with the bar: drawing a station out keeps its volume, so its floor', () => {
+    const bar = forge.createStock(STOCK);
+    const before = reachableTarget(bar, 'Knife', N - 1);
+    setStation(bar, N - 1, 0.012, 0.012);
+    const after = reachableTarget(bar, 'Knife', N - 1);
+    expect(after.width * after.height).toBeCloseTo(before.width * before.height, 8);
+  });
+});
+
+describe('game/guidance: marks', () => {
+  it('maps every case to a mark of the frozen list', () => {
+    const tol = toleranceM(0.008);
+    expect(markOf(null)).toBe('none');
+    expect(markOf(numbers())).toBe('done');
+    expect(markOf(numbers({ thicknessErrM: 0.006 }))).toBe('thick');
+    expect(markOf(numbers({ widthErrM: 0.009 }))).toBe('wide');
+    expect(markOf(numbers({ thicknessErrM: 0.006, widthErrM: 0.009 }))).toBe('thickWide');
+    expect(markOf(numbers({ thicknessErrM: -0.003 }))).toBe('thin');
+    expect(markOf(numbers({ widthErrM: -0.004 }))).toBe('thin');
+    // Too thin outranks too wide: the shortfall is the news.
+    expect(markOf(numbers({ thicknessErrM: -0.003, widthErrM: 0.01 }))).toBe('thin');
+    // Within tolerance either side reads done.
+    expect(markOf(numbers({ thicknessErrM: tol * 0.9, widthErrM: -tol * 0.9 }))).toBe('done');
+    // Out of reach: still hammer work while it is thick, cut work once it is at the reachable section.
+    expect(markOf(numbers({ unreachable: true }))).toBe('cut');
+    expect(markOf(numbers({ unreachable: true, thicknessErrM: 0.006 }))).toBe('thick');
+    for (const mark of GUIDE_MARKS) expect(markAt(markIndex(mark))).toBe(mark);
+    expect(markAt(99)).toBe('none');
+  });
+
+  it('marks the stations of a bar worked to its target done, and the Knife tip cut', () => {
+    for (const pattern of patterns) {
+      const bar = worked(pattern);
+      const marks = Array.from({ length: N }, (_, i) => markOf(compareStation(bar, pattern, i)));
+      expect(marks.slice(0, FIRST)).toEqual(new Array(FIRST).fill('none'));
+      expect(new Set(marks.slice(FIRST))).toEqual(new Set(pattern === 'Knife' ? ['done', 'cut'] : ['done']));
+    }
+    const knife = worked('Knife');
+    expect([46, 47].map((i) => markOf(compareStation(knife, 'Knife', i)))).toEqual(['done', 'cut']);
+  });
+
+  it('never calls fresh stock cut work, and calls the handle none', () => {
+    for (const pattern of patterns) {
+      const bar = forge.createStock(STOCK);
+      for (let i = 0; i < N; i++) {
+        const mark = markOf(compareStation(bar, pattern, i));
+        expect(i < FIRST ? mark === 'none' : mark !== 'cut' && mark !== 'none').toBe(true);
+      }
+    }
+  });
+
+  it('names the status the heat line carries', () => {
+    expect(stationStatus('none')).toBe('Outside pattern');
+    expect(stationStatus('done')).toBe('Matched here');
+    for (const mark of ['thick', 'wide', 'thickWide', 'thin', 'cut'] as const) expect(stationStatus(mark)).toBe('Workable');
+  });
+});
+
+describe('game/guidance: the tolerance a smith can reach', () => {
+  it('is wider than one light blow moves a section and narrower than a heavy one', () => {
+    // 15 J at 1200 K on a 30 by 8 mm section: the finest step a smith has.
+    const blow = (energyJ: number, tempK = 1200) => {
+      const bar = forge.createStock({ ...STOCK, widthM: 0.03, thicknessM: 0.008 });
+      forge.applyStrike(bar, hotState(tempK), { atM: 0.2, rollRad: 0, energyJ, hammer: 'face' }, STOCK.carbonPct);
+      const i = 32;
+      return 0.008 - dimensions(bar, i).height;
+    };
+    const light = blow(15), heavy = blow(90);
+    expect(light).toBeGreaterThan(0);
+    expect(light).toBeLessThanOrEqual(toleranceM(0.008) * 1.01);
+    expect(heavy).toBeGreaterThan(toleranceM(0.008));
+    // The old rule, 1 % of the log, asked for less than a tenth of a millimetre of a 8 mm blade.
+    expect(0.008 * 0.01).toBeLessThan(DONE.floorM / 5);
+  });
+
+  it('is met by a one-blow-lookahead smith on a good share of the Short sword, which the 1 % rule hardly allows', () => {
+    const smith = greedySmith((s) => fit(s, 'Short sword'));
+    const marks = Array.from({ length: N }, (_, i) => markOf(compareStation(smith.shape, 'Short sword', i)));
+    const done = marks.filter((m) => m === 'done').length;
+    const oldDone = Array.from({ length: N }, (_, i) => compareStation(smith.shape, 'Short sword', i))
+      .filter((c) => c && Math.max(Math.abs(Math.log(1 + c.thicknessErrM / c.targetThicknessM)),
+        Math.abs(Math.log(1 + c.widthErrM / c.targetWidthM))) < 0.01).length;
+    expect(done).toBeGreaterThanOrEqual(10);
+    expect(oldDone).toBeLessThan(done);
+  }, 60_000);
+});
+
+describe('game/guidance: advice', () => {
+  it('says nothing at the handle', () => {
+    expect(adviceFor(null)).toBeNull();
+  });
+
+  it('tells a thick station to strike flat when the bar lies flat, and to turn it first when it stands on edge', () => {
+    expect(adviceFor(facts({ numbers: { thicknessErrM: 0.003 } })))
+      .toBe('3 mm too thick here: strike flat, then Q and knock the width back on the edge');
+    expect(adviceFor(facts({ struck: 'width', numbers: { thicknessErrM: 0.003 } })))
+      .toBe('3 mm too thick here: Q, then strike flat');
+  });
+
+  it('tells a wide station to strike the edge, turning the bar first when it lies flat', () => {
+    expect(adviceFor(facts({ numbers: { widthErrM: 0.003 } }))).toBe('3 mm too wide here: Q, then strike the edge');
+    expect(adviceFor(facts({ struck: 'width', numbers: { widthErrM: 0.003 } }))).toBe('3 mm too wide here: strike the edge');
+  });
+
+  it('gives both orders for a section too thick and too wide', () => {
+    expect(adviceFor(facts({ numbers: { thicknessErrM: 0.002, widthErrM: 0.003 } })))
+      .toBe('2 mm too thick, 3 mm too wide here: strike flat, Q, strike the edge, in turn');
+    expect(adviceFor(facts({ struck: 'width', numbers: { thicknessErrM: 0.002, widthErrM: 0.003 } })))
+      .toBe('2 mm too thick, 3 mm too wide here: strike the edge, Q, strike flat, in turn');
+  });
+
+  it('says leave it where the station matches', () => {
+    expect(adviceFor(facts())).toBe('On the guide here: leave it');
+  });
+
+  it('does not promise to put back what is over-worked', () => {
+    const thin = adviceFor(facts({ numbers: { thicknessErrM: -0.003 } }))!;
+    expect(thin).toBe('3 mm too thin here: an edge blow thickens it, but only by narrowing it');
+    const narrow = adviceFor(facts({ numbers: { widthErrM: -0.006 } }))!;
+    expect(narrow).toBe('6 mm too narrow here: a flat blow widens it, but only by thinning it');
+    expect(adviceFor(facts({ numbers: { thicknessErrM: -0.003, widthErrM: -0.006 } })))
+      .toBe('6 mm too thin and narrow here: no blow gives both back');
+  });
+
+  it('says the point is cut or ground once a hammer has gone as far as it can, and what is left while it has not', () => {
+    expect(adviceFor(facts({ numbers: { unreachable: true } })))
+      .toBe('Cut or grind this part at the bench: a hammer cannot draw it this fine');
+    expect(adviceFor(facts({ numbers: { unreachable: true, thicknessErrM: 0.003 } })))
+      .toBe('3 mm too thick here: strike flat, then Q and knock the width back on the edge; the rest is cut or ground at the bench');
+  });
+
+  it('teaches the taper: from the tip back, and the peen to draw then the face to dress', () => {
+    const base = { numbers: { thicknessErrM: 0.006 } };
+    expect(adviceFor(facts({ ...base, tipwardWork: true }))).toContain('; start nearer the tip');
+    expect(adviceFor(facts({ ...base, tipwardWork: false }))).not.toContain('tip');
+    expect(adviceFor(facts({ numbers: { thicknessErrM: 0.006 } }))).toBe(
+      '6 mm too thick here: strike flat, then Q and knock the width back on the edge; R, the cross-peen, draws faster');
+    expect(adviceFor(facts({ numbers: { thicknessErrM: 0.002 } }))).not.toContain('R,');
+    expect(adviceFor(facts({ hammer: 'peen', numbers: { thicknessErrM: 0.006 } }))).not.toContain('R,');
+    expect(adviceFor(facts({ hammer: 'peen', numbers: { thicknessErrM: 0.001 + toleranceM(0.008) } })))
+      .toContain('R, then dress it with the face');
+  });
+
+  it('yields to the heat in the cooling band and when the steel is too cold', () => {
+    const off = { numbers: { thicknessErrM: 0.006 } };
+    expect(adviceFor(facts({ ...off, heat: 'cooling' }))).toBe(HEAT_ADVICE.cooling);
+    expect(adviceFor(facts({ ...off, heat: 'cold' }))).toBe(HEAT_ADVICE.cold);
+    expect(adviceFor(facts({ heat: 'cooling', numbers: { unreachable: true } }))).toBe(HEAT_ADVICE.cooling);
+    expect(adviceFor(facts({ ...off, heat: 'ok' }))).toContain('too thick');
+  });
+});
+
+describe('game/guidance: the fit text', () => {
+  it('prints one decimal and the change since the last blow', () => {
+    expect(fitText(23.4, 1.2)).toBe('23.4% fit (+1.2)');
+    expect(fitText(22.2, -0.8)).toBe('22.2% fit (-0.8)');
+    expect(fitText(23, null)).toBe('23.0% fit');
+    expect(fitText(23, 0)).toBe('23.0% fit');
+    expect(fitText(23, 0.01)).toBe('23.0% fit');
+  });
+});
+
+describe('what each guide can reach by hammering (a fit-greedy smith at working heat)', () => {
+  // Measured with one-blow lookahead, flat and on edge, face and peen, 15 to 90 J, at 1200 K. Before F3 the Knife
+  // read 67.5 %; the others had nothing out of reach and are unchanged. The Spatula, Paddle and Knife stop short of
+  // 100 % because a face blow sends half its strain into length (the width-versus-length limit), not for want of
+  // reach; F3 does not move that.
+  it.each([
+    ['Spatula', 78.5, 80],
+    ['Paddle', 84.5, 86],
+    ['Knife', 72, 74],
+    ['Short sword', 95, 97],
+  ] as const)('%s plateaus at %s to %s %%', (pattern, low, high) => {
+    const smith = greedySmith((s) => fit(s, pattern));
+    expect(smith.score * 100).toBeGreaterThanOrEqual(low);
+    expect(smith.score * 100).toBeLessThanOrEqual(high);
+    // Nothing the smith does can leave the bar thinner than the floor.
+    for (let i = 0; i < N; i++) {
+      const c = dimensions(smith.shape, i);
+      expect(Math.min(c.width, c.height)).toBeGreaterThanOrEqual(STRIKE.minThicknessM * 0.999);
+    }
+  }, 120_000);
+});

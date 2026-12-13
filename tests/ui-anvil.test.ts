@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { GUIDE_MARKS } from '../src/contracts/presentation';
 import {
+  BAND_H, BAND_Y, MARK_COLOURS, MARK_LEGEND, markRuns, stationAtAim, STRIP_H,
   centroid, fitCaption, fitOutlines, hammerLine, isTouching, lowestY, MIN_PATCH_PX, patchSpanPx, profileRadius,
   sightAlpha, SLICE_AXIS_X, SLICE_AXIS_Y, sliceX, sliceY, splitRuns, supportCaption,
 } from '../src/ui/anvilDraw';
@@ -68,5 +70,45 @@ describe('anvil drawing helpers', () => {
     expect(supportCaption({ sighting: false, cutting: true, label: 'On the face' })).toBeNull();
     expect(supportCaption({ sighting: true, cutting: false, label: 'On the face' })).toMatch(/^Sighting/);
     expect(supportCaption({ sighting: false, cutting: false })).toBeNull();
+  });
+});
+
+describe('the guide band (F1)', () => {
+  const index = (name: (typeof GUIDE_MARKS)[number]) => GUIDE_MARKS.indexOf(name);
+
+  it('sits on its own row under the strip and the power bar', () => {
+    expect(BAND_Y).toBeGreaterThan(104);
+    expect(BAND_Y + BAND_H).toBeLessThanOrEqual(STRIP_H);
+  });
+
+  it('joins neighbours with the same mark into one run and skips the handle', () => {
+    const marks = [0, 0, 0, 2, 2, 1, 1, 1, 6, 6].map(Number);
+    expect(markRuns(marks)).toEqual([
+      { from: 3, to: 5, mark: 'thick' },
+      { from: 5, to: 8, mark: 'done' },
+      { from: 8, to: 10, mark: 'cut' },
+    ]);
+    expect(markRuns([])).toEqual([]);
+    expect(markRuns([0, 0])).toEqual([]);
+    // A mark outside the list reads as none, and a gap splits a run.
+    expect(markRuns([99, index('thin'), 0, index('thin')])).toEqual([
+      { from: 1, to: 2, mark: 'thin' },
+      { from: 3, to: 4, mark: 'thin' },
+    ]);
+  });
+
+  it('colours every mark but none, and the legend names each drawn mark once', () => {
+    for (const mark of GUIDE_MARKS) expect(MARK_COLOURS[mark] === null).toBe(mark === 'none');
+    expect(MARK_LEGEND.map((l) => l.mark).sort()).toEqual(GUIDE_MARKS.filter((m) => m !== 'none').sort());
+    expect(new Set(Object.values(MARK_COLOURS)).size).toBe(GUIDE_MARKS.length);
+  });
+
+  it('finds the station under the aim', () => {
+    const edges = [0, 0.25, 0.5, 0.75, 1];
+    expect(stationAtAim(edges, 0)).toBe(0);
+    expect(stationAtAim(edges, 0.3)).toBe(1);
+    expect(stationAtAim(edges, 0.99)).toBe(3);
+    expect(stationAtAim(edges, 1)).toBe(3);
+    expect(stationAtAim([], 0.5)).toBe(0);
   });
 });

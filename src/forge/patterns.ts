@@ -1,6 +1,7 @@
 import type { BilletShape, Pattern } from '../contracts/billet';
 import { STOCK } from '../contracts/constants';
-import { at, N, R } from './shape';
+import { at, N, R, sectionArea } from './shape';
+import { STRIKE } from './tuning';
 
 export const patterns: Pattern[] = ['Spatula', 'Paddle', 'Knife', 'Short sword'];
 
@@ -52,28 +53,76 @@ export function dimensions(shape: BilletShape, i: number) {
   return { width: right-left, height: top-bottom };
 }
 
-function difference(shape: BilletShape, pattern: Pattern, i: number) {
+/**
+ * What a hammer can draw this station to. A station keeps its volume (area times length) and may draw out only to
+ * `STRIKE.maxStationM`, so its area cannot fall below `volume / maxStationM`; no direction may go thinner than
+ * `STRIKE.minThicknessM`. A guide finer than that is out of reach: its target here is the nearest section a
+ * hammer can reach (the guide's proportions at the floor area), so the fit can still read 100 % by hammering.
+ */
+export function reachableTarget(shape: BilletShape, pattern: Pattern, i: number, floorAreaM2?: number) {
+  const guide = profile(pattern, i);
+  const floorArea = floorAreaM2 ?? (sectionArea(shape.section, i) * shape.ds[i]! / Math.max(STRIKE.maxStationM, shape.ds[i]!));
+  let width = Math.max(guide.width, STRIKE.minThicknessM);
+  let height = Math.max(guide.height, STRIKE.minThicknessM);
+  if (width * height < floorArea) {
+    const k = Math.sqrt(floorArea / (width * height));
+    width *= k;
+    height *= k;
+  }
+  return { width, height, unreachable: width > guide.width * (1 + 1e-9) || height > guide.height * (1 + 1e-9) };
+}
+
+/** The floor area of fresh stock, which the fit's scale is measured against so it does not drift as the bar is worked. */
+const STOCK_FLOOR_M2 = STOCK.widthM * STOCK.thicknessM * (STOCK.lengthM / N) / STRIKE.maxStationM;
+
+/**
+ * Playtest F1: what one station still needs against the guide, in metres and not yet in words (`game/guidance.ts`
+ * turns it into marks and advice). Errors are signed, current minus target, so positive is too thick or too wide.
+ * Null for the handle, which lies outside the guide.
+ */
+export interface StationCompare {
+  thicknessErrM: number;
+  widthErrM: number;
+  /** The section a hammer is asked to reach: the guide, or the nearest reachable section where the guide is finer. */
+  targetThicknessM: number;
+  targetWidthM: number;
+  /** The guide is finer here than a hammer can draw: the rest is cut or ground at the bench. */
+  unreachable: boolean;
+}
+
+export function compareStation(shape: BilletShape, pattern: Pattern, i: number): StationCompare | null {
+  if (i <= start) return null;
   const current = dimensions(shape, i);
-  const target = profile(pattern, i);
+  const target = reachableTarget(shape, pattern, i);
+  return {
+    thicknessErrM: current.height - target.height,
+    widthErrM: current.width - target.width,
+    targetThicknessM: target.height,
+    targetWidthM: target.width,
+    unreachable: target.unreachable,
+  };
+}
+
+/** Log distance from the current section to the reachable target (the larger of each axis and the area). */
+function difference(shape: BilletShape, pattern: Pattern, i: number, floorAreaM2?: number) {
+  const current = dimensions(shape, i);
+  const target = reachableTarget(shape, pattern, i, floorAreaM2);
   const u = Math.log(target.width / current.width);
   const v = Math.log(target.height / current.height);
   return Math.max(Math.abs(u), Math.abs(v), Math.abs(u + v));
 }
 
-/** Report both axes so the HUD can distinguish a match from a hidden mismatch. */
-export function sectionStatus(shape: BilletShape, pattern: Pattern, i: number) {
-  if (i <= start) return 'Outside pattern';
-  return difference(shape, pattern, i) < .01 ? 'Matched here' : 'Workable';
-}
-
+/**
+ * How much of the work toward the guide is done, 0..1, over the stations the guide scores. Only what a hammer can
+ * reach counts: where the guide is finer than that, the target is the nearest reachable section.
+ */
 export function fit(shape: BilletShape, pattern: Pattern) {
   let remaining = 0;
   let total = 0;
   for (let i = start + 1; i < N; i++) {
-    const { width, height } = profile(pattern, i);
-    const initial = Math.max(Math.abs(Math.log(width / STOCK.widthM)), Math.abs(Math.log(height / STOCK.thicknessM)),
-      Math.abs(Math.log(width * height / (STOCK.widthM * STOCK.thicknessM))));
-    total += initial;
+    const target = reachableTarget(shape, pattern, i, STOCK_FLOOR_M2);
+    total += Math.max(Math.abs(Math.log(target.width / STOCK.widthM)), Math.abs(Math.log(target.height / STOCK.thicknessM)),
+      Math.abs(Math.log(target.width * target.height / (STOCK.widthM * STOCK.thicknessM))));
     remaining += difference(shape, pattern, i);
   }
   return Math.max(0, 1 - remaining / total);
