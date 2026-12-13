@@ -8,7 +8,7 @@ import type { Hole, Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { extentAlong, sever, stationAt, toolNormal } from '../../forge/bench';
 import { DRILL_BITS_M, normalAngle, planDrill, throughDepthM } from '../../game/holes';
-import { bandOf, newVise, releaseVise, rollOf, stepVise, TOOLS, type ViseIntents, type ViseState, type ViseTool, type ViseWork } from '../../game/stations/vise';
+import { bandOf, fitVise, kerfAtM, newVise, releaseVise, rollOf, stepVise, TOOLS, type ViseIntents, type ViseState, type ViseTool, type ViseWork } from '../../game/stations/vise';
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
 import { benchReadout, degrees, edgeAt, finishName, hardestIn, passEffects, toolPose, type BarPose } from './bench';
@@ -86,7 +86,7 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
       lastRemoved = out.removedM3;
       // The jaws keep their grip on the same metal: a kept tip side starts at the cut.
       if (work.keep === 'tip') state = { ...state, clampM: Math.max(0.02, state.clampM - work.atM), aimM: 0 };
-      state = { ...state, aimM: Math.min(state.aimM, out.keptM) };
+      state = { ...state, clampM: Math.min(state.clampM, out.keptM - 0.02), aimM: Math.min(state.aimM, out.keptM) };
       return [
         { type: 'remove', shape: out.shape, source: out.source },
         { type: 'remark', text: `Sawn through · ${(out.keptM * 100).toFixed(1)} cm kept.` },
@@ -107,7 +107,8 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
   return {
     id: 'vise',
     enter(frame) {
-      state = { ...state, aimM: Math.min(state.aimM, forge.lengthM(frame.piece.shape)) };
+      // The piece may come back shorter: grip it on the bar and keep the aim out of the jaws.
+      state = fitVise(state, forge.lengthM(frame.piece.shape));
       shownRoll = rollOf(state);
     },
     exit: settle,
@@ -121,7 +122,7 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
       const lengthM = forge.lengthM(piece.shape);
       const band = bandOf(state);
       const [nu, nv] = toolNormal(rollOf(state), 0);
-      const kerfAt = state.kerf?.atM ?? state.aimM;
+      const kerfAt = kerfAtM(state);
       const out = stepVise(state, intents(frame.input), {
         dtS: frame.dtS,
         lengthM,

@@ -6,7 +6,7 @@ import type { StationEffect } from '../../contracts/station';
 import type { SmithyWorld } from '../../contracts/world';
 import { forge } from '../../forge';
 import { stationsIn, supportOf, toolNormal } from '../../forge/bench';
-import { GRIND, grindRoll, isWet, newGrind, releaseGrind, stepGrind, type GrindIntents, type GrindState } from '../../game/stations/grindstone';
+import { GRIND, grindRoll, idleGrind, isWet, newGrind, releaseGrind, stepGrind, type GrindIntents, type GrindState } from '../../game/stations/grindstone';
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
 import { benchReadout, degrees, edgeAt, finishName, hardestIn, passEffects, type BarPose } from './bench';
@@ -44,6 +44,8 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): StationCo
   const tiltQ = new THREE.Quaternion();
   const axis = new THREE.Vector3(), normal = new THREE.Vector3();
 
+  /** Game time the smith walked away from the wheel, so it can run down meanwhile. */
+  let leftAtS: number | null = null;
   const settle = () => {
     state = releaseGrind(state);
     sound(null);
@@ -64,11 +66,16 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): StationCo
   return {
     id: 'grindstone',
     enter(frame: StationFrame) {
+      if (leftAtS !== null) state = idleGrind(state, frame.timeS - leftAtS);
+      leftAtS = null;
       state = { ...state, aimM: Math.min(state.aimM, forge.lengthM(frame.piece.shape)) };
       shownRoll = grindRoll(state);
       shownTilt = state.tiltRad;
     },
-    exit: settle,
+    exit(frame: StationFrame) {
+      settle();
+      leftAtS = frame.timeS;
+    },
     release: settle,
     step(frame) {
       if (!frame.active) {

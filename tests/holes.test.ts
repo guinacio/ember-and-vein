@@ -83,6 +83,47 @@ describe('drill plan', () => {
   it('refuses by the wall rule', () => {
     expect(planDrill(shape, [], 0.002, DOWN, 0.005)).toEqual({ blocked: 'Too near the end of the bar' });
   });
+
+  // Review regression: turning the bar over or a quarter turn, or aiming beside a hole, used to start a second one.
+  it('never starts a hole on, across or overlapping another', () => {
+    const through = holeAt(0.1);
+    const blind = holeAt(0.1, { depthM: DRILL_M_PER_TURN });
+    const UP = normalAngle(Math.PI / 2);
+    expect(planDrill(shape, [through], 0.1, UP, 0.005)).toEqual({ blocked: 'That hole is through.' });
+    expect(planDrill(shape, [blind], 0.1, UP, 0.005)).toEqual({ blocked: 'Drill that hole from the face it was started on.' });
+    expect(planDrill(shape, [blind], 0.1, 0, 0.005)).toEqual({ blocked: 'Too near another hole.' });
+    expect(planDrill(shape, [through], 0.103, DOWN, 0.005)).toEqual({ blocked: 'Too near another hole.' });
+    expect('start' in planDrill(shape, [through], 0.1 + 0.0051 + HOLE_WALL_M, DOWN, 0.005)).toBe(true);
+  });
+});
+
+describe('the metal along the hole axis', () => {
+  // Review regression: through depth and the entry came from the section's extent, not the chord on the axis line.
+  it('on a wedge, the hole comes through at the wedge thickness and enters on the sloped face', () => {
+    const stock = forge.createStock({ ...STOCK, widthM: 0.03, thicknessM: 0.004 });
+    // One pass leaves a plane through (15, 2) mm and (-15, -1) mm in (u, v): the tool rides on the (-15, 2) corner.
+    const len = Math.hypot(3, 30);
+    const nu = -3 / len, nv = 30 / len;
+    const depthM = (nu * -0.015 + nv * 0.002) - (nu * 0.015 + nv * 0.002);
+    const wedge = abrade(stock, { fromM: 0, toM: forge.lengthM(stock), nu, nv, depthM, minEdgeM: 0 }).shape;
+    const i = 20;
+    const atM = holeAtM(wedge, { station: i, along01: 0.5 } as Hole);
+    const plan = planDrill(wedge, [], atM, DOWN, 0.005);
+    if (!('start' in plan)) throw new Error(JSON.stringify(plan));
+    // The top surface over the axis line, in the bar frame.
+    const cu = wedge.offset[2 * i]!;
+    let top = -Infinity, bottom = Infinity;
+    for (let j = 0; j < BILLET.radial; j++) {
+      const k = (i * BILLET.radial + j) * 2;
+      bottom = Math.min(bottom, wedge.section[k + 1]! + wedge.offset[2 * i + 1]!);
+      top = Math.max(top, wedge.section[k + 1]! + wedge.offset[2 * i + 1]!);
+    }
+    const surface = (0.002 * (cu + 0.015) - 0.001 * (0.015 - cu)) / 0.03;
+    expect(throughDepthM(wedge, plan.start)).toBeCloseTo(surface - bottom, 6);
+    expect(throughDepthM(wedge, plan.start)).toBeLessThan(top - bottom - 1e-4);
+    const view = holeView(wedge, plan.start);
+    expect(view.entry[1]).toBeCloseTo(surface, 6);
+  });
 });
 
 describe('holes follow a remove', () => {
@@ -147,6 +188,43 @@ describe('holes follow a remove', () => {
     if ('blocked' in cut) throw new Error(cut.blocked);
     store.remove(cut.shape, cut.source);
     expect(store.piece().holes!.map((h) => holeAtM(store.piece().shape, h))).toEqual([expect.closeTo(0.05, 4)]);
+  });
+
+  // Review regressions: keeping or dropping a hole went by its slab's length, not by where the cut was.
+  it('a cut in the next slab that passes through the hole drops it', () => {
+    const shape = forge.createStock(STOCK);
+    const hole = holeAt(0.0681);
+    const x = holeAtM(shape, hole);
+    const cut = sever(shape, x + 0.0008, 'tang');
+    if ('blocked' in cut) throw new Error(cut.blocked);
+    expect(cut.source.includes(hole.station)).toBe(true);
+    expect(remapHoles([hole], shape, cut.shape, cut.source)).toEqual([]);
+  });
+
+  it('a cut in the hole slab that clears the hole keeps it in place, on either side', () => {
+    const shape = forge.createStock(STOCK);
+    const hole = holeAt(0.194);
+    const x = holeAtM(shape, hole);
+    const tang = sever(shape, x + 0.0025 + 0.0015 + 0.001, 'tang');
+    if ('blocked' in tang) throw new Error(tang.blocked);
+    const [kept] = remapHoles([hole], shape, tang.shape, tang.source);
+    expect(Math.abs(holeAtM(tang.shape, kept!) - x)).toBeLessThan(1e-4);
+    const tip = sever(shape, x - 0.0025 - 0.0015 - 0.001, 'tip');
+    if ('blocked' in tip) throw new Error(tip.blocked);
+    const [moved] = remapHoles([hole], shape, tip.shape, tip.source);
+    expect(Math.abs(holeAtM(tip.shape, moved!) - 0.005)).toBeLessThan(1e-4);
+  });
+
+  it('grinding a face through the side of a hole drops it, and grinding its entry face makes a blind hole shallower', () => {
+    const shape = forge.createStock(STOCK);
+    const side = toolNormal(0, Math.PI / 2);
+    const broken = abrade(shape, { fromM: 0.12, toM: 0.135, nu: side[0], nv: side[1], depthM: STOCK.widthM / 2 - 0.001, minEdgeM: 0 });
+    expect(remapHoles([holeAt(0.1275)], shape, broken.shape, broken.source)).toEqual([]);
+    const [nu, nv] = toolNormal(0, 0);
+    const blind = holeAt(0.1275, { depthM: 0.003 });
+    const faced = abrade(shape, { fromM: 0.1, toM: 0.15, nu, nv, depthM: 0.001, minEdgeM: 0 });
+    const [shallower] = remapHoles([blind], shape, faced.shape, faced.source);
+    expect(shallower!.depthM).toBeCloseTo(0.002, 6);
   });
 
   it('a hole beyond a sever on the dropped side goes with the offcut', () => {

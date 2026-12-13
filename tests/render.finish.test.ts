@@ -1,4 +1,4 @@
-import type { BufferAttribute } from 'three';
+import { Raycaster, Vector3, type BufferAttribute } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BILLET } from '../src/contracts/constants';
 import { FINISH } from '../src/contracts/workpiece';
@@ -43,5 +43,21 @@ describe('billet finish attribute', () => {
     }
     expect(sideTris).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) expect(e[i] === 255 || e[i]! < R).toBe(true);
+  });
+});
+
+// Review regression: unused bore tubes were 1 m cylinders that caught the reticle's ray around a resting bar.
+describe('hole bores', () => {
+  it('are never hit by a raycast, used or not', () => {
+    const view = createBilletView(createMeshBuffers());
+    view.mesh.updateMatrixWorld(true);
+    const ray = new Raycaster(new Vector3(0.3, 0.2, 0), new Vector3(0, 0, 1), 0, 2);
+    const boreHits = () => ray.intersectObject(view.mesh, true).filter((hit) => hit.object.name.startsWith('billet:bore'));
+    expect(boreHits()).toEqual([]);
+    view.setHoles([{ entry: [0.1, 0.003, 0], axis: [0, -1, 0], radiusM: 0.0025, depthM: 0.006 }]);
+    view.mesh.updateMatrixWorld(true);
+    expect(boreHits()).toEqual([]);
+    const down = new Raycaster(new Vector3(0.1, 0.5, 0), new Vector3(0, -1, 0), 0, 2);
+    expect(down.intersectObject(view.mesh, true).filter((hit) => hit.object.name.startsWith('billet:bore'))).toEqual([]);
   });
 });

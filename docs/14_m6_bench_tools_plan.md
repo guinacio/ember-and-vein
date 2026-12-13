@@ -44,7 +44,7 @@ A sandstone wheel on a frame under the window, with a foot treadle, a crank and 
 
 | Input | Behaviour |
 | --- | --- |
-| Space, pressed and released in a rhythm | Pedal the treadle. Wheel speed builds like the bellows' airflow and runs down by itself and under load. |
+| Space, pressed and released in a rhythm | Pedal the treadle. Wheel speed builds like the bellows' airflow and runs down by itself and under load, also while the smith is away from the wheel. |
 | LMB held | Press the piece to the wheel. Shift: bear down. |
 | Mouse ↔ | Slide the piece across the wheel: the contact band moves along the bar. |
 | Wheel | Tilt the piece against the wheel (the bevel angle). |
@@ -84,7 +84,7 @@ and the tool keeps the material where `n · (s + o_i) ≤ L`, with `s` a section
 - **Edge width.** A tool cannot make an edge finer than its limit: after a clip, if a station's edge width (the narrowest chord 0.5 mm behind its sharpest point, over 64 directions) drops below the tool's limit and below what it was, that station keeps its old outline. Files reach a coarse edge, stones a fine one, the strop a keen one. The vise HUD reads the edge at the work point: blunt above 0.6 mm, then coarse, fine and keen by width and by the finish of the faces that meet there.
 - **When a stroke applies.** Material comes off once per push stroke for the vise tools, and every 0.5 s of contact at the wheel, as one `remove` effect with identity `source` and the `slots` from `resampleCorners`. Each `remove` starts a new sim generation, so a few strokes a second never flood the worker.
 - **Bench removal does not set `cutEdges`.** The facet's look comes from its finish, so a filed face rescales when it is reheated. `C` cuts keep M0's `cutEdges` look until they retire (after M4 and M6, whichever lands second).
-- **Sawing.** A kerf cannot live in a convex outline, so the vise state keeps it: position along the bar and depth. The saw blade sinks into the bar to show it. When the depth reaches the section's extent along the saw direction, the piece is severed there: `sever(shape, atM, keep)` resamples the kept part over all N stations (generalising the trim in `cut.ts`, which stays as it is), and the part outside the jaws falls away. The part in the jaws is kept, whichever end that is. A kept piece must be at least 6 cm long. A kerf is lost if the piece leaves the vise or slides in the jaws (said in a remark).
+- **Sawing.** A kerf cannot live in a convex outline, so the vise state keeps it: position along the bar and depth. The saw blade sinks into the bar to show it. When the depth reaches the section's extent along the saw direction, the piece is severed there: `sever(shape, atM, keep)` resamples the kept part over all N stations (generalising the trim in `cut.ts`, which stays as it is), and the part outside the jaws falls away. The part in the jaws is kept, whichever end that is. A kept piece must be at least 6 cm long. A kerf is lost if the piece leaves the vise, turns or slides in the jaws (said in a remark). A cut inside a tapered tip (`endScale`, from older pieces) is refused, so the kept volume stays exact; filing a taper moves its `endBias` as `cut.ts` does.
 
 The rules stay pure: the vise and grindstone rules decide when a stroke lands, with what bite, from the hardness and rhythm facts the controller gives them. The controllers call `forge/bench.ts` and turn its result into effects, as the anvil controller does with `planCut`.
 
@@ -143,12 +143,14 @@ The rules live in `game/holes.ts`:
 
 - **Following the material.** A blow changes `ds` and never the station count, so station plus fraction follows strikes for free. `remove` remaps holes by material position (`remapHoles`), next to `remapFinish` in the store:
   - A trim or a saw cut maps each hole's position through `source` into the new slabs, so a hole in the tang stays within 0.1 mm of where it was when the tip is cut off.
-  - A hole whose slab was cut away, or cut through, is dropped.
+  - A slab cut short loses metal on the tang side when it is the first of several kept slabs, otherwise on the tip side; the hole keeps its distance into the metal that remains.
+  - A hole is dropped when the metal at its centre is gone, or when a cut or a ground face passes through it (its circle no longer lies inside the bar). Grinding the entry face makes a blind hole shallower by the same amount.
   - Bench removal recentres each section (`preservePosition`). The store compensates: `acrossM −= Δoffset · n̂`, so filing one face never moves a hole (within 1e-6 m).
 - **Drilling** (`planDrill`). The brace advances `DRILL_M_PER_TURN` = 0.4 mm per full push, scaled by the stroke rhythm, and bites only below 45 HRC, like a file. The drill direction is the turned piece's up face, inward.
   - A hole needs a wall of `HOLE_WALL_M` = 1.5 mm to the outline and to either bar end, checked on every station it spans.
   - At most `MAX_HOLES` holes. The drill, `parseHoles` and the shader share that constant.
-  - Drilling where a hole already is deepens it until it is through.
+  - Drilling where a hole already is, along its axis, deepens it until it is through; from the opposite face it is refused. A new hole must keep `HOLE_WALL_M` from every other hole along the bar, whatever their axes.
+  - The depth to come through, and the entry the shader draws, use the chord of the outline along the hole's own axis line, so a hole in a bevel or a wedge comes through where the metal does.
 - **Heat and mass.** A 5 mm hole removes under 1 % of a station's mass, so the sim ignores it. A hot blow leaves the hole round: it keeps its station and fraction, and its diameter does not change. M2's die squeeze can ovalise it later.
 - **Rendering.** `BilletView.setHoles(HoleView[])` (billet-local mesh space, computed by `holeView` from the shape). The billet shader discards fragments inside up to `MAX_HOLES` hole cylinders, and a back-faced tube per hole draws the bore.
 - **Saves.** `holes` rides in the piece with no version bump. `parseHoles` in `game/holes.ts` validates it and normalises `axisRad`; `parseSave` calls it once. Each hole needs finite fields, `station` in range, `along01` in [0, 1], and `diameterM` above 0 and at most 5 cm. A list longer than `MAX_HOLES` is rejected. M5 owns `save.ts` and is moving to v2; whichever track merges second keeps `holes` and `LOCATIONS` through the migration.

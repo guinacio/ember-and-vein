@@ -5,8 +5,8 @@ import { FRESH_FACET, type StationEffect } from '../src/contracts/station';
 import { FINISH } from '../src/contracts/workpiece';
 import { edgeGrade, finishCounts, SCALE_OVER_K, scaleOver, withToolFinish } from '../src/game/finish';
 import { DRILL_BITS_M } from '../src/game/holes';
-import { GRIND, frictionW, isWet, newGrind, stepGrind, type GrindIntents, type GrindState } from '../src/game/stations/grindstone';
-import { TOOLS, VISE, allowedAim, hardFactor, newVise, stepVise, type ViseFacts, type ViseIntents, type ViseState } from '../src/game/stations/vise';
+import { GRIND, frictionW, idleGrind, isWet, newGrind, stepGrind, type GrindIntents, type GrindState } from '../src/game/stations/grindstone';
+import { TOOLS, VISE, allowedAim, fitVise, hardFactor, kerfAtM, newVise, stepVise, type ViseFacts, type ViseIntents, type ViseState } from '../src/game/stations/vise';
 import { STROKE, restingStroke, stepStroke, type StrokeState } from '../src/game/stroke';
 import { TREADLE, restingTreadle, stepTreadle } from '../src/game/treadle';
 
@@ -586,5 +586,45 @@ describe('finish rules', () => {
     const counts = finishCounts(finish);
     expect(counts).toEqual({ scale: 0, forged: N * R - 3, filed: 1, ground: 0, polished: 2 });
     expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(N * R);
+  });
+});
+
+// Review regressions (M6 adversarial review).
+describe('vise and grindstone review fixes', () => {
+  const idle: ViseIntents = { take: false, digit: null, slide: 0, turn: 0, tilt: 0, fine: false, alongPx: 0, held: false };
+  const facts: ViseFacts = { dtS: DT, lengthM: 0.3, hasSnapshot: true, hardnessHRC: 20, throughM: 0.005, drillBlocked: null };
+
+  it('sliding the piece in the jaws loses a saw cut, with a remark', () => {
+    const sawing: ViseState = { ...newVise(0.3), tool: 'saw', kerf: { atM: 0.2, depthM: 0.004 } };
+    const slid = stepVise(sawing, { ...idle, slide: 1 }, facts);
+    expect(slid.state.kerf).toBeNull();
+    expect(remarks(slid.effects).map((r) => r.text)).toEqual(['Sliding it in the jaws loses the saw cut.']);
+    const plain = stepVise({ ...newVise(0.3), tool: 'saw' }, { ...idle, slide: 1 }, facts);
+    expect(remarks(plain.effects)).toEqual([]);
+  });
+
+  it('the saw cuts in its kerf only within 2 mm of the aim, the same place the controller measures', () => {
+    const kerf = { atM: 0.2, depthM: 0.004 };
+    expect(kerfAtM({ kerf, aimM: 0.201 })).toBe(0.2);
+    expect(kerfAtM({ kerf, aimM: 0.21 })).toBe(0.21);
+    expect(kerfAtM({ kerf: null, aimM: 0.21 })).toBe(0.21);
+  });
+
+  it('fits the grip and the aim to a piece that came back shorter', () => {
+    const state: ViseState = { ...newVise(0.3), clampM: 0.25, aimM: 0.28 };
+    const fitted = fitVise(state, 0.15);
+    expect(fitted.clampM).toBeLessThanOrEqual(0.13);
+    expect(fitted.aimM).toBeLessThanOrEqual(0.15);
+    expect(fitted.aimM).toBe(allowedAim(0.15, 0.15, fitted.clampM, TOOLS[state.tool].halfBandM, 0.15));
+  });
+
+  it('a wheel left alone runs down and throws water meanwhile', () => {
+    const state: GrindState = { ...newGrind(0.3), treadle: { pedal01: 0.5, speed01: 1 }, water01: 1 };
+    const back = idleGrind(state, 10);
+    expect(back.treadle.speed01).toBeCloseTo(Math.exp(-10 / TREADLE.spinDownS), 9);
+    expect(back.treadle.pedal01).toBe(0);
+    expect(back.water01).toBeCloseTo(1 - (TREADLE.spinDownS * (1 - Math.exp(-10 / TREADLE.spinDownS))) / GRIND.drainS, 9);
+    expect(idleGrind(state, 300).treadle.speed01).toBe(0);
+    expect(idleGrind(state, 0)).toBe(state);
   });
 });

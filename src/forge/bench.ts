@@ -160,10 +160,13 @@ export function abrade(original: BilletShape, pass: Abrasion): AbrasionResult {
       section: shape.section.slice(at(i, 0), at(i + 1, 0)),
       offset: shape.offset.slice(2 * i, 2 * i + 2),
       cutEdges: shape.cutEdges?.slice(i * R, (i + 1) * R),
+      endBias: shape.endBias,
     };
     const restore = () => {
       shape.section.set(keep.section, at(i, 0));
       shape.offset.set(keep.offset, 2 * i);
+      if (keep.endBias) shape.endBias = keep.endBias;
+      else delete shape.endBias;
       if (keep.cutEdges) shape.cutEdges!.set(keep.cutEdges, i * R);
       else if (shape.cutEdges) shape.cutEdges.fill(0, i * R, (i + 1) * R);
       for (let s = 0; s < R; s++) slots[i * R + s] = s;
@@ -171,6 +174,11 @@ export function abrade(original: BilletShape, pass: Abrasion): AbrasionResult {
     const before = pass.minEdgeM > 0 ? edgeWidth(shape.section, i).widthM : Infinity;
     if (!resampleCorners(shape, i, points, slots)) { restore(); continue; }
     recentre(shape.section, i, shape.offset);
+    if (i === N - 1 && shape.endScale !== undefined) {
+      // The taper converges on the same point: move its bias against the centroid's shift, as cut.ts does.
+      const [bu, bv] = keep.endBias ?? [0, 0];
+      shape.endBias = [bu + keep.offset[0]! - shape.offset[2 * i]!, bv + keep.offset[1]! - shape.offset[2 * i + 1]!];
+    }
     if (minWidth(shape.section, at(i, 0)) < 0.00045 || sectionArea(shape.section, i) <= 1e-6) {
       restore();
       limited.push(i);
@@ -212,6 +220,8 @@ export function sever(original: BilletShape, atM: number, keep: 'tang' | 'tip'):
   const total = lengthM(original);
   if (!Number.isFinite(atM) || atM <= 0 || atM >= total) return { blocked: 'Move the saw onto the bar' };
   const [from, to] = keep === 'tang' ? [0, atM] : [atM, total];
+  // A cut inside a taper would need a partial frustum; refuse it so the kept volume stays exact.
+  if (original.endScale !== undefined && atM > total - original.ds[N - 1]! + 1e-9) return { blocked: 'Saw clear of the taper' };
   const spans: { i: number; len: number }[] = [];
   let start = 0;
   for (let i = 0; i < N; i++) {

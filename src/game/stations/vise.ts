@@ -77,7 +77,7 @@ export interface ViseState {
   /** Work point along the bar (m). */
   aimM: number;
   stroke: StrokeState;
-  /** A saw cut in progress: where, and how deep (m). Lost when the piece leaves the vise or turns in the jaws. */
+  /** A saw cut in progress: where, and how deep (m). Lost when the piece leaves the vise, turns or slides in the jaws. */
   kerf: { atM: number; depthM: number } | null;
   /** Jaws loosened 0..1, while the piece slides. */
   open01: number;
@@ -156,6 +156,20 @@ export function allowedAim(aimM: number, previousM: number, clampM: number, half
   return clamp(aim, 0, lengthM);
 }
 
+/**
+ * Where the saw cuts this stroke: in the kerf it is in (within 2 mm of the aim), or a new kerf at the aim. The aim
+ * never moves on the frame a push ends, so the controller reads the same place from the state before the step.
+ */
+export const kerfAtM = (s: Pick<ViseState, 'kerf' | 'aimM'>): number =>
+  s.kerf && Math.abs(s.kerf.atM - s.aimM) < 0.002 ? s.kerf.atM : s.aimM;
+
+/** The vise state for a piece of `lengthM` (it may come back shorter): the grip on the bar, the aim out of the jaws. */
+export function fitVise(state: ViseState, lengthM: number): ViseState {
+  const clampM = Math.min(Math.max(state.clampM, 0.02), lengthM - 0.02);
+  const aim = Math.min(state.aimM, lengthM);
+  return { ...state, clampM, aimM: allowedAim(aim, aim, clampM, TOOLS[state.tool].halfBandM, lengthM) };
+}
+
 export function newVise(lengthM: number): ViseState {
   const clampM = Math.min(0.05, lengthM / 4);
   const state: ViseState = {
@@ -194,7 +208,11 @@ export function stepVise(state: ViseState, intents: ViseIntents, facts: ViseFact
   }
   const sliding = intents.slide !== 0 && next.stroke.phase !== 'push';
   if (sliding) {
-    next = { ...next, clampM: clamp(next.clampM + intents.slide * VISE.slideMPerS * facts.dtS, 0.02, facts.lengthM - 0.02) };
+    if (next.kerf && next.kerf.depthM > 0) effects.push({ type: 'remark', text: 'Sliding it in the jaws loses the saw cut.' });
+    next = {
+      ...next, kerf: null,
+      clampM: clamp(next.clampM + intents.slide * VISE.slideMPerS * facts.dtS, 0.02, facts.lengthM - 0.02),
+    };
   }
   next.open01 = clamp(next.open01 + (sliding ? 1 : -1) * 6 * facts.dtS, 0, 1);
   const spec = TOOLS[next.tool];
@@ -215,7 +233,7 @@ export function stepVise(state: ViseState, intents: ViseIntents, facts: ViseFact
     if (factor === 0) {
       effects.push({ type: 'remark', text: SKATE[next.tool]!, key: 'skate', everyS: 4 });
     } else if (next.tool === 'saw') {
-      const kerf = next.kerf && Math.abs(next.kerf.atM - next.aimM) < 0.002 ? next.kerf : { atM: next.aimM, depthM: 0 };
+      const kerf = next.kerf && kerfAtM(next) === next.kerf.atM ? next.kerf : { atM: next.aimM, depthM: 0 };
       const depthM = kerf.depthM + spec.biteM * push * factor * bear;
       if (depthM >= facts.throughM) {
         const keep = next.clampM <= kerf.atM ? 'tang' : 'tip';

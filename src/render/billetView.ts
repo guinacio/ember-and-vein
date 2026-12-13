@@ -258,6 +258,10 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
     const bore = new Mesh(boreGeometry, boreMaterial);
     bore.name = `billet:bore${h}`;
     bore.visible = false;
+    // The bar's own surface decides what the reticle is on: a bore is never a raycast target (three's Raycaster
+    // does not skip invisible children, and targeting raycasts the billet recursively).
+    bore.raycast = () => {};
+    bore.scale.setScalar(1e-5);
     mesh.add(bore);
     return bore;
   });
@@ -307,7 +311,10 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
       bores.forEach((bore, h) => {
         const hole = live[h];
         bore.visible = !!hole && hole.depthM > 0;
-        if (!hole) return;
+        if (!hole) {
+          bore.scale.setScalar(1e-5);
+          return;
+        }
         uniforms.uHoleEntry.value[h]!.set(...hole.entry, hole.radiusM);
         uniforms.uHoleAxis.value[h]!.set(...hole.axis, hole.depthM);
         bore.position.set(...hole.entry);

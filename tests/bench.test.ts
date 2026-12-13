@@ -155,3 +155,36 @@ describe('sever', () => {
     expect(extentAlong(forge.createStock(STOCK), 3, 0, 1)).toBeCloseTo(STOCK.thicknessM, 7);
   });
 });
+
+// Review regressions: a tapered tip (endScale, from older pieces and saves).
+describe('a tapered tip', () => {
+  const tapered = () => {
+    const shape = forge.createStock(STOCK);
+    shape.endScale = 0.2;
+    shape.endBias = [0, 0];
+    return shape;
+  };
+  const capLowV = (shape: ReturnType<typeof tapered>) => {
+    const i = BILLET.stations - 1, s = shape.endScale!;
+    const centre = shape.offset[2 * i + 1]! + (1 - s) * shape.endBias![1];
+    let low = Infinity;
+    for (let j = 0; j < BILLET.radial; j++) low = Math.min(low, centre + s * shape.section[at(i, j) + 1]!);
+    return low;
+  };
+
+  it('filing the top of the taper leaves its untouched bottom face where it was', () => {
+    const shape = tapered();
+    const before = capLowV(shape);
+    const out = abrade(shape, { fromM: 0.295, toM: 0.3, nu: 0, nv: 1, depthM: 0.002, minEdgeM: 0 });
+    expect(out.touched).toContain(BILLET.stations - 1);
+    expect(capLowV(out.shape)).toBeCloseTo(before, 9);
+  });
+
+  it('refuses a saw cut inside the taper, so the kept volume stays exact', () => {
+    const shape = tapered();
+    const length = forge.lengthM(shape);
+    expect(sever(shape, length - shape.ds[BILLET.stations - 1]! / 2, 'tang')).toEqual({ blocked: 'Saw clear of the taper' });
+    expect(sever(shape, length - shape.ds[BILLET.stations - 1]! / 2, 'tip')).toEqual({ blocked: 'Saw clear of the taper' });
+    expect('shape' in sever(shape, 0.2, 'tang')).toBe(true);
+  });
+});

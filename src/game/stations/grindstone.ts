@@ -9,7 +9,7 @@
 import type { BenchSound } from '../../contracts/presentation';
 import type { StationEffect } from '../../contracts/station';
 import { FINISH, type FinishLevel } from '../../contracts/workpiece';
-import { restingTreadle, stepTreadle, type TreadleState } from '../treadle';
+import { restingTreadle, stepTreadle, TREADLE, type TreadleState } from '../treadle';
 
 export const GRIND = {
   /** Half the length of bar across the wheel's face (m). */
@@ -195,4 +195,17 @@ export function stepGrind(state: GrindState, intents: GrindIntents, facts: Grind
 }
 
 /** Leaving the wheel or losing focus: stop pressing; the wheel keeps turning. */
+/**
+ * The wheel left alone for `awayS` while the smith is elsewhere: it runs down with the treadle's time constant and
+ * keeps throwing water from the trough while it turns.
+ */
+export function idleGrind(state: GrindState, awayS: number): GrindState {
+  if (!(awayS > 0)) return state;
+  const s0 = state.treadle.speed01;
+  const k = Math.exp(-awayS / TREADLE.spinDownS);
+  const speed01 = s0 * k < 0.003 ? 0 : s0 * k;
+  const drained = (Math.min(1, s0) * TREADLE.spinDownS * (1 - k)) / GRIND.drainS;
+  return { ...state, treadle: { pedal01: 0, speed01 }, water01: clamp(state.water01 - drained, 0, 1) };
+}
+
 export const releaseGrind = (state: GrindState): GrindState => ({ ...state, pressing: false, pendingM: 0, pendingS: 0, heatJ: 0, heatS: 0 });

@@ -53,10 +53,36 @@ function range(shape: BilletShape, i: number, du: number, dv: number): [number, 
   return [low, high];
 }
 
-/** How deep a hole must go to come through: the section's extent along its axis at its station (m). */
+/**
+ * Where the hole's own axis line enters and leaves station `i`'s outline: distances along the drilling direction from
+ * the axis point nearest the centroid (m). A ground bevel or a wedge makes this shorter than the section's extent.
+ * Falls back to the extent if the line misses the outline.
+ */
+export function chordAlong(shape: BilletShape, i: number, axisRad: number, acrossM: number): [number, number] {
+  const du = Math.cos(axisRad), dv = Math.sin(axisRad);
+  const [au, av] = acrossOf(axisRad);
+  const cu = acrossM * au, cv = acrossM * av;
+  let tIn = Infinity, tOut = -Infinity;
+  for (let j = 0; j < R; j++) {
+    const k = (i * R + j) * 2, n = (i * R + (j + 1) % R) * 2;
+    const ax = shape.section[k]!, ay = shape.section[k + 1]!;
+    const ex = shape.section[n]! - ax, ey = shape.section[n + 1]! - ay;
+    const denom = ex * dv - ey * du;
+    if (Math.abs(denom) < 1e-15) continue;
+    const wx = cu - ax, wy = cv - ay;
+    const along = (wx * dv - wy * du) / denom;
+    if (along < -1e-9 || along > 1 + 1e-9) continue;
+    const t = (wx * ey - wy * ex) / denom;
+    tIn = Math.min(tIn, t);
+    tOut = Math.max(tOut, t);
+  }
+  return tOut > tIn ? [tIn, tOut] : range(shape, i, du, dv);
+}
+
+/** How deep a hole must go to come through: the metal along its own axis line at its station (m). */
 export function throughDepthM(shape: BilletShape, hole: Hole): number {
-  const [low, high] = range(shape, hole.station, Math.cos(hole.axisRad), Math.sin(hole.axisRad));
-  return high - low;
+  const [tIn, tOut] = chordAlong(shape, hole.station, hole.axisRad, hole.acrossM);
+  return tOut - tIn;
 }
 
 export const isThrough = (shape: BilletShape, hole: Hole) => hole.depthM >= throughDepthM(shape, hole) - 1e-9;
@@ -87,13 +113,41 @@ export function holeBlocked(shape: BilletShape, hole: Hole): string | null {
   return null;
 }
 
+/** True when the hole lies inside the bar: within its ends and, across, inside every station it spans. */
+function holeInside(shape: BilletShape, hole: Hole): boolean {
+  let length = 0;
+  for (let i = 0; i < N; i++) length += shape.ds[i]!;
+  const r = hole.diameterM / 2;
+  const x = holeAtM(shape, hole);
+  if (x - r < -1e-9 || x + r > length + 1e-9) return false;
+  const [au, av] = acrossOf(hole.axisRad);
+  const absolute = hole.acrossM + shape.offset[2 * hole.station]! * au + shape.offset[2 * hole.station + 1]! * av;
+  let start = 0;
+  for (let i = 0; i < N; i++) {
+    const end = start + shape.ds[i]!;
+    if (end > x - r && start < x + r) {
+      const local = absolute - shape.offset[2 * i]! * au - shape.offset[2 * i + 1]! * av;
+      const [low, high] = range(shape, i, au, av);
+      if (local - r < low - 1e-9 || local + r > high + 1e-9) return false;
+    }
+    start = end;
+  }
+  return true;
+}
+
 /**
- * Holes after a `remove`. A hole keeps its place in the material: its distance along its old slab is carried to the
- * new slab that holds that material (slabs split by a trim share it out), so its distance from the tang end follows
- * any material cut from the tang end. Its offset across moves against the centroid's shift. A hole is dropped when
- * its slab is gone or a cut passed through it (the slab came back shorter).
+ * Holes after a `remove`, by material position. A hole's distance into its old slab is carried to the new slab that
+ * holds that metal (a saw cut or a trim shares a slab's kept part out over its children). A slab cut short loses
+ * metal on the tang side when it is the first of several kept slabs, otherwise on the tip side. Its offset across
+ * moves against the centroid's shift, and a blind hole's depth follows its entry face when that face is ground.
+ * A hole is dropped when its centre's metal is gone or a cut or ground face passed through it.
  */
 export function remapHoles(holes: readonly Hole[], before: BilletShape, after: BilletShape, source: Uint8Array): Hole[] {
+  let first: number = N, last = -1;
+  for (let i = 0; i < N; i++) {
+    first = Math.min(first, source[i]!);
+    last = Math.max(last, source[i]!);
+  }
   const out: Hole[] = [];
   for (const hole of holes) {
     const s = hole.station;
@@ -103,8 +157,9 @@ export function remapHoles(holes: readonly Hole[], before: BilletShape, after: B
     const oldDs = before.ds[s]!;
     let kept = 0;
     for (const i of children) kept += after.ds[i]!;
-    if (kept < oldDs * (1 - 1e-6)) continue;
-    const local = hole.along01 * kept;
+    const tangLoss = s === first && first < last ? Math.max(0, oldDs - kept) : 0;
+    const local = hole.along01 * oldDs - tangLoss;
+    if (local < -1e-12 || local > kept + 1e-12) continue;
     let start = 0;
     let station = children.at(-1)!, along01 = 1;
     for (const i of children) {
@@ -119,7 +174,14 @@ export function remapHoles(holes: readonly Hole[], before: BilletShape, after: B
     const [au, av] = acrossOf(hole.axisRad);
     const du = after.offset[2 * station]! - before.offset[2 * s]!;
     const dv = after.offset[2 * station + 1]! - before.offset[2 * s + 1]!;
-    out.push({ ...hole, station, along01, acrossM: hole.acrossM - (du * au + dv * av) });
+    const acrossM = hole.acrossM - (du * au + dv * av);
+    // Distance of the entry face from the axis's fixed point, before and after (the point moves with the centroid).
+    const entryBefore = chordAlong(before, s, hole.axisRad, hole.acrossM)[0];
+    const entryAfter = chordAlong(after, station, hole.axisRad, acrossM)[0]
+      + du * Math.cos(hole.axisRad) + dv * Math.sin(hole.axisRad);
+    const depthM = Math.max(0, hole.depthM - Math.max(0, entryAfter - entryBefore));
+    const moved: Hole = { ...hole, station, along01, acrossM, depthM };
+    if (holeInside(after, moved)) out.push(moved);
   }
   return out;
 }
@@ -133,9 +195,18 @@ export type DrillPlan = { index: number } | { start: Hole } | { blocked: string 
  */
 export function planDrill(shape: BilletShape, holes: readonly Hole[], atM: number, axisRad: number, diameterM: number): DrillPlan {
   const axis = normalAngle(axisRad);
+  // The bit is in a hole when it is over it and drilling along its axis, from either face.
   const index = holes.findIndex((hole) => Math.abs(holeAtM(shape, hole) - atM) < hole.diameterM / 2
-    && Math.abs(normalAngle(hole.axisRad - axis + Math.PI) - Math.PI) < 0.05);
-  if (index >= 0) return isThrough(shape, holes[index]!) ? { blocked: 'That hole is through.' } : { index };
+    && Math.abs(Math.sin(hole.axisRad - axis)) < 0.05);
+  if (index >= 0) {
+    const hole = holes[index]!;
+    if (isThrough(shape, hole)) return { blocked: 'That hole is through.' };
+    if (Math.cos(hole.axisRad - axis) < 0) return { blocked: 'Drill that hole from the face it was started on.' };
+    return { index };
+  }
+  if (holes.some((hole) => Math.abs(holeAtM(shape, hole) - atM) < hole.diameterM / 2 + diameterM / 2 + HOLE_WALL_M)) {
+    return { blocked: 'Too near another hole.' };
+  }
   if (holes.length >= MAX_HOLES) return { blocked: `No room for more than ${MAX_HOLES} holes.` };
   const { station, along01 } = locate(shape, atM);
   const start: Hole = { station, along01, axisRad: axis, acrossM: 0, diameterM, depthM: 0 };
@@ -148,14 +219,10 @@ export function holeView(shape: BilletShape, hole: Hole): HoleView {
   const du = Math.cos(hole.axisRad), dv = Math.sin(hole.axisRad);
   const [au, av] = acrossOf(hole.axisRad);
   const i = hole.station;
-  // A point on the axis, in the bar frame, then back along the axis to where it enters the outline.
+  // A point on the axis, in the bar frame, then along the axis to where it enters the outline.
   const cu = shape.offset[2 * i]! + hole.acrossM * au, cv = shape.offset[2 * i + 1]! + hole.acrossM * av;
-  let back = 0;
-  for (let j = 0; j < R; j++) {
-    const k = (i * R + j) * 2;
-    back = Math.max(back, -((shape.section[k]! + shape.offset[2 * i]! - cu) * du + (shape.section[k + 1]! + shape.offset[2 * i + 1]! - cv) * dv));
-  }
-  const eu = cu - du * back, ev = cv - dv * back;
+  const [tIn] = chordAlong(shape, i, hole.axisRad, hole.acrossM);
+  const eu = cu + du * tIn, ev = cv + dv * tIn;
   return { entry: [holeAtM(shape, hole), ev, eu], axis: [0, dv, du], radiusM: hole.diameterM / 2, depthM: hole.depthM };
 }
 
