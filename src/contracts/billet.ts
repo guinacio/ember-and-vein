@@ -54,7 +54,6 @@ export interface StrikeInput {
   rollRad: number;
   energyJ: number;
   hammer: HammerKind;
-  pattern?: Pattern;
 }
 
 /** Per-station state a blow depends on. Arrays of length BILLET.stations. */

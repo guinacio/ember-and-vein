@@ -21,7 +21,7 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 
 1. Walk with `W A S D` and look with the mouse. Face the hearth and press `E` to light it.
 2. Take a bar from the rack with `E`. Return to the hearth and press `E` to put it in the coals.
-3. Face the bellows. Press and release the left mouse button in a steady rhythm. Each downward stroke delivers a puff of air. Holding the button down leaves the handle at the bottom.
+3. Face the bellows or keep looking at the bar in the hearth. Hold `Shift` at the hearth for a closer view. Press and release the left mouse button in a steady rhythm. Each downward stroke delivers a puff of air. Holding the button down leaves the handle at the bottom.
 4. When the bar glows orange, take it with `E` and set it on the anvil with `E`. The camera moves closer and the mouse now aims the hammer.
 5. Try a light hit, then a stronger one nearby. Watch the outline against the dashed centreline. Press `X` to flip the work. If the bar cools, take it back to the hearth. Reheating preserves the shape.
 6. Press `F` at the anvil when you like the result. You can also let a worked piece finish by cooling it in the tub. Take it with `E`, inspect with `I`, and display it on the rack or keep shaping it.
@@ -32,7 +32,8 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 | --- | --- |
 | W A S D / mouse | Walk / look around |
 | E | Use the targeted station, take the bar or set it down |
-| Left mouse at the bellows | Press and release to pump |
+| Left mouse at the bellows or with the bar in the hearth | Press and release to pump |
+| Hold Shift while looking at the bar in the hearth | Zoom in to watch the metal heat up |
 | R | Discard the current piece and put fresh stock on the rack |
 | I | Inspect any piece in hand. Move the mouse to rotate and press I or E to return |
 | F2 | Cycle Balanced, High and Performance graphics |
@@ -48,8 +49,7 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 | X | Flip the piece a half turn, including in cut preview |
 | Right mouse | Switch between the flat face and cross-peen |
 | P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand |
-| G | Switch the selected guide between centered assistance and outline only |
-| F | Apply or remove the finish on any shape while the hammer is idle |
+| F | Mark any shape finished or reopen it while the hammer is idle |
 | H | Show or hide the decorative grip on a finished piece |
 | C | Enter or cancel the cut preview |
 | E | Lift the bar and leave the anvil view |
@@ -74,13 +74,11 @@ The coloured strip is a side view of the bar. Its outline follows the displaced 
 
 **Freehand** starts with plain stock. The selected hammer face changes how broadly a hit spreads and how much the bar lengthens. A hit on one face can move a section away from the dashed line, which marks the original axis of the bar.
 
-**Optional guides** draw two brass lines around that axis. In **Assist**, a virtual die scales hot sections about their own centres. Straight stock stays centred and existing offsets survive. In **Outline only**, the same guide stays visible while the hammer behaves exactly as it does in freehand. Switch between the two with `G`. Cycling back to Freehand with `P` hides the guide and fit percentage.
+**Optional guides** draw two brass lines around the original axis. Press `P` to cycle through the outlines and back to Freehand. A guide never changes a hit, moves your aim or removes material. The same inputs under the same conditions give you the same metal with any guide.
 
-**Fit** compares the work with the selected guide. It checks the local width, thickness and end shape. The Knife guide also compares the visible facet on sections without custom cuts. “Matched here” means the section under the cursor closely follows the guide. “Outside pattern” marks the unscored end. Fit has no effect on completion. It does not measure craftsmanship or how well your piece serves your own design.
+**Fit** compares local width and thickness with the reference. “Matched here” means both spans closely follow the guide at your cursor. “Outside pattern” marks the unscored end. The percentage has no effect on completion and says nothing about the quality of your work.
 
-**The Knife guide** gradually forms a faceted profile with a slightly swept end. Turn the piece to see the two outlines. The end is a tapered section with a small closed cap. The heat simulation uses its average area and perimeter. Applying the finish leaves the geometry as you made it.
-
-**Finished work** uses your actual mesh with a satin surface and optional wood and brass grip. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when cooled in the tub. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `R` discards the piece and resets its settings. There is no undo or persistent storage.
+**Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when cooled in the tub. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `R` discards the piece and resets its settings. There is no undo or persistent storage.
 
 ## Design direction
 

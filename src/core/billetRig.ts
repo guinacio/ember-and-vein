@@ -81,7 +81,6 @@ export function createBilletRig(world: SmithyWorld) {
 
     reset() {
       world.patternTrim.visible = false;
-      view.setFinished(false);
       spill.intensity = 0;
       world.reflectBar(0, 0, 0);
       shape = forge.createStock(STOCK);
@@ -112,7 +111,6 @@ export function createBilletRig(world: SmithyWorld) {
       world.patternTrim.visible = display && grip;
       // Leave the work visible even when the player has trimmed the bar short.
       if (world.patternTrim.visible) world.patternTrim.scale.x = Math.min(1, forge.lengthM(shape) / STOCK.lengthM);
-      view.setFinished(display);
       roll.rotation.x = inspectRoll ?? (display && !onAnvil ? (location === 'rack' ? 0 : -1.02) : rollRad);
       world.tongs.visible = !display && location !== 'rack' && inspectRoll === null;
       root.scale.setScalar(1);

@@ -50,6 +50,35 @@ describe('cut previews', () => {
     expect(crossSection(p.shape,0,0)).toEqual(crossSection(stock,0,0));
   });
 
+  it('keeps the same edge slots across changes in section aspect ratio', () => {
+    const stock = fresh();
+    const stride = BILLET.radial * 2;
+    for (let i = 0; i <= last; i++) {
+      const stretch = .5 + 2 * i / last;
+      for (let j = i * stride; j < (i + 1) * stride; j += 2) {
+        stock.section[j] *= stretch;
+        stock.section[j + 1] /= stretch;
+      }
+    }
+    const first = planCut(stock, 'Bevel', .12, 1, .4);
+    const second = planCut(first.shape, 'Bevel', .12, 2, .4);
+    for (const edit of [first, second]) {
+      expect(edit.blocked).toBeUndefined();
+      const exposed = edit.shape.cutEdges!;
+      for (let i = 22; i <= last; i++) {
+        const start = i * BILLET.radial;
+        expect(exposed.slice(start, start + BILLET.radial)).toEqual(exposed.slice(-BILLET.radial));
+      }
+    }
+    for (let i = 22; i <= last; i++) {
+      const before = dimensions(stock, i);
+      const after = dimensions(second.shape, i);
+      expect(after.width).toBeCloseTo(before.width, 7);
+      expect(after.height).toBeCloseTo(before.height, 7);
+      expect(sectionArea(second.shape.section, i) / sectionArea(stock.section, i)).toBeCloseTo(.84, 6);
+    }
+  });
+
   it('keeps the opposite surface in place and exposes the new face', () => {
     const p = planCut(fresh(), 'Slope', .21, 0, .91);
     expect(p.blocked).toBeUndefined();

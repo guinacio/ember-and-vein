@@ -7,13 +7,11 @@
  * nears its maximum length). The map has
  * determinant exp(-a e), so area * ds (station volume) is conserved exactly, and a linear map keeps
  * a convex outline convex with the same orientation. A separate translation pins the
- * lower surface to its pre-impact height in freehand mode. The optional pattern
- * die works about the local centre and does not apply this translation.
+ * lower surface to its pre-impact height.
  */
 import type { BilletMaterialState, BilletShape, StrikeInput, StrikeResult } from '../contracts/billet';
 import { TEMP_K } from '../contracts/constants';
 import { N, R, at, meanArea, minWidth, recentre, stationCentres } from './shape';
-import { press } from './patterns';
 import { FLOW, HAMMERS, STRIKE } from './tuning';
 
 /** Flow stress (Pa) at temperature `tempK`, docs/07 §3.2. */
@@ -157,23 +155,13 @@ export function applyStrike(
     const share = Math.min(a, room / e);
     const support = underside(shape.section, i, nu, nv);
     const volume = meanArea(shape, i) * shape.ds[i]!;
-    if (strike.pattern) {
-      if (cold || state.surfaceK[i]! < TEMP_K.plasticFloor) continue;
-      e = press(shape, strike.pattern, i, e);
-    } else {
-      e = limitByThickness(shape.section, i, nu, nv, e, share);
-      mapSection(shape.section, i, nu, nv, e, share, shape.section, at(i, 0));
-    }
+    e = limitByThickness(shape.section, i, nu, nv, e, share);
+    mapSection(shape.section, i, nu, nv, e, share, shape.section, at(i, 0));
     if (!(e > 1e-9)) continue;
     recentre(shape.section, i);
-    // The assisted die already scales around the section centroid. Pinning its
-    // underside as well would bend straight stock and bias it toward one face.
-    // Keep any prior freehand displacement when the player enables assistance.
-    if (!strike.pattern) {
-      const shift = support - underside(shape.section, i, nu, nv);
-      shape.offset[2 * i]! += shift * nu;
-      shape.offset[2 * i + 1]! += shift * nv;
-    }
+    const shift = support - underside(shape.section, i, nu, nv);
+    shape.offset[2 * i]! += shift * nu;
+    shape.offset[2 * i + 1]! += shift * nv;
     // ds *= exp(a e) analytically; dividing the stored volume by the stored area instead keeps
     // float32 rounding from drifting the volume over many blows.
     shape.ds[i] = volume / meanArea(shape, i);

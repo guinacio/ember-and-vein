@@ -20,8 +20,6 @@ export interface AnvilReadout {
   bottom: number[];
   guideTop: number[];
   guideBottom: number[];
-  guideEndScale: number;
-  guideEndShift: number;
   cap?: { min: number; max: number };
   heat: Float32Array;
   edges: number[];

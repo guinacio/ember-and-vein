@@ -36,9 +36,10 @@ describe('remarkDurationMs', () => {
 describe('title card', () => {
   it('lists every control', () => {
     const keys = CONTROL_GROUPS.flatMap((g) => g.controls.map(([k]) => k)).join('|');
-    for (const key of ['W A S D', 'Mouse', 'E', 'Hold left mouse', 'Q or scroll', 'X', 'F / H', 'G', 'Right click', 'R', 'F3', 'Esc']) {
+    for (const key of ['W A S D', 'Mouse', 'E', 'Hold left mouse', 'Q or scroll', 'X', 'F / H', 'P', 'Shift', 'Right click', 'R', 'F3', 'Esc']) {
       expect(keys).toContain(key);
     }
+    expect(keys.split('|')).not.toContain('G');
     expect(TITLE.name).toBe('Ember & Vein');
     expect(TITLE.enter).toBe('Click to enter');
   });

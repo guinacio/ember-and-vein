@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BILLET, STOCK } from '../src/contracts/constants';
+import { planCut } from '../src/forge/cut';
 import { forge } from '../src/forge';
-import { fit, patterns, sectionStatus } from '../src/forge/patterns';
+import { fit, guideBounds, patterns, profile, sectionStatus } from '../src/forge/patterns';
 import { newHammer, release, startWindUp, stepHammer } from '../src/game/hammering';
 import { SimEngine } from '../src/sim/simCore';
 
@@ -10,14 +11,8 @@ describe('anvil controls', () => {
     const bar = forge.createStock(STOCK);
     expect(sectionStatus(bar, 'Paddle', 0)).toBe('Outside pattern');
     expect(sectionStatus(bar, 'Paddle', 30)).toBe('Workable');
-    const state = new SimEngine().snapshot();
-    state.surfaceK.fill(1450);
-    state.coreK.fill(1400);
-    for (let n = 0; n < 20; n++) {
-      const atM = bar.ds.slice(0, 30).reduce((a, b) => a+b, 0) + bar.ds[30] / 2;
-      forge.applyStrike(bar, state, { atM, rollRad: 0, energyJ: 90, hammer: 'face', pattern: 'Paddle' }, STOCK.carbonPct);
-    }
-    expect(sectionStatus(bar, 'Paddle', 30)).toBe('Matched here');
+    const target = forge.createStock({ ...STOCK, widthM: profile('Paddle', 30).width, thicknessM: profile('Paddle', 30).height });
+    expect(sectionStatus(target, 'Paddle', 30)).toBe('Matched here');
     expect(fit(bar, 'Paddle')).toBeLessThan(.94);
   });
 
@@ -27,28 +22,30 @@ describe('anvil controls', () => {
     expect(stepHammer(release(held), .1).impact?.energyJ).toBe(joules);
   });
 
-  it.each(patterns)('forms %s locally while retaining the original volume', (pattern) => {
+  it.each(patterns)('reading %s leaves every impact and cut identical to freehand', (pattern) => {
     const bar = forge.createStock(STOCK);
-    const before = forge.volumeM3(bar);
+    const control = forge.createStock(STOCK);
     const state = new SimEngine().snapshot();
-    const hit = (atM: number) => forge.applyStrike(bar, state,
-      { atM, rollRad: 0, energyJ: 90, hammer: 'face', pattern }, STOCK.carbonPct);
-    expect(hit(.24).peakStrain).toBe(0);
-    expect(fit(bar, pattern)).toBeCloseTo(0);
     state.surfaceK.fill(1450);
     state.coreK.fill(1400);
-    expect(hit(.24).peakStrain).toBeGreaterThan(0);
-    expect(bar.ds.at(-1)).toBeCloseTo(STOCK.lengthM / BILLET.stations, 8);
-    for (let pass = 0; pass < 10 && fit(bar, pattern) < .95; pass++) {
-      let x = 0;
-      for (let i = 0; i < bar.ds.length; i++) {
-        if (i > 21) hit(x + bar.ds[i] / 2);
-        x += bar.ds[i];
+    expect(fit(bar, pattern)).toBeCloseTo(0);
+    for (const rollRad of [0, Math.PI, Math.PI / 2, 0]) {
+      for (let i = 0; i < BILLET.stations; i++) {
+        guideBounds(pattern, i, Math.sin(rollRad), Math.cos(rollRad));
+        sectionStatus(bar, pattern, i);
       }
+      fit(bar, pattern);
+      const hit = { atM: .297, rollRad, energyJ: 90, hammer: 'face' } as const;
+      for (const work of [control, bar]) forge.applyStrike(work, state, hit, STOCK.carbonPct);
+      expect(bar).toEqual(control);
+      expect(bar.cutEdges).toBeUndefined();
+      expect(bar.endScale).toBeUndefined();
     }
-    expect(fit(bar, pattern)).toBeGreaterThan(.94);
-    expect(bar.offset.every(n => n === 0)).toBe(true);
-    expect(forge.volumeM3(bar) / before).toBeCloseTo(1, 5);
+    const preview = planCut(bar, 'Bevel', .2, 0, .45);
+    expect(preview.blocked).toBeUndefined();
+    fit(preview.shape, pattern);
+    expect(bar).toEqual(control);
+    expect(preview.shape).toEqual(planCut(control, 'Bevel', .2, 0, .45).shape);
   });
 });
 

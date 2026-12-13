@@ -7,6 +7,8 @@ interface State {
   location: string;
   lit: boolean;
   target: string | null;
+  fov: number;
+  airflow01: number;
   bedK: number;
   tipK: number;
   tangK: number;
@@ -17,7 +19,6 @@ interface State {
   swing: string;
   charge01: number;
   worked: boolean;
-  assisted: boolean;
   grip: boolean;
   quarterTurns: number;
   finished: boolean;
@@ -105,8 +106,16 @@ test('cold hearth to glowing taper', async ({ page }, info) => {
   await pumpUntil(page, (s) => s.bedK > 1400, 60);
   await use(page, 'rack', { location: 'held' });
   await use(page, 'hearth', { location: 'hearth' });
+  await page.keyboard.down('Shift');
+  await expect.poll(async () => (await state(page)).fov).toBeLessThan(57);
+  expect((await state(page)).fov).toBeGreaterThan(53);
+  await page.mouse.down();
+  await expect.poll(async () => (await state(page)).airflow01).toBeGreaterThan(.1);
+  await page.mouse.up();
+  await shot('2-heating-at-hearth');
+  await page.keyboard.up('Shift');
+  await expect.poll(async () => (await state(page)).fov).toBeGreaterThan(68);
   await pumpUntil(page, (s) => s.tipK > 1350, 90);
-  await shot('2-heating-at-bellows');
   await face(page, 'hearth');
   await shot('3-hearth');
   expect((await state(page)).tangK, 'the tongs end stays cool').toBeLessThan(800);
@@ -238,12 +247,11 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
   await page.waitForTimeout(450);
   await shot('custom-finished');
   await key('p');
-  await expect(panel).toContainText('Assist');
-  await key('g');
   await expect(panel).toContainText('Outline only');
   await key('x');
-  await expect.poll(() => state(page)).toMatchObject({ finished:true, grip:true, assisted:false, quarterTurns:2 });
+  await expect.poll(() => state(page)).toMatchObject({ finished:true, grip:true, quarterTurns:2 });
   await page.waitForTimeout(500);
+  expect(await state(page)).toMatchObject({ volumeM3:custom.volumeM3, lengthM:custom.lengthM, tipAreaM2:custom.tipAreaM2 });
   await shot('outline');
   await key('c');
   await key('2');
@@ -266,7 +274,7 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
   await expect(panel).toContainText('Finished');
   await key('e');
   await key('i');
-  await expect(page.locator('.ev-result')).toContainText('Satin metal');
+  await expect(page.locator('.ev-result')).toContainText('Bare metal');
   await shot('freehand-inspect');
   await key('i');
   await use(page, 'hearth', { location:'hearth', finished:true });

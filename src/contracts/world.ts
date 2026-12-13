@@ -55,7 +55,7 @@ export interface SmithyWorld {
   hammer: THREE.Group;
   /** Jaws at the origin, reins running toward -X. Not added to the scene. */
   tongs: THREE.Group;
-  /** Cosmetic reward for completed patterns, in billet-local space. */
+  /** Optional grip for finished pieces, in billet-local space. */
   patternTrim: THREE.Group;
   update(dtS: number, state: WorldVisualState): void;
   reflectBar(centreM: number, halfLengthM: number, intensity: number): void;
@@ -64,7 +64,6 @@ export interface SmithyWorld {
 
 export interface BilletView {
   mesh: THREE.Mesh;
-  setFinished(finished: boolean): void;
   previewCut(planes: Float32Array | null): void;
   /** Call after forge.writeMesh() changed the buffers. */
   markGeometryChanged(): void;

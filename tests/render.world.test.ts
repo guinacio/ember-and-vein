@@ -1,5 +1,6 @@
 /** Scene-graph checks for the smithy (no WebGL needed). */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { planCut } from '../src/forge/cut';
 import { createBilletRig } from '../src/core/billetRig';
 import { createSimCore } from '../src/sim/simCore';
 import { Box3, Group, Scene, PerspectiveCamera, Light, Mesh, Object3D, Raycaster, Vector3 } from 'three';
@@ -267,7 +268,17 @@ it('inspects the player mesh without changing its geometry or its next placement
   const patternTrim = world.patternTrim.clone();
   const rig = createBilletRig({ ...world, scene, tongs, patternTrim });
   const camera = new PerspectiveCamera(70, 16 / 9, .05, 120);
+  const snapshot = createSimCore().snapshot();
+  snapshot.surfaceK.fill(1300);
+  snapshot.coreK.fill(1200);
+  rig.strike(snapshot, { atM: .24, rollRad: 0, energyJ: 75, hammer: 'face' });
+  const cut = planCut(rig.shape(), 'Bevel', .18, 1, .4);
+  expect(cut.blocked).toBeUndefined();
+  rig.replaceShape(cut.shape);
+  const metal = structuredClone(rig.shape());
   const mesh = rig.mesh;
+  const exposed = mesh.geometry.getAttribute('aFresh').array.slice();
+  expect(exposed.some(Boolean)).toBe(true);
   const vertices = mesh.geometry.getAttribute('position').array.slice();
   rig.place('held', camera, 0);
   expect(tongs.visible).toBe(true);
@@ -299,7 +310,11 @@ it('inspects the player mesh without changing its geometry or its next placement
   expect(patternTrim.visible).toBe(false);
   expect(tongs.visible).toBe(false);
   expect(new Box3().setFromObject(mesh).min.y).toBeCloseTo(WORLD.anvilFaceHeightM, 4);
+  rig.place('tub', camera, 0, true);
   rig.place('rack', camera, 0, true);
+  expect(rig.shape()).toEqual(metal);
+  expect(mesh.geometry.getAttribute('position').array).toEqual(vertices);
+  expect(mesh.geometry.getAttribute('aFresh').array).toEqual(exposed);
   expect(mesh.getWorldScale(new Vector3()).x).toBeCloseTo(1);
   expect(patternTrim.visible).toBe(true);
   rig.reset();
