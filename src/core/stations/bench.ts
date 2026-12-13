@@ -43,13 +43,20 @@ const ax = new THREE.Vector3(), ay = new THREE.Vector3(), az = new THREE.Vector3
  * it), advanced by its stroke travel and sunk by `sinkM` (a saw in its kerf).
  */
 export function toolPose(bar: BarPose, piece: Readonly<Workpiece>, band: { fromM: number; toM: number }, nu: number, nv: number,
-  opts: { along: boolean; travel: number; sinkM: number; spinRad?: number }): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
+  opts: { along: boolean; travel: number; sinkM: number; spinRad?: number; at?: { x: number; u: number; v: number } },
+): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
   const { shape } = piece;
-  let high = -Infinity;
-  for (const { station } of stationsIn(shape, band.fromM, band.toM)) high = Math.max(high, supportOf(shape, station, nu, nv));
-  if (!Number.isFinite(high)) high = 0;
-  const reach = high - opts.sinkM;
-  const position = barPoint(bar, (band.fromM + band.toM) / 2, nu * reach, nv * reach, new THREE.Vector3());
+  let position: THREE.Vector3;
+  if (opts.at) {
+    // A point given in the bar frame (the brace's bit, where its hole goes).
+    position = barPoint(bar, opts.at.x, opts.at.u, opts.at.v, new THREE.Vector3());
+  } else {
+    let high = -Infinity;
+    for (const { station } of stationsIn(shape, band.fromM, band.toM)) high = Math.max(high, supportOf(shape, station, nu, nv));
+    if (!Number.isFinite(high)) high = 0;
+    const reach = high - opts.sinkM;
+    position = barPoint(bar, (band.fromM + band.toM) / 2, nu * reach, nv * reach, new THREE.Vector3());
+  }
   barDirection(bar, nu, nv, ay);
   const along = ax.copy(X_AXIS).applyQuaternion(bar.quaternion);
   if (opts.along) ax.copy(along);

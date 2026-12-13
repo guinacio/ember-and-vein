@@ -7,7 +7,7 @@ import type { BenchTool, SmithyWorld } from '../../contracts/world';
 import type { Hole, Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { extentAlong, sever, stationAt, toolNormal } from '../../forge/bench';
-import { DRILL_BITS_M, normalAngle, planDrill, throughDepthM } from '../../game/holes';
+import { DRILL_BITS_M, holeTip, normalAngle, planDrill, throughDepthM } from '../../game/holes';
 import { bandOf, fitVise, kerfAtM, newVise, releaseVise, rollOf, stepVise, TOOLS, type ViseIntents, type ViseState, type ViseTool, type ViseWork } from '../../game/stations/vise';
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
@@ -65,9 +65,11 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
     return 'blocked' in plan ? plan.blocked : null;
   };
 
-  const drillDepth = (piece: Readonly<Workpiece>) => {
+  /** Where the brace's bit is: at the bottom of the hole it is in, or where its new hole would start. */
+  const drillTip = (piece: Readonly<Workpiece>) => {
     const plan = drillPlan(piece, state);
-    return 'index' in plan ? piece.holes![plan.index]!.depthM : 0;
+    const hole = 'index' in plan ? piece.holes![plan.index]! : 'start' in plan ? plan.start : null;
+    return hole ? holeTip(piece.shape, hole) : undefined;
   };
 
   const apply = (frame: StationFrame, work: ViseWork): StationEffect[] => {
@@ -150,10 +152,10 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
       const tilt = state.tool === 'saw' || state.tool === 'drill' ? 0 : state.tiltRad;
       const [nu, nv] = toolNormal(shownRoll, tilt);
       const travel = state.tool === 'drill' ? 0 : (state.stroke.travel01 - 0.5) * spec.strokeM;
-      const sinkM = state.tool === 'saw' ? (state.kerf?.depthM ?? 0)
-        : state.tool === 'drill' ? (drillDepth(frame.piece)) : 0;
+      const sinkM = state.tool === 'saw' ? (state.kerf?.depthM ?? 0) : 0;
       const pose = toolPose(bar, frame.piece, bandOf(state), nu, nv, {
         along: state.tool === 'drawFile', travel, sinkM, spinRad: state.tool === 'drill' ? state.stroke.travel01 * Math.PI * 2 : 0,
+        at: state.tool === 'drill' ? drillTip(frame.piece) : undefined,
       });
       world.bench.holdTool(PROP_TOOL[state.tool], pose);
       return 'vise';

@@ -1,4 +1,4 @@
-import { Raycaster, Vector3, type BufferAttribute } from 'three';
+import { Mesh, Raycaster, Vector3, type BufferAttribute } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BILLET } from '../src/contracts/constants';
 import { FINISH } from '../src/contracts/workpiece';
@@ -46,18 +46,36 @@ describe('billet finish attribute', () => {
   });
 });
 
-// Review regression: unused bore tubes were 1 m cylinders that caught the reticle's ray around a resting bar.
+// Review regressions: bore tubes must never catch the reticle's ray, and a blind hole has a floor.
 describe('hole bores', () => {
-  it('are never hit by a raycast, used or not', () => {
+  const boreOf = (view: ReturnType<typeof createBilletView>) => view.mesh.children.find((c) => c.name === 'billet:bore0') as Mesh;
+  const hole = (through: boolean) => ({ entry: [0.1, 0.003, 0] as [number, number, number], axis: [0, -1, 0] as [number, number, number], radiusM: 0.0025, depthM: 0.006, through });
+
+  it('a ray through the wall of a used bore never hits it', () => {
     const view = createBilletView(createMeshBuffers());
+    view.setHoles([hole(true)]);
     view.mesh.updateMatrixWorld(true);
-    const ray = new Raycaster(new Vector3(0.3, 0.2, 0), new Vector3(0, 0, 1), 0, 2);
-    const boreHits = () => ray.intersectObject(view.mesh, true).filter((hit) => hit.object.name.startsWith('billet:bore'));
-    expect(boreHits()).toEqual([]);
-    view.setHoles([{ entry: [0.1, 0.003, 0], axis: [0, -1, 0], radiusM: 0.0025, depthM: 0.006 }]);
-    view.mesh.updateMatrixWorld(true);
-    expect(boreHits()).toEqual([]);
-    const down = new Raycaster(new Vector3(0.1, 0.5, 0), new Vector3(0, -1, 0), 0, 2);
-    expect(down.intersectObject(view.mesh, true).filter((hit) => hit.object.name.startsWith('billet:bore'))).toEqual([]);
+    // Across the bar at the hole's mid-depth: through both walls of the bore.
+    const ray = new Raycaster(new Vector3(0.1, 0, -0.5), new Vector3(0, 0, 1), 0, 2);
+    const bore = boreOf(view);
+    expect(bore.visible).toBe(true);
+    // The same tube with three's default raycast is hit by this ray: the ray does cross the wall.
+    const control = new Mesh(bore.geometry, bore.material);
+    control.matrixWorld.copy(bore.matrixWorld);
+    expect(ray.intersectObject(control, false).length).toBeGreaterThan(0);
+    expect(ray.intersectObject(view.mesh, true).filter((hit) => hit.object.name.startsWith('billet:bore'))).toEqual([]);
+  });
+
+  it('a blind hole gets a floored tube, a through hole an open one', () => {
+    const view = createBilletView(createMeshBuffers());
+    view.setHoles([hole(false)]);
+    const floored = boreOf(view).geometry;
+    expect(floored.name).toBe('bore:floored');
+    // The floor's centre sits at the bottom of the bore (the tube's +Y end).
+    const pos = floored.getAttribute('position');
+    expect(Array.from({ length: pos.count }, (_, k) => [pos.getX(k), pos.getY(k), pos.getZ(k)]))
+      .toContainEqual([0, 1, 0]);
+    view.setHoles([hole(true)]);
+    expect(boreOf(view).geometry.name).toBe('bore:open');
   });
 });

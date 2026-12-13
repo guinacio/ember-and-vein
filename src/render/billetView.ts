@@ -10,6 +10,7 @@ import {
   BackSide,
   BufferAttribute,
   BufferGeometry,
+  CircleGeometry,
   Color,
   CylinderGeometry,
   DynamicDrawUsage,
@@ -19,6 +20,7 @@ import {
   Vector4,
   type IUniform,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MAX_HOLES } from '../contracts/workpiece';
 import type { BilletMeshBuffers } from '../contracts/billet';
 import type { BilletView, CreateBilletView } from '../contracts/world';
@@ -251,11 +253,18 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
     uniforms.uTime.value = performance.now() / 1000;
   };
 
-  // Bore tubes, one per possible hole: the inside wall seen through the hole.
+  // Bore tubes, one per possible hole: the inside wall seen through the hole. A blind hole has a floor at its
+  // bottom (the tube's far end, +Y), facing out like the wall so the back-face material shows it from inside.
   const boreGeometry = new CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, 0.5, 0);
+  boreGeometry.name = 'bore:open';
+  const floorGeometry = mergeGeometries([
+    boreGeometry,
+    new CircleGeometry(1, 20).rotateX(-Math.PI / 2).translate(0, 1, 0),
+  ])!;
+  floorGeometry.name = 'bore:floored';
   const boreMaterial = new MeshStandardMaterial({ color: new Color(0.05, 0.05, 0.055), roughness: 0.55, metalness: 0.7, side: BackSide });
   const bores = Array.from({ length: MAX_HOLES }, (_, h) => {
-    const bore = new Mesh(boreGeometry, boreMaterial);
+    const bore = new Mesh<BufferGeometry, MeshStandardMaterial>(boreGeometry, boreMaterial);
     bore.name = `billet:bore${h}`;
     bore.visible = false;
     // The bar's own surface decides what the reticle is on: a bore is never a raycast target (three's Raycaster
@@ -317,6 +326,7 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
         }
         uniforms.uHoleEntry.value[h]!.set(...hole.entry, hole.radiusM);
         uniforms.uHoleAxis.value[h]!.set(...hole.axis, hole.depthM);
+        bore.geometry = hole.through ? boreGeometry : floorGeometry;
         bore.position.set(...hole.entry);
         bore.quaternion.setFromUnitVectors(UP, axisVec.set(...hole.axis).normalize());
         bore.scale.set(hole.radiusM, Math.max(1e-5, hole.depthM), hole.radiusM);

@@ -87,6 +87,23 @@ export function throughDepthM(shape: BilletShape, hole: Hole): number {
 
 export const isThrough = (shape: BilletShape, hole: Hole) => hole.depthM >= throughDepthM(shape, hole) - 1e-9;
 
+/** Holes tang first, as the contract keeps them. */
+export const sortHoles = (holes: Hole[]): Hole[] => holes.sort((a, b) => a.station - b.station || a.along01 - b.along01);
+
+/**
+ * Depth after the metal around a hole changed shape (a remap or a hot blow): a hole that was through stays through
+ * the new chord, a blind one never goes deeper than the metal. Holes keep their size (docs/14).
+ */
+export function fitDepth(shape: BilletShape, hole: Hole, wasThrough: boolean, depthM = hole.depthM): Hole {
+  const chord = throughDepthM(shape, hole);
+  return { ...hole, depthM: wasThrough ? chord : Math.min(depthM, chord) };
+}
+
+/** Holes after a hot blow changed the sections; `through` is each hole's state before the blow. */
+export function holesAfterStrike(holes: readonly Hole[], shape: BilletShape, through: readonly boolean[]): Hole[] {
+  return sortHoles(holes.map((hole, k) => fitDepth(shape, hole, through[k] ?? false)));
+}
+
 /**
  * Why a hole cannot go here, or null if it fits: it keeps `HOLE_WALL_M` of metal on every side, in every station
  * it passes through, and from both ends of the bar.
@@ -179,11 +196,12 @@ export function remapHoles(holes: readonly Hole[], before: BilletShape, after: B
     const entryBefore = chordAlong(before, s, hole.axisRad, hole.acrossM)[0];
     const entryAfter = chordAlong(after, station, hole.axisRad, acrossM)[0]
       + du * Math.cos(hole.axisRad) + dv * Math.sin(hole.axisRad);
-    const depthM = Math.max(0, hole.depthM - Math.max(0, entryAfter - entryBefore));
-    const moved: Hole = { ...hole, station, along01, acrossM, depthM };
-    if (holeInside(after, moved)) out.push(moved);
+    const ground = Math.max(0, entryAfter - entryBefore);
+    const moved = fitDepth(after, { ...hole, station, along01, acrossM }, isThrough(before, hole), hole.depthM - ground);
+    // A blind hole whose entry face was ground down to its bottom is gone.
+    if (moved.depthM > 1e-9 && holeInside(after, moved)) out.push(moved);
   }
-  return out;
+  return sortHoles(out);
 }
 
 /** What the brace does at a work point: deepen hole `index`, start `start`, or refuse with a reason. */
@@ -221,9 +239,19 @@ export function holeView(shape: BilletShape, hole: Hole): HoleView {
   const i = hole.station;
   // A point on the axis, in the bar frame, then along the axis to where it enters the outline.
   const cu = shape.offset[2 * i]! + hole.acrossM * au, cv = shape.offset[2 * i + 1]! + hole.acrossM * av;
-  const [tIn] = chordAlong(shape, i, hole.axisRad, hole.acrossM);
+  const [tIn, tOut] = chordAlong(shape, i, hole.axisRad, hole.acrossM);
   const eu = cu + du * tIn, ev = cv + dv * tIn;
-  return { entry: [holeAtM(shape, hole), ev, eu], axis: [0, dv, du], radiusM: hole.diameterM / 2, depthM: hole.depthM };
+  const through = hole.depthM >= tOut - tIn - 1e-9;
+  return {
+    entry: [holeAtM(shape, hole), ev, eu], axis: [0, dv, du], radiusM: hole.diameterM / 2,
+    depthM: Math.min(hole.depthM, tOut - tIn), through,
+  };
+}
+
+/** Where the bit's point is in a hole (bar frame: along the bar, u, v): at the bottom of the bore. */
+export function holeTip(shape: BilletShape, hole: Hole): { x: number; u: number; v: number } {
+  const view = holeView(shape, hole);
+  return { x: view.entry[0], u: view.entry[2] + view.axis[2] * view.depthM, v: view.entry[1] + view.axis[1] * view.depthM };
 }
 
 type Obj = Record<string, unknown>;

@@ -100,8 +100,10 @@ export interface HoleView {
   /** Unit drilling direction, from the entry inward. */
   axis: readonly [number, number, number];
   radiusM: number;
-  /** Drilled depth from the entry (m). */
+  /** Drilled depth from the entry (m), never more than the metal along the axis. */
   depthM: number;
+  /** Through the bar: drawn open at both ends. A blind hole has a floor. */
+  through: boolean;
 }
 
 export interface BilletView {

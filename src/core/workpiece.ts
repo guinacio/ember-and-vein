@@ -6,7 +6,7 @@ import type { BilletMaterialState, BilletShape, Pattern, StrikeInput, StrikeResu
 import { BILLET, STEELS, STOCK } from '../contracts/constants';
 import { FRESH_FACET } from '../contracts/station';
 import { FINISH, MAX_HOLES, type Hole, type PieceLocation, type PieceStatus, type Workpiece } from '../contracts/workpiece';
-import { remapHoles } from '../game/holes';
+import { holesAfterStrike, isThrough, remapHoles, sortHoles } from '../game/holes';
 import { forge } from '../forge';
 import { TANG_GRIP } from '../game/grip';
 
@@ -79,7 +79,11 @@ export function createWorkpieceStore(): WorkpieceStore {
     location: () => location,
     carbonPct: () => STEELS[piece.steel].carbonPct,
     strike(state, blow) {
+      const holes = piece.holes;
+      const through = holes?.map((hole) => isThrough(piece.shape, hole));
       const result = forge.applyStrike(piece.shape, state, blow, STEELS[piece.steel].carbonPct);
+      // A hot blow leaves a hole round, but its depth follows the metal: through stays through, blind stays inside.
+      if (holes?.length) piece.holes = holesAfterStrike(holes, piece.shape, through!);
       if (result.peakStrain > 0) setStatus({ worked: true });
       changed('shape');
       return result;
@@ -105,7 +109,7 @@ export function createWorkpieceStore(): WorkpieceStore {
       changed('surface');
     },
     setHoles(holes) {
-      piece.holes = holes.slice(0, MAX_HOLES).map((hole) => ({ ...hole }));
+      piece.holes = sortHoles(holes.slice(0, MAX_HOLES).map((hole) => ({ ...hole })));
       changed('holes');
     },
     move(to) {

@@ -1,5 +1,6 @@
 /** Holes (M6): where they sit, whether they fit, how they follow a `remove`, saves and the shader view. */
 import { describe, expect, it } from 'vitest';
+import type { BilletMaterialState } from '../src/contracts/billet';
 import { BILLET, STOCK } from '../src/contracts/constants';
 import { MAX_HOLES, type Hole } from '../src/contracts/workpiece';
 import { createWorkpieceStore } from '../src/core/workpiece';
@@ -7,8 +8,8 @@ import { forge } from '../src/forge';
 import { abrade, sever, toolNormal } from '../src/forge/bench';
 import { planCut } from '../src/forge/cut';
 import {
-  acrossOf, DRILL_M_PER_TURN, HOLE_WALL_M, holeAtM, holeBlocked, holeView, isThrough, locate, normalAngle, parseHoles,
-  planDrill, remapHoles, throughDepthM,
+  acrossOf, DRILL_M_PER_TURN, HOLE_WALL_M, holeAtM, holeBlocked, holeTip, holeView, isThrough, locate, normalAngle,
+  parseHoles, planDrill, remapHoles, throughDepthM,
 } from '../src/game/holes';
 
 const N = BILLET.stations;
@@ -267,5 +268,91 @@ describe('hole view', () => {
     expect(view.axis[1]).toBeCloseTo(-1, 12);
     expect(view.radiusM).toBe(0.0025);
     expect(view.depthM).toBe(0.004);
+  });
+});
+
+// Lead review regressions: a hole's depth follows the metal around it, zero-depth holes go, holes stay tang first.
+describe('hole depth follows the metal', () => {
+  const hot = (): BilletMaterialState => ({
+    surfaceK: new Float32Array(N).fill(1273), coreK: new Float32Array(N).fill(1273), workHardening: new Float32Array(N),
+  });
+  const holed = (patch: Partial<Hole> = {}) => {
+    const store = createWorkpieceStore();
+    store.setHoles([holeAt(0.15, patch)]);
+    return store;
+  };
+  const only = (store: ReturnType<typeof createWorkpieceStore>) => store.piece().holes![0]!;
+
+  it('filing the exit face keeps a through hole through, and its bore inside the bar', () => {
+    const store = holed();
+    const [nu, nv] = toolNormal(Math.PI, 0);
+    const pass = abrade(store.piece().shape, { fromM: 0.13, toM: 0.17, nu, nv, depthM: 0.001, minEdgeM: 0 });
+    store.remove(pass.shape, pass.source, pass.slots);
+    const hole = only(store);
+    const chord = throughDepthM(store.piece().shape, hole);
+    expect(chord).toBeCloseTo(STOCK.thicknessM - 0.001, 6);
+    expect(hole.depthM).toBeCloseTo(chord, 9);
+    expect(holeView(store.piece().shape, hole)).toMatchObject({ depthM: expect.closeTo(chord, 9), through: true });
+  });
+
+  it('a hot blow that thins the bar keeps a through hole through the new thickness', () => {
+    const store = holed();
+    store.strike(hot(), { atM: 0.15, rollRad: 0, energyJ: 60, hammer: 'face' });
+    const hole = only(store);
+    const chord = throughDepthM(store.piece().shape, hole);
+    expect(chord).toBeLessThan(STOCK.thicknessM - 1e-5);
+    expect(hole.depthM).toBeCloseTo(chord, 9);
+    expect(holeView(store.piece().shape, hole).depthM).toBeLessThanOrEqual(chord + 1e-12);
+  });
+
+  it('an edge upset that thickens the bar does not make a through hole blind', () => {
+    const store = holed();
+    store.strike(hot(), { atM: 0.15, rollRad: Math.PI / 2, energyJ: 60, hammer: 'face' });
+    const hole = only(store);
+    expect(throughDepthM(store.piece().shape, hole)).toBeGreaterThan(STOCK.thicknessM + 1e-6);
+    expect(isThrough(store.piece().shape, hole)).toBe(true);
+    expect(planDrill(store.piece().shape, [hole], 0.15, DOWN, 0.005)).toEqual({ blocked: 'That hole is through.' });
+  });
+
+  it('a blind hole is never deeper than the metal after a blow', () => {
+    const store = holed({ depthM: STOCK.thicknessM - 0.0002 });
+    store.strike(hot(), { atM: 0.15, rollRad: 0, energyJ: 60, hammer: 'face' });
+    expect(only(store).depthM).toBeLessThanOrEqual(throughDepthM(store.piece().shape, only(store)) + 1e-12);
+  });
+
+  it('grinding the entry face past the bottom of a blind hole removes it', () => {
+    const shape = forge.createStock(STOCK);
+    const [nu, nv] = toolNormal(0, 0);
+    const faced = abrade(shape, { fromM: 0.13, toM: 0.17, nu, nv, depthM: 0.0015, minEdgeM: 0 });
+    expect(remapHoles([holeAt(0.15, { depthM: 0.001 })], shape, faced.shape, faced.source)).toEqual([]);
+    const [kept] = remapHoles([holeAt(0.15, { depthM: 0.002 })], shape, faced.shape, faced.source);
+    expect(kept!.depthM).toBeCloseTo(0.0005, 6);
+  });
+
+  it('keeps holes tang first after drilling and after remaps', () => {
+    const store = createWorkpieceStore();
+    store.setHoles([holeAt(0.2), holeAt(0.05), holeAt(0.12)]);
+    const at = () => store.piece().holes!.map((h) => holeAtM(store.piece().shape, h));
+    expect(at()).toEqual([expect.closeTo(0.05, 6), expect.closeTo(0.12, 6), expect.closeTo(0.2, 6)]);
+    const shape = forge.createStock(STOCK);
+    const cut = sever(shape, 0.03, 'tip');
+    if ('blocked' in cut) throw new Error(cut.blocked);
+    const moved = remapHoles([holeAt(0.2), holeAt(0.05)], shape, cut.shape, cut.source);
+    expect(moved.map((h) => holeAtM(cut.shape, h))).toEqual([expect.closeTo(0.02, 4), expect.closeTo(0.17, 4)]);
+  });
+
+  it('the bit sits where the hole goes, on the station centroid, not on the tong axis', () => {
+    // File one side so the station centroid moves off the tong axis.
+    const stock = forge.createStock(STOCK);
+    const [nu, nv] = toolNormal(0, Math.PI / 2);
+    const shape = abrade(stock, { fromM: 0.13, toM: 0.17, nu, nv, depthM: 0.004, minEdgeM: 0 }).shape;
+    const plan = planDrill(shape, [], 0.15, DOWN, 0.005);
+    if (!('start' in plan)) throw new Error(JSON.stringify(plan));
+    const i = plan.start.station;
+    expect(Math.abs(shape.offset[2 * i]!)).toBeGreaterThan(1e-3);
+    const tip = holeTip(shape, plan.start);
+    expect(tip.u).toBeCloseTo(shape.offset[2 * i]!, 9);
+    expect(tip.v).toBeCloseTo(shape.offset[2 * i + 1]! + STOCK.thicknessM / 2, 6);
+    expect(tip.x).toBeCloseTo(0.15, 9);
   });
 });
