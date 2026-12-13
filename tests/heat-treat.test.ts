@@ -66,18 +66,23 @@ describe('seeded heat-treatment paths, 0.8 % C blade (30 × 4 mm)', () => {
     expect(hrc).toBeLessThanOrEqual(65);
   });
 
+  // A colour temper is short: about a minute at the colour's heat, so by Hollomon–Jaffe a light temper next to the
+  // 1 h figures the curve is fitted to (docs/13 §1.7). Straw barely softens; blue takes off a few HRC.
   it('tempered to straw on the plate, then dipped', () => {
     const sim = hardened('highCarbon', 'water');
     temperTo(sim, 0.14);
-    expect(midHRC(sim)).toBeGreaterThanOrEqual(58);
-    expect(midHRC(sim)).toBeLessThanOrEqual(62);
+    expect(midHRC(sim)).toBeGreaterThanOrEqual(62);
+    expect(midHRC(sim)).toBeLessThanOrEqual(65);
   });
 
   it('tempered to blue on the plate, then dipped', () => {
     const sim = hardened('highCarbon', 'water');
     temperTo(sim, 0.56);
-    expect(midHRC(sim)).toBeGreaterThanOrEqual(47);
-    expect(midHRC(sim)).toBeLessThanOrEqual(53);
+    expect(midHRC(sim)).toBeGreaterThanOrEqual(55);
+    expect(midHRC(sim)).toBeLessThanOrEqual(61);
+    const straw = hardened('highCarbon', 'water');
+    temperTo(straw, 0.14);
+    expect(midHRC(sim)).toBeLessThan(midHRC(straw) - 3);
   });
 
   it('plain carbon steel hardens shallow: the 24 mm stock in oil stays well below the blade', () => {
@@ -86,6 +91,8 @@ describe('seeded heat-treatment paths, 0.8 % C blade (30 × 4 mm)', () => {
     soak(stock, HARDEN_K.highCarbon, 20);
     coolIn(stock, 'oil');
     expect(midHRC(stock)).toBeLessThan(midHRC(hardened('highCarbon', 'oil')) - 3);
+    // M5 review: the stock stays soft in oil (docs/13 §1.1), well short of hardened.
+    expect(midHRC(stock)).toBeLessThan(45);
   });
 });
 

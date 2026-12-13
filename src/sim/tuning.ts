@@ -207,19 +207,22 @@ export const METALLURGY = {
   /** C-curve: t_start = t_nose·exp(((T − noseK)/widthK)²), t_finish = 10·t_start. */
   noseK: 820,
   noseWidthK: 90,
-  /** t_nose = noseLowS + (noseHighS − noseLowS)·clamp((C − 0.2)/0.6). */
+  /**
+   * t_nose = noseLowS + (noseHighS − noseLowS)·clamp((C − 0.2)/0.6). 0.45 s at 0.8 % C puts eutectoid steel's
+   * constant-rate cooling at ~1 % martensite at 35 K/s, ~40 % at 70 K/s and ~80 % at 140 K/s (eutectoid CCT; docs/04 §7.4).
+   */
   noseLowS: 0.15,
-  noseHighS: 1.0,
+  noseHighS: 0.45,
   /** JMAK through (q = 1, 1 %) and (q = 10, 99 %). */
   jmakK: 0.01005,
   jmakN: 2.66,
-  /** Pearlite fineness s = clamp((coarseK − T)/(coarseK − noseK)). */
-  coarseK: 980,
+  /** Pearlite fineness s = clamp((coarseK − T)/(coarseK − noseK)): coarsest at the eutectoid (Ac1). */
+  coarseK: 1000,
   /** Koistinen–Marburger. */
   kmAlpha: 0.011,
   /** Hardness (HV) of each constituent: base + perC·C (+ perC2·C²). */
   hvCoarse: [103, 109],
-  hvFine: [117, 342],
+  hvFine: [117, 380],
   hvBainite: [213, 433],
   hvMartensite: [220, 1500, -780],
   /** Carbon above this does not raise martensite hardness further (the quadratic's peak). */
@@ -230,12 +233,14 @@ export const METALLURGY = {
   /** Below this, tempering is too slow to track. */
   temperMinK: 330,
   /**
-   * Fraction of martensite's hardness above coarse pearlite left after tempering to P, at 0.8 % C with 12 %
-   * retained austenite, so a 60 s temper at each colour's temperature gives the docs/04 §7.5 hardness (docs/13 §1.7).
+   * Fraction of martensite's hardness above coarse pearlite left after tempering to P, fitted at 0.8 % C (with the
+   * ~11 % retained austenite a water quench leaves) so 1 h tempers at 200/300/400/500/600 °C give 62.5/56/50/44/36
+   * HRC, as 1095-class steel does (docs/13 §1.7). The 650/700 °C points keep any heat short of a long
+   * spheroidizing soak above normalized hardness; the tail runs to annealed.
    */
   temperCurve: [
-    [8199, 1], [8618, 0.854], [8982, 0.778], [9347, 0.71], [9985, 0.619], [10531, 0.492], [11169, 0.37],
-    [12754, 0.23], [16398, 0.081], [18000, 0],
+    [8199, 1], [9458, 0.863], [11458, 0.622], [13457, 0.447], [15457, 0.334], [17456, 0.224], [18456, 0.166],
+    [19456, 0.16], [21000, 0.07], [23000, 0],
   ] as readonly (readonly [number, number])[],
   /** Softening scales with carbon: low-carbon lath martensite keeps more of its hardness. w = clamp(C/temperFullC)^½. */
   temperFullC: 0.8,

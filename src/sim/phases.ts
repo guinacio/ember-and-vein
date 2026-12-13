@@ -203,12 +203,14 @@ function subStep(p: PhaseState, i: number, tK: number, h: number, c: number, k: 
   p.austenite[i] = a;
 
   // Tempering, and the oxide film beside it: only once the station is mostly transformed (hot austenite has
-  // nothing to temper and its old film went to scale). The film needs air, so it does not grow in the quench.
+  // nothing to temper and its old film went to scale). Tempering needs martensite to act on: a hold before any
+  // forms (an intercritical soak, a slack quench's pearlite stop) must not count against martensite made later.
+  // The film needs air, so it does not grow in the quench.
   if (a > 0.5) {
     p.temperP[i] = 0;
     p.filmP[i] = 0;
   } else if (tK > M.temperMinK) {
-    p.temperP[i] = temperAt(p.temperP[i]!, tK, h);
+    if (p.martensite[i]! >= M.cycleEnd) p.temperP[i] = temperAt(p.temperP[i]!, tK, h);
     if (inAir) p.filmP[i] = temperAt(p.filmP[i]!, tK, h);
   }
 
