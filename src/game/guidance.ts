@@ -38,9 +38,9 @@ export function markOf(numbers: GuideNumbers | null): GuideMark {
   const tolT = toleranceM(tT), tolW = toleranceM(tW);
   // Too thick or too wide is work still to do, whatever the other axis: a flat blow thins and widens, an edge blow
   // narrows and thickens, so a station over on one axis and under on the other is struck on the axis that is over.
-  // (Fresh stock under a blade guide is too thick and too narrow, and striking flat is exactly the job; it stays
-  // 'thick' until it is not, though its area may run out before both axes arrive.) Only a station over on neither
-  // axis and under on one is past the guide: 'thin'.
+  // (Fresh stock under a blade guide is too thick and too narrow, and striking flat is exactly the job. It reads
+  // 'thick' for as long as it is too thick, even where its area runs out before the width arrives.) Only a station
+  // over on neither axis and under on one is past the guide: 'thin'.
   const thick = numbers.thicknessErrM > tolT, wide = numbers.widthErrM > tolW;
   if (thick && wide) return 'thickWide';
   if (thick) return 'thick';
