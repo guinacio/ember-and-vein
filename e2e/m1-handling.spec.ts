@@ -23,7 +23,7 @@ interface State {
 interface Probe {
   solver: {
     bottomY: number[]; clearanceM: number[]; contact01: number[]; support: string[]; heldY: number; floating: boolean;
-    midM: number[]; tiltRad: number;
+    midM: number[]; tiltRad: number; liftM: number;
   };
   mesh: { x: number[]; y: number[]; z: number[] };
   aim: { station: number; kind: string; clearanceM: number; patch: [number, number] | null } | null;
@@ -150,7 +150,7 @@ for (const [name, drive] of Object.entries(placements)) {
     expect(p.mesh.y.length).toBe(n);
     let worst = 0;
     for (let i = 0; i < n; i++) {
-      const gap = Math.abs(p.mesh.y[i]! - p.solver.bottomY[i]!);
+      const gap = Math.abs(p.mesh.y[i]! - p.solver.liftM - p.solver.bottomY[i]!);
       worst = Math.max(worst, gap);
       expect(gap, `station ${i}: mesh ${p.mesh.y[i]} vs solver ${p.solver.bottomY[i]}`).toBeLessThan(0.0015);
       const clearance = p.solver.clearanceM[i]!;
@@ -170,7 +170,7 @@ for (const [name, drive] of Object.entries(placements)) {
     const cos = Math.cos(p.solver.tiltRad), sin = Math.sin(p.solver.tiltRad);
     for (let i = 0; i < n; i++) {
       // The side profile's underside, rested where the solver rests the bar, is where the mesh's lowest point is.
-      const drawnY = p.solver.heldY - p.solver.midM[i]! * sin + hud.bottom[i]! * cos;
+      const drawnY = p.solver.heldY + p.solver.liftM - p.solver.midM[i]! * sin + hud.bottom[i]! * cos;
       expect(Math.abs(drawnY - p.mesh.y[i]!), `station ${i}: HUD underside vs mesh`).toBeLessThan(0.0015);
       // The contact strip is green exactly where the solver has the bar resting.
       expect(hud.contact![i]! > 0, `station ${i}: HUD contact vs solver`).toBe(p.solver.contact01[i]! > 0);
