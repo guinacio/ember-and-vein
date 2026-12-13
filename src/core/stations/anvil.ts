@@ -93,6 +93,9 @@ export function supportLabel(kind: string, clearanceM: number, support: StrikeSu
   const mm = Math.round(clearanceM * 1000);
   if (support === 'bridged') return `Bridging ${mm} mm over the ${name}`;
   if (support === 'overhung' || support === 'hung') return `Hanging ${mm} mm over the ${name}`;
+  // S1: the blow bends these down onto the anvil before it forges them, so the caption must not say "lifted",
+  // which is the word for a blow that moves nothing.
+  if (support === 'proud' || support === 'spanning') return `${mm} mm above the ${name}: a blow sets it down`;
   return `Lifted ${mm} mm off the ${name}`;
 }
 

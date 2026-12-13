@@ -69,8 +69,9 @@ describe('the anvil cools only where the bar touches (playtest F6)', () => {
     for (const i of [30, 40, 47]) expect(clear[i]).toBeCloseTo(air[i]!, 6);
     // On its tip the anvil chills the tip as hard as lying flat does, and the middle of the bar not at all.
     expect(Math.abs(onTip[47]! - flat[47]!)).toBeLessThan(10);
-    expect(onTip[47]!).toBeGreaterThan(air[47]! + 30);
+    // Over 3 s the anvil (h = 700 W/m²K since F4) chills a touching station some 17-20 K more than still air.
+    expect(onTip[47]!).toBeGreaterThan(air[47]! + 10);
     expect(onTip[30]!).toBeLessThan(air[30]! + 1);
-    expect(flat[30]!).toBeGreaterThan(air[30]! + 30);
+    expect(flat[30]!).toBeGreaterThan(air[30]! + 10);
   });
 });

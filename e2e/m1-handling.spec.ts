@@ -285,7 +285,8 @@ test('a tip turned over is knocked down onto the face, then forged', async ({ pa
   await page.waitForTimeout(700);
   const lifted = (await probe(page))!;
   expect(lifted.aim!.clearanceM, 'the turned-over tip stands off the face').toBeGreaterThan(0.004);
-  expect(lifted.hud!.support!.label).toMatch(/^Lifted \d+ mm off the face$/);
+  // A blow sets this down (S1), so the caption says so rather than "lifted", the word for a blow that moves nothing.
+  expect(lifted.hud!.support!.label).toMatch(/^\d+ mm above the face: a blow sets it down$/);
   await page.screenshot({ path: info.outputPath('turned-over.png') });
 
   // The first blow bends it down (it did nothing in M1) and says so; a blow or two more and it lies on the face.
