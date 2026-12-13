@@ -1,0 +1,108 @@
+/** DOM-free helpers for the anvil panel's drawing (M1): scales, runs, labels. Testable in node. */
+
+/** Cross-section canvas, in pixels. */
+export const SLICE_W = 148;
+export const SLICE_H = 128;
+/** Fixed world scale of the support view: 2.2 px per mm, so a 24 mm bar plus ~15 mm of gap fits. */
+export const SLICE_PX_PER_M = 2200;
+/** Where the bar's tong axis (the section origin) lands on the canvas. */
+export const SLICE_AXIS_X = SLICE_W / 2;
+export const SLICE_AXIS_Y = 44;
+
+/** Station contact above this share counts as touching. */
+export const TOUCH_SHARE = 0.05;
+
+export const isTouching = (contact01: number): boolean => contact01 > TOUCH_SHARE;
+
+/** Section metres to canvas pixels for the fixed support view. */
+export const sliceX = (x: number): number => SLICE_AXIS_X + x * SLICE_PX_PER_M;
+export const sliceY = (y: number): number => SLICE_AXIS_Y + y * SLICE_PX_PER_M;
+
+/**
+ * Splits packed (x, y) points into runs of valid points. A NaN pair (either coordinate not finite) ends a run.
+ * Returns [start, end) offsets into the packed array (even numbers); runs of fewer than two points are dropped.
+ */
+export function splitRuns(packed: ArrayLike<number>): [number, number][] {
+  const runs: [number, number][] = [];
+  let start = -1;
+  const close = (end: number) => {
+    if (start >= 0 && end - start >= 4) runs.push([start, end]);
+    start = -1;
+  };
+  for (let i = 0; i + 1 < packed.length; i += 2) {
+    if (Number.isFinite(packed[i]) && Number.isFinite(packed[i + 1])) {
+      if (start < 0) start = i;
+    } else close(i);
+  }
+  close(packed.length - (packed.length % 2));
+  return runs;
+}
+
+/** Endpoints of the hammer face line in section metres; positive tilt lowers the right-hand side. */
+export function hammerLine(h: { x: number; y: number; halfWidth: number; tiltRad: number }): [number, number, number, number] {
+  const dx = h.halfWidth * Math.cos(h.tiltRad);
+  const dy = h.halfWidth * Math.sin(h.tiltRad);
+  return [h.x - dx, h.y - dy, h.x + dx, h.y + dy];
+}
+
+/** Largest y of a packed outline (its underside), or 0 when empty. */
+export function lowestY(packed: ArrayLike<number>): number {
+  let low = -Infinity;
+  for (let i = 1; i < packed.length; i += 2) if (packed[i] > low) low = packed[i];
+  return Number.isFinite(low) ? low : 0;
+}
+
+/** Monospace glyph advance as a share of the font size. */
+const GLYPH = 0.6;
+
+/** A caption that fits `maxWidth` px: shrinks from `size` to `minSize`, then truncates with an ellipsis. */
+export function fitCaption(text: string, maxWidth: number, size = 19, minSize = 10): { text: string; size: number } {
+  const fits = (s: number) => Math.floor(maxWidth / (s * GLYPH));
+  let s = size;
+  while (s > minSize && text.length > fits(s)) s--;
+  const room = Math.max(1, fits(s));
+  if (text.length <= room) return { text, size: s };
+  return { text: text.slice(0, Math.max(0, room - 1)) + '\u2026', size: s };
+}
+
+/**
+ * Scale for the side profile. `base` is the radius from the bar and its guides; finite anvil heights below the
+ * axis may widen it, but never past `maxGrow` times `base`, so a bar lifted far off the anvil keeps a readable profile.
+ */
+export function profileRadius(base: number, under: ArrayLike<number> | undefined, maxGrow = 2): number {
+  if (!under) return base;
+  let need = 0;
+  for (let i = 0; i < under.length; i++) if (Number.isFinite(under[i]) && -under[i] > need) need = -under[i];
+  return Math.max(base, Math.min(need, base * maxGrow));
+}
+
+/** Fit-to-content map for the sight view over many packed outlines: centre in section metres, px per metre. */
+export function fitOutlines(outlines: readonly ArrayLike<number>[], span = 100): { cx: number; cy: number; zoom: number } {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const o of outlines) {
+    for (let i = 0; i + 1 < o.length; i += 2) {
+      if (o[i] < x0) x0 = o[i];
+      if (o[i] > x1) x1 = o[i];
+      if (o[i + 1] < y0) y0 = o[i + 1];
+      if (o[i + 1] > y1) y1 = o[i + 1];
+    }
+  }
+  if (!Number.isFinite(x0)) return { cx: 0, cy: 0, zoom: SLICE_PX_PER_M };
+  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, zoom: span / Math.max(x1 - x0, y1 - y0, 0.001) };
+}
+
+/** Mean of a packed outline's points. */
+export function centroid(packed: ArrayLike<number>): [number, number] {
+  let sx = 0, sy = 0, n = 0;
+  for (let i = 0; i + 1 < packed.length; i += 2) {
+    sx += packed[i];
+    sy += packed[i + 1];
+    n++;
+  }
+  return n ? [sx / n, sy / n] : [0, 0];
+}
+
+/** Opacity of the sight outline at `index` of `count`: the tong end faint, the free end brightest. */
+export function sightAlpha(index: number, count: number): number {
+  return count <= 1 ? 1 : 0.22 + 0.78 * (index / (count - 1));
+}
