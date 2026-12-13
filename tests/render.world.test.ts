@@ -7,7 +7,7 @@ import { forge } from '../src/forge';
 import { pointOnBar, solveContact } from '../src/game/contact';
 import { ANVIL_HOME } from '../src/game/pose';
 import { createSimCore } from '../src/sim/simCore';
-import { Box3, Group, Scene, PerspectiveCamera, Light, Mesh, Object3D, Quaternion, Raycaster, Vector3 } from 'three';
+import { Box3, Group, Scene, PerspectiveCamera, Light, Mesh, Object3D, PointLight, Quaternion, Raycaster, Vector3 } from 'three';
 import { isBlocked } from '../src/game/movement';
 import { IMMERSION_FROM, STOCK, WORLD } from '../src/contracts/constants';
 import type { BenchTool, FloorBox, SmithyWorld } from '../src/contracts/world';
@@ -353,10 +353,86 @@ describe('M6 bench props', () => {
     };
     world.bench.holdTool(null);
     const idle = visible();
-    // Base budget: vise 2 + rack 4 + wheel, crank, treadle, pitman, water.
-    expect(idle.length).toBeLessThanOrEqual(11);
+    // Base budget: vise 2 + rack 4 + wheel, crank, treadle, pitman, water, and the two lamp flames as one mesh.
+    expect(idle.length).toBeLessThanOrEqual(12);
     expect(idle.filter((m) => m.castShadow).length).toBeLessThanOrEqual(4);
     expect(idle.filter((m) => m.name.startsWith('bench:rack:')).length).toBeLessThanOrEqual(4);
+  });
+
+  // Playtest fix R8: a scaled bar at the bench had only the dusk fill on it.
+  describe('lamps', () => {
+    const lights = () => {
+      const out: Light[] = [];
+      world.scene.traverseVisible((o) => {
+        if ((o as Light).isLight) out.push(o as Light);
+      });
+      return out;
+    };
+    const lamp = (id: 'vise' | 'grindstone') => world.scene.getObjectByName(`bench:lamp:${id}`) as PointLight;
+
+    it('hangs a small warm point light over each station, lit and without shadows', () => {
+      const bench = world.scene.getObjectByName('bench')!;
+      world.scene.updateMatrixWorld(true);
+      for (const id of ['vise', 'grindstone'] as const) {
+        const light = lamp(id);
+        expect(light, id).toBeDefined();
+        expect(light.isPointLight, id).toBe(true);
+        let parent: Object3D | null = light;
+        while (parent && parent !== bench) parent = parent.parent;
+        expect(parent, `${id} lamp is in the bench group`).toBe(bench);
+        expect(light.visible && light.intensity > 0, id).toBe(true);
+        expect(light.castShadow, id).toBe(false);
+        // Warm: more red than blue.
+        expect(light.color.r, id).toBeGreaterThan(light.color.b * 2);
+        // A pool on the work, not a room light: the hearth's glow peaks near 1 cd, and the anvil is out of range.
+        expect(light.intensity, id).toBeLessThanOrEqual(1);
+        expect(light.distance, id).toBeGreaterThan(0);
+        expect(light.distance, id).toBeLessThanOrEqual(2.5);
+        const at = light.getWorldPosition(new Vector3());
+        expect(at.distanceTo(new Vector3(ANVIL.x, WORLD.anvilFaceHeightM, ANVIL.z)), `${id} lamp to the anvil`).toBeGreaterThan(light.distance);
+        // Above the work and within arm's length of it.
+        const work = world.billetAnchors[id].position;
+        expect(at.y - work.y, id).toBeGreaterThan(0.3);
+        expect(at.distanceTo(work), id).toBeLessThan(0.7);
+      }
+      // The flames are one unlit mesh.
+      const flame = world.scene.getObjectByName('bench:lamps:flame') as Mesh;
+      expect(flame.isMesh).toBe(true);
+      expect(flame.castShadow).toBe(false);
+    });
+
+    it('stays out of the frame of both focus cameras', () => {
+      for (const [id, view] of [['vise', world.bench.viseCamera], ['grindstone', world.bench.grindCamera]] as const) {
+        const cam = new PerspectiveCamera(52, 16 / 9, 0.05, 20);
+        cam.position.copy(view.position);
+        cam.lookAt(view.target);
+        cam.updateMatrixWorld(true);
+        const ndc = lamp(id).getWorldPosition(new Vector3()).project(cam);
+        expect(ndc.y, id).toBeGreaterThan(1);
+      }
+    });
+
+    it('keeps the light count constant whatever the bench is doing', () => {
+      const count = lights().length;
+      // Sky, sun, door and window fills, the hearth's glow and mouth, and the two lamps.
+      expect(count).toBe(8);
+      expect(lights().filter((l) => (l as PointLight).isPointLight).length).toBe(3);
+      const pose = { position: new Vector3(2.42, 1.1, -0.5), quaternion: new Quaternion() };
+      for (const tool of toolNames) {
+        world.bench.holdTool(tool, pose);
+        expect(lights().length, tool).toBe(count);
+      }
+      world.bench.holdTool(null);
+      world.bench.setVise(1);
+      world.bench.setGrindstone({ angleRad: 2, pedal01: 1, water01: 0 });
+      world.update(1 / 60, { timeS: 1, fire01: 1, bedK: 1500, airflow01: 1, bellows01: 0.5, boil01: 0, magnetPull01: 0, flare01: 0, plateK: 300 });
+      expect(lights().length).toBe(count);
+      world.bench.setVise(0);
+      world.bench.setGrindstone({ angleRad: 0, pedal01: 0, water01: 0.8 });
+      world.update(1 / 60, { timeS: 2, fire01: 0, bedK: 300, airflow01: 0, bellows01: 0, boil01: 0, magnetPull01: 0, flare01: 0, plateK: 300 });
+      expect(lights().length).toBe(count);
+      expect(lamp('vise').intensity).toBeGreaterThan(0);
+    });
   });
 
   it('holding a tool shows its held mesh and collapses only that tool in the rack', () => {

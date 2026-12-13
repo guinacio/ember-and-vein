@@ -6,6 +6,10 @@
  * water, and the six hand tools as a merged rack (one mesh per material) plus invisible held-tool groups.
  * Holding a tool shows its group and collapses its range in the rack, only when the held tool changes.
  * Only the wheel and the vise's oak jaw and leg cast shadows among the moving parts.
+ *
+ * Each station has an oil lamp on a wall bracket (`BENCH_LAMPS`): the ironwork is static, the two flames are one
+ * unlit mesh, and each carries a small warm point light. The lights are always on and never toggled: three compiles
+ * the light count into every lit shader, so a lamp that switched with the station would recompile them all.
  */
 import {
   Box3,
@@ -15,7 +19,9 @@ import {
   Group,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   PlaneGeometry,
+  PointLight,
   Quaternion,
   SphereGeometry,
   Vector3,
@@ -57,6 +63,20 @@ export const GRINDSTONE = {
   /** Rim point the piece is pressed to, 45 degrees from the top toward the smith (+X). */
   rim: { x: -2.6 + 0.3 * Math.sin(RIM_ANGLE), y: 0.78 + 0.3 * Math.cos(RIM_ANGLE), z: 0.78 },
   camera: { position: [-1.85, 1.45, 0.55], target: [-2.4, 0.98, 0.8] },
+} as const;
+
+/**
+ * Oil lamps over the two stations. Without them the only light on a cold bar at the bench is the dusk fill, and a
+ * scaled bar sits at the bottom of the tone curve against the dark oak. Each hangs from a wall bracket above and
+ * behind the work, out of reach of the tools and outside the focus cameras' frames, about half a metre from the
+ * bar. `intensity` is in candela: the hearth's room glow peaks near 1, so these read as a pool on the work and are
+ * gone within `rangeM`, well short of the anvil and the hearth. No shadows (the two shadow slots are the sun's and
+ * the hearth's).
+ */
+export const BENCH_LAMPS = {
+  color: 0xffb066,
+  vise: { wall: [3.0, 1.74, -0.62], flame: [2.56, 1.45, -0.62], intensity: 0.7, rangeM: 2.4 },
+  grindstone: { wall: [-3.0, 1.66, 1.27], flame: [-2.42, 1.44, 1.1], intensity: 0.8, rangeM: 2.4 },
 } as const;
 
 /** Raycast proxies, generous around the stations and the bar's resting span. */
@@ -413,6 +433,66 @@ function buildGrindstone(mats: SmithyMaterials): Grindstone {
   return { group, set };
 }
 
+// ---------------------------------------------------------------- lamps
+
+type Point = readonly [number, number, number];
+interface LampSpec {
+  /** Where the bracket meets the wall. */
+  wall: Point;
+  /** The wick: where the flame and the light are. */
+  flame: Point;
+}
+/** The wick's flame stands this far above the pan's floor, where `LampSpec.flame` is. */
+const PAN_DROP = 0.022;
+
+/** Bracket, hanger and pan of one lamp: static ironwork. */
+function buildLampStatic(batch: StaticBatch, spec: LampSpec): void {
+  const wall = v3(spec.wall[0], spec.wall[1], spec.wall[2]);
+  const flame = v3(spec.flame[0], spec.flame[1], spec.flame[2]);
+  const armEnd = v3(flame.x, wall.y, flame.z);
+  const inward = armEnd.clone().sub(wall).normalize();
+  // Wall plate, arm, and a brace from lower on the wall to the middle of the arm.
+  batch.add('iron', bevelBox(0.012, 0.2, 0.05, 0.003), trs(wall.x - Math.sign(wall.x) * 0.006, wall.y - 0.06, wall.z), { tint: IRON_DARK, vary: 0 });
+  rod(batch, 'iron', wall, armEnd.clone().addScaledVector(inward, 0.015), 0.007, IRON_DARK);
+  rod(batch, 'iron', v3(wall.x, wall.y - 0.15, wall.z), wall.clone().lerp(armEnd, 0.55), 0.005, IRON_DARK);
+  // Hanger: a rod down to a bail over the pan.
+  const bailTop = v3(flame.x, flame.y + 0.11, flame.z);
+  rod(batch, 'iron', armEnd, bailTop, 0.003, IRON);
+  const panY = flame.y - PAN_DROP;
+  for (const s of [-1, 1]) rod(batch, 'iron', bailTop, v3(flame.x, panY + 0.012, flame.z + s * 0.04), 0.0025, IRON);
+  // Open pan with a wick spout toward the room.
+  batch.add('iron', new CylinderGeometry(0.042, 0.03, 0.024, 12), trs(flame.x, panY, flame.z), { tint: IRON_DARK, vary: 0 });
+  batch.add('iron', bevelBox(0.03, 0.01, 0.018, 0.002), trs(flame.x - Math.sign(wall.x) * 0.045, panY + 0.008, flame.z), { tint: IRON_DARK, vary: 0 });
+}
+
+/** The lamps' flames (one unlit mesh for both) and their lights. */
+function buildLamps(): Group {
+  const group = new Group();
+  group.name = 'bench:lamps';
+  const flames: BufferGeometry[] = [];
+  for (const id of ['vise', 'grindstone'] as const) {
+    const spec = BENCH_LAMPS[id];
+    const [x, y, z] = spec.flame;
+    flames.push(new SphereGeometry(0.009, 8, 6).scale(1, 2.4, 1).translate(x, y + 0.012, z));
+    const light = new PointLight(BENCH_LAMPS.color, spec.intensity, spec.rangeM, 2);
+    light.name = `bench:lamp:${id}`;
+    light.position.set(x, y + 0.012, z);
+    light.castShadow = false;
+    group.add(light);
+  }
+  const merged = mergeGeometries(flames);
+  if (!merged) throw new Error('bench lamps: merge failed');
+  for (const g of flames) g.dispose();
+  // Brighter than white so the flame keeps its colour through the tone curve and catches the bloom.
+  const flame = new Mesh(merged, new MeshBasicMaterial({ color: new Color(BENCH_LAMPS.color).multiplyScalar(3) }));
+  flame.name = 'bench:lamps:flame';
+  flame.castShadow = false;
+  flame.receiveShadow = false;
+  flame.matrixAutoUpdate = false;
+  group.add(flame);
+  return group;
+}
+
 // ---------------------------------------------------------------- public builder
 
 export interface BenchBuild {
@@ -426,12 +506,14 @@ export interface BenchBuild {
 export function buildBench(batch: StaticBatch, mats: SmithyMaterials): BenchBuild {
   buildViseStatic(batch);
   buildGrindstoneStatic(batch);
+  buildLampStatic(batch, BENCH_LAMPS.vise);
+  buildLampStatic(batch, BENCH_LAMPS.grindstone);
 
   const group = new Group();
   group.name = 'bench';
   const front = buildViseFront(mats);
   const grind = buildGrindstone(mats);
-  group.add(front, grind.group);
+  group.add(front, grind.group, buildLamps());
 
   // Held-tool meshes: one group per tool, invisible (no draw call) unless that tool is in hand.
   const rest = new Map<BenchTool, Pose>();
