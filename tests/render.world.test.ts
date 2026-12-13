@@ -1,11 +1,14 @@
 /** Scene-graph checks for the smithy (no WebGL needed). */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Box3, Light, Mesh, Object3D, Raycaster, Vector3 } from 'three';
+import { createBilletRig } from '../src/core/billetRig';
+import { createSimCore } from '../src/sim/simCore';
+import { Box3, Group, Scene, PerspectiveCamera, Light, Mesh, Object3D, Raycaster, Vector3 } from 'three';
 import { IMMERSION_FROM, STOCK, WORLD } from '../src/contracts/constants';
 import type { FloorBox, SmithyWorld } from '../src/contracts/world';
 import { createSmithy, HEARTH, TUB } from '../src/world';
-import { ANVIL, ANVIL_X } from '../src/world/layout';
+import { ANVIL, ANVIL_X, ROOM, WINDOW } from '../src/world/layout';
 import { STEAM } from '../src/world/effects';
+import { blurRelief } from '../src/world/textures';
 import { createFireLights } from '../src/world/hearth';
 
 const BODY_R = 0.25;
@@ -39,7 +42,47 @@ function solids(w: SmithyWorld): Object3D[] {
   return out;
 }
 
+describe('masonry relief', () => {
+  it('wraps both axes without smearing one row into the next', () => {
+    const impulse = new Float32Array(5 * 4);
+    impulse[0] = 1;
+    const blurred = blurRelief(impulse, 5, 4, 1);
+    for (let y = 0; y < 4; y++) {
+      for (let x = 0; x < 5; x++) {
+        const nearCorner = (x <= 1 || x === 4) && (y <= 1 || y === 3);
+        expect(blurred[y*5+x]).toBeCloseTo(nearCorner ? 1/9 : 0, 6);
+      }
+    }
+    expect(impulse[0]).toBe(1);
+  });
+});
+
 describe('smithy layout', () => {
+  it('lines the window recess with masonry and leaves a clear view down the valley', () => {
+    const { minY, maxY, minZ, maxZ } = WINDOW;
+    const eye = new Vector3(ROOM.minX + .28, WORLD.eyeHeightM, (minZ+maxZ)/2);
+    const targets = solids(world);
+    const ray = new Raycaster(eye, new Vector3(-1,-.65,0).normalize());
+    expect(ray.intersectObjects(targets, false)).toHaveLength(0);
+
+    ray.far = .5;
+    for (const depth of [.08, ROOM.wallT-.1]) {
+      const middle = new Vector3(ROOM.minX-depth, (minY+maxY)/2, eye.z);
+      for (const side of [-1, 1]) {
+        ray.set(middle, new Vector3(0,0,side));
+        const hit = ray.intersectObjects(targets, false)[0]!;
+        expect(hit.object.name).toBe('static:hearthStone');
+        expect(hit.point.z).toBeCloseTo(side < 0 ? minZ : maxZ, 1);
+      }
+      ray.set(middle, new Vector3(0,-1,0));
+      const sill = ray.intersectObjects(targets, false)[0]!;
+      expect(sill.object.name).toBe('static:hearthStone');
+      expect(sill.point.y).toBeCloseTo(minY, 1);
+      ray.set(middle, new Vector3(0,1,0));
+      expect(ray.intersectObjects(targets, false)[0]!.object.name).toBe('static:oak');
+    }
+  });
+
   it('puts the anvil face exactly at the contract height', () => {
     const ray = new Raycaster();
     const targets = solids(world);
@@ -67,6 +110,19 @@ describe('smithy layout', () => {
     }
     // Thickness axis stays vertical.
     expect(new Vector3(0, 1, 0).applyQuaternion(a.quaternion).y).toBeCloseTo(1, 6);
+  });
+
+  it('has no joins across the working lip of the hearth', () => {
+    const masonry = world.scene.getObjectByName('static:hearthStone') as Mesh;
+    const ray = new Raycaster();
+    const z = (HEARTH.maxZ + HEARTH.pot.maxZ) / 2;
+    for (const x of [HEARTH.pot.minX, HEARTH.fire.x, HEARTH.pot.maxX]) {
+      ray.set(new Vector3(x, HEARTH.topY + .1, z), new Vector3(0, -1, 0));
+      const hit = ray.intersectObject(masonry)[0]!;
+      expect(hit.point.y).toBeCloseTo(HEARTH.topY, 1);
+      expect(hit.point.y).toBeGreaterThan(HEARTH.topY - .012);
+      expect(hit.face!.normal.y).toBeGreaterThan(.65);
+    }
   });
 
   it('buries the hearth bar in the coal bed from IMMERSION_FROM.hearth onward, even when drawn out', () => {
@@ -108,7 +164,8 @@ describe('smithy layout', () => {
     for (const { id, object } of world.interactables) {
       const box = new Box3().setFromObject(object);
       let best = Infinity;
-      let bestHit = Infinity;
+      const bestEye = new Vector3();
+      const bestTarget = new Vector3();
       for (let x = -3; x <= 3; x += 0.05)
         for (let z = -2.4; z <= 2.4; z += 0.05) {
           if (!walkable(world, x, z)) continue;
@@ -117,17 +174,18 @@ describe('smithy layout', () => {
           const d = eye.distanceTo(target);
           if (d >= best) continue;
           best = d;
-          // Aim just inside the proxy and check the ray reaches it first.
-          const aim = target.clone().lerp(box.getCenter(new Vector3()), 0.05);
-          ray.set(eye, aim.clone().sub(eye).normalize());
-          ray.far = 5;
-          const hitProxy = ray.intersectObject(object, true)[0];
-          const hitSolid = ray.intersectObjects(blockers, false)[0];
-          if (hitProxy && (!hitSolid || hitSolid.distance >= hitProxy.distance - 1e-3)) bestHit = hitProxy.distance;
-          else bestHit = Infinity;
+          bestEye.copy(eye);
+          bestTarget.copy(target);
         }
       expect(best, `${id} reach`).toBeLessThanOrEqual(REACH_TARGET);
-      expect(bestHit, `${id} ray`).toBeLessThanOrEqual(REACH_MAX);
+      // Only the closest walkable spot matters. Raycast the full scene once per station.
+      const aim = bestTarget.lerp(box.getCenter(new Vector3()), 0.05);
+      ray.set(bestEye, aim.sub(bestEye).normalize());
+      ray.far = REACH_MAX;
+      const hit = ray.intersectObject(object, true)[0];
+      expect(hit, `${id} ray`).toBeDefined();
+      const blocker = ray.intersectObjects(blockers, false)[0];
+      expect(blocker?.distance ?? Infinity, `${id} occlusion`).toBeGreaterThanOrEqual(hit!.distance - 1e-3);
     }
   });
 
@@ -201,4 +259,79 @@ describe('frame rate and pool sizing', () => {
     };
     expect(powerAfterQuarterSecond(144) / powerAfterQuarterSecond(32)).toBeCloseTo(1, 2);
   });
+});
+
+it('inspects the player mesh without changing its geometry or its next placement', () => {
+  const scene = new Scene();
+  const tongs = new Group();
+  const patternTrim = world.patternTrim.clone();
+  const rig = createBilletRig({ ...world, scene, tongs, patternTrim });
+  const camera = new PerspectiveCamera(70, 16 / 9, .05, 120);
+  const mesh = rig.mesh;
+  const vertices = mesh.geometry.getAttribute('position').array.slice();
+  rig.place('held', camera, 0);
+  expect(tongs.visible).toBe(true);
+  expect(patternTrim.visible).toBe(false);
+  for (const aspect of [16 / 9, 3 / 4]) {
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    rig.place('held', camera, 0, true, -1.32);
+    scene.updateMatrixWorld(true);
+    expect(patternTrim.visible).toBe(true);
+    expect(tongs.visible).toBe(false);
+    for (const end of [0, rig.lengthM()]) {
+      const p = mesh.localToWorld(new Vector3(end, 0, 0)).project(camera);
+      expect(Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z))).toBeLessThan(1);
+    }
+    const before = mesh.matrixWorld.clone();
+    rig.place('held', camera, 0, true, .45);
+    scene.updateMatrixWorld(true);
+    expect(mesh.matrixWorld.equals(before)).toBe(false);
+  }
+  expect(mesh.geometry.getAttribute('position').array).toEqual(vertices);
+  rig.place('anvil', camera, Math.PI / 2, true);
+  scene.updateMatrixWorld(true);
+  expect(patternTrim.visible).toBe(true);
+  expect(tongs.visible).toBe(false);
+  expect(new Box3().setFromObject(patternTrim).min.y).toBeCloseTo(WORLD.anvilFaceHeightM, 4);
+  rig.place('anvil', camera, 0, true, null, false);
+  scene.updateMatrixWorld(true);
+  expect(patternTrim.visible).toBe(false);
+  expect(tongs.visible).toBe(false);
+  expect(new Box3().setFromObject(mesh).min.y).toBeCloseTo(WORLD.anvilFaceHeightM, 4);
+  rig.place('rack', camera, 0, true);
+  expect(mesh.getWorldScale(new Vector3()).x).toBeCloseTo(1);
+  expect(patternTrim.visible).toBe(true);
+  rig.reset();
+  expect(patternTrim.visible).toBe(false);
+});
+
+it('moves the reflection with the hot zone and clears it when the bar leaves', () => {
+  const camera = new PerspectiveCamera();
+  const reflections: number[][] = [];
+  const rig = createBilletRig({
+    ...world,
+    scene: new Scene(),
+    tongs: new Group(),
+    reflectBar: (...values) => reflections.push(values),
+  });
+  const snapshot = createSimCore().snapshot();
+  rig.place('anvil', camera, 0);
+  rig.showHeat(snapshot);
+  expect(reflections.at(-1)).toEqual([0, 0, 0]);
+
+  snapshot.surfaceK.fill(1350, snapshot.surfaceK.length / 2);
+  rig.showHeat(snapshot);
+  const half = reflections.at(-1)!;
+  expect(half[0]).toBeCloseTo(STOCK.lengthM * .75);
+  expect(half[2]).toBeGreaterThan(0);
+
+  snapshot.surfaceK.fill(1350);
+  rig.showHeat(snapshot);
+  const full = reflections.at(-1)!;
+  expect(full[0]).toBeCloseTo(STOCK.lengthM * .5);
+  expect(full[1]).toBeCloseTo(half[1] * 2);
+  rig.place('held', camera, 0);
+  rig.showHeat(snapshot);
+  expect(reflections.at(-1)).toEqual([0, 0, 0]);
 });

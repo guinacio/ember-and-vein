@@ -143,6 +143,8 @@ describe('blackbody LUT', () => {
 describe('render resolution', () => {
   it('follows the display on small canvases and stops at the pixel budget on large ones', () => {
     expect(pixelRatioFor(800, 450, 1)).toBe(1);
+    expect(pixelRatioFor(2560, 1440, 1, 'High')).toBe(1);
+    expect(pixelRatioFor(1600, 900, 1, 'Performance')).toBeCloseTo(.72);
     expect(pixelRatioFor(800, 450, 3)).toBe(MAX_PIXEL_RATIO);
     for (const [w, h, dpr] of [[1920, 1080, 1], [1536, 864, 1.25], [2560, 1440, 2]] as const) {
       expect(w * h * pixelRatioFor(w, h, dpr) ** 2).toBeLessThanOrEqual(PIXEL_BUDGET + 1);

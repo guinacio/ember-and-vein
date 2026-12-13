@@ -17,7 +17,7 @@ import {
   Vector3,
   type Object3D,
 } from 'three';
-import { DOOR, ROOM } from './layout';
+import { DOOR, ROOM, WINDOW } from './layout';
 
 /** Direction toward the low sun: front-right, just above the ridge line. */
 export const SUN_DIR = new Vector3(0.52, 0.27, 0.81).normalize();
@@ -30,10 +30,10 @@ export interface DuskLights {
 
 export function createDuskLights(parent: Object3D): DuskLights {
   // ACES has a firm toe, so the dusk fill is generous: the cold smithy must still be readable.
-  const hemi = new HemisphereLight(0x7488a8, 0x54473a, 2.4);
+  const hemi = new HemisphereLight(0x939da9, 0x9e8977, 2.65);
   hemi.name = 'sky:hemi';
 
-  const sun = new DirectionalLight(0xd4805a, 2.2);
+  const sun = new DirectionalLight(0xffb775, 2.0);
   sun.name = 'sky:sun';
   const target = new Vector3(0.6, 0, 0.2);
   sun.position.copy(target).addScaledVector(SUN_DIR, 12);
@@ -58,6 +58,11 @@ export function createDuskLights(parent: Object3D): DuskLights {
   doorFill.target.position.set(0.2, 0, 0.0);
   doorFill.castShadow = false;
 
+  const windowFill = new SpotLight(0x94bded, 13, 5.8, .84, .9, 2);
+  windowFill.name = 'sky:window';
+  windowFill.position.set(ROOM.minX - .18, WINDOW.maxY - .1, (WINDOW.minZ + WINDOW.maxZ) / 2);
+  windowFill.target.position.set(-.7, .25, -.3);
+  parent.add(windowFill, windowFill.target);
   parent.add(hemi, sun, sun.target, doorFill, doorFill.target);
   return { hemi, sun, doorFill };
 }

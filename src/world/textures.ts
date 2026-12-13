@@ -1,11 +1,14 @@
 /**
- * Procedural surface textures as DataTextures (no canvas, no network, works in node tests).
+ * Surface textures as DataTextures. Node tests and offline fallback use procedural maps.
  * Each set is an sRGB albedo map, a tangent-space normal map from a height field and a
  * roughness map (G channel). Generated once per page and cached.
  */
 import {
+  ClampToEdgeWrapping,
   DataTexture,
+  Texture,
   LinearFilter,
+  MirroredRepeatWrapping,
   LinearMipmapLinearFilter,
   NoColorSpace,
   RepeatWrapping,
@@ -13,6 +16,7 @@ import {
   SRGBColorSpace,
   UnsignedByteType,
 } from 'three';
+import { TUB } from './layout';
 import { mulberry32, type Rng } from './rng';
 
 export interface TextureSet {
@@ -105,7 +109,7 @@ function buildSet(
   const albedo = new Uint8Array(w * h * 4);
   const rough = new Uint8Array(w * h * 4);
   const height = new Float32Array(w * h);
-  const out = new Float32Array(5); // r g b rough height
+  const out = new Float32Array(6); // r g b rough height, optional joint depth
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       pixel((x + 0.5) / w, (y + 0.5) / h, x, y, out);
@@ -117,7 +121,7 @@ function buildSet(
       const r = Math.round(clamp01(out[3]!) * 255);
       rough[i * 4] = 255;
       rough[i * 4 + 1] = r;
-      rough[i * 4 + 2] = 0;
+      rough[i * 4 + 2] = Math.round(clamp01(out[5]!) * 255);
       rough[i * 4 + 3] = 255;
       height[i] = out[4]!;
     }
@@ -146,10 +150,171 @@ function buildSet(
   };
 }
 
+// Decode the local colour maps before constructing the scene. Derive relief
+// from both grain and broader recesses so highlights stay aligned to the image.
+let forgedIron: TextureSet | undefined;
+let slate: Texture | undefined;
+let basalt: TextureSet | undefined;
+let valley: Texture | undefined;
+let fieldstone: TextureSet | undefined;
+let smokedOak: TextureSet | undefined;
+
+async function decode(url: string) {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  return img;
+}
+
+function colourTexture(image: HTMLImageElement): Texture {
+  const tex = new Texture(image);
+  tex.wrapS = tex.wrapT = MirroredRepeatWrapping;
+  tex.anisotropy = 8;
+  tex.colorSpace = SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Wrap at the tile edges. Sliding sums keep broad falloff inexpensive at load time. */
+export function blurRelief(src: Float32Array, w: number, h: number, radius: number) {
+  const tmp = new Float32Array(src.length);
+  const dst = new Float32Array(src.length);
+  const width = radius*2 + 1;
+  for (let y = 0; y < h; y++) {
+    const base = y*w;
+    let sum = 0;
+    for (let i = -radius; i <= radius; i++) sum += src[base + (i+w)%w];
+    for (let x = 0; x < w; x++) {
+      tmp[base+x] = sum/width;
+      sum += src[base+(x+radius+1)%w] - src[base+(x+w-radius)%w];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let sum = 0;
+    for (let i = -radius; i <= radius; i++) sum += tmp[x + ((i+h)%h)*w];
+    for (let y = 0; y < h; y++) {
+      dst[x+y*w] = sum/width;
+      sum += tmp[x+((y+radius+1)%h)*w] - tmp[x+((y+h-radius)%h)*w];
+    }
+  }
+  return dst;
+}
+
+async function surfaceMap(url: string, name: 'iron' | 'smokedOak' | 'fieldstone' | 'basalt'): Promise<TextureSet> {
+  const timber = name === 'smokedOak';
+  const metal = name === 'iron';
+  const img = await decode(url);
+  const canvas = document.createElement('canvas');
+  const wall = name === 'fieldstone';
+  const w = canvas.width = wall ? img.naturalWidth : 1024;
+  const h = canvas.height = wall ? img.naturalHeight : timber ? 512 : 1024;
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(img, 0, 0, w, h);
+  const pixels = ctx.getImageData(0, 0, w, h).data;
+  const light = new Float32Array(w * h);
+  for (let i = 0; i < light.length; i++) {
+    light[i] = (pixels[4*i] + pixels[4*i+1]*2 + pixels[4*i+2]) / 1020;
+  }
+  // Light mortar is recessed. Invert only broad forms on the wall and
+  // retain the fine chisel marks from the reconstructed colour texture.
+  const mid = metal ? light : blurRelief(light, w, h, 2);
+  const broad = wall ? blurRelief(mid, w, h, 6) : mid;
+  // Chipped planes sit between the large forms and the photographic grain.
+  // Stretch the cuts along the fibres of timber. Bake them into the same
+  // maps so the detail follows each piece when it is rotated or moved.
+  const fx = timber ? 40 : 54;
+  const fy = timber ? 92 : fx;
+  const maps = buildSet(name, w, h, (u, v, x, y, out) => {
+    const i = (h - 1 - y) * w + x;
+    const l = light[i];
+    const relief = x < 2 || x >= w - 2 || y < 2 || y >= h - 2 ? l :
+      (light[i-2] + light[i+2] + light[i-2*w] + light[i+2*w]) * .25;
+    for (let c = 0; c < 3; c++) out[c] = pixels[i*4+c] / 255;
+    if (metal) {
+      // Rubbed high spots expose brighter, smoother steel. Keep the pits dark.
+      const worn = smooth(.20, .56, .7*l + .3*relief);
+      for (let c = 0; c < 3; c++) out[c] = .095 + out[c] * (.81 + .15 * worn);
+      out[3] = mix(.85, .48, worn);
+      out[4] = .26*l + .44*relief;
+      return;
+    }
+    if (wall) {
+      const joint = smooth(.305, .455, broad[i]);
+      const grit = l - mid[i];
+      for (let c = 0; c < 3; c++) {
+        const mineral = out[c] - l;
+        out[c] = .114 + .986*l + .78*mineral + .55*grit + .029*joint
+          + (c-1)*(.014 - .023*joint);
+      }
+      // Blue is unused by three's roughness sampler. Retain the low-frequency
+      // joint depth here for parallax, independently of fine normal detail.
+      out[5] = joint;
+      out[3] = .72 + .19*joint - .36*grit;
+      out[4] = 1.18*grit + 1.68*(mid[i]-broad[i]) - 1.14*joint;
+      return;
+    }
+    const warp = .48*(relief-l) + .25*(vnoise(u*144,v*144,144,144,31)-.5);
+    const along = name === 'basalt' ? u - .54*v : u;
+    const cut = vnoise(along*fx+warp,v*fy+warp,fx,fy,37);
+    const flake = smooth(.31,.56,cut) - .5;
+    const cleft = smooth(.13,.015,Math.abs(.51-cut));
+    const height = flake - .56*cleft;
+    if (timber) {
+      // Long, interrupted checks follow the grain. A raised pale sliver
+      // beside a dark split keeps the cuts legible on unlit trusses.
+      const fibre = v + .015*(vnoise(u*5,v*7,5,7,48)-.5) + .002*warp;
+      const split = vnoise(u*9, fibre*104, 9, 104, 91);
+      const check = smooth(.71,.91,split);
+      const sliver = smooth(.59,.72,split)*(1-check);
+      const groove = .078*sliver - .19*check + .038*height;
+      out[0] = .11 + .57*out[0] + .12*l;
+      out[1] = .075 + .6*out[1] + .14*l;
+      out[2] = .05 + .62*out[2] + .14*l;
+      for (let c = 0; c < 3; c++) out[c] += groove;
+      out[3] = .87 - .32*l - .12*sliver;
+      out[4] = .86*l + 2.45*mid[i] + .33*height + .15*sliver - .54*check;
+      return;
+    }
+    // Broken edges on the dressed stone have a pale worn lip and a narrow
+    // dark fracture below it. Keep their colour aligned with the relief.
+    const chipEdge = smooth(.096,.018,Math.abs(cut-.624)) - cleft*.87;
+    for (let c = 0; c < 3; c++) {
+      out[c] = .15 + .695*out[c] + .13*(l-mid[i]) + .048*height + .022*chipEdge;
+    }
+    out[3] = .86 - .24*l - .1*height;
+    out[4] = .62*l + 1.56*mid[i] + .62*height + .105*chipEdge;
+  }, timber ? .95 : 1.35);
+  if (name === 'fieldstone') return maps;
+  maps.map.wrapS = maps.map.wrapT = MirroredRepeatWrapping;
+  maps.roughnessMap.wrapS = maps.roughnessMap.wrapT = MirroredRepeatWrapping;
+  maps.normalMap.wrapS = maps.normalMap.wrapT = MirroredRepeatWrapping;
+  return maps;
+}
+
+export async function prepareSurfaces() {
+  const [stone, oak, block, sky, iron, flagstone] = await Promise.allSettled([
+    surfaceMap(new URL('./assets/smithy-wall.jpg', import.meta.url).href, 'fieldstone'),
+    surfaceMap(new URL('./assets/oak.jpg', import.meta.url).href, 'smokedOak'),
+    surfaceMap(new URL('./assets/basalt.jpg', import.meta.url).href, 'basalt'),
+    decode(new URL('./assets/valley.jpg', import.meta.url).href),
+    surfaceMap(new URL('./assets/iron.jpg', import.meta.url).href, 'iron'),
+    decode(new URL('./assets/flagstone.jpg', import.meta.url).href),
+  ]);
+  if (block.status === 'fulfilled') basalt = block.value;
+  if (sky.status === 'fulfilled') {
+    valley = colourTexture(sky.value);
+    valley.wrapT = ClampToEdgeWrapping;
+  }
+  if (iron.status === 'fulfilled') forgedIron = iron.value;
+  if (flagstone.status === 'fulfilled') slate = colourTexture(flagstone.value);
+  if (stone.status === 'fulfilled') fieldstone = stone.value;
+  if (oak.status === 'fulfilled') smokedOak = oak.value;
+}
+
 // ---------------------------------------------------------------- stone wall
 
 /** Metres covered by one tile of the wall texture. */
-export const STONE_TILE_M = 2.4;
+export const STONE_TILE_M = 2.28;
 
 function stoneWall(): TextureSet {
   const N = 1024;
@@ -245,6 +410,32 @@ function floor(minX: number, maxX: number, minZ: number, maxZ: number): TextureS
   const sx = maxX - minX;
   const sz = maxZ - minZ;
   const rng = mulberry32(99);
+  // Bake irregular splashes once. Multiple droplet sizes keep the edge of
+  // each pool broken without adding transparent decals or per-frame work.
+  const water = new Float32Array(W * H);
+  const scatter = mulberry32(728);
+  const drop = (x: number, z: number, radius: number) => {
+    const cx = (x-minX)*W/sx;
+    const cy = (z-minZ)*H/sz;
+    const r = radius*W/sx;
+    for (let j = Math.max(0, Math.floor(cy-r)); j <= Math.min(H-1, cy+r); j++) {
+      for (let i = Math.max(0, Math.floor(cx-r)); i <= Math.min(W-1, cx+r); i++) {
+        const coverage = smooth(r, .62*r, Math.hypot(i-cx, j-cy));
+        water[j*W+i] = Math.max(water[j*W+i], coverage);
+      }
+    }
+  };
+  for (let i = 0; i < 7; i++) {
+    const angle = scatter()*Math.PI;
+    const distance = TUB.radius + .06 + scatter()*.42;
+    const x = TUB.x + Math.cos(angle)*distance;
+    const z = TUB.z + Math.sin(angle)*distance;
+    for (let k = 0; k < 18; k++) {
+      const span = k < 6 ? .065 : .26;
+      drop(x + (scatter()-.5)*span, z + (scatter()-.5)*span,
+        .005 + scatter()**3 * (k < 6 ? .037 : .011));
+    }
+  }
   // Jittered grid of flagstone sites.
   const cell = 0.52;
   const nx = Math.ceil(sx / cell) + 2;
@@ -260,16 +451,16 @@ function floor(minX: number, maxX: number, minZ: number, maxZ: number): TextureS
       });
     }
   }
-  const flagA = hex(0x57534d);
-  const flagB = hex(0x4b4946);
-  const earth = hex(0x4f4335);
+  const flagA = hex(0x404140);
+  const flagB = hex(0x3f3e3d);
+  const earth = hex(0x564839);
   const ash = hex(0x6f6a64);
   const soot = hex(0x221e1c);
   return buildSet(
     'floor',
     W,
     H,
-    (u, v, _x, _y, out) => {
+    (u, v, x, y, out) => {
       const wx = minX + u * sx;
       const wz = minZ + v * sz;
       // nearest two sites
@@ -292,8 +483,8 @@ function floor(minX: number, maxX: number, minZ: number, maxZ: number): TextureS
         }
       }
       const site = sites[best]!;
-      const joint = (d2 - d1) * 0.5 + (fbm(u, v, 30, 24, 3, 7) - 0.5) * 0.025 - 0.012;
-      const flagSurf = smooth(0, 0.02, joint);
+      const joint = (d2 - d1) * 0.5 + (fbm(u, v, 30, 24, 3, 7) - 0.5) * 0.019 - 0.004;
+      const flagSurf = smooth(0, .007, joint);
       // Flags cover the working area and the path to the door; packed earth elsewhere.
       const n = fbm(u, v, 6, 5, 3, 41);
       const work = smooth(0.15, -0.15, Math.max(wx - 2.3, -2.75 - wx, wz - 0.75) + (n - 0.5) * 0.5);
@@ -301,14 +492,14 @@ function floor(minX: number, maxX: number, minZ: number, maxZ: number): TextureS
       const flagMask = Math.max(work, path) * flagSurf;
       const detail = fbm(u, v, 80, 64, 4, 13);
       const grit = vnoise(u * 600, v * 480, 600, 480, 2);
-      const fk = site.tint * (0.85 + 0.3 * detail);
+      const fk = site.tint * (.82 + .44 * detail + .12 * (grit - .5));
       const fc = site.tilt > 0.5 ? flagA : flagB;
       const ek = 0.75 + 0.45 * fbm(u, v, 40, 32, 4, 17) + 0.15 * (grit - 0.5);
       let r = mix(earth[0] * ek, fc[0] * fk, flagMask);
       let g = mix(earth[1] * ek, fc[1] * fk, flagMask);
       let b = mix(earth[2] * ek, fc[2] * fk, flagMask);
       // Straw flecks on the earth.
-      const straw = smooth(0.82, 0.9, vnoise(u * 260, v * 900, 260, 900, 23)) * (1 - flagMask) * 0.6;
+      const straw = smooth(0.82, 0.9, vnoise(u * 260, v * 900, 260, 900, 23)) * (1 - work) * (1 - path) * 0.4;
       r = mix(r, 0.62, straw);
       g = mix(g, 0.52, straw);
       b = mix(b, 0.3, straw);
@@ -327,8 +518,19 @@ function floor(minX: number, maxX: number, minZ: number, maxZ: number): TextureS
       out[0] = r;
       out[1] = g;
       out[2] = b;
-      out[3] = mix(0.94, 0.7 + 0.15 * detail, flagMask);
-      out[4] = flagMask * (0.012 + site.tilt * 0.004) + detail * 0.004 + grit * 0.002 * (1 - flagMask);
+      // Dust collects in joints, with loose cinders clustered near the fire.
+      const dust = (.026 + .16*smooth(.057,0,joint) + .094*ashAmt)
+        * smooth(.41,.72,detail + .35*(grit-.5));
+      const cinder = smooth(.84,.95,grit) * ashAmt * smooth(.83,.24,dh);
+      const splash = Math.hypot(wx - TUB.x, wz - TUB.z);
+      const damp = Math.max(water[y*W+x], smooth(.81,.3,splash)
+        * smooth(.48,.65,detail + .22*(grit-.5)));
+      for (let c = 0; c < 3; c++) {
+        const dirt = (.49 - c*.064) * (.47 + grit);
+        out[c] = mix(out[c], dirt, dust) * (1 - .55*cinder) * (1 - .37*damp);
+      }
+      out[3] = mix(.94, .46 + .25*detail + .22*dust - .43*damp, flagMask);
+      out[4] = flagMask * (0.012 + site.tilt * 0.004) + detail * 0.009 + grit * 0.002 * (1 - flagMask);
     },
     (W / sx) * 1.2,
   );
@@ -337,7 +539,7 @@ function floor(minX: number, maxX: number, minZ: number, maxZ: number): TextureS
 // ---------------------------------------------------------------- timber
 
 /** Metres along the grain (u) and across (v) covered by one tile. */
-export const TIMBER_TILE_M = { u: 1.6, v: 0.4 } as const;
+export const TIMBER_TILE_M = { u: 1.83, v: 0.48 } as const;
 
 function timber(): TextureSet {
   const W = 512;
@@ -402,6 +604,12 @@ function noiseSet(
         const d = vnoise(u * opts.freq * 3, v * opts.freq * 3, opts.freq * 3, opts.freq * 3, opts.seed + 5);
         hgt += Math.sin(d * Math.PI) * opts.dimple;
       }
+      if (name === 'iron') {
+        const scoring = smooth(.74, .91, vnoise(u*11,v*490,11,490,531));
+        const pits = smooth(.77,.95,fine) * smooth(.28,.65,n);
+        k *= 1 + .28 * scoring - .55 * pits + .27 * (fine-.5);
+        hgt -= .00065 * scoring + .0016 * pits;
+      }
       out[0] = c[0] * k;
       out[1] = c[1] * k;
       out[2] = c[2] * k;
@@ -437,6 +645,7 @@ function waterNormals(): DataTexture {
 
 export interface SmithyTextures {
   stone: TextureSet;
+  block: TextureSet;
   floor: TextureSet;
   timber: TextureSet;
   leather: TextureSet;
@@ -444,6 +653,8 @@ export interface SmithyTextures {
   hessian: TextureSet;
   ground: TextureSet;
   water: DataTexture;
+  valley?: Texture;
+  slate?: Texture;
 }
 
 let cache: SmithyTextures | null = null;
@@ -451,11 +662,14 @@ let cache: SmithyTextures | null = null;
 export function smithyTextures(room: { minX: number; maxX: number; minZ: number; maxZ: number }): SmithyTextures {
   if (cache) return cache;
   cache = {
-    stone: stoneWall(),
+    stone: fieldstone ?? stoneWall(),
+    valley,
+    slate,
+    block: basalt ?? noiseSet('roughBlock', 512, 0x938675, { freq: 6, contrast: .91, roughness: [.6, .98], bump: 360, wrinkle: .0015, seed: 279 }),
     floor: floor(room.minX, room.maxX, room.minZ, room.maxZ),
-    timber: timber(),
+    timber: smokedOak ?? timber(),
     leather: noiseSet('leather', 256, 0x6a4329, { freq: 6, contrast: 0.5, roughness: [0.55, 0.85], bump: 60, wrinkle: 0.004, seed: 401 }),
-    iron: noiseSet('iron', 256, 0xa6a4a0, { freq: 5, contrast: 0.6, roughness: [0.45, 0.85], bump: 40, dimple: 0.003, seed: 501 }),
+    iron: forgedIron ?? noiseSet('iron', 512, 0x96989c, { freq: 25, contrast: 0.45, roughness: [0.46, 0.78], bump: 115, dimple: 0.0006, seed: 501 }),
     hessian: noiseSet('hessian', 256, 0x8a7656, { freq: 32, contrast: 0.35, roughness: [0.85, 1.0], bump: 50, seed: 601, stretch: 1 }),
     ground: noiseSet('ground', 256, 0x4a4e34, { freq: 8, contrast: 0.7, roughness: [0.85, 1.0], bump: 30, seed: 701 }),
     water: waterNormals(),

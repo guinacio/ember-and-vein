@@ -4,7 +4,7 @@
 
 Ember & Vein is a first-person blacksmithing simulator built with TypeScript and Three.js. In a small workshop at dusk, you light the hearth, work the bellows, carry hot iron to the anvil and shape it one blow at a time. Turn the bar over and the marks you made are still there.
 
-**Playable today** — One workshop, one bar at a time, freehand forging, four assisted patterns and a quench tub. This is a desktop WebGL2 prototype. The wider journey from mining ore to building a workshop is in design.
+**Playable today** — One workshop, one bar at a time, freehand forging, four optional guides, shape editing and a quench tub. You decide when a piece is finished. This is a desktop WebGL2 prototype. The wider journey from mining ore to building a workshop is in design.
 
 ## Run locally
 
@@ -23,8 +23,8 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 2. Take a bar from the rack with `E`. Return to the hearth and press `E` to put it in the coals.
 3. Face the bellows. Press and release the left mouse button in a steady rhythm. Each downward stroke delivers a puff of air. Holding the button down leaves the handle at the bottom.
 4. When the bar glows orange, take it with `E` and set it on the anvil with `E`. The camera moves closer and the mouse now aims the hammer.
-5. Try a light hit, then a stronger one nearby. Watch the upper edge in the side view. Press `Q` twice to inspect the opposite face. If the bar cools, take it back to the hearth. Reheating preserves the shape.
-6. Take the bar to the tub and press `E` to quench. You can set the piece back on the rack or start over with `R`.
+5. Try a light hit, then a stronger one nearby. Watch the outline against the dashed centreline. Press `X` to flip the work. If the bar cools, take it back to the hearth. Reheating preserves the shape.
+6. Press `F` at the anvil when you like the result. You can also let a worked piece finish by cooling it in the tub. Take it with `E`, inspect with `I`, and display it on the rack or keep shaping it.
 
 ## Controls
 
@@ -34,6 +34,8 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 | E | Use the targeted station, take the bar or set it down |
 | Left mouse at the bellows | Press and release to pump |
 | R | Discard the current piece and put fresh stock on the rack |
+| I | Inspect any piece in hand. Move the mouse to rotate and press I or E to return |
+| F2 | Cycle Balanced, High and Performance graphics |
 | F3 | Toggle simulation and rendering diagnostics |
 | Esc | Pause and release the mouse |
 
@@ -43,17 +45,42 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 | Hold left mouse, then release | Build power and strike. A quick tap delivers 15 J in game |
 | 1 / 2 / 3 | Set the power limit to 30 / 60 / 90 J |
 | Q / wheel | Turn the bar a quarter turn / turn in either direction |
+| X | Flip the piece a half turn, including in cut preview |
 | Right mouse | Switch between the flat face and cross-peen |
 | P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand |
+| G | Switch the selected guide between centered assistance and outline only |
+| F | Apply or remove the finish on any shape while the hammer is idle |
+| H | Show or hide the decorative grip on a finished piece |
+| C | Enter or cancel the cut preview |
 | E | Lift the bar and leave the anvil view |
+
+### Editing the shape
+
+Press `C` at the anvil while the hammer is idle. The red overlay shows material that would come off. The small end view shows the retained cross-section in grey. The number keys temporarily select an edit instead of a power limit.
+
+| Key | Edit | Preview |
+| --- | --- | --- |
+| 1 | Bevel | Clips one corner of the cross-section from the cursor toward the end |
+| 2 | Slope | Removes a progressively deeper wedge from one side |
+| 3 | Trim | Shortens the piece at a section boundary, keeping at least 16 cm in the game |
+
+Move the mouse horizontally to set the start and vertically to change depth. Hold `Shift` for finer control. `Q` or the wheel rotates the view and the piece together. With a guide active, the preview compares current and projected fit. Left-click to apply, or right-click to cancel. Applying a cut is permanent for this piece. The game discards the offcut and preserves the retained material's heat and damage.
+
+These edits are a game abstraction available at any temperature. They affect the actual mesh and simulated volume. Hammering still conserves volume. The small end face stays finite so the mesh remains closed.
 
 ### Reading the work
 
-The coloured strip is a side view of the bar. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim. The numbers show the current or last blow, selected power limit and surface temperature at the aim point.
+The coloured strip is a side view of the bar. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim. The inset labelled **AT AIM** shows the rotated cross-section there. The numbers show the current or last blow, selected power limit and surface temperature at the aim point.
 
-**Freehand** starts with plain stock. The selected hammer face changes how broadly a hit spreads and how much the bar lengthens. The game recognizes a drawn taper near the end of the bar and acknowledges it after quenching.
+**Freehand** starts with plain stock. The selected hammer face changes how broadly a hit spreads and how much the bar lengthens. A hit on one face can move a section away from the dashed line, which marks the original axis of the bar.
 
-**Assisted patterns** add a brass target line. Each hit moves nearby hot sections toward a stylized shape. The fit score measures both width and thickness, so rotate the bar to inspect both. At 94% fit the game prompts you to quench. Switching patterns keeps your existing work. The result is a shaped blank. Handles and assembly are future work.
+**Optional guides** draw two brass lines around that axis. In **Assist**, a virtual die scales hot sections about their own centres. Straight stock stays centred and existing offsets survive. In **Outline only**, the same guide stays visible while the hammer behaves exactly as it does in freehand. Switch between the two with `G`. Cycling back to Freehand with `P` hides the guide and fit percentage.
+
+**Fit** compares the work with the selected guide. It checks the local width, thickness and end shape. The Knife guide also compares the visible facet on sections without custom cuts. “Matched here” means the section under the cursor closely follows the guide. “Outside pattern” marks the unscored end. Fit has no effect on completion. It does not measure craftsmanship or how well your piece serves your own design.
+
+**The Knife guide** gradually forms a faceted profile with a slightly swept end. Turn the piece to see the two outlines. The end is a tapered section with a small closed cap. The heat simulation uses its average area and perimeter. Applying the finish leaves the geometry as you made it.
+
+**Finished work** uses your actual mesh with a satin surface and optional wood and brass grip. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when cooled in the tub. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `R` discards the piece and resets its settings. There is no undo or persistent storage.
 
 ## Design direction
 
@@ -62,8 +89,14 @@ The goal is a workshop the player can learn by watching, listening and experimen
 - **Let the material remember.** Heat fades, scale builds up and a dent stays on the face that took the blow. Each action should leave evidence the next action can build on.
 - **Connect the workshop.** Airflow changes the fire. Cold stock draws heat from the coals. Hot iron casts light on nearby objects. The same simulation state should drive the mechanics, sound and image.
 - **Make cause and effect visible.** The ring of a hit, the colour of the bar and the response of the metal should help players judge their work. The side view and optional diagnostics make those relationships easier to learn.
-- **Keep freehand play central.** Patterns provide a guided way to explore shapes. The longer-term goal is to let grip, contact, temperature and impact determine what players can make.
-- **Keep the painterly workshop readable.** Cool dusk light, warm coals, worn materials and procedural sound give the room character. The player should still be able to see the edge of the work against the anvil.
+- **Let the player define success.** Every shape can be finished, including deliberately asymmetric work. Guides help players compare shapes and explore alternatives. The longer-term goal is to let grip, contact, temperature and impact determine what players can make.
+- **Keep the workshop readable.** Cool dusk light, warm coals, worn materials and procedural sound give the room character. The player should still be able to see the edge of the work against the anvil.
+
+### Grounded Dusk
+
+The [visual reference guide](./docs/reference/grounded-dusk/README.md) pairs the four target views with practical checks for lighting, materials and effects. The game uses local textures, procedural surface detail, a distant valley backdrop and simulation-driven fire and water.
+
+Press `F2` during play to cycle quality. Balanced starts with a 1600 × 900 pixel budget. High allows up to 2560 × 1440. Performance caps the budget at 1152 × 648 and disables bloom and screen-space contact shading. These limits preserve the window aspect ratio. A smaller display may look the same on High and Balanced. Use `F3` to check the current setting and frame rate.
 
 ### What the simulation models
 

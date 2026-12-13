@@ -17,7 +17,7 @@ import {
   DynamicDrawUsage,
 } from 'three';
 
-export type ParticleLook = 'streak' | 'puff';
+export type ParticleLook = 'streak' | 'puff' | 'flame';
 
 const vertexShader = /* glsl */ `
 attribute vec2 corner;
@@ -62,6 +62,19 @@ void main() {
 }
 `;
 
+const flameFrag = /* glsl */ `
+varying vec2 vUv;
+varying vec4 vColor;
+varying float vSeed;
+void main() {
+  float t = vUv.x * .5 + .5;
+  float curl = sin(8.0*t + 6.28*vSeed)*.28*t;
+  float edge = abs(vUv.y - curl) / max(.04, 1.-t);
+  float mask = (1. - smoothstep(.05, .98, edge)) * smoothstep(.0,.32,t) * (1.-t);
+  gl_FragColor = vec4(vColor.rgb * mix(vec3(1.),vec3(1.,.45,.1),t), vColor.a * mask);
+}
+`;
+
 const puffFrag = /* glsl */ `
 varying vec2 vUv;
 varying vec4 vColor;
@@ -69,7 +82,8 @@ varying float vSeed;
 void main() {
   float r = length(vUv);
   float wob = 0.12 * sin(atan(vUv.y, vUv.x) * 3.0 + vSeed * 30.0);
-  float a = smoothstep(1.0, 0.15, r + wob) * vColor.a;
+  float wisps = sin(vUv.x*14.0 + sin(vUv.y*4.0 + vSeed*6.28)*2.0);
+  float a = (1.0 - smoothstep(.05, 1., r + wob)) * vColor.a * (.76 + .24 * wisps);
   if (a < 0.003) discard;
   gl_FragColor = vec4(vColor.rgb, a);
 }
@@ -119,10 +133,10 @@ export class ParticlePool {
 
     const material = new ShaderMaterial({
       vertexShader,
-      fragmentShader: look === 'streak' ? streakFrag : puffFrag,
+      fragmentShader: look === 'flame' ? flameFrag : look === 'streak' ? streakFrag : puffFrag,
       transparent: true,
       depthWrite: false,
-      blending: look === 'streak' ? AdditiveBlending : NormalBlending,
+      blending: look === 'puff' ? NormalBlending : AdditiveBlending,
     });
     this.mesh = new Mesh(geometry, material);
     this.mesh.name = name;

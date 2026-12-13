@@ -21,6 +21,7 @@ import type { BilletAnchorId, CreateSmithy, FloorBox, Interactable, Interactable
 import { createSurfaceUniforms } from '../render';
 import { buildDoorLeaf, buildOutside, buildRoof, buildWalls, floorGeometry } from './architecture';
 import { buildBellows } from './bellows';
+import { quenchRipples } from './water';
 import { createEffects } from './effects';
 import { buildCoalBed, buildHearthMasonry, buildHood, createFireLights } from './hearth';
 import { boxUV, StaticBatch, trs } from './kit';
@@ -30,6 +31,7 @@ import { createMaterials, TILES, type SmithyMaterials } from './materials';
 import { addBlob, buildAnvil, buildDressing, buildRack, buildTub, createBlobMaterial, hammerParts, tongsParts, type ToolParts } from './props';
 import { mulberry32 } from './rng';
 import { smithyTextures } from './textures';
+import { createPatternTrim } from './patternTrim';
 
 export { ROOM, HEARTH, ANVIL, TUB, RACK, BELLOWS, BAR_POSES } from './layout';
 
@@ -148,10 +150,11 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
   scene.add(coals.mesh, water, bellows.group);
   const fire = createFireLights(scene);
   createDuskLights(scene);
-  buildOutside(scene, mats.ground, SUN_DIR, rng);
+  buildOutside(scene, mats.ground, SUN_DIR, textures.valley);
 
   const tubPose = pose('tub');
   const steamAt = tubPose.position.clone().addScaledVector(new Vector3(...BAR_POSES.tub.dir).normalize(), 0.09);
+  const ripples = quenchRipples(mats.water, steamAt.x - TUB.x, steamAt.z - TUB.z);
   const effects = createEffects(scene, { x: steamAt.x, y: TUB.waterY, z: steamAt.z });
 
   // ---- interactables
@@ -195,9 +198,11 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
     anvilCamera,
     hammer,
     tongs,
+    patternTrim: createPatternTrim(mats.oak),
     update(dtS: number, s: WorldVisualState) {
       const { color, power } = fire.update(dtS, s.timeS, s.fire01, s.bedK, s.airflow01);
-      forgeColor.copy(color).multiplyScalar(power * 0.6);
+      forgeColor.copy(color).multiplyScalar(Math.sqrt(power) * .55);
+      surface.uTimeS.value = s.timeS;
       surface.uForgeColor.value.copy(forgeColor);
       coals.uniforms.uBedK.value = s.bedK;
       coals.uniforms.uFire.value = s.fire01;
@@ -210,8 +215,13 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
         n.offset.x = (n.offset.x + dtS * (0.006 + 0.05 * s.boil01)) % 1;
         n.offset.y = (n.offset.y + dtS * (0.004 + 0.04 * s.boil01)) % 1;
       }
-      mats.water.normalScale.setScalar(0.2 + 0.8 * s.boil01);
+      mats.water.normalScale.setScalar(.06 + .22 * s.boil01);
+      ripples(s.timeS, s.boil01, power);
       scene.environmentIntensity = 1.1 + 0.3 * Math.min(1, power);
+    },
+    reflectBar(centreM, halfLengthM, intensity) {
+      const anchor = billetAnchors.anvil.position;
+      surface.uHotBar.value.set(anchor.x + centreM, anchor.z, halfLengthM, intensity);
     },
     burstSparks(at: Vector3, count: number, tempK: number) {
       effects.burstSparks(at, count, tempK);

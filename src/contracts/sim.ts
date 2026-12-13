@@ -19,6 +19,7 @@ export type SimCommand =
   /** Bellows delivery. 0 = still, ~0.7 = good steady rhythm, > 1 = over-pumping. */
   | { type: 'airflow'; flow01: number }
   | { type: 'placement'; placement: Placement }
+  | { type: 'cut'; geometry: BilletGeometrySummary; source: Uint8Array }
   | { type: 'strike'; strain: Float32Array; energyJ: number; geometry: BilletGeometrySummary };
 
 /** What the worker accepts: a SimCommand, or a clock control that the SimCore never sees. */
@@ -27,7 +28,7 @@ export type WorkerMessage = SimCommand | { type: 'pause'; paused: boolean };
 /** Per-station arrays have length BILLET.stations. Every snapshot owns fresh copies. */
 export interface SimSnapshot {
   tick: number;
-  /** Resets applied so far: tells a fresh bar's snapshot from an old one still in flight. */
+  /** Resets and cuts applied so far. Old snapshots can have different station indices. */
   generation: number;
   surfaceK: Float32Array;
   coreK: Float32Array;

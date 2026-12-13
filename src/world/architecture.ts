@@ -1,15 +1,14 @@
 /** Shell of the smithy: walls, floor, roof, doorway, window, and the dusk valley outside. */
 import {
   BackSide,
-  DoubleSide,
+  BoxGeometry,
+  Color,
   BufferAttribute,
   BufferGeometry,
-  Color,
   ExtrudeGeometry,
   Float32BufferAttribute,
   Matrix4,
   Mesh,
-  MeshBasicMaterial,
   Path,
   Shape,
   ShaderMaterial,
@@ -18,10 +17,11 @@ import {
   CircleGeometry,
   type MeshStandardMaterial,
   type Object3D,
+  type Texture,
 } from 'three';
-import { bevelBox, trs, type StaticBatch } from './kit';
+import { bevelBox, fieldstone, trs, type StaticBatch } from './kit';
 import { DOOR, ROOM, WINDOW } from './layout';
-import { range, type Rng } from './rng';
+import { mulberry32, range, type Rng } from './rng';
 
 const SLOPE = 0.5; // roof rise per metre
 const ROOF_TOP = 4.02; // top surface of the rafters at the ridge
@@ -54,10 +54,42 @@ export function basisAlong(a: Vector3, b: Vector3, roll = 0): Matrix4 {
   return m;
 }
 
+/** A few millimetres of runout and variable chamfers along hewn beams.
+ * Samples on each shared edge use the same local position to avoid splits.
+ */
+function hewnBeam(length: number, height: number, width: number, bevel: number, seed: number) {
+  const beam = new BoxGeometry(length, height, width, Math.ceil(length/.139), 3, 3);
+  const pos = beam.getAttribute('position');
+  const point = new Vector3();
+  const closest = new Vector3();
+  const halfH = height/2, halfW = width/2;
+  for (let i = 0; i < pos.count; i++) {
+    point.fromBufferAttribute(pos, i);
+    const x = point.x;
+    const chatter = Math.sin(seed + 7.7*x)*Math.cos(15.3*x + point.z*21 + point.y*14);
+    const r = bevel*(.78 + .38*chatter);
+    // Place the intermediate rings at the start of each bevel.
+    if (Math.abs(point.y) < halfH*.8) point.y = Math.sign(point.y)*(halfH - r);
+    if (Math.abs(point.z) < halfW*.8) point.z = Math.sign(point.z)*(halfW - r);
+    closest.set(x, Math.sign(point.y)*Math.min(Math.abs(point.y),halfH-r),
+      Math.sign(point.z)*Math.min(Math.abs(point.z),halfW-r));
+    point.sub(closest).setLength(r).add(closest);
+    point.y += .0016*chatter + .0025*Math.sin(3.8*x+seed);
+    point.z += .0014*Math.sin(9.4*x+seed);
+    pos.setXYZ(i,point.x,point.y,point.z);
+  }
+  beam.computeVertexNormals();
+  return beam;
+}
+
 /** A bevelled timber of cross-section w (local Z) x h (local Y) from a to b. */
 export function timber(batch: StaticBatch, key: string, a: Vector3, b: Vector3, w: number, h: number, opts: { tint?: number; r?: number; roll?: number } = {}): void {
   const len = a.distanceTo(b);
-  batch.add(key, bevelBox(len, h, w, opts.r ?? 0.012), basisAlong(a, b, opts.roll), { tint: opts.tint });
+  const bevel = opts.r ?? .012;
+  const beam = len > .58 && w >= .075 && h >= .075
+    ? hewnBeam(len, h, w, bevel, 13*a.x + 7*b.y + 21*a.z)
+    : bevelBox(len, h, w, bevel);
+  batch.add(key, beam, basisAlong(a, b, opts.roll), { tint: opts.tint });
 }
 
 const v3 = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -81,6 +113,54 @@ function rectShape(pts: [number, number][]): Shape {
   for (let i = 1; i < pts.length; i++) s.lineTo(pts[i]![0], pts[i]![1]);
   s.closePath();
   return s;
+}
+
+/** The recess is lined through the full thickness of the wall. */
+function buildWindow(batch: StaticBatch): void {
+  const { minX: inside, wallT } = ROOM;
+  const outside = inside - wallT;
+  const { minZ, maxZ, minY, maxY } = WINDOW;
+  const midZ = (minZ + maxZ) / 2;
+  const detail = mulberry32(8124);
+  const weatheredOak = new Color(.54, .65, .81);
+
+  // Three projecting flags. Keep the top clear of the wall's bevel.
+  const edges = [minZ - .115, minZ + .23, maxZ - .18, maxZ + .115];
+  for (let i = 1; i < edges.length; i++) {
+    const a = edges[i - 1], b = edges[i];
+    const slab = fieldstone(b-a-.002, .072, wallT+.133, detail, .77);
+    batch.add('hearthStone', slab, trs(inside-wallT/2+.023, minY-.032, (a+b)/2, 0, Math.PI/2), {
+      keepUV: true, tint: 0xc2bbaf,
+    });
+  }
+  // Stagger the joints across the depth of each jamb. The wall behind
+  // the stones remains visible only in the recessed mortar gaps.
+  for (const side of [-1, 1]) {
+    const edge = side < 0 ? minZ : maxZ;
+    const courses = [minY, minY+.159, minY+.363, minY+.54, maxY];
+    for (let row = 1; row < courses.length; row++) {
+      const y0 = courses[row-1], y1 = courses[row];
+      const split = outside + wallT * (row % 2 ? .38 : .62) + range(detail,-.022,.022);
+      for (const [a,b] of [[outside, split], [split, inside-.007]]) {
+        const depth = range(detail,.117,.176);
+        const z = edge + side * (depth/2 - range(detail,.008,.018));
+        const block = fieldstone(b-a-.003, y1-y0-.005, depth, detail, .57);
+        batch.add('hearthStone', block, trs((a+b)/2,(y0+y1)/2,z), {
+          keepUV: true, tint: 0xe2e1de, vary: .13, rng: detail,
+        });
+      }
+    }
+    // Recessed oak stops on the outside edge of the stonework.
+    batch.add('oak', bevelBox(maxY-minY,.047,.066,.005),
+      trs(outside+.031,(minY+maxY)/2,edge-side*.012,0,0,Math.PI/2),
+      { tint: weatheredOak, rng: detail });
+  }
+  for (const y of [minY-.002, maxY-.017]) {
+    batch.add('oak', bevelBox(maxZ-minZ,.048,.067,.005),
+      trs(outside+.031,y,midZ,0,Math.PI/2), { tint: weatheredOak, rng: detail });
+  }
+  const x = inside - wallT/2 + .04;
+  timber(batch, 'oak', v3(x,maxY+.062,minZ-.15), v3(x,maxY+.062,maxZ+.15), wallT+.10,.14, { tint: 0xdfd8d6 });
 }
 
 export function buildWalls(batch: StaticBatch, rng: Rng): void {
@@ -129,16 +209,17 @@ export function buildWalls(batch: StaticBatch, rng: Rng): void {
   };
   const left = gable(false);
   const hole = new Path();
-  hole.moveTo(WINDOW.minZ, WINDOW.minY);
-  hole.lineTo(WINDOW.minZ, WINDOW.maxY);
-  hole.lineTo(WINDOW.maxZ, WINDOW.maxY);
-  hole.lineTo(WINDOW.maxZ, WINDOW.minY);
+  // Leave a bed for the jambs, sill and lintel behind the finished opening.
+  hole.moveTo(WINDOW.minZ-.045, WINDOW.minY-.045);
+  hole.lineTo(WINDOW.minZ-.045, WINDOW.maxY+.035);
+  hole.lineTo(WINDOW.maxZ+.045, WINDOW.maxY+.035);
+  hole.lineTo(WINDOW.maxZ+.045, WINDOW.minY-.045);
   hole.closePath();
   left.holes.push(hole);
   batch.add('stone', extrudeWall(left, wallT), trs(ROOM.minX - 0.02, 0, 0, 0, -Math.PI / 2, 0));
   batch.add('stone', extrudeWall(gable(true), wallT), trs(outerX - 0.02, 0, 0, 0, -Math.PI / 2, 0));
 
-  // Quoins around the doorway (both faces) and the window: slightly proud dressed stones.
+  // Quoins around the doorway (both faces): slightly proud dressed stones.
   for (const face of [ROOM.maxZ - 0.012, ROOM.maxZ + wallT + 0.012]) {
     let y = 0;
     let k = 0;
@@ -157,9 +238,7 @@ export function buildWalls(batch: StaticBatch, rng: Rng): void {
   }
   // Threshold slab.
   batch.add('hearthStone', bevelBox(DOOR.maxX - DOOR.minX + 0.1, 0.08, wallT + 0.12, 0.02), trs((DOOR.minX + DOOR.maxX) / 2, -0.015, ROOM.maxZ + wallT / 2));
-  // Window sill and lintel.
-  batch.add('hearthStone', bevelBox(wallT + 0.14, 0.07, WINDOW.maxZ - WINDOW.minZ + 0.2, 0.015), trs(ROOM.minX - wallT / 2, WINDOW.minY - 0.03, (WINDOW.minZ + WINDOW.maxZ) / 2));
-  timber(batch, 'oak', v3(ROOM.minX + 0.04, WINDOW.maxY + 0.08, WINDOW.minZ - 0.15), v3(ROOM.minX + 0.04, WINDOW.maxY + 0.08, WINDOW.maxZ + 0.15), 0.1, 0.14);
+  buildWindow(batch);
   // Door lintel through the wall.
   for (const z of [ROOM.maxZ - 0.03, ROOM.maxZ + wallT + 0.03])
     timber(batch, 'oak', v3(DOOR.minX - 0.2, DOOR.topY + 0.09, z), v3(DOOR.maxX + 0.2, DOOR.topY + 0.09, z), 0.1, 0.18);
@@ -222,7 +301,7 @@ export function buildRoof(batch: StaticBatch, rng: Rng): void {
       const zEnd = broken ? s * 1.6 : s * eaveZ;
       const top = v3(x, roofY(0) - 0.06, 0);
       const end = v3(x, roofY(Math.abs(zEnd)) - 0.06, zEnd);
-      timber(batch, 'timber', top, end, 0.07, 0.12, { tint: 0x8a7a6a });
+      timber(batch, 'timber', top, end, 0.085, 0.145, { tint: 0xd9cfc6 });
     }
     // Boards and slates in panels along the slope.
     const strips = 12;
@@ -236,9 +315,9 @@ export function buildRoof(batch: StaticBatch, rng: Rng): void {
       for (let px = -3.6; px < 3.6 - 1e-3; px += panelW) {
         const xm = px + panelW / 2;
         if (inGap(xm, s, dm) || (inGap(xm, s, d0) && rng() < 0.6) || (inGap(xm, s, d1) && rng() < 0.4)) continue;
-        const width = d1 - d0 + 0.005;
+        const width = d1 - d0 + .005;
         // boards (seen from inside)
-        batch.add('timber', bevelBox(panelW, 0.025, width, 0), trs(xm, yc + 0.0125, zc, s * ALPHA, 0, 0), { tint: 0x7a6656, vary: 0.15 });
+        batch.add('timber', bevelBox(panelW, 0.025, width - .01, 0), trs(xm, yc + 0.0125, zc, s * ALPHA, 0, 0), { tint: 0x93887f, vary: 0.15 });
         // slates, each course lifted slightly at its lower edge
         batch.add('slate', bevelBox(panelW, 0.03, width + 0.04, 0), trs(xm, yc + 0.045, zc + s * 0.01, s * (ALPHA - 0.03), 0, 0), { vary: 0.12 });
       }
@@ -246,7 +325,7 @@ export function buildRoof(batch: StaticBatch, rng: Rng): void {
   }
   // Ridge beam, wall plates, tie beams, king posts and struts.
   timber(batch, 'oak', v3(-3.5, roofY(0) - 0.15, 0), v3(3.5, roofY(0) - 0.15, 0), 0.12, 0.18);
-  for (const s of [-1, 1]) timber(batch, 'oak', v3(-3.5, 2.535, s * 2.65), v3(3.5, 2.535, s * 2.65), 0.22, 0.07);
+  for (const s of [-1, 1]) timber(batch, 'oak', v3(-3.5, 2.535, s * 2.46), v3(3.5, 2.535, s * 2.46), 0.22, 0.09);
   for (const x of [-2.15, 0.35, 2.15]) {
     timber(batch, 'oak', v3(x, 2.6, -2.85), v3(x, 2.6, 2.85), 0.14, 0.17, { r: 0.018 });
     timber(batch, 'oak', v3(x, 2.68, 0), v3(x, roofY(0) - 0.22, 0), 0.12, 0.12);
@@ -280,8 +359,10 @@ export function buildDoorLeaf(batch: StaticBatch, rng: Rng): void {
 
 const skyVert = /* glsl */ `
 varying vec3 vDir;
+varying vec3 vSight;
 void main() {
   vDir = normalize(position);
+  vSight = position - cameraPosition;
   vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   gl_Position = p.xyww;
 }
@@ -289,7 +370,9 @@ void main() {
 
 const skyFrag = /* glsl */ `
 uniform vec3 uSunDir;
+uniform sampler2D uValley;
 varying vec3 vDir;
+varying vec3 vSight;
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float n21(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -302,7 +385,7 @@ void main() {
   float toward = max(dot(normalize(vec3(d.x, 0.0, d.z)), sunH), 0.0);
   vec3 zenith = vec3(0.010, 0.018, 0.045);
   vec3 indigo = vec3(0.035, 0.060, 0.125);
-  vec3 horizonCool = vec3(0.10, 0.11, 0.15);
+  vec3 horizonCool = vec3(.38,.47,.61);
   vec3 peach = vec3(0.62, 0.24, 0.10);
   vec3 col = mix(indigo, zenith, smoothstep(0.15, 0.85, h));
   vec3 hz = mix(horizonCool, peach, pow(toward, 3.0));
@@ -318,32 +401,92 @@ void main() {
   vec2 sp = d.xz / max(h, 0.05) * 60.0;
   float star = step(0.9975, h21(floor(sp))) * smoothstep(0.35, 0.8, h);
   col += vec3(0.5, 0.55, 0.7) * star;
-  col = mix(vec3(0.02, 0.022, 0.03), col, smoothstep(-0.08, 0.0, h));
+  #ifdef VALLEY
+  // The west window looks down the wooded valley. Keep the panorama
+  // fixed in direction, even when standing right against the sill.
+  vec3 view = normalize(vSight);
+  float t = (${ROOM.minX.toFixed(1)} - cameraPosition.x) / min(view.x,-.001);
+  vec2 opening = cameraPosition.zy + t*view.zy;
+  vec2 center = vec2(${(WINDOW.minZ+WINDOW.maxZ)/2},${(WINDOW.minY+WINDOW.maxY)/2});
+  vec2 halfSize = vec2(${(WINDOW.maxZ-WINDOW.minZ)/2},${(WINDOW.maxY-WINDOW.minY)/2});
+  vec3 hills;
+  if (view.x < 0. && all(lessThan(abs(opening-center),halfSize+.05))) {
+    float a = atan(view.z,-view.x);
+    float angle = a + .16;
+    // Fit the full valley across the range of oblique sightlines.
+    vec2 uv = vec2(.54 + .46*angle/sqrt(.087+angle*angle), .735 + 3.8*view.y);
+    hills = texture2D(uValley,uv).rgb;
+    hills *= vec3(.80,1.05,1.39);
+    hills += vec3(.015,.026,.045);
+    // Near wooded slopes occlude the bottom of the panorama. Sample
+    // progressively closer canopy as the player looks down over the sill.
+    float elevation = asin(view.y);
+    float tree = a*365. + n21(vec2(a*96.,0.));
+    float fir = 1.-abs(fract(tree)*2.-1.);
+    float crown = fir*(.001+.004*h21(vec2(floor(tree),1.))) + .005*n21(vec2(a*85.,0.));
+    float farSlope = -.039+.027*sin(9.*a+1.16)+crown*.72;
+    vec3 ridge = texture2D(uValley,vec2(.82+a*.53,.37+1.5*elevation)).rgb;
+    hills = mix(hills,ridge*.79+vec3(.042,.077,.13),smoothstep(-.0006,.0006,farSlope-elevation));
+    float drop = -.058-.021*sin(a*8.+1.61)+crown-elevation;
+    vec3 forest = texture2D(uValley,vec2(.315-.73*a,.31+1.8*(elevation+.052))).rgb;
+    forest = forest*vec3(1.18,1.11,1.06) + vec3(.008,.016,.029);
+    hills = mix(hills,forest,smoothstep(-.0007,.0007,drop));
+    float slope = -.163-.028*sin(6.*a+1.) + 1.5*crown-elevation;
+    vec3 trees = texture2D(uValley,vec2(.245+.178*a,.265+.46*(elevation+.167))).rgb;
+    hills = mix(hills,trees*vec3(.99,1.13,1.26)+vec3(.004,.008,.016),smoothstep(-.007,.012,slope));
+  } else {
+    vec2 uv = vec2(atan(d.z, -d.x) * (2.0/3.14159265) + .74, .672 + h*3.8);
+    hills = texture2D(uValley,uv).rgb;
+  }
+  col = mix(hills * .81, col, smoothstep(.04,.16,h));
+  #else
+  // Receding ridges below the smithy. Angular coordinates keep the skyline
+  // distant as the player crosses the room. Fine peaks suggest conifer crowns.
+  float angle = atan(d.z, d.x);
+  for (int layer = 0; layer < 4; layer++) {
+    float k = float(layer);
+    float a = angle + k * 9.0;
+    float ridge = .015 - k * .047 + .027*sin(6.0*a) + .014*sin(13.0*a);
+    ridge += (n21(vec2(a*41.,k))-.5)*.012;
+    float trees = a * (370. - 80.*k);
+    float crown = (1. - abs(fract(trees)*2.-1.)) * h21(vec2(floor(trees),k));
+    ridge += crown * (.003 + .005*k);
+    float canopy = n21(vec2(trees, h*82.))*.55 + n21(vec2(a*38., h*27.))*.45;
+    vec3 tint = mix(vec3(.115,.181,.257),vec3(.018,.033,.046),k/3.);
+    tint += vec3(.032,.035,.023) * canopy * k;
+    col = mix(col,tint,smoothstep(-.001,.001,ridge-h));
+  }
+  #endif
   gl_FragColor = vec4(col, 1.0);
 }
 `;
 
-export function buildOutside(parent: Object3D, ground: MeshStandardMaterial, sunDir: Vector3, rng: Rng): void {
+export function buildOutside(parent: Object3D, ground: MeshStandardMaterial, sunDir: Vector3, valley?: Texture): void {
   const sky = new Mesh(
     new SphereGeometry(450, 32, 16),
     new ShaderMaterial({
       vertexShader: skyVert,
       fragmentShader: skyFrag,
-      uniforms: { uSunDir: { value: sunDir.clone().normalize() } },
+      defines: valley ? { VALLEY: 1 } : {},
+      uniforms: { uValley: { value: valley }, uSunDir: { value: sunDir.clone().normalize() } },
       side: BackSide,
       depthWrite: false,
     }),
   );
   sky.name = 'sky';
-  sky.renderOrder = -10;
+  sky.renderOrder = 10;
   sky.frustumCulled = false;
   parent.add(sky);
 
-  const g = new CircleGeometry(300, 48);
+  const g = new CircleGeometry(7, 48);
   g.rotateX(-Math.PI / 2);
   const uv = g.getAttribute('uv') as BufferAttribute;
   const pos = g.getAttribute('position') as BufferAttribute;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 4, pos.getZ(i) / 4);
+  for (let i = 0; i < uv.count; i++) {
+    // The clearing ends at the drop just beyond the west wall.
+    pos.setX(i, Math.max(ROOM.minX - ROOM.wallT - .04, pos.getX(i)));
+    uv.setXY(i, pos.getX(i) / 4, pos.getZ(i) / 4);
+  }
   const colors = new Float32Array(pos.count * 3).fill(1);
   g.setAttribute('color', new BufferAttribute(colors, 3));
   const groundMesh = new Mesh(g, ground);
@@ -352,48 +495,4 @@ export function buildOutside(parent: Object3D, ground: MeshStandardMaterial, sun
   groundMesh.receiveShadow = true;
   groundMesh.name = 'ground';
   parent.add(groundMesh);
-
-  // Two ridges of mountains; the far one paler with distance.
-  const ridge = (radius: number, height: number, color: number, seed: number): Mesh => {
-    const seg = 160;
-    const p: number[] = [];
-    const idx: number[] = [];
-    const ph = [rng() * 6, rng() * 6, rng() * 6, rng() * 6];
-    for (let i = 0; i <= seg; i++) {
-      const a = (i / seg) * Math.PI * 2;
-      const n =
-        0.55 * Math.sin(a * 3 + ph[0]! + seed) +
-        0.3 * Math.sin(a * 7 + ph[1]!) +
-        0.18 * Math.sin(a * 13 + ph[2]!) +
-        0.08 * Math.sin(a * 29 + ph[3]!);
-      const hgt = height * (0.55 + 0.45 * n);
-      const x = Math.cos(a) * radius;
-      const z = Math.sin(a) * radius;
-      p.push(x, -4, z, x, Math.max(2, hgt), z);
-    }
-    for (let i = 0; i < seg; i++) {
-      const a = i * 2;
-      idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-    }
-    const geo = new BufferGeometry();
-    geo.setAttribute('position', new Float32BufferAttribute(p, 3));
-    geo.setIndex(idx);
-    const mat = new MeshBasicMaterial({ color: new Color(color), side: DoubleSide, fog: false, depthWrite: false });
-    // Pin to the far plane like the sky so the camera's far distance never clips the ridges.
-    mat.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <project_vertex>',
-        '#include <project_vertex>\ngl_Position.z = gl_Position.w;',
-      );
-    };
-    const m = new Mesh(geo, mat);
-    m.frustumCulled = false;
-    m.renderOrder = -9;
-    return m;
-  };
-  const far = ridge(380, 70, 0x2c3a52, 1);
-  const near = ridge(200, 30, 0x161c28, 2);
-  far.name = 'ridge:far';
-  near.name = 'ridge:near';
-  parent.add(far, near);
 }

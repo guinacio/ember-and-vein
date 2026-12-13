@@ -28,6 +28,7 @@ export interface BilletUniforms {
   uBlackbodyLUT: IUniform;
   uTime: IUniform<number>;
   uEmissiveGain: IUniform<number>;
+  uFinished: IUniform<number>;
 }
 
 export function createBilletMaterial(): { material: MeshStandardMaterial; uniforms: BilletUniforms } {
@@ -40,6 +41,7 @@ export function createBilletMaterial(): { material: MeshStandardMaterial; unifor
     uBlackbodyLUT: { value: createBlackbodyLUT() },
     uTime: { value: 0 },
     uEmissiveGain: { value: EMISSIVE_GAIN },
+    uFinished: { value: 0 },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -50,6 +52,10 @@ export function createBilletMaterial(): { material: MeshStandardMaterial; unifor
 attribute float aTempK;
 attribute float aScale;
 attribute float aDamage;
+attribute float aCut;
+attribute float aFresh;
+varying float vFresh;
+varying float vCut;
 varying float vTempK;
 varying float vScale;
 varying float vDamage;
@@ -59,6 +65,8 @@ varying vec3 vBilletPos;`,
         '#include <begin_vertex>',
         `#include <begin_vertex>
 vTempK = aTempK;
+vCut = aCut;
+vFresh = aFresh;
 vScale = aScale;
 vDamage = aDamage;
 vBilletPos = position;`,
@@ -70,6 +78,9 @@ vBilletPos = position;`,
 uniform sampler2D uBlackbodyLUT;
 uniform float uTime;
 uniform float uEmissiveGain;
+uniform float uFinished;
+varying float vFresh;
+varying float vCut;
 varying float vTempK;
 varying float vScale;
 varying float vDamage;
@@ -94,22 +105,28 @@ float fissure = vDamage * (1.0 - smoothstep(0.02, 0.09, cellD.y - cellD.x));
 float grain = ev_vnoise(vBilletPos * 900.0);
 // Cold look: dark blue-black scale over grey bare steel, dull where damaged.
 // Kept dark and a little blue: bright metal picks up the firelight and reads as heat.
-vec3 bareSteel = vec3(0.135, 0.145, 0.16) * mix(0.85, 1.1, flake);
+vec3 bareSteel = vec3(0.085, 0.092, 0.105) * mix(0.85, 1.1, flake);
 vec3 scaleCol = vec3(0.022, 0.022, 0.026) * mix(0.7, 1.3, cellA.z);
 diffuseColor.rgb = mix(bareSteel, scaleCol, scaleCover);
+// The reward finish follows the actual surface, including remaining dents.
+float brushing = ev_vnoise(vBilletPos * vec3(29.,1540.,1540.));
+vec3 satin = vec3(.46,.51,.57) * (.78 + .13*flake + .22*brushing);
+float exposed = max(uFinished, vFresh * (1. - smoothstep(600.,950.,vTempK)));
+diffuseColor.rgb = mix(diffuseColor.rgb, satin, exposed);
 diffuseColor.rgb *= 1.0 - 0.85 * fissure;
 diffuseColor.rgb *= 1.0 - 0.35 * vDamage * grain;
-float evHeight = scaleCover * 0.6 + flake * 0.15 - fissure;`,
+float evHeight = mix(scaleCover * 0.6 + flake * 0.15, .025*brushing + .035*flake, exposed) - fissure;`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-roughnessFactor = mix(0.29 + grain * 0.12, 0.78, scaleCover) + 0.15 * fissure + 0.1 * vDamage;`,
+roughnessFactor = mix(0.54 + grain * 0.13, 0.78, scaleCover) + 0.15 * fissure + 0.1 * vDamage;
+roughnessFactor = mix(roughnessFactor, .32+.10*grain, exposed);`,
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-metalnessFactor = mix(0.86, 0.2, scaleCover) * (1.0 - 0.5 * fissure);`,
+metalnessFactor = mix(mix(0.86, 0.2, scaleCover), .64, exposed) * (1.0 - 0.5 * fissure);`,
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -121,18 +138,27 @@ normal = ev_bump(-vViewPosition, normal, evHeight, 0.0004);`,
         `#include <emissivemap_fragment>
 {
   vec3 glow = blackbody(vTempK);
+  // Cooler oxide flakes interrupt the bright surface without changing its heat hue.
+  float oxide = smoothstep(.61,.82,flake) * smoothstep(.06,.24,plateEdge);
+  glow *= 1.0 - .36 * oxide;
   // The crust glows dimmer than the steel beneath, so the cracks read as bright veins.
   float plateAtten = mix(0.45, 0.95, smoothstep(0.0, 0.7, crack + (1.0 - vScale)));
   float atten = mix(1.0, plateAtten, vScale);
-  atten *= 1.0 - 0.75 * fissure;
+  atten *= 1.0 - 0.52 * fissure;
   // Overheated steel throws a sparkle of white points as it burns.
   float burnHeat = smoothstep(${(TEMP_K.lemon - 30).toFixed(1)}, ${TEMP_K.white.toFixed(1)}, vTempK) * vDamage;
   float sparkle = step(0.985, ev_hash13(floor(vBilletPos * 600.0) + floor(uTime * 14.0)));
   totalEmissiveRadiance += glow * atten * uEmissiveGain + burnHeat * sparkle * vec3(6.0, 5.0, 3.5);
 }`,
       );
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float edge = max(.00006, fwidth(vCut));
+      float mask = smoothstep(-edge,edge,vCut);
+      outgoingLight = mix(outgoingLight, vec3(.84,.065,.027) + .13*outgoingLight, mask*.87);
+      outgoingLight += vec3(1.,.63,.18)*(1.-smoothstep(.0,edge*1.25,abs(vCut)));
+      #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => 'ev-billet-v1';
+  material.customProgramCacheKey = () => 'ev-billet-v2';
   return { material, uniforms };
 }
 
@@ -149,6 +175,10 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
   geometry.setAttribute('aTempK', temp);
   geometry.setAttribute('aScale', scale);
   geometry.setAttribute('aDamage', damage);
+  const cut = new BufferAttribute(new Float32Array(vertexCount).fill(-1), 1).setUsage(DynamicDrawUsage);
+  geometry.setAttribute('aCut', cut);
+  const fresh = new BufferAttribute(buffers.fresh, 1).setUsage(DynamicDrawUsage);
+  geometry.setAttribute('aFresh', fresh);
   geometry.setIndex(new BufferAttribute(buffers.indices, 1));
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
@@ -166,10 +196,26 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
   const tempArr = temp.array as Float32Array;
   const scaleArr = scale.array as Float32Array;
   const damageArr = damage.array as Float32Array;
+  let previousPlanes: Float32Array | null = null;
 
   return {
     mesh,
+    previewCut(planes) {
+      if (previousPlanes === planes) return;
+      previousPlanes = planes;
+      if (!planes) cut.array.fill(-1);
+      else for (let i = 0; i < vertexCount; i++) {
+        const k = station[i] * 4;
+        cut.setX(i, planes[k]*position.getX(i) + planes[k+1]*position.getY(i)
+          + planes[k+2]*position.getZ(i) + planes[k+3]);
+      }
+      cut.needsUpdate = true;
+    },
+    setFinished(finished) {
+      uniforms.uFinished.value = finished ? 1 : 0;
+    },
     markGeometryChanged() {
+      fresh.needsUpdate = true;
       position.needsUpdate = true;
       normal.needsUpdate = true;
       geometry.computeBoundingBox();

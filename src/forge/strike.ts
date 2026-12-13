@@ -7,11 +7,12 @@
  * nears its maximum length). The map has
  * determinant exp(-a e), so area * ds (station volume) is conserved exactly, and a linear map keeps
  * a convex outline convex with the same orientation. A separate translation pins the
- * lower surface to its pre-impact height without changing the area or strain.
+ * lower surface to its pre-impact height in freehand mode. The optional pattern
+ * die works about the local centre and does not apply this translation.
  */
 import type { BilletMaterialState, BilletShape, StrikeInput, StrikeResult } from '../contracts/billet';
 import { TEMP_K } from '../contracts/constants';
-import { N, R, at, minWidth, recentre, sectionArea, stationCentres } from './shape';
+import { N, R, at, meanArea, minWidth, recentre, stationCentres } from './shape';
 import { press } from './patterns';
 import { FLOW, HAMMERS, STRIKE } from './tuning';
 
@@ -126,7 +127,9 @@ export function applyStrike(
   // usable blow energy, so smaller (thinner) and hotter sections take more strain.
   let resistance = 0;
   for (let i = 0; i < N; i++) {
-    const dx = centres[i]! - x0;
+    // The final tapered slab can span more than a hammer footprint.
+    const dx = i === N-1 && shape.endScale !== undefined
+      ? Math.max(0, length - shape.ds[i] - x0) : centres[i]! - x0;
     if (Math.abs(dx) > cutoff) {
       weights[i] = 0;
       continue;
@@ -135,7 +138,7 @@ export function applyStrike(
     weights[i] = w;
     const tEff = (1 - FLOW.coreWeight) * state.surfaceK[i]! + FLOW.coreWeight * state.coreK[i]!;
     const sigma = flowStressPa(tEff, state.workHardening[i]!, carbonPct);
-    resistance += sigma * sectionArea(shape.section, i) * shape.ds[i]! * w;
+    resistance += sigma * meanArea(shape, i) * shape.ds[i]! * w;
   }
   if (!(energy > 0) || !(resistance > 0)) return { strain, peakStrain: 0, cold, tempAtHitK };
   const e0 = (STRIKE.efficiency * energy) / resistance;
@@ -153,7 +156,7 @@ export function applyStrike(
     const room = Math.max(0, Math.log(STRIKE.maxStationM / shape.ds[i]!));
     const share = Math.min(a, room / e);
     const support = underside(shape.section, i, nu, nv);
-    const volume = sectionArea(shape.section, i) * shape.ds[i]!;
+    const volume = meanArea(shape, i) * shape.ds[i]!;
     if (strike.pattern) {
       if (cold || state.surfaceK[i]! < TEMP_K.plasticFloor) continue;
       e = press(shape, strike.pattern, i, e);
@@ -163,14 +166,17 @@ export function applyStrike(
     }
     if (!(e > 1e-9)) continue;
     recentre(shape.section, i);
-    // Keep the support point fixed along the blow axis. Lateral spread stays
-    // centred on the displaced material, including after a turn of the bar.
-    const shift = support - underside(shape.section, i, nu, nv);
-    shape.offset[2 * i]! += shift * nu;
-    shape.offset[2 * i + 1]! += shift * nv;
+    // The assisted die already scales around the section centroid. Pinning its
+    // underside as well would bend straight stock and bias it toward one face.
+    // Keep any prior freehand displacement when the player enables assistance.
+    if (!strike.pattern) {
+      const shift = support - underside(shape.section, i, nu, nv);
+      shape.offset[2 * i]! += shift * nu;
+      shape.offset[2 * i + 1]! += shift * nv;
+    }
     // ds *= exp(a e) analytically; dividing the stored volume by the stored area instead keeps
     // float32 rounding from drifting the volume over many blows.
-    shape.ds[i] = volume / sectionArea(shape.section, i);
+    shape.ds[i] = volume / meanArea(shape, i);
     strain[i] = e;
     if (strain[i]! > peak) peak = strain[i]!;
   }

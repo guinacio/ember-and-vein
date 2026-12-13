@@ -16,8 +16,14 @@ interface State {
   aimM: number;
   swing: string;
   charge01: number;
-  drawn: boolean;
+  worked: boolean;
+  assisted: boolean;
+  grip: boolean;
+  quarterTurns: number;
   finished: boolean;
+  cutMode?: string;
+  cutVolumeM3?: number;
+  inspecting: boolean;
   fps: number;
   drawCalls: number;
   triangles: number;
@@ -34,7 +40,7 @@ const state = (page: Page) => page.evaluate(() => (window as unknown as { __ev: 
 async function face(page: Page, id: Station) {
   const ok = await page.evaluate((station) => (window as unknown as { __ev: Hook }).__ev.standAt(station), id);
   expect(ok, `can stand within reach of the ${id}`).toBe(true);
-  await page.waitForTimeout(150);
+  await expect.poll(async () => (await state(page)).target, { message: `aim settles on ${id}` }).toBe(id);
 }
 
 async function use(page: Page, id: Station, expected: Partial<State>) {
@@ -73,7 +79,16 @@ test('cold hearth to glowing taper', async ({ page }, info) => {
   page.on('console', (message) => {
     if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
   });
-  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  const shot = async (name: string) => {
+    await page.screenshot({ path: info.outputPath(`${name}.png`) });
+    // Match the four concept views without changing the camera or game state.
+    if (['1-spawn', '4-carrying', '5-anvil', '8-quench'].includes(name)) {
+      await page.screenshot({
+        path: info.outputPath(`${name}-clean.png`),
+        style: '#hud { visibility: hidden !important; }',
+      });
+    }
+  };
 
   await page.goto('/');
   await page.waitForFunction(() => '__ev' in window);
@@ -129,14 +144,141 @@ test('cold hearth to glowing taper', async ({ page }, info) => {
   await page.waitForTimeout(500);
   await shot('8-quench');
   await expect.poll(async () => (await state(page)).tipK, { timeout: 20_000 }).toBeLessThan(450);
+  await expect.poll(async () => (await state(page)).finished, { timeout: 20_000 }).toBe(true);
 
   await page.keyboard.press('r', { delay: 60 });
   await expect.poll(() => state(page)).toMatchObject({ location: 'rack', lengthM: stock.lengthM });
 
   const end = await state(page);
-  console.log(`fps ${end.fps.toFixed(0)}, draw calls ${end.drawCalls}, triangles ${end.triangles}, drawn ${forged.drawn}`);
+  console.log(`fps ${end.fps.toFixed(0)}, draw calls ${end.drawCalls}, triangles ${end.triangles}, worked ${forged.worked}`);
   expect(end.drawCalls, 'the whole frame is counted').toBeGreaterThan(20);
   expect(end.drawCalls).toBeLessThanOrEqual(220);
+  expect(errors).toEqual([]);
+});
+
+test('previews, cancels and commits edits on the actual workpiece', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.goto('/');
+  await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
+  await page.mouse.click(800, 450);
+  await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());
+  await use(page, 'rack', { location: 'held' });
+  await use(page, 'anvil', { location: 'anvil' });
+  const original = await state(page);
+  const panel = page.locator('.ev-anvil');
+  const key = (name: string) => page.keyboard.press(name, { delay: 65 });
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(name + '.png') });
+  await key('c');
+  await expect(panel).toContainText('Bevel');
+  await page.mouse.move(620,375,{steps:6});
+  await expect(panel).toContainText(/7[23]% depth/);
+  await shot('bevel-preview');
+  await page.mouse.click(620,375,{button:'right'});
+  await expect(panel).toContainText('Freehand');
+  expect((await state(page)).volumeM3).toBe(original.volumeM3);
+  for (const [mode, digit, x, y] of [['Bevel','1',620,300],['Slope','2',750,175],['Trim','3',730,175]] as const) {
+    const before = await state(page);
+    await key('c');
+    await expect(panel).toContainText('Cut');
+    await key(digit);
+    await page.mouse.move(x,y,{steps:6});
+    await expect.poll(async () => (await state(page)).cutMode).toBe(mode);
+    await expect(panel).toContainText('cm³');
+    await shot(mode + '-plan');
+    const preview = await state(page);
+    expect(preview.volumeM3).toBe(before.volumeM3);
+    expect(preview.cutVolumeM3).toBeGreaterThan(0);
+    await page.mouse.click(x,y);
+    await expect(panel).toContainText('Freehand');
+    const after = await state(page);
+    expect(after.volumeM3).toBeCloseTo(before.volumeM3 - preview.cutVolumeM3!, 10);
+    if (mode === 'Trim') expect(after.lengthM).toBeLessThan(before.lengthM);
+    else expect(after.lengthM).toBe(before.lengthM);
+    expect(after.swing).toBe('ready');
+    await shot(mode + '-applied');
+  }
+  await key('e');
+  await key('i');
+  await expect.poll(async () => (await state(page)).inspecting).toBe(true);
+  await key('r');
+  await expect.poll(() => state(page)).toMatchObject({
+    location:'rack', inspecting:false, volumeM3:original.volumeM3, lengthM:original.lengthM,
+  });
+  expect(errors).toEqual([]);
+});
+
+test('finish belongs to the work across guide changes, edits and reheating', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
+  await page.mouse.click(800, 450);
+  await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());
+  await use(page, 'hearth', { lit: true });
+  await use(page, 'rack', { location: 'held' });
+  await use(page, 'anvil', { location: 'anvil' });
+  const panel = page.locator('.ev-anvil');
+  const key = (name: string) => page.keyboard.press(name, { delay: 80 });
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(name + '.png') });
+  const initial = await state(page);
+
+  await key('c');
+  await key('2');
+  await page.mouse.move(630, 340, {steps: 8});
+  await expect(panel).toContainText('cm³');
+  await page.mouse.click(630, 340);
+  await expect(panel).toContainText('Freehand');
+  const custom = await state(page);
+  expect(custom.volumeM3).toBeLessThan(initial.volumeM3);
+  expect(custom.worked).toBe(true);
+  await key('f');
+  await expect(panel).toContainText('Finished');
+  await page.waitForTimeout(450);
+  await shot('custom-finished');
+  await key('p');
+  await expect(panel).toContainText('Assist');
+  await key('g');
+  await expect(panel).toContainText('Outline only');
+  await key('x');
+  await expect.poll(() => state(page)).toMatchObject({ finished:true, grip:true, assisted:false, quarterTurns:2 });
+  await page.waitForTimeout(500);
+  await shot('outline');
+  await key('c');
+  await key('2');
+  await expect(panel).toContainText(/fit \d+% → \d+%/);
+  const forecast = (await panel.innerText()).match(/→ (\d+%)/)![1];
+  await shot('forecast');
+  await page.mouse.click(630,340);
+  await expect(panel).toContainText(forecast + ' fit');
+  await expect(panel).toContainText('Finished');
+  const edited = await state(page);
+  expect(edited.volumeM3).toBeLessThan(custom.volumeM3);
+  expect(edited.grip).toBe(true);
+  await shot('preserved-grip');
+  await key('h');
+  await expect.poll(() => state(page)).toMatchObject({ finished:true, grip:false });
+  await page.waitForTimeout(400);
+  await shot('guide-finished');
+  for (let i = 0; i < 4; i++) await key('p');
+  await expect(panel).toContainText('Freehand');
+  await expect(panel).toContainText('Finished');
+  await key('e');
+  await key('i');
+  await expect(page.locator('.ev-result')).toContainText('Satin metal');
+  await shot('freehand-inspect');
+  await key('i');
+  await use(page, 'hearth', { location:'hearth', finished:true });
+  await use(page, 'hearth', { location:'held', finished:true });
+  await use(page, 'anvil', { location:'anvil', finished:true, grip:false });
+  await key('f');
+  await expect.poll(() => state(page)).toMatchObject({ finished:false, volumeM3:edited.volumeM3 });
+  await key('f');
+  await key('h');
+  await expect.poll(() => state(page)).toMatchObject({ finished:true, grip:true });
+  await key('r');
+  await expect.poll(() => state(page)).toMatchObject({ location:'rack', finished:false, worked:false, volumeM3:initial.volumeM3 });
   expect(errors).toEqual([]);
 });
 
@@ -158,4 +300,10 @@ test('pattern selection and repeatable light blow', async ({ page }, info) => {
   await expect(panel).toContainText('30 / 30 J');
   await expect(panel).toContainText('Too cold');
   await page.screenshot({ path: info.outputPath('pattern.png') });
+  await page.keyboard.press('F3');
+  for (const [quality, width] of [['High', 1600], ['Performance', 1152], ['Balanced', 1600]] as const) {
+    await page.keyboard.press('F2');
+    await expect(page.locator('.ev-debug')).toContainText(quality);
+    await expect(page.locator('#view')).toHaveJSProperty('width', width);
+  }
 });

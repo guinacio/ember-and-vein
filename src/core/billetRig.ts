@@ -6,6 +6,7 @@ import type { SimSnapshot } from '../contracts/sim';
 import type { SmithyWorld } from '../contracts/world';
 import type { BilletLocation } from '../game/session';
 import { forge } from '../forge';
+import { sectionCentre, sectionScale } from '../forge/shape';
 import { createBilletView } from '../render';
 
 /** Camera-space pose of a bar carried in the left hand. */
@@ -23,7 +24,7 @@ export function createBilletRig(world: SmithyWorld) {
   const view = createBilletView(buffers);
   const root = new THREE.Group();
   const roll = new THREE.Group();
-  roll.add(view.mesh, world.tongs);
+  roll.add(view.mesh, world.tongs, world.patternTrim);
   root.add(roll);
   // Approximate the glowing surface by a light at its radiance-weighted centre.
   const spill = new THREE.PointLight(0xff5720, 0, 1.65, 2);
@@ -31,22 +32,24 @@ export function createBilletRig(world: SmithyWorld) {
   root.add(spill);
   world.scene.add(root);
 
+  let onAnvil = false;
+  const inspectTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), .14);
   const changed = () => {
     forge.writeMesh(shape, buffers);
     view.markGeometryChanged();
   };
 
   /** Extent of one station along the rolled "up" axis: y = v cos(roll) - u sin(roll). */
-  const extent = (station: number, rollRad: number) => {
-    const u = shape.offset[2 * station]!;
-    const v = shape.offset[2 * station + 1]!;
+  const extent = (station: number, rollRad: number, scale = 1) => {
+    const u = sectionCentre(shape, station, 0, scale);
+    const v = sectionCentre(shape, station, 1, scale);
     const cos = Math.cos(rollRad);
     const sin = Math.sin(rollRad);
     let min = Infinity;
     let max = -Infinity;
     for (let j = 0; j < BILLET.radial; j++) {
       const k = (station * BILLET.radial + j) * 2;
-      const y = (shape.section[k + 1]! + v) * cos - (shape.section[k]! + u) * sin;
+      const y = (shape.section[k + 1]! * scale + v) * cos - (shape.section[k]! * scale + u) * sin;
       min = Math.min(min, y);
       max = Math.max(max, y);
     }
@@ -66,13 +69,21 @@ export function createBilletRig(world: SmithyWorld) {
     stationAt,
     extent,
     mesh: view.mesh,
+    previewCut: view.previewCut,
+    replaceShape(next: BilletShape) {
+      shape = next;
+      changed();
+    },
     shape: () => shape,
     summary: () => forge.summarize(shape),
     lengthM: () => forge.lengthM(shape),
     volumeM3: () => forge.volumeM3(shape),
 
     reset() {
+      world.patternTrim.visible = false;
+      view.setFinished(false);
       spill.intensity = 0;
+      world.reflectBar(0, 0, 0);
       shape = forge.createStock(STOCK);
       changed();
       // The old bar's glow must not carry over while the worker catches up.
@@ -89,25 +100,50 @@ export function createBilletRig(world: SmithyWorld) {
     /** World point on top of the bar, for the hammer to land on. Assumes it is on the anvil. */
     surfacePoint(atM: number, rollRad: number, target: THREE.Vector3): THREE.Vector3 {
       root.updateMatrixWorld();
-      const { max, lateral } = extent(stationAt(atM), rollRad);
+      const { max, lateral } = extent(stationAt(atM), rollRad, sectionScale(shape, forge.lengthM(shape) - atM));
       return root.localToWorld(target.set(atM, max, lateral));
     },
 
-    place(location: BilletLocation, camera: THREE.Camera, rollRad: number) {
-      roll.rotation.x = rollRad;
-      world.tongs.visible = location !== 'rack';
+    place(location: BilletLocation, camera: THREE.PerspectiveCamera, rollRad: number,
+      completed = false, inspectRoll: number | null = null, grip = true) {
+      if (onAnvil && location !== 'anvil') world.reflectBar(0, 0, 0);
+      onAnvil = location === 'anvil';
+      const display = completed && (location === 'held' || location === 'rack' || onAnvil);
+      world.patternTrim.visible = display && grip;
+      // Leave the work visible even when the player has trimmed the bar short.
+      if (world.patternTrim.visible) world.patternTrim.scale.x = Math.min(1, forge.lengthM(shape) / STOCK.lengthM);
+      view.setFinished(display);
+      roll.rotation.x = inspectRoll ?? (display && !onAnvil ? (location === 'rack' ? 0 : -1.02) : rollRad);
+      world.tongs.visible = !display && location !== 'rack' && inspectRoll === null;
+      root.scale.setScalar(1);
       if (location === 'held') {
         camera.updateMatrixWorld();
+        if (inspectRoll !== null) {
+          // Centre the real mesh in a close camera-space preview. Fit even
+          // narrow screens without moving the player or changing the stock.
+          const length = forge.lengthM(shape);
+          const depth = .18;
+          const height = 2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+          const scale = height * Math.min(1.4, camera.aspect * .72) / (length + .014);
+          root.scale.setScalar(scale);
+          root.position.set(-.5 * (length-.014) * scale, 0, 0).applyQuaternion(inspectTilt);
+          root.position.z = -depth;
+          root.position.applyMatrix4(camera.matrixWorld);
+          root.quaternion.copy(camera.quaternion).multiply(inspectTilt);
+          return;
+        }
         root.position.copy(HELD_POSITION).applyMatrix4(camera.matrixWorld);
         root.quaternion.copy(camera.quaternion).multiply(HELD_ROTATION);
         return;
       }
       const anchor = world.billetAnchors[location];
       root.position.copy(anchor.position);
+      if (world.patternTrim.visible && location === 'rack') root.position.y += .008;
       root.quaternion.copy(anchor.quaternion);
       if (location === 'anvil') {
         // Rest the lowest part of the bar that lies over the face on the face.
-        let lowest = 0;
+        // Account for the decorative grip while rolling a completed piece.
+        let lowest = world.patternTrim.visible ? -(.018 * Math.abs(Math.cos(rollRad)) + .0195 * Math.abs(Math.sin(rollRad))) : 0;
         const first = stationAt(forge.lengthM(shape) * IMMERSION_FROM.anvil);
         for (let i = first; i < BILLET.stations; i++) lowest = Math.min(lowest, extent(i, rollRad).min);
         root.position.y -= lowest;
@@ -115,17 +151,26 @@ export function createBilletRig(world: SmithyWorld) {
     },
 
     showHeat(snapshot: SimSnapshot) {
-      let x = 0, flux = 0, moment = 0, temperature = 0;
+      let x = 0, flux = 0, moment = 0, secondMoment = 0, temperature = 0;
       for (let i = 0; i < BILLET.stations; i++) {
         const ds = shape.ds[i]!;
         const heat = Math.max(0, (snapshot.surfaceK[i]! - TEMP_K.faintRed) / 700);
         const weight = ds * heat ** 4 * (1 - .45 * snapshot.scale01[i]!);
         flux += weight;
-        moment += weight * (x + ds / 2);
+        const centre = x + ds / 2;
+        moment += weight * centre;
+        secondMoment += weight * (centre * centre + ds * ds / 12);
         temperature += weight * heat;
         x += ds;
       }
-      spill.intensity = Math.min(.16, flux * .42);
+      if (onAnvil) {
+        const centre = flux > 0 ? moment / flux : 0;
+        // A uniformly glowing segment of half-length L has variance L²/3.
+        const variance = flux > 0 ? secondMoment / flux - centre * centre : 0;
+        const halfLength = Math.sqrt(3 * Math.max(0, variance));
+        world.reflectBar(centre, halfLength * .85, Math.min(1.45, flux / Math.max(.04, halfLength)));
+      }
+      spill.intensity = Math.min(.16, flux * (onAnvil ? .18 : .42));
       if (flux > 0) {
         spill.position.set(moment / flux, .035, 0);
         spill.color.setRGB(1, .035 + .18 * temperature / flux, .028 * temperature / flux);

@@ -55,21 +55,28 @@ export interface SmithyWorld {
   hammer: THREE.Group;
   /** Jaws at the origin, reins running toward -X. Not added to the scene. */
   tongs: THREE.Group;
+  /** Cosmetic reward for completed patterns, in billet-local space. */
+  patternTrim: THREE.Group;
   update(dtS: number, state: WorldVisualState): void;
+  reflectBar(centreM: number, halfLengthM: number, intensity: number): void;
   burstSparks(at: THREE.Vector3, count: number, tempK: number): void;
 }
 
 export interface BilletView {
   mesh: THREE.Mesh;
+  setFinished(finished: boolean): void;
+  previewCut(planes: Float32Array | null): void;
   /** Call after forge.writeMesh() changed the buffers. */
   markGeometryChanged(): void;
   /** Per-station arrays (length BILLET.stations). */
   setHeat(surfaceK: Float32Array, scale01: Float32Array, damage01: Float32Array): void;
 }
 
+export type GraphicsQuality = 'Performance' | 'Balanced' | 'High';
+
 export interface RenderPipeline {
   renderer: THREE.WebGLRenderer;
-  setSize(width: number, height: number): void;
+  setSize(width: number, height: number, quality?: GraphicsQuality): void;
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
 }
 
