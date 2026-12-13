@@ -10,11 +10,11 @@
  * plan must be redrawn or applied; the controller plans it and turns an applied plan into a `remove` effect.
  */
 import type { AnvilGeometry } from '../../contracts/anvil';
-import type { BilletShape, HammerKind, Pattern } from '../../contracts/billet';
-import type { BarPose } from '../../contracts/handling';
+import type { BilletShape, HammerKind, Pattern, StrikeInput, StrikeResult } from '../../contracts/billet';
+import { SUPPORT_KINDS, type BarPose, type SupportKind } from '../../contracts/handling';
 import type { StationEffect } from '../../contracts/station';
 import type { Grip, PieceStatus } from '../../contracts/workpiece';
-import { solveContact, strikeMovesMetal, strikeSupport } from '../contact';
+import { solveContact, strikeMovesMetal, strikeRest, strikeSupport, type StrikeSupport } from '../contact';
 import { maxBiteM, otherEnd } from '../grip';
 import {
   lowerHammer, moveAcross, moveAim, release, startWindUp, swapFace, tickHammer, tiltHammer, type HammerState,
@@ -26,12 +26,51 @@ export const AIM_M_PER_PX = 0.0005;
 
 export const CUT_NEEDS_TANG = 'Take the tang end in the tongs (tap G) to cut.';
 
-/** Why a blow moved no metal. */
-const UNSUPPORTED_REMARK = {
+/** Why a blow moved no metal, and the way out. */
+const UNSUPPORTED_REMARK: Partial<Record<StrikeSupport, string>> = {
   none: 'Nothing under it — the bar just swings in the tongs.',
-  lifted: 'The bar was not touching the anvil there — the blow only knocks it down.',
-  spanning: 'The bar rests too far from the blow there — it only springs.',
-} as const;
+  air: 'Nothing under the bar there — the blow has no anvil to work against.',
+  lifted: 'The tongs hold the bar off the anvil there — lower them (hold the right mouse button) to lay it down.',
+  tilted: 'The tilt holds that end off the anvil — raise the tongs (hold the right mouse button), or X to level.',
+};
+
+/** A set-down smaller than this is not worth a word (m): a dent turned down is driven back every other blow. */
+export const SET_DOWN_SEEN_M = 0.002;
+/** A blow that spent itself bending and moved the bar less than this (m) met steel too cold and too stout. */
+export const SET_DOWN_STUCK_M = 0.001;
+
+const SURFACE_WORD: Partial<Record<SupportKind, string>> = {
+  face: 'face', nearEdge: 'face', farEdge: 'face', step: 'step', horn: 'horn',
+};
+
+/**
+ * What a set-down did (playtest S1), in words for where it happened, or null when the blow set nothing down worth
+ * saying. `station` is the one struck, `lengthM` the bar's length.
+ */
+export function setDownRemark(
+  blow: Readonly<StrikeInput>,
+  result: Readonly<StrikeResult>,
+  station: number,
+  lengthM: number,
+): { text: string; key: string; everyS: number } | null {
+  const bendJ = result.bendJ ?? 0, setDownM = result.setDownM ?? 0;
+  if (!(bendJ > 0) || !blow.rest) return null;
+  const from = blow.atM / lengthM;
+  const part = from > 0.8 ? 'tip' : from < 0.2 ? 'tang end' : 'bar';
+  const surface = SURFACE_WORD[SUPPORT_KINDS[blow.rest.support[station]!] ?? 'none'] ?? 'anvil';
+  // Energy left over means the bar landed and the rest of the blow went on to forge it. Landing has its own key:
+  // said a moment after "not there yet", it must not be swallowed by that remark's cooldown.
+  const landed = bendJ < blow.energyJ;
+  if (landed) {
+    return setDownM >= SET_DOWN_SEEN_M
+      ? { text: `The blow sets the ${part} down onto the ${surface}.`, key: 'setdown', everyS: 12 }
+      : null;
+  }
+  if (setDownM < SET_DOWN_STUCK_M) {
+    return { text: 'Too cold and too stout to bend — the blow only springs it.', key: 'stout', everyS: 8 };
+  }
+  return { text: `The blow bends the ${part} down toward the ${surface} — not there yet.`, key: 'setdown-part', everyS: 6 };
+}
 
 /** How fast and how far each hand moves the bar. Shift moves everything at a quarter of the speed. */
 export const HANDLING = {
@@ -293,20 +332,16 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     const at = stationAt(facts.shape, hammer.aimM);
     const support = strikeSupport(facts.shape, grip, pose, contact, at);
     const supported = strikeMovesMetal(support);
-    // M1: a blow moves metal only where the bar rests, or hovers over a shallow hollow close to its rests
-    // (contact.ts, BRIDGE_*). Elsewhere it moves none: M2 shifts the bar down; M3 bends it.
+    // The blow reaches the forge wherever it can forge the bar or set it down onto the anvil (contact.ts), with
+    // what the bar rests on as the lower die. Elsewhere it lands with no energy: the tongs or the tilt hold the
+    // bar up, or there is nothing under it (bending round an edge is M3).
     const energyJ = supported ? swung.impact.energyJ : 0;
     lastHit = energyJ;
-    effects.push({
-      type: 'strike',
-      blow: { atM: hammer.aimM, rollRad: materialRoll(grip, hands.rollRad), energyJ, hammer: hammer.kind },
-      energy01: swung.impact.energy01,
-    });
+    const blow: StrikeInput = { atM: hammer.aimM, rollRad: materialRoll(grip, hands.rollRad), energyJ, hammer: hammer.kind };
+    if (supported) blow.rest = strikeRest(contact, grip);
+    effects.push({ type: 'strike', blow, energy01: swung.impact.energy01 });
     if (!supported) {
-      effects.push({
-        type: 'remark', key: 'unsupported', everyS: 6,
-        text: UNSUPPORTED_REMARK[support === 'none' ? 'none' : support === 'spanning' ? 'spanning' : 'lifted'],
-      });
+      effects.push({ type: 'remark', key: 'unsupported', everyS: 6, text: UNSUPPORTED_REMARK[support] ?? UNSUPPORTED_REMARK.lifted! });
     }
   }
   return done({ ...state, hammer, hands, pose, regrip, sighting, lastHit }, effects);
