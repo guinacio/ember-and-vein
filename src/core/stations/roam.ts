@@ -2,11 +2,16 @@
 import type { SmithyWorld } from '../../contracts/world';
 import type { PlayerPose } from '../../game/stations/roam';
 import { canSwapStock, freeEndPull, STEEL_NAMES, stepRoam } from '../../game/stations/roam';
+import { hearthDrawFor, slideInHearth } from '../../game/hands';
 import { promptFor } from '../../game/session';
+import { forge } from '../../forge';
 import type { createBilletRig } from '../billetRig';
 import type { createTargeting } from '../targeting';
 import type { Hands } from './hands';
 import type { StationController } from './station';
+
+/** Wheel toward you draws the bar back out of the coals. */
+const HEARTH_M_PER_NOTCH = 0.01;
 
 export interface RoamDeps {
   world: SmithyWorld;
@@ -65,12 +70,21 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
         },
       );
       Object.assign(player, out.state.player);
+      // M1: at the hearth the tongs hand pushes the bar deeper or draws it back, a centimetre a notch.
+      if (frame.location === 'hearth' && frame.target === 'hearth') {
+        const notches = input.wheelDelta();
+        if (notches !== 0) {
+          const { shape, grip } = frame.piece;
+          hands.state = slideInHearth(hands.state, notches * HEARTH_M_PER_NOTCH, forge.lengthM(shape), grip.fromEndM);
+        }
+      }
       pumping = out.state.pumping;
       return { effects: out.effects, pumping, walkSpeed: out.walkSpeed, camera: out.camera };
     },
     pose(frame) {
-      const { status } = frame.piece;
-      billet.place(frame.location, frame.camera, hands.state.rollRad, status.finished, null, status.decorativeGrip);
+      const { status, shape, grip } = frame.piece;
+      billet.place(frame.location, frame.camera, hands.state.rollRad, status.finished, null, status.decorativeGrip,
+        { hearthDrawM: hearthDrawFor(hands.state.hearthDrawM, forge.lengthM(shape), grip.fromEndM) });
       return findTarget(frame.camera, frame.location);
     },
     hud(frame) {

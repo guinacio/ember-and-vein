@@ -5,16 +5,16 @@
 import type { BilletMaterialState, BilletShape, Pattern, StrikeInput, StrikeResult } from '../contracts/billet';
 import { BILLET, STEELS, STOCK } from '../contracts/constants';
 import { FRESH_FACET } from '../contracts/station';
-import { FINISH, type PieceLocation, type PieceStatus, type SteelGrade, type Workpiece } from '../contracts/workpiece';
+import { FINISH, type Grip, type PieceLocation, type PieceStatus, type SteelGrade, type Workpiece } from '../contracts/workpiece';
 import { forge } from '../forge';
 import { crumble } from '../forge/crumble';
-import { TANG_GRIP } from '../game/grip';
+import { maxBiteM, TANG_GRIP } from '../game/grip';
 
 const N = BILLET.stations;
 const R = BILLET.radial;
 
 /** `shape`: the outline changed. `replaced`: a different piece (fresh stock or a loaded save). */
-export type PieceChange = 'shape' | 'replaced' | 'status' | 'guide' | 'location';
+export type PieceChange = 'shape' | 'replaced' | 'status' | 'guide' | 'location' | 'grip';
 
 /** A bar from the rack: mild steel unless another grade is asked for. */
 export function newPiece(steel: SteelGrade = 'mild'): Workpiece {
@@ -57,6 +57,8 @@ export interface WorkpieceStore {
   crumble(burn: ArrayLike<number>, strain: ArrayLike<number>): boolean;
   setStatus(patch: Partial<PieceStatus>): void;
   setGuide(guide: Pattern | null): void;
+  /** M1: the tongs take a new hold. */
+  setGrip(grip: Grip): void;
   /** M5: `plunge` says how it went into a quench; it lasts until the next move. */
   move(to: PieceLocation, plunge?: 'edge' | 'flat'): void;
   /** M5: how the piece went into the quench it is in (`edge` anywhere else). Not saved. */
@@ -93,7 +95,13 @@ export function createWorkpieceStore(): WorkpieceStore {
       piece.surface = { finish: remapFinish(piece.surface.finish, source, slots) };
       piece.shape = shape;
       setStatus({ worked: true });
+      // M1: the tongs never bite further up the bar than it allows, whatever took the material off (an anvil cut,
+      // a saw, a file): a shorter bar slides them back toward the end. Clamped before anyone hears of the new shape.
+      const biteM = maxBiteM(forge.lengthM(shape));
+      const slid = piece.grip.fromEndM > biteM;
+      if (slid) piece.grip = { ...piece.grip, fromEndM: biteM };
       changed('shape');
+      if (slid) changed('grip');
     },
     crumble(burn, strain) {
       if (!crumble(piece.shape, burn, strain)) return false;
@@ -107,6 +115,10 @@ export function createWorkpieceStore(): WorkpieceStore {
     setGuide(guide) {
       piece.guide = guide;
       changed('guide');
+    },
+    setGrip(grip) {
+      piece.grip = { ...grip };
+      changed('grip');
     },
     move(to, how = 'edge') {
       location = to;

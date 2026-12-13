@@ -63,6 +63,13 @@ async function pumpUntil(page: Page, done: (s: State) => boolean, limitS: number
   throw new Error(`bellows: condition not met in ${limitS}s: ${JSON.stringify(await state(page))}`);
 }
 
+/** Fresh stock: Backspace asks first, a second press within 3 s scraps the piece. */
+async function scrap(page: Page) {
+  await page.keyboard.press('Backspace', { delay: 60 });
+  await page.waitForTimeout(120);
+  await page.keyboard.press('Backspace', { delay: 60 });
+}
+
 /** A full-strength blow. The wind-up advances per frame, so wait for it rather than for a time. */
 async function strike(page: Page) {
   await page.mouse.down();
@@ -155,7 +162,7 @@ test('cold hearth to glowing taper', async ({ page }, info) => {
   await expect.poll(async () => (await state(page)).tipK, { timeout: 20_000 }).toBeLessThan(450);
   await expect.poll(async () => (await state(page)).finished, { timeout: 20_000 }).toBe(true);
 
-  await page.keyboard.press('r', { delay: 60 });
+  await scrap(page);
   await expect.poll(() => state(page)).toMatchObject({ location: 'rack', lengthM: stock.lengthM });
 
   const end = await state(page);
@@ -211,7 +218,7 @@ test('previews, cancels and commits edits on the actual workpiece', async ({ pag
   await key('e');
   await key('i');
   await expect.poll(async () => (await state(page)).inspecting).toBe(true);
-  await key('r');
+  await scrap(page);
   await expect.poll(() => state(page)).toMatchObject({
     location:'rack', inspecting:false, volumeM3:original.volumeM3, lengthM:original.lengthM,
   });
@@ -248,7 +255,9 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
   await shot('custom-finished');
   await key('p');
   await expect(panel).toContainText('Outline only');
-  await key('x');
+  await key('q');
+  await page.waitForTimeout(120);
+  await key('q');
   await expect.poll(() => state(page)).toMatchObject({ finished:true, grip:true, quarterTurns:2 });
   await page.waitForTimeout(500);
   expect(await state(page)).toMatchObject({ volumeM3:custom.volumeM3, lengthM:custom.lengthM, tipAreaM2:custom.tipAreaM2 });
@@ -285,7 +294,7 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
   await key('f');
   await key('h');
   await expect.poll(() => state(page)).toMatchObject({ finished:true, grip:true });
-  await key('r');
+  await scrap(page);
   await expect.poll(() => state(page)).toMatchObject({ location:'rack', finished:false, worked:false, volumeM3:initial.volumeM3 });
   expect(errors).toEqual([]);
 });

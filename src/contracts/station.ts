@@ -17,7 +17,7 @@
  * session. Nothing here is renamed or removed while a track depends on it.
  */
 import type { BilletShape, Pattern, StrikeInput } from './billet';
-import type { PieceLocation, PieceStatus, SteelGrade } from './workpiece';
+import type { Grip, PieceLocation, PieceStatus, SteelGrade } from './workpiece';
 
 export type StationId = 'roam' | 'anvil' | 'inspect';
 
@@ -61,4 +61,6 @@ export type StationEffect =
    * Discard the piece and take fresh stock from the rack. Control returns to `roam`. `steel` (M5) picks the grade;
    * omitted keeps the current piece's grade.
    */
-  | { type: 'freshStock'; steel?: SteelGrade };
+  | { type: 'freshStock'; steel?: SteelGrade }
+  /** M1: the tongs take a new hold on the piece (the other end, or further up the bar). */
+  | { type: 'grip'; grip: Grip };

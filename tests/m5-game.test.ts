@@ -74,7 +74,7 @@ describe('the flat plunge: rule → effect → store → placement', () => {
 
   it('the store keeps the plunge beside the location until the next move, and placement reads it', () => {
     const t = applier();
-    const placement = () => placementFor(t.store.location(), 0, TANG_GRIP, STOCK.lengthM, t.store.plunge());
+    const placement = () => placementFor(t.store.location(), 0, TANG_GRIP, STOCK.lengthM, 0, t.store.plunge());
     t.apply(roam({ use: true, lookCloser: true }, { target: 'oil' }).effects);
     expect(t.store.location()).toBe('oil');
     expect(placement()).toMatchObject({ medium: 'oil', plunge: 'flat' });
@@ -93,11 +93,11 @@ describe('the flat plunge: rule → effect → store → placement', () => {
       const sim = newBar('highCarbon', bladeSummary());
       lightFire(sim);
       soak(sim, 1100, 10);
-      sim.handle({ type: 'placement', placement: placementFor('tub', 0, TANG_GRIP, STOCK.lengthM, plunge) });
+      sim.handle({ type: 'placement', placement: placementFor('tub', 0, TANG_GRIP, STOCK.lengthM, 0, plunge) });
       run(sim, 30);
       return Math.max(...sim.snapshot().phases.warp);
     };
-    expect(placementFor('hearth', 0, TANG_GRIP, STOCK.lengthM, 'flat').plunge).toBeUndefined();
+    expect(placementFor('hearth', 0, TANG_GRIP, STOCK.lengthM, 0, 'flat').plunge).toBeUndefined();
     expect(warpAfter('flat')).toBeGreaterThan(3 * warpAfter('edge'));
   });
 });
