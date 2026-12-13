@@ -120,10 +120,13 @@ test('a piece worked mid-heat survives a reload', async ({ page }) => {
   }, { message: 'the autosave holds the worked piece' }).toBe(true);
   // The worker is paused, so what the HUD reads now is what was saved, give or take one tick.
   const saved = await state(page);
+  // How far the tip cools before the save depends on wall-clock time under load, so the bar only has to be
+  // well clear of a fresh bar at room temperature; the restore itself is checked against what was saved.
+  expect(saved.tipK, 'the piece was saved hot').toBeGreaterThan(600);
 
   await page.reload();
   await page.waitForFunction(() => '__ev' in window);
-  await expect.poll(async () => (await state(page)).tipK, { message: 'the restored heat arrives' }).toBeGreaterThan(1000);
+  await expect.poll(async () => Math.abs((await state(page)).tipK - saved.tipK), { message: 'the restored heat arrives' }).toBeLessThan(10);
   const after = await state(page);
   expect(after).toMatchObject({ location: 'anvil', lit: true, pose: saved.pose });
   expect(after.lengthM).toBeCloseTo(saved.lengthM, 9);
