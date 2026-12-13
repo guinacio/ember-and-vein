@@ -4,11 +4,12 @@ import type { PlayerPose } from '../../game/stations/roam';
 import { canSwapStock, freeEndPull, STEEL_NAMES, stepRoam } from '../../game/stations/roam';
 import { hearthDrawFor, slideInHearth } from '../../game/hands';
 import { promptFor } from '../../game/session';
+import { plateReading, plateTail, SCALED_BELOW01, type PlateReading } from '../../game/temper';
 import { forge } from '../../forge';
 import type { createBilletRig } from '../billetRig';
 import type { createTargeting } from '../targeting';
 import type { Hands } from './hands';
-import type { StationController } from './station';
+import type { StationController, StationFrame } from './station';
 
 /** Wheel toward you draws the bar back out of the coals. */
 const HEARTH_M_PER_NOTCH = 0.01;
@@ -24,8 +25,18 @@ export interface RoamDeps {
 
 export function createRoam({ world, player, billet, hands, findTarget }: RoamDeps): StationController {
   let pumping = false;
+  /** The temper plate under the piece this frame, or undefined away from the plate or before a snapshot. */
+  const plateOf = (frame: StationFrame): PlateReading | undefined => frame.location === 'plate' && frame.snapshot
+    ? plateReading(frame.piece.shape, frame.piece.surface, frame.piece.grip, frame.snapshot.oxide01, frame.snapshot.plateK)
+    : undefined;
   const shift = (frame: { input: { held(code: string): boolean } }) =>
     frame.input.held('ShiftLeft') || frame.input.held('ShiftRight');
+
+  const magnetFacts = (frame: StationFrame) => {
+    if (!frame.snapshot) return {};
+    const { tip01, body01 } = freeEndPull(frame.snapshot.magnetic01, frame.piece.shape.ds, frame.piece.grip);
+    return { magnetPull01: tip01, magnetBodyPull01: body01 };
+  };
 
   return {
     id: 'roam',
@@ -66,7 +77,8 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
           walkBounds: world.walkBounds,
           steel: frame.piece.steel,
           worked: frame.piece.status.worked,
-          magnetPull01: frame.snapshot ? freeEndPull(frame.snapshot.magnetic01, frame.piece.grip) : 1,
+          ...magnetFacts(frame),
+          temper: plateOf(frame),
         },
       );
       Object.assign(player, out.state.player);
@@ -100,6 +112,9 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
         const other = frame.piece.steel === 'mild' ? 'highCarbon' : 'mild';
         prompt = `${prompt ?? ''}   ·   Q — ${STEEL_NAMES[other]} instead`;
       }
+      // On the plate: the colour of the strip and the plate's heat, once there is a bare strip to show one.
+      const plate = active && target === 'plate' ? plateOf(frame) : undefined;
+      if (prompt && plate && plate.bright01 >= SCALED_BELOW01) prompt = `${prompt}   ·   ${plateTail(plate)}`;
       return { prompt, reticle: !active ? 'hidden' : target && prompt ? 'active' : 'idle', charge01: null, anvil: null };
     },
     // Fresh stock leaves the hand on the bellows lever, as it always has.

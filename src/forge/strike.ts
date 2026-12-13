@@ -32,8 +32,7 @@ const centres = new Float64Array(N);
 const weights = new Float64Array(N);
 const mapped = new Float64Array(R * 2);
 
-/** Surface temperature at `x` metres along the bar, interpolated between station centres. */
-function surfaceAt(surfaceK: Float32Array, x: number): number {
+function surfaceAtCentres(surfaceK: ArrayLike<number>, x: number): number {
   if (x <= centres[0]!) return surfaceK[0]!;
   for (let i = 1; i < N; i++) {
     if (x <= centres[i]!) {
@@ -42,6 +41,15 @@ function surfaceAt(surfaceK: Float32Array, x: number): number {
     }
   }
   return surfaceK[N - 1]!;
+}
+
+/**
+ * Surface temperature at `x` metres from the tang, interpolated between station centres: what a blow there
+ * strikes, so a readout that wants to agree with the blow reads it too.
+ */
+export function surfaceAtM(shape: BilletShape, surfaceK: ArrayLike<number>, x: number): number {
+  stationCentres(shape.ds, centres);
+  return surfaceAtCentres(surfaceK, x);
 }
 
 /** Writes station `i`'s outline mapped by strain `e` into `out` (packed u, v). */
@@ -103,7 +111,7 @@ export function applyStrike(
   const length = stationCentres(shape.ds, centres);
   const x0 = strike.atM;
   const onBar = Number.isFinite(x0) && x0 >= 0 && x0 <= length;
-  const tempAtHitK = surfaceAt(state.surfaceK, onBar ? x0 : Math.min(Math.max(x0 || 0, 0), length));
+  const tempAtHitK = surfaceAtCentres(state.surfaceK, onBar ? x0 : Math.min(Math.max(x0 || 0, 0), length));
   if (!onBar) return { strain, peakStrain: 0, cold: false, tempAtHitK };
 
   const cold = tempAtHitK < TEMP_K.plasticFloor;

@@ -46,6 +46,7 @@ function steelReadout(snapshot: SimSnapshot | null, piece: ReturnType<WorkpieceS
   const { from01, to01 } = freeSpan(piece.grip, 0.7);
   const span = (values: Float32Array) => Array.from(values.subarray(Math.floor(from01 * n), Math.ceil(to01 * n)));
   const mean = (values: Float32Array) => { const v = span(values); return v.reduce((a, b) => a + b, 0) / v.length; };
+  const magnet = snapshot ? freeEndPull(snapshot.magnetic01, piece.shape.ds, piece.grip) : null;
   return {
     steel: piece.steel,
     surfaceHRC: snapshot ? Math.max(...span(snapshot.hardnessHRC)) : 0,
@@ -53,7 +54,8 @@ function steelReadout(snapshot: SimSnapshot | null, piece: ReturnType<WorkpieceS
     martensite01: snapshot ? mean(snapshot.phases.martensite) : 0,
     grain: snapshot ? Math.max(...snapshot.phases.grain) : 1,
     oxide01: snapshot ? mean(snapshot.oxide01) : 0,
-    magnetPull01: snapshot ? freeEndPull(snapshot.magnetic01, piece.grip) : 1,
+    magnetPull01: magnet?.tip01 ?? 1,
+    magnetBodyPull01: magnet?.body01 ?? 1,
     plateK: snapshot?.plateK ?? 0,
     flare01: snapshot?.flare01 ?? 0,
     maxCrack: snapshot ? Math.max(...snapshot.crack) : 0,

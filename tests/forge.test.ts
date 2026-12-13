@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BilletMaterialState, BilletShape, HammerKind } from '../src/contracts/billet';
 import { BILLET, STOCK, TEMP_K } from '../src/contracts/constants';
 import { forge } from '../src/forge';
+import { surfaceAtM } from '../src/forge/strike';
 
 const N = BILLET.stations;
 const R = BILLET.radial;
@@ -312,5 +313,31 @@ describe('a heavily drawn bar', () => {
       }
     }
     expectHealthy(shape);
+  });
+});
+
+describe('surfaceAtM', () => {
+  const fresh = () => forge.createStock(STOCK);
+  const shape = fresh();
+  const ramp = new Float32Array(N).map((_, i) => 800 + 10 * i);
+  const centre = (i: number) => shape.ds.reduce((x, d, k) => (k < i ? x + d : k === i ? x + d / 2 : x), 0);
+
+  it('equals surfaceK at a station centre and the mean midway between two', () => {
+    expect(surfaceAtM(shape, ramp, centre(7))).toBeCloseTo(ramp[7]!, 3);
+    expect(surfaceAtM(shape, ramp, (centre(7) + centre(8)) / 2)).toBeCloseTo((ramp[7]! + ramp[8]!) / 2, 3);
+    expect(surfaceAtM(shape, ramp, -1)).toBe(ramp[0]);
+    expect(surfaceAtM(shape, ramp, 99)).toBe(ramp[N - 1]);
+  });
+
+  it('is the temperature applyStrike judges cold by', () => {
+    for (const atM of [0.01, centre(3), 0.1234, 0.2]) {
+      const shape = fresh();
+      const state = { surfaceK: ramp.slice(), coreK: ramp.slice(), workHardening: new Float32Array(N) };
+      const blow = { atM, rollRad: 0, energyJ: 40, hammer: 'face' as const };
+      const expected = surfaceAtM(shape, ramp, atM); // a strike reshapes the bar, so read it first
+      const hit = forge.applyStrike(shape, state, blow, STOCK.carbonPct);
+      expect(hit.tempAtHitK, `at ${atM}`).toBeCloseTo(expected, 3);
+      expect(hit.cold).toBe(hit.tempAtHitK < TEMP_K.plasticFloor);
+    }
   });
 });

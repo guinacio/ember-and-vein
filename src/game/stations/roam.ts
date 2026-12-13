@@ -8,6 +8,7 @@ import type { FloorBox, InteractableId } from '../../contracts/world';
 import type { Grip, PieceLocation, SteelGrade } from '../../contracts/workpiece';
 import { stepPlayer } from '../movement';
 import { freeSpan } from '../grip';
+import { SCALED_OVER_REMARK, scaledAtPlate, type PlateReading } from '../temper';
 import { FOCUS_STATION, QUENCHES, use } from '../session';
 
 export const LOOK_RAD_PER_PX = 0.0022;
@@ -56,29 +57,60 @@ export interface RoamFacts {
   worked?: boolean;
   /** M5: how hard the magnet pulls on the free end of the piece, 0..1 (default 1, a cold bar). */
   magnetPull01?: number;
+  /** M5: the same behind the tip, over the outer 30 % (default: as the tip). */
+  magnetBodyPull01?: number;
+  /** R4: the temper plate under the piece, when it lies there. */
+  temper?: PlateReading;
 }
+
+/** How often the scaled-over reminder may repeat while the bar sits on a warm plate. */
+export const SCALED_REMARK_EVERY_S = 25;
 
 export const STEEL_NAMES: Record<SteelGrade, string> = { mild: 'mild steel', highCarbon: 'high-carbon steel' };
 const OTHER_GRADE: Record<SteelGrade, SteelGrade> = { mild: 'highCarbon', highCarbon: 'mild' };
 
-/** The part of the bar the smith touches the magnet to: the free end, the outer 30 %. */
-const MAGNET_SPAN01 = 0.3;
+/** The body behind the tip: the outer 30 % of the bar by station index, the span the magnet used to average. */
+const BODY_SPAN01 = 0.3;
+/** The spot the magnet really touches: the outer 3 cm of the free end, never fewer than three stations. */
+export const TIP_SPAN_M = 0.03;
+export const TIP_MIN_STATIONS = 3;
 
-/** How hard the magnet pulls on the free end of the piece: the mean ferromagnetic fraction there, 0..1. */
-export function freeEndPull(magnetic01: ArrayLike<number>, grip: Readonly<Grip>): number {
-  const n = magnetic01.length;
-  const { from01, to01 } = freeSpan(grip, 1 - MAGNET_SPAN01);
-  const first = Math.min(n - 1, Math.floor(from01 * n));
-  const last = Math.max(first, Math.ceil(to01 * n) - 1);
-  let sum = 0;
-  for (let i = first; i <= last; i++) sum += magnetic01[i]!;
-  return sum / (last - first + 1);
+/** How hard the magnet pulls at the tip it touches and on the body behind it, each 0..1. */
+export interface MagnetReading {
+  tip01: number;
+  body01: number;
 }
 
-/** What the smith learns from the magnet, in words (the hardening cue, docs/13 §4). */
-export function magnetRemark(pull01: number): string {
-  if (pull01 >= 0.6) return 'The magnet snaps to the steel.';
-  if (pull01 >= 0.15) return 'A weak pull. Nearly there.';
+/**
+ * The mean ferromagnetic fraction over the outer 3 cm of the free end (by the stations' lengths, at least three
+ * stations) and over the free 30 % behind and including it. `ds` is the shape's station lengths.
+ */
+export function freeEndPull(magnetic01: ArrayLike<number>, ds: ArrayLike<number>, grip: Readonly<Grip>): MagnetReading {
+  const n = magnetic01.length;
+  const atTip = grip.end === 'tang';
+  let sum = 0, count = 0, span = 0;
+  for (let k = 0; k < n && (count < TIP_MIN_STATIONS || span < TIP_SPAN_M); k++) {
+    const i = atTip ? n - 1 - k : k;
+    sum += magnetic01[i]!;
+    span += ds[i] ?? 0;
+    count++;
+  }
+  const { from01, to01 } = freeSpan(grip, 1 - BODY_SPAN01);
+  const first = Math.min(n - 1, Math.floor(from01 * n));
+  const last = Math.max(first, Math.ceil(to01 * n) - 1);
+  let body = 0;
+  for (let i = first; i <= last; i++) body += magnetic01[i]!;
+  return { tip01: sum / count, body01: body / (last - first + 1) };
+}
+
+/**
+ * What the smith learns from the magnet, in words (the hardening cue, docs/13 §4). The tip is where it touches; a
+ * slack tip with a body that still snaps means the heat has not reached further up the bar yet.
+ */
+export function magnetRemark(tip01: number, body01 = tip01): string {
+  if (tip01 >= 0.6) return 'The magnet snaps to the steel.';
+  if (tip01 >= 0.15) return 'A weak pull. Nearly there.';
+  if (body01 >= 0.6) return 'The tip lets go; further up the magnet still snaps. Heat the rest.';
   return 'The magnet hangs slack. No pull at all.';
 }
 
@@ -120,12 +152,15 @@ export function stepRoam(state: RoamState, intents: RoamIntents, facts: RoamFact
     if (outcome.action?.type === 'ignite') {
       effects.push({ type: 'ignite' }, { type: 'remark', key: 'lit', text: 'The kindling catches.' });
     } else if (outcome.action?.type === 'magnet') {
-      effects.push({ type: 'remark', text: magnetRemark(facts.magnetPull01 ?? 1) });
+      effects.push({ type: 'remark', text: magnetRemark(facts.magnetPull01 ?? 1, facts.magnetBodyPull01) });
     } else if (outcome.action) {
       location = outcome.state.location;
       const flat = intents.lookCloser && outcome.action.type === 'place' && QUENCHES.includes(location);
       effects.push(flat ? { type: 'move', to: location, plunge: 'flat' } : { type: 'move', to: location });
     }
+  }
+  if (location === 'plate' && facts.temper && scaledAtPlate(facts.temper)) {
+    effects.push({ type: 'remark', key: 'scaledPlate', everyS: SCALED_REMARK_EVERY_S, text: SCALED_OVER_REMARK });
   }
   // Laying the bar on the anvil (or in the vise, or at the grindstone) hands the smith to that station.
   const focus = FOCUS_STATION[location];

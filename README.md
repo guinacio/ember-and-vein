@@ -124,9 +124,9 @@ The coloured strip is a side view of the bar. Its outline follows the displaced 
 Work in the order a smith would, because hardened steel refuses the soft-steel tools:
 
 1. **Shape it, then saw, file and drill while it is soft.** The saw, the files and the drill skate on hardened steel.
-2. **Harden.** Heat the working end until the magnet lets go, then quench: water hardest, oil gentler and less likely to crack. Only high-carbon steel gets truly hard; mild steel barely changes.
+2. **Harden.** Heat the working end until the magnet lets go at its tip (it reads the outer 3 cm; if only the tip lets go and further up still snaps, heat the rest), then quench: water hardest, oil gentler and less likely to crack. Only high-carbon steel gets truly hard; mild steel barely changes.
 3. **Brighten a strip.** Temper colours show only on bright metal, never through scale or forge black. Stone or grind a strip bright before tempering.
-4. **Temper** on the plate and watch the strip: straw for a hard edge, purple to blue for a tougher one. Lift the piece off when the colour you want reaches the edge.
+4. **Temper** on the plate and watch the strip (the prompt names the colour and the plate's heat; a scaled-over bar shows none, so stone or grind a strip bright first): straw for a hard edge, purple to blue for a tougher one. Lift the piece off when the colour you want reaches the edge.
 5. **Grind and stone the edge.** Rough the bevels on the grindstone, wet so the edge stays cool; dry grinding heats it and can draw the temper. The stones and the strop are for the last fraction of a millimetre, not for cutting a bevel.
 
 ## Design direction

@@ -214,7 +214,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
 
     // The magnet swings to a held bar the reticle rests on, and clicks as it snaps on.
     const pull = active && store.location() === 'held' && target === 'magnet' && snapshot
-      ? freeEndPull(snapshot.magnetic01, piece.grip) : 0;
+      ? freeEndPull(snapshot.magnetic01, piece.shape.ds, piece.grip).tip01 : 0;
     if (pull >= 0.6 && magnetPull01 < 0.6) audio.magnet();
     magnetPull01 = pull;
     if (snapshot) {

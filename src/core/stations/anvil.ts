@@ -13,6 +13,7 @@ import type { SmithyWorld } from '../../contracts/world';
 import type { Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { planCut, type CutPlan } from '../../forge/cut';
+import { surfaceAtM } from '../../forge/strike';
 import { fit, guideBounds, patterns, sectionStatus } from '../../forge/patterns';
 import { sectionCentre, sectionScale } from '../../forge/shape';
 import type { BilletShape } from '../../contracts/billet';
@@ -60,6 +61,20 @@ const IDLE_CAMERA = { anvilFocus: true, watchHearth: false };
 const SURFACE_NAME: Record<string, string> = {
   face: 'face', nearEdge: 'near edge', farEdge: 'far edge', step: 'step', horn: 'horn',
 };
+
+/** Advice only: the steel is still workable down to TEMP_K.plasticFloor, but it is about to stop being so. */
+export const COOLING_BAND_K = 925;
+
+/**
+ * The anvil label for steel at `tempK` under the aim point. Below the plastic floor it is exactly "Too cold"
+ * (the e2e reads it); in the band above it the guide status stays and "Cooling, strike now" leads it.
+ */
+export function workability(tempK: number, guideStatus: string | null): string {
+  if (tempK < TEMP_K.plasticFloor) return 'Too cold';
+  const status = guideStatus ?? 'Workable';
+  if (tempK >= COOLING_BAND_K) return status;
+  return guideStatus && guideStatus !== 'Workable' ? `Cooling, strike now   ·   ${status}` : 'Cooling, strike now';
+}
 
 /** Words for the cross-section caption. */
 export function supportLabel(kind: string, clearanceM: number, support: StrikeSupport): string {
@@ -208,15 +223,15 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const cut = plan;
     const length = forge.lengthM(shape);
     const i = billet.stationAt(hammer.aimM);
-    const temp = snapshot.surfaceK[i]!;
+    // The temperature a blow here would meet (same interpolation as `applyStrike`), not the nearest station's.
+    const temp = surfaceAtM(shape, snapshot.surfaceK, hammer.aimM);
     const energy = (fraction: number) => Math.round(STRIKE_ENERGY_J.light +
       fraction * (STRIKE_ENERGY_J.heavy - STRIKE_ENERGY_J.light));
     const limit = energy(hammer.limit01);
     const current = hammer.phase === 'ready' ? Math.round(lastHit) : energy(hammer.charge01);
     const match = pattern && Math.floor(100 * fit(shape, pattern));
     const mode = pattern ? `${pattern} · ${match}% fit   /   Outline only` : 'Freehand';
-    const local = temp < TEMP_K.plasticFloor ? 'Too cold'
-      : pattern ? sectionStatus(shape, pattern, i) : 'Workable';
+    const local = workability(temp, pattern ? sectionStatus(shape, pattern, i) : null);
     const status = !finished ? local : local === 'Too cold' ? 'Finished' : `Finished   ·   ${local}`;
     const edges = [0];
     const top: number[] = [];
