@@ -21,10 +21,29 @@ interface State {
 }
 
 interface Probe {
-  solver: { bottomY: number[]; clearanceM: number[]; contact01: number[]; support: string[]; heldY: number; floating: boolean };
+  solver: {
+    bottomY: number[]; clearanceM: number[]; contact01: number[]; support: string[]; heldY: number; floating: boolean;
+    midM: number[]; tiltRad: number;
+  };
   mesh: { x: number[]; y: number[]; z: number[] };
   aim: { station: number; kind: string; clearanceM: number; patch: [number, number] | null } | null;
+  /** The readout the HUD last drew. */
+  hud: {
+    bottom: number[];
+    under?: (number | null)[];
+    contact?: number[];
+    support?: { kind: string; label: string; patch: [number, number] | null; clearanceM: number | null };
+  } | null;
 }
+
+/** The caption the HUD should show under the aim for each placement. */
+const LABELS: Record<string, RegExp> = {
+  level: /^On the face$/,
+  'corner-down': /^On the face$/,
+  tilted: /^Lifted \d+ mm off the face$/,
+  'over the near edge': /near edge/,
+  'fully unsupported': /^Nothing under the bar$/,
+};
 
 interface Hook {
   state(): State;
@@ -144,7 +163,33 @@ for (const [name, drive] of Object.entries(placements)) {
 
     expect(p.aim, 'the aim station is summarised').not.toBeNull();
     expect(s.contact, 'the HUD contact is summarised').not.toBeNull();
-    expect(p.aim!.kind).toBe(s.contact!.kind);
+
+    // What the HUD drew, against the solver and the 3D mesh.
+    const hud = p.hud!;
+    expect(hud, 'the HUD has drawn the anvil readout').not.toBeNull();
+    const cos = Math.cos(p.solver.tiltRad), sin = Math.sin(p.solver.tiltRad);
+    for (let i = 0; i < n; i++) {
+      // The side profile's underside, rested where the solver rests the bar, is where the mesh's lowest point is.
+      const drawnY = p.solver.heldY - p.solver.midM[i]! * sin + hud.bottom[i]! * cos;
+      expect(Math.abs(drawnY - p.mesh.y[i]!), `station ${i}: HUD underside vs mesh`).toBeLessThan(0.0015);
+      // The contact strip is green exactly where the solver has the bar resting.
+      expect(hud.contact![i]! > 0, `station ${i}: HUD contact vs solver`).toBe(p.solver.contact01[i]! > 0);
+      // The drawn gap to the anvil top is the solver's clearance.
+      const under = hud.under![i];
+      const clearance = p.solver.clearanceM[i]!;
+      if (typeof under === 'number' && Number.isFinite(under) && clearance !== -1) {
+        expect(Math.abs((hud.bottom[i]! - under) * cos - clearance), `station ${i}: drawn gap vs clearance`).toBeLessThan(0.0015);
+      }
+    }
+    const at = p.aim!.station;
+    const support = hud.support!;
+    expect(support, 'the end view shows the support').toBeTruthy();
+    expect(support.kind).toBe(p.aim!.kind);
+    expect(support.label).toMatch(LABELS[name]!);
+    expect(support.patch === null, 'a contact patch is drawn exactly where the aim rests').toBe(!(p.solver.contact01[at]! > 0));
+    if (p.aim!.clearanceM !== -1) expect(support.clearanceM).toBeCloseTo(p.aim!.clearanceM, 6);
+    await expect(page.locator('.ev-under')).toHaveText(`Under the aim: ${support.label}`);
+
     expect(s.contact!.floating).toBe(name === 'fully unsupported');
     expect(p.solver.floating).toBe(name === 'fully unsupported');
     if (name === 'level') {

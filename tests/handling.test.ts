@@ -14,7 +14,7 @@ import {
 } from '../src/game/hands';
 import { ANVIL_HOME, canHold, REACH, resolvePose, strain, type PoseContext } from '../src/game/pose';
 import { placementFor } from '../src/game/session';
-import { HANDLING, newAnvil, stationAt, stepAnvil, type AnvilFacts, type AnvilIntents, type AnvilState } from '../src/game/stations/anvil';
+import { CUT_NEEDS_TANG, HANDLING, newAnvil, stationAt, stepAnvil, type AnvilFacts, type AnvilIntents, type AnvilState } from '../src/game/stations/anvil';
 import { ANVIL_GEOMETRY, BAR_POSES } from '../src/world/layout';
 
 const stock = forge.createStock(STOCK);
@@ -218,6 +218,30 @@ describe('anvil rule: handling', () => {
     expect(held.pose).toEqual(down.pose);
     expect(held.hands).toEqual(down.hands);
     expect(held.hammer.aimM).toBe(down.hammer.aimM);
+  });
+});
+
+describe('anvil rule: cuts and the grip', () => {
+  it('refuses to open the cut editor while the tongs hold the tip (review #6)', () => {
+    const out = run(start(), { cut: true }, { grip: { end: 'tip', fromEndM: 0 } });
+    expect(out.state.cut).toBeNull();
+    expect(out.cut).toBe('keep');
+    expect(out.effects).toEqual([{ type: 'remark', text: CUT_NEEDS_TANG }]);
+    // Held by the tang, C opens it as before.
+    expect(run(start(), { cut: true }).state.cut).not.toBeNull();
+  });
+
+  it('a trim slides the tongs back so the bite fits the shorter bar (review #7)', () => {
+    const bitten: Grip = { end: 'tang', fromEndM: .12 };
+    const editing: AnvilState = { ...start(), cut: { mode: 'Trim', depth: .5 } };
+    const plan = { blocked: undefined, removed: 1e-6, lengthAfterM: .1625 };
+    const out = run(editing, { press: true }, { grip: bitten, plan });
+    expect(out.cut).toBe('apply');
+    expect(out.effects.at(-1)).toEqual({ type: 'grip', grip: { end: 'tang', fromEndM: maxBiteM(.1625) } });
+    expect(maxBiteM(.1625)).toBeCloseTo(.065, 9);
+    // A bite that still fits is left alone.
+    const fits = run(editing, { press: true }, { grip: { end: 'tang', fromEndM: .03 }, plan });
+    expect(fits.effects.some((e) => e.type === 'grip')).toBe(false);
   });
 });
 

@@ -24,6 +24,8 @@ import { ANVIL_HOME, resolvePose, type PoseContext } from '../pose';
 
 export const AIM_M_PER_PX = 0.0005;
 
+export const CUT_NEEDS_TANG = 'Take the tang end in the tongs (tap G) to cut.';
+
 /** Why a blow moved no metal. */
 const UNSUPPORTED_REMARK = {
   none: 'Nothing under it — the bar just swings in the tongs.',
@@ -188,6 +190,11 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     };
   }
   if (state.cut && (intents.cut || intents.cancel)) return done({ ...state, cut: null });
+  if (!state.cut && intents.cut && state.hammer.phase === 'ready' && facts.grip.end === 'tip') {
+    // M1: cuts work from the tang end (Trim keeps the held part, Slope and Bevel taper toward the tip). Cutting
+    // from either end waits for the saw.
+    return done(state, [{ type: 'remark', text: CUT_NEEDS_TANG }]);
+  }
   if (state.cut || (intents.cut && state.hammer.phase === 'ready')) return editCut(state, intents, facts);
   if (state.hammer.phase === 'ready' && intents.finish) {
     const finished = !facts.status.finished;
@@ -321,11 +328,11 @@ function editCut(state: AnvilState, intents: AnvilIntents, facts: AnvilFacts): A
   if (!plan || !intents.press || !facts.hasSnapshot) return step(edited, [], 'keep');
   if (plan.blocked) return step(edited, [{ type: 'remark', text: plan.blocked }], 'keep');
   if (!rollSettled(hands)) return step(edited, [], 'keep');
-  return step(
-    { ...edited, hammer: moveAim(hammer, 0, plan.lengthAfterM, facts.grip), cut: null, lastHit: 0 },
-    [{ type: 'remark', text: `${mode} · ${(plan.removed * 1e6).toFixed(2)} cm³ removed` }],
-    'apply',
-  );
+  const effects: StationEffect[] = [{ type: 'remark', text: `${mode} · ${(plan.removed * 1e6).toFixed(2)} cm³ removed` }];
+  // A shorter bar holds less of a bite: the tongs slide back toward the end. The controller puts `remove` first.
+  const bite = maxBiteM(plan.lengthAfterM);
+  if (facts.grip.fromEndM > bite) effects.push({ type: 'grip', grip: { ...facts.grip, fromEndM: bite } });
+  return step({ ...edited, hammer: moveAim(hammer, 0, plan.lengthAfterM, facts.grip), cut: null, lastHit: 0 }, effects, 'apply');
 }
 
 /** Leaving the anvil, losing focus or taking fresh stock: nothing half-done may fire later. */

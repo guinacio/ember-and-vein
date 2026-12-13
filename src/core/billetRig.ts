@@ -77,6 +77,8 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
   const scratch = new THREE.Vector3();
   const trimBox = new THREE.Box3();
   let onAnvil = false;
+  /** How far the bar was raised above the solver's rest so a finished piece sits on its wooden grip (m). */
+  let anvilLift = 0;
   const inspectTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), .14);
   const changed = () => {
     forge.writeMesh(shapeOf(), buffers);
@@ -156,6 +158,7 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       world.patternTrim.visible = display && decorativeGrip;
       // Leave the work visible even when the player has trimmed the bar short.
       if (world.patternTrim.visible) world.patternTrim.scale.x = Math.min(1, length / STOCK.lengthM);
+      anvilLift = 0;
       roll.rotation.set(inspectRoll ?? (display && !onAnvil ? (location === 'rack' ? 0 : -1.02) : rollRad), 0, 0);
       world.tongs.visible = !display && location !== 'rack' && inspectRoll === null;
       // The tongs bite `fromEndM` up the bar. Off the anvil they stay where the hand is, so the bar moves back.
@@ -190,7 +193,8 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
         if (world.patternTrim.visible) {
           // A finished piece rests on its wooden grip where that sits lower than the metal.
           root.updateMatrixWorld(true);
-          root.position.y += Math.max(0, anvilOrigin.y - trimBox.setFromObject(world.patternTrim).min.y);
+          anvilLift = Math.max(0, anvilOrigin.y - trimBox.setFromObject(world.patternTrim).min.y);
+          root.position.y += anvilLift;
         }
         return;
       }
@@ -235,6 +239,13 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       const damage = snapshot.crack.map((crack, i) => Math.max(crack, snapshot.burn[i]!));
       view.setHeat(snapshot.surfaceK, snapshot.scale01, damage);
     },
+
+    /**
+     * On the anvil, how far above the contact solver's rest the bar is drawn (m): a finished piece rests on its
+     * wooden grip where that hangs lower than the metal. Everything placed on the drawn bar (the hammer, the chalk
+     * ticks, dev probes) adds it to the solver's `heldY`; 0 elsewhere and without the grip.
+     */
+    anvilLiftM: () => anvilLift,
 
     /**
      * Dev tooling (M1 exit check): the lowest point of each station in the drawn mesh, in the anvil frame. It reads

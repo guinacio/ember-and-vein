@@ -157,6 +157,8 @@ describe('parseSave rejections', () => {
     ['negative grip.fromEndM', (g) => (g.piece.grip.fromEndM = -0.01)],
     ['NaN grip.fromEndM', (g) => (g.piece.grip.fromEndM = Number.NaN)],
     ['missing grip', (g) => delete g.piece.grip],
+    // M1 review #7: the tongs cannot bite past 40 % of the bar or within 6 cm of its free end.
+    ['grip.fromEndM past the longest bite', (g) => (g.piece.grip.fromEndM = 0.4 * g.piece.shape.ds.reduce((a: number, d: number) => a + d, 0) + 0.001)],
     ['surface.finish too short', (g) => (g.piece.surface.finish = new Uint8Array(N * R - 1))],
     ['surface.finish too long', (g) => (g.piece.surface.finish = new Uint8Array(N * R + 1))],
     ['surface.finish above polished', (g) => (g.piece.surface.finish[7] = 5)],

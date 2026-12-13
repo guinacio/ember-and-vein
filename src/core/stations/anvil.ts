@@ -20,6 +20,7 @@ import {
   boundaryAt, newContact, newRolledSection, patchAcross, pointOnBar, rollStation, solveContact,
   strikeSupport, supportKind, type StrikeSupport, surfaceAcross, surfaceUnder, type RolledSection,
 } from '../../game/contact';
+import { fromHeld } from '../../game/grip';
 import { FACE_HALF_WIDTH_M, newHammer, swingAngle } from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
 import { promptFor } from '../../game/session';
@@ -41,9 +42,18 @@ export interface AnvilDeps {
 
 /** Dev tooling (M1 exit check): the solver's view of the bar beside the mesh's. */
 export interface BarProbe {
-  solver: { bottomY: number[]; clearanceM: number[]; contact01: number[]; support: string[]; heldY: number; floating: boolean };
+  solver: {
+    bottomY: number[]; clearanceM: number[]; contact01: number[]; support: string[]; heldY: number; floating: boolean;
+    /** Each station's middle, metres from the held end. */
+    midM: number[];
+    /** The rig's raise onto a finished piece's grip: the mesh sits this much above `heldY`. */
+    liftM: number;
+    tiltRad: number;
+  };
   mesh: { x: number[]; y: number[]; z: number[] };
   aim: { station: number; kind: string; clearanceM: number; patch: [number, number] | null } | null;
+  /** What the HUD last drew from (the anvil readout), so a check can hold the drawing against the solver and mesh. */
+  hud: Pick<AnvilReadout, 'bottom' | 'under' | 'contact' | 'support'> | null;
 }
 
 const IDLE_CAMERA = { anvilFocus: true, watchHearth: false };
@@ -65,11 +75,20 @@ export function supportLabel(kind: string, clearanceM: number, support: StrikeSu
   return `Lifted ${mm} mm off the ${name}`;
 }
 
+/** Station `n`'s middle, metres from the held end. */
+function fromHeldMid(piece: Readonly<Workpiece>, n: number): number {
+  let s = 0;
+  for (let i = 0; i < n; i++) s += piece.shape.ds[i]!;
+  return fromHeld(piece.grip, forge.lengthM(piece.shape), s + piece.shape.ds[n]! / 2);
+}
+
 export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): StationController & { probe(): BarProbe | null } {
   // `reset(piece)` runs before the first frame and sizes the hammer's aim to the bar.
   let state: Omit<AnvilState, 'hands'> = newAnvil(newHammer(0), hands.state);
   let plan: CutPlan | null = null;
   const contact: BarContact = newContact();
+  /** The last readout handed to the HUD (dev tooling reads it back). */
+  let drawn: AnvilReadout | null = null;
   let solvedFor: Readonly<Workpiece> | null = null;
   const rolled: RolledSection = newRolledSection();
   const point = new THREE.Vector3();
@@ -304,8 +323,10 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       // Leave the completed silhouette clear while the player reviews the layout.
       if (!plan && !(status.finished && state.hammer.phase === 'ready')) {
         const { centre } = across(piece);
-        const hit = pointOnBar(piece.shape, piece.grip, state.pose, rollRad, contact.heldY, state.hammer.aimM, centre + state.hammer.acrossM)
-          ?? pointOnBar(piece.shape, piece.grip, state.pose, rollRad, contact.heldY, state.hammer.aimM, centre);
+        // Where the bar is drawn: the solver's rest, raised onto the wooden grip of a finished piece.
+        const heldY = contact.heldY + billet.anvilLiftM();
+        const hit = pointOnBar(piece.shape, piece.grip, state.pose, rollRad, heldY, state.hammer.aimM, centre + state.hammer.acrossM)
+          ?? pointOnBar(piece.shape, piece.grip, state.pose, rollRad, heldY, state.hammer.aimM, centre);
         if (hit) {
           point.set(hit.x, hit.y, hit.z).add(origin);
           hammerRig.pose(point, swingAngle(state.hammer), state.hammer.kind, state.hammer.tiltRad);
@@ -326,7 +347,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
         prompt,
         reticle: 'hidden',
         charge01: state.hammer.phase === 'windup' ? state.hammer.charge01 : null,
-        anvil: active && snapshot ? readout(frame, snapshot) : null,
+        anvil: drawn = active && snapshot ? readout(frame, snapshot) : null,
       };
     },
     reset(piece: Readonly<Workpiece>) {
@@ -344,6 +365,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       bar: {
         ...state.pose,
         heldY: contact.heldY,
+        liftM: billet.anvilLiftM(),
         rollRad: hands.state.rollRad,
         hammerTiltRad: state.hammer.tiltRad,
         acrossM: state.hammer.acrossM,
@@ -365,6 +387,9 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
           support: Array.from(contact.support, supportKind),
           heldY: contact.heldY,
           floating: contact.floating,
+          midM: Array.from(piece.shape.ds, (_, n) => (fromHeldMid(piece, n))),
+          liftM: billet.anvilLiftM(),
+          tiltRad: state.pose.tiltRad,
         },
         mesh: billet.probeLowest(),
         aim: {
@@ -372,6 +397,10 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
           kind: supportKind(contact.support[at]!),
           clearanceM: Number.isFinite(contact.clearanceM[at]!) ? contact.clearanceM[at]! : -1,
           patch: patchAcross(piece.shape, piece.grip, state.pose, hands.state.rollRad, world.anvil, contact, at),
+        },
+        hud: drawn && {
+          bottom: drawn.bottom, under: drawn.under, contact: drawn.contact,
+          support: drawn.support && { ...drawn.support },
         },
       };
     },

@@ -7,6 +7,7 @@ import { BILLET, STEELS } from '../contracts/constants';
 import { SAVE_VERSION, type SaveGame } from '../contracts/save';
 import type { SimRestore, SimSnapshot } from '../contracts/sim';
 import { FINISH, type PieceLocation, type Workpiece } from '../contracts/workpiece';
+import { maxBiteM } from './grip';
 import type { PlayerPose } from './stations/roam';
 
 const N = BILLET.stations;
@@ -79,6 +80,8 @@ function validPiece(p: unknown): p is Workpiece {
   if (!has(STEELS, p.steel)) return false;
   const { grip, surface, status } = p;
   if (!isObj(grip) || (grip.end !== 'tang' && grip.end !== 'tip') || !finite(grip.fromEndM) || grip.fromEndM < 0) return false;
+  // M1: the tongs never bite further up the bar than the hand can hold it.
+  if (grip.fromEndM > maxBiteM(p.shape.ds.reduce((sum, d) => sum + d, 0)) + 1e-9) return false;
   if (!isObj(surface) || !bytes(surface.finish, N * R, MAX_FINISH)) return false;
   if (!isObj(status) || !['worked', 'finished', 'decorativeGrip'].every((k) => typeof status[k] === 'boolean')) return false;
   return p.guide === null || has(GUIDES, p.guide);
