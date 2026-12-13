@@ -18,7 +18,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Rng } from './rng';
+import { range, type Rng } from './rng';
 
 // ---------------------------------------------------------------- transforms
 
@@ -50,6 +50,44 @@ export function bevelBox(w: number, h: number, d: number, r = 0.015, seg = 2): B
   const rr = Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4);
   if (rr < 0.002) return new BoxGeometry(w, h, d);
   return new RoundedBoxGeometry(w, h, d, seg, rr);
+}
+
+/** Cut the UVs on the flat faces before rounding and chipping the edges. */
+export function fieldstone(w: number, h: number, d: number, rng: Rng, tileSize?: number): BufferGeometry {
+  // Spend subdivisions on the visible plane. Along the buried axis we
+  // only need the two bevel bands and the flat span between them.
+  const slab = h < .1;
+  const segments = (span: number) => Math.max(4, Math.ceil(span / (slab ? .016 : .024)));
+  const block = new BoxGeometry(w, h, d, segments(w), slab ? 3 : segments(h), slab ? segments(d) : 3);
+  const pos = block.getAttribute('position');
+  const radius = Math.min(.026, .29 * Math.min(w,h,d));
+  const axis = slab ? 1 : 2;
+  const half = (slab ? h : d)/2;
+  for (let i = 0; i < pos.count; i++) {
+    const coord = pos.getComponent(i, axis);
+    if (Math.abs(coord) < half*.8) pos.setComponent(i, axis, Math.sign(coord)*(half-radius));
+  }
+  const tile = tileSize ?? (slab ? .37 : .69);
+  // Keep the mirror seams off large, uninterrupted faces.
+  const offset = (span: number) => tileSize ? range(rng, span/(2*tile), 1-span/(2*tile)) : rng();
+  boxUV(block, tile, tile, offset(w), offset(Math.max(h,d)));
+  const extent = new Vector3(w,h,d).multiplyScalar(.5).addScalar(-radius);
+  const low = extent.clone().negate();
+  const point = new Vector3();
+  const core = new Vector3();
+  const seed = rng() * 31;
+  for (let i = 0; i < pos.count; i++) {
+    point.fromBufferAttribute(pos, i);
+    core.copy(point).clamp(low, extent);
+    const { x, y, z } = point;
+    const chip = Math.sin(51*x + 41*y + seed) * Math.cos(34*z - 28*y + seed)
+      + .6*Math.sin(109*z + 94*y - 71*x);
+    const nick = slab && Math.abs(z) > d/2-radius ? .11*Math.sin(161*x + seed) : 0;
+    point.sub(core).setLength(radius * (1 + chip*.17 + nick)).add(core);
+    pos.setXYZ(i, point.x, point.y, point.z);
+  }
+  block.computeVertexNormals();
+  return block;
 }
 
 /** Pushes every vertex outward along its normal by a smooth random amount (organic lumps). */
@@ -233,6 +271,8 @@ export function boxUV(geo: BufferGeometry, tileU: number, tileV = tileU, offU = 
 // ---------------------------------------------------------------- static batch
 
 export interface BatchAddOptions {
+  /** Isolate a detail's variations from the rest of the room. */
+  rng?: Rng;
   /** Linear tint multiplier (vertex colour). */
   tint?: Color | number;
   /** Random brightness variation +-; default 0.08. */
@@ -265,6 +305,7 @@ export class StaticBatch {
   add(key: string, geometry: BufferGeometry, matrix?: Matrix4, options: BatchAddOptions = {}): void {
     const entry = this.entries.get(key);
     if (!entry) throw new Error(`StaticBatch: unknown material key ${key}`);
+    const rng = options.rng ?? this.rng;
     let g = geometry;
     if (!g.getAttribute('normal')) g.computeVertexNormals();
     for (const name of Object.keys(g.attributes)) {
@@ -272,7 +313,7 @@ export class StaticBatch {
     }
     if (!options.keepUV) {
       const tile = options.tile ?? entry.tile;
-      boxUV(g, tile[0], tile[1], this.rng(), this.rng());
+      boxUV(g, tile[0], tile[1], rng(), rng());
     }
     if (!g.index) {
       const n = g.getAttribute('position').count;
@@ -283,7 +324,7 @@ export class StaticBatch {
     const count = g.getAttribute('position').count;
     const vary = options.vary ?? 0.08;
     _c.set(options.tint ?? 0xffffff);
-    const k = 1 + (this.rng() * 2 - 1) * vary;
+    const k = 1 + (rng() * 2 - 1) * vary;
     const col = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       col[i * 3] = _c.r * k;

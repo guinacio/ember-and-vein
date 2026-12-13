@@ -45,9 +45,10 @@ const PLACE_PROMPT: Record<Station, string> = {
   rack: 'E — set it on the rack',
 };
 
-export function promptFor(state: SessionState, target: InteractableId | null): string | null {
+export function promptFor(state: SessionState, target: InteractableId | null, finished = false): string | null {
   if (state.location === 'anvil') {
-    return 'hold LMB — strike   ·   Q — turn   ·   RMB — change face   ·   E — take the bar';
+    const finish = finished ? 'H grip   ·   F remove finish' : 'F finish';
+    return `LMB strike   ·   RMB face   ·   Q turn   ·   X flip   ·   P guide   ·   C cut   ·   ${finish}   ·   E take`;
   }
   if (target === 'bellows') return 'press and release LMB in a steady rhythm';
   const action = actionFor(state, target);

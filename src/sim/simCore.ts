@@ -52,6 +52,20 @@ export class SimEngine implements SimCore {
         this.placement = sanitizePlacement(command.placement);
         this.refreshCoverage();
         break;
+      case 'cut': {
+        const geometry = buildGeometry(command.geometry);
+        const { source } = command;
+        if (!geometry || source.length !== this.bar.n || source.some(i => i >= this.bar.n)) break;
+        // A cut changes mass, but the surviving material keeps its own history.
+        for (const key of ['surfaceK','coreK','scale01','workHardening','crack','burn'] as const) {
+          const previous = this.bar[key];
+          this.bar[key] = Float64Array.from(source, i => previous[i]);
+        }
+        this.bar.geometry = geometry;
+        this.generation++;
+        this.refreshCoverage();
+        break;
+      }
       case 'strike':
         this.strike(command.strain, command.energyJ, command.geometry);
         break;

@@ -16,6 +16,13 @@ export interface BilletShape {
   section: Float32Array;
   /** Cross-section centres relative to the tong axis, packed (u, v) in metres. */
   offset: Float32Array;
+  /** Last slab can be a frustum. Its section is the base and its cap is a scaled copy. */
+  endScale?: number;
+  /** Shift of the taper's convergence point relative to the last centroid. */
+  endBias?: readonly [number, number];
+  /** Exposed facets, indexed by station and outgoing outline edge. */
+  cutEdges?: Uint8Array;
+  trimmed?: boolean;
 }
 
 export interface StockDims {
@@ -74,6 +81,7 @@ export interface BilletMeshBuffers {
   indices: Uint16Array;
   /** Station index each vertex belongs to, for mapping per-station heat onto vertices. */
   vertexStation: Uint16Array;
+  fresh: Float32Array;
 }
 
 export interface ForgeApi {

@@ -39,7 +39,7 @@ export function createInput(canvas: HTMLCanvasElement, onGesture: () => void): I
   };
 
   window.addEventListener('keydown', (event) => {
-    if (event.code === 'F3' || event.code === 'Space') event.preventDefault();
+    if (event.code === 'F2' || event.code === 'F3' || event.code === 'Space') event.preventDefault();
     if (event.repeat) return;
     keys.add(event.code);
     justPressed.add(event.code);

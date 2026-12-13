@@ -31,7 +31,7 @@ export function buildAnvil(batch: StaticBatch, rng: Rng): void {
   // Oak stump, slightly irregular, with two iron bands.
   // Built lying along X so the box-projected grain runs up the trunk, then stood upright.
   const stump = jitterGeometry(new CylinderGeometry(0.235, 0.26, stumpTopY, 22, 4), 0.006, rng).rotateZ(-Math.PI / 2);
-  batch.add('oak', stump, trs(ax, stumpTopY / 2, az, 0, 0, Math.PI / 2), { tint: 0x8a7464 });
+  batch.add('oak', stump, trs(ax, stumpTopY / 2, az, 0, 0, Math.PI / 2), { tint: 0xcdb9a4 });
   for (const y of [0.08, stumpTopY - 0.07]) {
     const band = new TorusGeometry(y < 0.2 ? 0.258 : 0.243, 0.008, 6, 40);
     band.rotateX(Math.PI / 2);
@@ -48,14 +48,14 @@ export function buildAnvil(batch: StaticBatch, rng: Rng): void {
     { y: 0.215, w: 0.38, d: 0.104, r: 0.014 },
     { y: 0.24, w: 0.395, d: 0.106, r: 0.012 },
   ]);
-  batch.add('iron', body, trs(ax + mid, stumpTopY, az), { tint: 0x6a6560, vary: 0 });
+  batch.add('iron', body, trs(ax + mid, stumpTopY, az), { tint: 0x858587, vary: 0 });
   // Hardened face plate: top exactly at the contract's face height.
   const faceLen = ANVIL_X.face1 - ANVIL_X.face0;
   const faceH = 0.065;
   batch.add('anvilFace', bevelBox(faceLen, faceH, 0.11, 0.007, 3), trs(ax + mid, face - faceH / 2, az), { vary: 0 });
   // Step (softer, lower) and horn.
   const stepTop = face - 0.035;
-  batch.add('iron', bevelBox(ANVIL_X.face0 - ANVIL_X.step0, 0.07, 0.1, 0.008), trs(ax + (ANVIL_X.face0 + ANVIL_X.step0) / 2, stepTop - 0.035, az), { tint: 0x605a56, vary: 0 });
+  batch.add('iron', bevelBox(ANVIL_X.face0 - ANVIL_X.step0, 0.07, 0.1, 0.008), trs(ax + (ANVIL_X.face0 + ANVIL_X.step0) / 2, stepTop - 0.035, az), { tint: 0xafaaab, vary: 0 });
   const hornPts: Vector3[] = [];
   const hornR: number[] = [];
   const n = 12;
@@ -66,7 +66,7 @@ export function buildAnvil(batch: StaticBatch, rng: Rng): void {
     hornPts.push(v3(ax + x, stepTop - 0.047 + 0.035 * t * t, az));
     hornR.push(r);
   }
-  batch.add('iron', taperTube(hornPts, hornR, 14, 0.92), undefined, { tint: 0x605a56, vary: 0 });
+  batch.add('iron', taperTube(hornPts, hornR, 14, 0.92), undefined, { tint: 0xafaaab, vary: 0 });
   // Hardy and pritchel holes.
   batch.add('charcoal', bevelBox(0.024, 0.003, 0.024, 0.0), trs(ax + ANVIL_X.face1 - 0.045, face + 0.0012, az), { tint: 0x101010, vary: 0 });
   const pritchel = new CylinderGeometry(0.008, 0.008, 0.003, 10);
@@ -98,11 +98,11 @@ export function cooper(
       const p0 = v3(at.x + Math.cos(a) * r0, at.y + y0, at.z + Math.sin(a) * r0);
       const p1 = v3(at.x + Math.cos(a) * r1, at.y + y1, at.z + Math.sin(a) * r1);
       const len = p0.distanceTo(p1);
-      const geo = bevelBox(len, sw, 0.022, 0.006);
+      const geo = bevelBox(len, sw, 0.029, 0.006);
       const tilt = Math.atan2(r1 - r0, y1 - y0);
       // local Y along the stave height, local X tangential, local Z radial
       batch.add('timber', geo, trs((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2, 0, -a + Math.PI / 2, 0).multiply(trs(0, 0, 0, tilt, 0, Math.PI / 2)), {
-        tint: opts.tint ?? 0x9a8a78,
+        tint: opts.tint ?? 0xe2d9cd,
         vary: 0.12,
       });
     }
@@ -110,10 +110,10 @@ export function cooper(
   for (const hy of opts.hoops) {
     const t = hy / height;
     const r = radius + (bulge > 0 ? bulge * (1 - Math.abs(t * 2 - 1)) : 0.012 * t) + 0.013;
-    const hoop = new TorusGeometry(r, 0.007, 5, 48);
+    const hoop = new TorusGeometry(r, 0.007, 8, 48);
     hoop.rotateX(Math.PI / 2);
     hoop.scale(1, 2.6, 1);
-    batch.add('iron', hoop, trs(at.x, at.y + hy, at.z), { tint: 0x4a4440 });
+    batch.add('iron', hoop, trs(at.x, at.y + hy, at.z), { tint: 0xd2cbc3 });
   }
   const bottom = new CylinderGeometry(radius - 0.01, radius - 0.01, 0.03, 24);
   batch.add('timber', bottom, trs(at.x, at.y + 0.05, at.z), { tint: 0x6a5a4c });
@@ -141,12 +141,12 @@ export function buildRack(batch: StaticBatch, rng: Rng): void {
   const cz = (minZ + maxZ) / 2;
   const w = maxX - minX;
   const d = maxZ - minZ;
-  batch.add('oak', bevelBox(w, 0.07, d, 0.015), trs(cx, topY - 0.035, cz), { tint: 0x9a8676 });
+  batch.add('oak', bevelBox(w, 0.07, d, 0.015), trs(cx, topY - 0.035, cz), { tint: 0xe2d2c5 });
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
       const x = cx + sx * (w / 2 - 0.08);
       const z = cz + sz * (d / 2 - 0.06);
-      timber(batch, 'oak', v3(x + sx * 0.03, 0, z + sz * 0.02), v3(x, topY - 0.07, z), 0.07, 0.07, { tint: 0x8a7666 });
+      timber(batch, 'oak', v3(x + sx * 0.03, 0, z + sz * 0.02), v3(x, topY - 0.07, z), 0.07, 0.07, { tint: 0xbfac9c });
     }
   for (const sz of [-1, 1]) timber(batch, 'oak', v3(minX + 0.08, 0.22, cz + sz * (d / 2 - 0.06)), v3(maxX - 0.08, 0.22, cz + sz * (d / 2 - 0.06)), 0.05, 0.06);
   // Spare stock: square and round bars along the back of the bench.
@@ -156,7 +156,7 @@ export function buildRack(batch: StaticBatch, rng: Rng): void {
     const z = minZ + 0.06 + i * 0.045;
     const x = cx + range(rng, -0.05, 0.05);
     const geo = i === 3 ? new CylinderGeometry(s / 2, s / 2, len, 10).rotateZ(Math.PI / 2) : bevelBox(len, s, s, 0.002);
-    batch.add('iron', geo, trs(x, topY + s / 2, z, 0, range(rng, -0.04, 0.04), 0), { tint: 0x3a3634 });
+    batch.add('iron', geo, trs(x, topY + s / 2, z, 0, range(rng, -0.04, 0.04), 0), { tint: 0x898582 });
   }
   // Long bars leaning on the wall beside the bench.
   for (let i = 0; i < 5; i++) {
@@ -164,7 +164,7 @@ export function buildRack(batch: StaticBatch, rng: Rng): void {
     const top = v3(x + range(rng, -0.02, 0.02), range(rng, 1.25, 1.45), ROOM.minZ + 0.03);
     const foot = v3(x + range(rng, 0.0, 0.08), 0.0, ROOM.minZ + 0.3 + range(rng, -0.03, 0.03));
     const s = i % 2 ? 0.018 : 0.022;
-    batch.add('iron', bevelBox(top.distanceTo(foot), s, s, 0.002), basis(foot, top), { tint: 0x3a3634 });
+    batch.add('iron', bevelBox(top.distanceTo(foot), s, s, 0.002), basis(foot, top), { tint: 0x898582 });
   }
 }
 
@@ -180,13 +180,13 @@ export function buildDressing(batch: StaticBatch, rng: Rng): void {
   // Right wall: workbench, tool rail with hanging tools, shelf with crocks.
   const wx = ROOM.maxX;
   const bench = { z0: -1.05, z1: 0.55, top: 0.84, depth: 0.5 };
-  batch.add('oak', bevelBox(bench.depth, 0.07, bench.z1 - bench.z0, 0.015), trs(wx - bench.depth / 2, bench.top - 0.035, (bench.z0 + bench.z1) / 2), { tint: 0x9a8676 });
+  batch.add('oak', bevelBox(bench.depth, 0.07, bench.z1 - bench.z0, 0.015), trs(wx - bench.depth / 2, bench.top - 0.035, (bench.z0 + bench.z1) / 2), { tint: 0xe2d2c5 });
   for (const z of [bench.z0 + 0.08, bench.z1 - 0.08])
     for (const x of [wx - bench.depth + 0.07, wx - 0.07]) timber(batch, 'oak', v3(x, 0, z), v3(x, bench.top - 0.07, z), 0.07, 0.07, { tint: 0x7a6858 });
   timber(batch, 'oak', v3(wx - 0.25, 0.2, bench.z0 + 0.08), v3(wx - 0.25, 0.2, bench.z1 - 0.08), 0.05, 0.06);
   // Leg vise post and screw.
   timber(batch, 'oak', v3(wx - bench.depth - 0.03, 0, bench.z1 - 0.3), v3(wx - bench.depth - 0.03, bench.top + 0.06, bench.z1 - 0.3), 0.08, 0.06);
-  batch.add('iron', new CylinderGeometry(0.012, 0.012, 0.3, 8).rotateZ(Math.PI / 2), trs(wx - bench.depth - 0.02, bench.top - 0.08, bench.z1 - 0.3), { tint: 0x3a3634 });
+  batch.add('iron', new CylinderGeometry(0.012, 0.012, 0.3, 8).rotateZ(Math.PI / 2), trs(wx - bench.depth - 0.02, bench.top - 0.08, bench.z1 - 0.3), { tint: 0x898582 });
   // Things on the bench.
   batch.add('hearthStone', bevelBox(0.22, 0.05, 0.07, 0.012), trs(wx - 0.3, bench.top + 0.025, bench.z0 + 0.3, 0, 0.3, 0), { tint: 0xb0a090 });
   cooper(batch, rng, v3(wx - 0.22, bench.top, -0.25), { radius: 0.13, height: 0.24, staves: 12, hoops: [0.05, 0.19] });
@@ -213,11 +213,11 @@ export function buildDressing(batch: StaticBatch, rng: Rng): void {
   // Horseshoes on a nail.
   for (let i = 0; i < 3; i++) {
     const shoe = new TorusGeometry(0.06, 0.008, 5, 16, Math.PI * 1.4);
-    batch.add('iron', shoe, trs(wx - 0.05, railY - 0.1 - i * 0.012, 0.5, 0, Math.PI / 2, -Math.PI * 0.2 + i * 0.1), { tint: 0x4a4440 });
+    batch.add('iron', shoe, trs(wx - 0.05, railY - 0.1 - i * 0.012, 0.5, 0, Math.PI / 2, -Math.PI * 0.2 + i * 0.1), { tint: 0xd2cbc3 });
   }
   // Shelf with crocks and jars.
   const shelfY = 1.92;
-  batch.add('oak', bevelBox(0.26, 0.04, 1.5, 0.01), trs(wx - 0.13, shelfY, -0.3), { tint: 0x9a8676 });
+  batch.add('oak', bevelBox(0.26, 0.04, 1.5, 0.01), trs(wx - 0.13, shelfY, -0.3), { tint: 0xe2d2c5 });
   for (const z of [-0.9, 0.3]) batch.add('oak', bevelBox(0.22, 0.04, 0.05, 0.008), trs(wx - 0.11, shelfY - 0.08, z, 0, 0, 0.6));
   let z = -0.95;
   while (z < 0.35) {
@@ -270,7 +270,7 @@ export function buildDressing(batch: StaticBatch, rng: Rng): void {
   }
   // A shovel and poker leaning against the hearth's right side.
   const hx = -0.27;
-  timber(batch, 'timber', v3(hx + 0.02, 0.05, -1.62), v3(hx + 0.01, 1.05, -1.9), 0.03, 0.03, { tint: 0x9a8676 });
+  timber(batch, 'timber', v3(hx + 0.02, 0.05, -1.62), v3(hx + 0.01, 1.05, -1.9), 0.03, 0.03, { tint: 0xe2d2c5 });
   batch.add('iron', bevelBox(0.17, 0.2, 0.012, 0.004), trs(hx + 0.03, 0.1, -1.58, 0.28, Math.PI / 2, 0), { tint: 0x403a38 });
   batch.add('iron', new CylinderGeometry(0.006, 0.006, 0.95, 6), basis(v3(hx + 0.05, 0.02, -1.55), v3(hx + 0.03, 0.95, -1.95)).multiply(trs(0, 0, 0, 0, 0, Math.PI / 2)), { tint: 0x303030 });
 }

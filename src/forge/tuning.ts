@@ -47,5 +47,5 @@ export const HAMMERS: Record<HammerKind, HammerProfile> = {
 
 export const MESH = {
   /** Adjacent side faces diverging less than this are smoothed across; more is a hard crease. */
-  creaseAngleDeg: 38,
+  creaseAngleDeg: 14,
 } as const;

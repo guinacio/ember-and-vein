@@ -17,14 +17,22 @@ export const HUD_CSS = `
 }
 .ev-hud * { box-sizing: border-box; margin: 0; padding: 0; }
 
+.ev-hud .ev-result {
+  position: absolute; top: 7%; left: 50%; transform: translateX(-50%);
+  padding: 12px 24px; text-align: center; white-space: nowrap;
+  background: rgba(19,16,14,.88); color: ${BRASS}; border-block: 1px solid #987549;
+  font: clamp(15px, 1.5vw, 24px) ${SERIF}; letter-spacing: .045em;
+}
 .ev-hud .ev-anvil {
   position: absolute; top: 4%; left: 50%; transform: translateX(-50%);
-  width: min(440px, 96%); padding: 12px 18px;
+  width: min(540px, 96%); padding: 12px 18px;
   background: rgba(19,16,14,.88); border-top: 1px solid ${BRASS};
   font: 12px/1.4 ${MONO}; text-align: center;
 }
 .ev-hud .ev-anvil div:first-child { color: ${BRASS}; font: 17px ${SERIF}; }
-.ev-hud .ev-anvil canvas { display: block; width: 100%; margin: 6px 0; }
+.ev-hud .ev-profile { display: grid; grid-template-columns: 1fr 17%; gap: 10px; align-items: center; margin: 8px 0; }
+.ev-hud .ev-profile canvas { display: block; width: 100%; min-width: 0; }
+.ev-hud .ev-profile canvas + canvas { border-left: 1px solid #654b34; }
 .ev-hud .ev-reticle {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: 4px; height: 4px; border-radius: 50%;
@@ -53,7 +61,7 @@ export const HUD_CSS = `
 
 .ev-hud .ev-prompt {
   position: absolute; left: 50%; bottom: calc(9% + 64px); transform: translateX(-50%);
-  white-space: nowrap; font-size: 15px; letter-spacing: 0.04em;
+  width: max-content; max-width: 94%; text-align: center; font-size: 15px; letter-spacing: 0.04em;
   text-shadow: ${CHALK_SHADOW};
   opacity: 0; transition: opacity 0.18s;
 }

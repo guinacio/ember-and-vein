@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { BilletMaterialState, BilletMeshBuffers, BilletShape } from '../src/contracts/billet';
 import { BILLET, STOCK } from '../src/contracts/constants';
 import { forge } from '../src/forge';
+import { planCut } from '../src/forge/cut';
+import { fit, guideBounds, guideEndScale, guideEndShift, press } from '../src/forge/patterns';
+import { meanArea, recentre, sectionArea, sectionScale } from '../src/forge/shape';
 
 const N = BILLET.stations;
 
@@ -73,12 +76,65 @@ function checkMesh(shape: BilletShape, buf: BilletMeshBuffers): void {
     }
     for (const i of [ia, ib, ic]) {
       const n = vec(buf.normals, i);
-      expect((n[0] * fn[0]! + n[1] * fn[1]! + n[2] * fn[2]!) / len).toBeGreaterThan(0.5);
+      expect((n[0] * fn[0]! + n[1] * fn[1]! + n[2] * fn[2]!) / len, `triangle ${t/3}, vertex ${i}`).toBeGreaterThan(0.5);
     }
   }
 }
 
 describe('forge mesh', () => {
+  it('matches the assisted outline in both views and retains a closed tapered cap', () => {
+    const shape = forge.createStock(STOCK);
+    const original = forge.volumeM3(shape);
+    for (let i = 0; i < N; i++) {
+      const volume = meanArea(shape, i) * shape.ds[i];
+      press(shape, 'Knife', i, 10);
+      recentre(shape.section, i);
+      shape.ds[i] = volume / meanArea(shape, i);
+    }
+    expect(fit(shape, 'Knife')).toBeCloseTo(1, 5);
+    expect(forge.volumeM3(shape) / original).toBeCloseTo(1, 6);
+    const buf = forge.createMeshBuffers();
+    forge.writeMesh(shape, buf);
+    checkMesh(shape, buf);
+    const end = guideEndScale('Knife');
+    expect(sectionScale(shape, 0)).toBeCloseTo(end);
+    expect(sectionScale(shape, shape.ds[N-1] / 2)).toBeCloseTo((1 + end) / 2);
+    const summary = forge.summarize(shape);
+    expect(summary.area[N-1]).toBeCloseTo(sectionArea(shape.section, N-1) * (1 + end + end*end) / 3, 9);
+    for (const roll of [0, Math.PI/2, Math.PI, -.78]) {
+      const s = Math.sin(roll), c = Math.cos(roll);
+      for (const i of [0, 22, 31, N-2, N-1]) {
+        const guide = guideBounds('Knife', i, s, c);
+        const coords: number[] = [], cap: number[] = [];
+        buf.vertexStation.forEach((station, v) => {
+          if (i !== station) return;
+          const [x, y, z] = vec(buf.positions, v);
+          (x > forge.lengthM(shape)-1e-6 ? cap : coords).push(y*c - z*s);
+        });
+        expect(Math.max(...coords)).toBeCloseTo(guide.max, 6);
+        expect(Math.min(...coords)).toBeCloseTo(guide.min, 6);
+        if (i === N-1) {
+          expect(Math.max(...cap)).toBeCloseTo(guide.max * end + guideEndShift('Knife',s), 6);
+          expect(Math.min(...cap)).toBeCloseTo(guide.min * end + guideEndShift('Knife',s), 6);
+        }
+      }
+    }
+    const cut = planCut(shape, 'Trim', forge.lengthM(shape)-.001, 0, .5);
+    expect(cut.blocked).toBeUndefined();
+    expect(cut.shape.endScale).toBeUndefined();
+    expect(cut.removed).toBeCloseTo(shape.ds[N-1]*summary.area[N-1], 9);
+  });
+  it('keeps valid caps, winding and creases through successive edits', () => {
+    const buf = forge.createMeshBuffers();
+    const bevel = planCut(forge.createStock(STOCK), 'Bevel', .165, 0, .725);
+    const slope = planCut(bevel.shape, 'Slope', .23, 0, .92);
+    const trim = planCut(slope.shape, 'Trim', .28, 0, .5);
+    for (const p of [bevel, slope, trim]) {
+      expect(p.blocked).toBeUndefined();
+      forge.writeMesh(p.shape,buf);
+      checkMesh(p.shape,buf);
+    }
+  });
   it('has fixed counts and valid stock geometry', () => {
     const buf = forge.createMeshBuffers();
     const shape = forge.createStock(STOCK);
@@ -176,14 +232,26 @@ describe('one-sided impacts', () => {
     expect(second.low).toBeGreaterThan(first.low);
   });
 
-  it('keeps the underside of a guided pattern in place at the end cap', () => {
+  it('centres assisted changes on the end cap even if the player never turns the bar', () => {
     const bar = forge.createStock(STOCK);
     const before = bounds(bar, N - 1, 0);
     forge.applyStrike(bar, hotState(), {
       atM: .30, rollRad: 0, energyJ: 90, hammer: 'face', pattern: 'Spatula',
     }, STOCK.carbonPct);
     const after = bounds(bar, N - 1, 0);
-    expect(after.low).toBeCloseTo(before.low, 8);
+    expect(after.low).toBeGreaterThan(before.low);
     expect(after.high).toBeLessThan(before.high);
+    expect(after.low).toBeCloseTo(-after.high, 8);
+  });
+
+  it('keeps deliberate freehand displacement when assistance is enabled', () => {
+    const bar = forge.createStock(STOCK);
+    const impact = { atM: .24, rollRad: 0, energyJ: 90, hammer: 'face' } as const;
+    forge.applyStrike(bar, hotState(), impact, STOCK.carbonPct);
+    const before = bar.offset.slice();
+    expect(Math.min(...before)).toBeLessThan(0);
+    const applied = forge.applyStrike(bar, hotState(), { ...impact, pattern: 'Paddle' }, STOCK.carbonPct);
+    expect(applied.peakStrain).toBeGreaterThan(0);
+    expect(bar.offset).toEqual(before);
   });
 });

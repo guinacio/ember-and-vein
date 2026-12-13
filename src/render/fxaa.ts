@@ -44,7 +44,12 @@ void main() {
   vec3 near = 0.5 * (tap(dir * -0.16667) + tap(dir * 0.16667));
   vec3 wide = 0.5 * near + 0.25 * (tap(dir * -0.5) + tap(dir * 0.5));
   float w = luma(wide);
-  gl_FragColor = vec4(w < lo || w > hi ? near : wide, centre.a);
+  // Leave low-contrast material grain intact and smooth silhouette edges.
+  float edge = smoothstep(.045, .155, hi - lo);
+  vec3 colour = mix(centre.rgb, w < lo || w > hi ? near : wide, edge);
+  // Lift the toe after tone mapping, leaving hot emission untouched.
+  colour += vec3(.028,.024,.022) * (1. - smoothstep(.02,.24,luma(colour)));
+  gl_FragColor = vec4(colour, centre.a);
 }`,
 };
 

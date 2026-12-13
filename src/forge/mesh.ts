@@ -1,8 +1,9 @@
 /**
  * Billet mesh buffers.
  *
- * Rings: ring 0 at x = 0 (copy of station 0), rings 1..N at each station's slab centre,
- * ring N+1 at x = length (copy of station N-1). Each outline point has two vertices per ring,
+ * Rings: ring 0 at x = 0, rings 1..N at each slab centre, ring N+1 at x = length.
+ * A tapered final slab uses its base and scaled cap for the last two rings.
+ * Each outline point has two vertices per ring,
  * one for each side face it borders (s = 0: face j-1, s = 1: face j), so creases can split.
  * Then two flat end caps, each a pole plus a copy of its end ring.
  *
@@ -10,7 +11,7 @@
  * seen from outside.
  */
 import type { BilletMeshBuffers, BilletShape } from '../contracts/billet';
-import { N, R, at } from './shape';
+import { N, R, at, sectionCentre } from './shape';
 import { MESH } from './tuning';
 
 export const RINGS = N + 2;
@@ -68,14 +69,14 @@ export function createMeshBuffers(): BilletMeshBuffers {
   vertexStation.fill(0, CAP0, CAP0 + CAP_VERTS);
   vertexStation.fill(N - 1, CAP1, CAP1 + CAP_VERTS);
 
-  return { positions, normals, indices, vertexStation };
+  return { positions, normals, indices, vertexStation, fresh: new Float32Array(VERTEX_COUNT) };
 }
 
 // Scratch, reused across calls.
 // Absolute outlines feed both the vertices and the longitudinal normal differences.
-const section = new Float32Array(N * R * 2);
+const section = new Float32Array((N + 1) * R * 2);
 const ringX = new Float64Array(RINGS);
-/** Area-weighted normal of each side quad between ring g and g+1, face e: [(g * R + e) * 3]. */
+/** Unit normal of each side quad between ring g and g+1, face e: [(g * R + e) * 3]. */
 const quadN = new Float64Array((RINGS - 1) * R * 3);
 /** Unit normal of face e at ring r: [(r * R + e) * 3]. */
 const faceN = new Float64Array(RINGS * R * 3);
@@ -89,6 +90,8 @@ function setVec(arr: Float32Array, v: number, x: number, y: number, z: number): 
 export function writeMesh(shape: BilletShape, buffers: BilletMeshBuffers): void {
   const { ds, offset } = shape;
   const { positions, normals } = buffers;
+  buffers.fresh.fill(0);
+  if (shape.trimmed) buffers.fresh.fill(1, CAP1);
 
   let x = 0;
   for (let i = 0; i < N; i++) {
@@ -102,16 +105,27 @@ export function writeMesh(shape: BilletShape, buffers: BilletMeshBuffers): void 
   }
   ringX[0] = 0;
   ringX[RINGS - 1] = x;
+  if (shape.endScale !== undefined) ringX[N] = x - ds[N-1];
+  const scale = shape.endScale ?? 1;
+  const endU = sectionCentre(shape,N-1,0,scale), endV = sectionCentre(shape,N-1,1,scale);
+  for (let j = 0; j < R; j++) {
+    section[at(N,j)] = shape.section[at(N-1,j)] * scale + endU;
+    section[at(N,j)+1] = shape.section[at(N-1,j)+1] * scale + endV;
+  }
 
   // Positions: both vertices of every outline point.
   for (let r = 0; r < RINGS; r++) {
-    const base = at(ringStation(r), 0);
+    const base = at(Math.max(0, r-1), 0);
     const rx = ringX[r]!;
     for (let j = 0; j < R; j++) {
       const u = section[base + j * 2]!;
       const v = section[base + j * 2 + 1]!;
       setVec(positions, sideVertex(r, j, 0), rx, v, u);
       setVec(positions, sideVertex(r, j, 1), rx, v, u);
+      if (shape.cutEdges?.[ringStation(r)*R+j]) {
+        buffers.fresh[sideVertex(r,j,1)] = 1;
+        buffers.fresh[sideVertex(r,(j+1)%R,0)] = 1;
+      }
     }
   }
 
@@ -119,7 +133,7 @@ export function writeMesh(shape: BilletShape, buffers: BilletMeshBuffers): void 
   // its area-weighted normal is (C - A) x (B - D).
   for (let g = 0; g < RINGS - 1; g++) {
     const b0 = at(ringStation(g), 0);
-    const b1 = at(ringStation(g + 1), 0);
+    const b1 = at(g, 0);
     const dx = ringX[g + 1]! - ringX[g]!;
     for (let e = 0; e < R; e++) {
       const e1 = (e + 1) % R;
@@ -134,6 +148,12 @@ export function writeMesh(shape: BilletShape, buffers: BilletMeshBuffers): void 
       quadN[o] = cay * bdz - caz * bdy;
       quadN[o + 1] = caz * bdx - cax * bdz;
       quadN[o + 2] = cax * bdy - cay * bdx;
+      // Adjacent rings can have very different lengths. Average unit directions
+      // so a long neighbouring quad cannot hide the face of a shorter one.
+      const size = Math.hypot(quadN[o], quadN[o+1], quadN[o+2]) || 1;
+      quadN[o] /= size;
+      quadN[o+1] /= size;
+      quadN[o+2] /= size;
     }
   }
 
@@ -204,10 +224,9 @@ export function writeMesh(shape: BilletShape, buffers: BilletMeshBuffers): void 
   for (let c = 0; c < 2; c++) {
     const start = capStart[c];
     const rx = ringX[capRing[c]]!;
-    const base = at(ringStation(capRing[c]), 0);
+    const base = at(c === 0 ? 0 : N, 0);
     const nx = c === 0 ? -1 : 1;
-    const centre = ringStation(capRing[c]) * 2;
-    setVec(positions, start, rx, offset[centre + 1]!, offset[centre]!);
+    setVec(positions, start, rx, c ? endV : offset[1], c ? endU : offset[0]);
     setVec(normals, start, nx, 0, 0);
     for (let j = 0; j < R; j++) {
       setVec(positions, start + 1 + j, rx, section[base + j * 2 + 1]!, section[base + j * 2]!);

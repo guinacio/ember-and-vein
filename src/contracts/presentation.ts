@@ -18,13 +18,20 @@ export interface AnvilReadout {
   aim: number;
   top: number[];
   bottom: number[];
-  target: number[];
+  guideTop: number[];
+  guideBottom: number[];
+  guideEndScale: number;
+  guideEndShift: number;
+  cap?: { min: number; max: number };
   heat: Float32Array;
   edges: number[];
   power: number;
+  section: number[];
+  cut?: { after: number[]; start: number; trim: boolean; slope: number; blocked: boolean };
 }
 
 export interface Hud {
+  setResult(text: string | null): void;
   setAnvil(data: AnvilReadout | null): void;
   /** Short chalk prompt near the reticle, or null to hide. */
   setPrompt(text: string | null): void;

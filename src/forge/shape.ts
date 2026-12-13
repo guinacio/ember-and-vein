@@ -5,6 +5,29 @@ import { BILLET } from '../contracts/constants';
 export const N = BILLET.stations;
 export const R = BILLET.radial;
 
+/** Scale at a point measured from the end of the bar. */
+export function sectionScale(shape: BilletShape, fromEnd: number) {
+  const cap = shape.endScale ?? 1;
+  return cap + (1 - cap) * Math.max(0, Math.min(1, fromEnd / shape.ds[N-1]));
+}
+
+export function sectionCentre(shape: BilletShape, i: number, axis: 0 | 1, scale = 1) {
+  return shape.offset[2*i + axis] + (i === N-1 && shape.endBias ? (1 - scale) * shape.endBias[axis] : 0);
+}
+
+/** Packed screen coordinates looking down the bar in its current roll. */
+export function crossSection(shape: BilletShape, i: number, roll: number, scale = 1) {
+  const c = Math.cos(roll), s = Math.sin(roll);
+  const points: number[] = [];
+  const ou = sectionCentre(shape,i,0,scale), ov = sectionCentre(shape,i,1,scale);
+  for (let j = 0; j < R; j++) {
+    const k = at(i,j);
+    const u = shape.section[k]*scale+ou, v = shape.section[k+1]*scale+ov;
+    points.push(u*c+v*s, u*s-v*c);
+  }
+  return points;
+}
+
 /** Offset of point j of station i in `section`. */
 export function at(station: number, j: number): number {
   return (station * R + j) * 2;
@@ -66,7 +89,7 @@ export function sectionPerimeter(section: Float32Array, station: number): number
 }
 
 /** Moves a station's outline so its area centroid sits at its local origin (0, 0). */
-export function recentre(section: Float32Array, station: number): void {
+export function recentre(section: Float32Array, station: number, preservePosition?: Float32Array): void {
   const base = at(station, 0);
   let a2 = 0;
   let cu = 0;
@@ -82,6 +105,10 @@ export function recentre(section: Float32Array, station: number): void {
   if (!(Math.abs(a2) > 0)) return;
   cu /= 3 * a2;
   cv /= 3 * a2;
+  if (preservePosition) {
+    preservePosition[station*2] += cu;
+    preservePosition[station*2+1] += cv;
+  }
   for (let j = 0; j < R; j++) {
     section[base + j * 2] = section[base + j * 2]! - cu;
     section[base + j * 2 + 1] = section[base + j * 2 + 1]! - cv;
@@ -129,9 +156,17 @@ export function lengthM(shape: BilletShape): number {
   return x;
 }
 
+/** Integral of the squared linear scale over the slab, times its base area. */
+export function meanArea(shape: BilletShape, i: number) {
+  const area = sectionArea(shape.section, i);
+  if (i !== N-1 || shape.endScale === undefined) return area;
+  const s = shape.endScale;
+  return area * (1 + s + s*s) / 3;
+}
+
 export function volumeM3(shape: BilletShape): number {
   let v = 0;
-  for (let i = 0; i < N; i++) v += sectionArea(shape.section, i) * shape.ds[i]!;
+  for (let i = 0; i < N; i++) v += meanArea(shape, i) * shape.ds[i]!;
   return v;
 }
 
@@ -139,8 +174,9 @@ export function summarize(shape: BilletShape): BilletGeometrySummary {
   const area = new Float32Array(N);
   const perimeter = new Float32Array(N);
   for (let i = 0; i < N; i++) {
-    area[i] = sectionArea(shape.section, i);
+    area[i] = meanArea(shape, i);
     perimeter[i] = sectionPerimeter(shape.section, i);
   }
+  perimeter[N-1] *= (1 + (shape.endScale ?? 1)) / 2;
   return { ds: new Float32Array(shape.ds), area, perimeter };
 }
