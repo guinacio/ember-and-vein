@@ -28,3 +28,15 @@ export const maxBiteM = (lengthM: number): number => Math.max(0, Math.min(BITE.m
 
 /** The same hold on the other end of the bar. */
 export const otherEnd = (grip: Readonly<Grip>): Grip => ({ end: grip.end === 'tang' ? 'tip' : 'tang', fromEndM: grip.fromEndM });
+
+/**
+ * M5: the span of the bar, as fractions from the tang, that lies between `fromM` and `toM` from the held end
+ * (clipped to the bar): what a surface of fixed size under the bar touches, such as the temper plate.
+ */
+export function heldWindow(
+  grip: Readonly<Grip>, fromM: number, toM: number, lengthM: number,
+): { from01: number; to01: number } {
+  const near = Math.min(1, fromM / lengthM);
+  const far = Math.min(1, toM / lengthM);
+  return grip.end === 'tang' ? { from01: near, to01: far } : { from01: 1 - far, to01: 1 - near };
+}

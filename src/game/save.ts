@@ -1,11 +1,12 @@
 /**
- * Building a save from the game, and refusing anything that is not exactly a version 1 save. Pure rules.
- * A save comes back through structured clone (IndexedDB), so typed arrays must still be typed arrays.
+ * Building a save from the game, and refusing anything that is not exactly a version 2 save, or a version 1 save
+ * that migrates cleanly (docs/13 §3). Pure rules. A save comes back through structured clone (IndexedDB), so typed
+ * arrays must still be typed arrays.
  */
 import type { BilletGeometrySummary, BilletShape, Pattern } from '../contracts/billet';
-import { BILLET, STEELS } from '../contracts/constants';
-import { SAVE_VERSION, type SaveGame } from '../contracts/save';
-import type { SimRestore, SimSnapshot } from '../contracts/sim';
+import { BILLET, STEELS, TEMP_K } from '../contracts/constants';
+import { SAVE_VERSION, type SaveGame, type SavedSim } from '../contracts/save';
+import type { SimRestore, SimSnapshot, SteelPhases } from '../contracts/sim';
 import { FINISH, type PieceLocation, type Workpiece } from '../contracts/workpiece';
 import { maxBiteM } from './grip';
 import type { PlayerPose } from './stations/roam';
@@ -46,14 +47,25 @@ export function toSave(
         crack: snapshot.crack,
         burn: snapshot.burn,
       },
-      hearth: { lit, fire01: snapshot.fire01, bedK: snapshot.bedK },
+      phases: snapshot.phases,
+      hearth: { lit, fire01: snapshot.fire01, bedK: snapshot.bedK, plateK: snapshot.plateK },
     },
   };
 }
 
+/** Every `SteelPhases` field; type-checked, so a new field fails to compile until it is listed. */
+const PHASES: Record<keyof SteelPhases, true> = {
+  austenite: true, martensite: true, softHV: true, temperP: true, filmP: true, incubation: true, msLowK: true,
+  peakAustenite: true, grain: true, normalized: true, warp: true,
+};
+
 // Type-checked against `Pattern`: adding a guide without listing it here fails to compile.
 const GUIDES: Record<Pattern, true> = { Spatula: true, Paddle: true, Knife: true, 'Short sword': true };
-const LOCATIONS: Record<PieceLocation, true> = { rack: true, held: true, hearth: true, anvil: true, tub: true };
+const LOCATIONS: Record<PieceLocation, true> = {
+  rack: true, held: true, hearth: true, anvil: true, tub: true, oil: true, plate: true,
+};
+/** Version 1 knew only these. */
+const V1_LOCATIONS = new Set<string>(['rack', 'held', 'hearth', 'anvil', 'tub']);
 const MAX_FINISH = Math.max(...Object.values(FINISH));
 
 type Obj = Record<string, unknown>;
@@ -85,7 +97,8 @@ function validPiece(p: unknown): p is Workpiece {
   return p.guide === null || has(GUIDES, p.guide);
 }
 
-function validSim(s: unknown): s is SimRestore {
+/** The version 1 part of a sim restore: geometry, bar and hearth. */
+function validSimV1(s: unknown): s is SimRestore {
   if (!isObj(s) || !finite(s.carbonPct)) return false;
   const { geometry, bar, hearth } = s;
   if (!isObj(geometry) || !['ds', 'area', 'perimeter'].every((k) => floats(geometry[k], N))) return false;
@@ -94,14 +107,45 @@ function validSim(s: unknown): s is SimRestore {
   return isObj(hearth) && typeof hearth.lit === 'boolean' && finite(hearth.fire01) && finite(hearth.bedK);
 }
 
-/** The save if `raw` is exactly a version 1 save with the right array lengths and finite numbers, else null. */
+function validSim(s: unknown): s is SavedSim {
+  if (!validSimV1(s)) return false;
+  const { phases, hearth } = s as unknown as Obj & { hearth: Obj };
+  return isObj(phases) && Object.keys(PHASES).every((k) => floats(phases[k], N)) && finite(hearth.plateK);
+}
+
+const validPlayer = (player: unknown) => isObj(player) && ['x', 'z', 'yaw', 'pitch'].every((k) => finite(player[k]));
+
+/** A version 1 save brought to version 2: the same piece and heat, annealed phases and a cold plate. */
+function migrateV1(raw: Obj): SaveGame | null {
+  if (!validPiece(raw.piece) || typeof raw.location !== 'string' || !V1_LOCATIONS.has(raw.location)) return null;
+  if (!validSimV1(raw.sim) || !validPlayer(raw.player) || typeof raw.savedAt !== 'string') return null;
+  const sim = raw.sim;
+  return {
+    ...(raw as unknown as Omit<SaveGame, 'version' | 'sim'>),
+    version: SAVE_VERSION,
+    // No phases: the worker starts them as fresh annealed stock, the one source of those values.
+    sim: { ...sim, phases: undefined, hearth: { ...sim.hearth, plateK: TEMP_K.ambient } },
+  };
+}
+
+/**
+ * The save if `raw` is exactly a version 2 save with the right array lengths and finite numbers, or a valid
+ * version 1 save migrated to version 2; else null.
+ */
 export function parseSave(raw: unknown): SaveGame | null {
-  if (!isObj(raw) || raw.version !== SAVE_VERSION || typeof raw.savedAt !== 'string') return null;
+  if (!isObj(raw)) return null;
+  if (raw.version === 1) {
+    const migrated = migrateV1(raw);
+    return migrated && fitBite(migrated);
+  }
+  if (raw.version !== SAVE_VERSION || typeof raw.savedAt !== 'string') return null;
   if (!validPiece(raw.piece) || !has(LOCATIONS, raw.location) || !validSim(raw.sim)) return null;
-  const { player } = raw;
-  if (!isObj(player) || !['x', 'z', 'yaw', 'pitch'].every((k) => finite(player[k]))) return null;
-  const game = raw as unknown as SaveGame;
-  // M1: a bite longer than the bar allows is recoverable, not corrupt: the tongs slide back toward the end.
+  if (!validPlayer(raw.player)) return null;
+  return fitBite(raw as unknown as SaveGame);
+}
+
+/** M1: a bite longer than the bar allows is recoverable, not corrupt: the tongs slide back toward the end. */
+function fitBite(game: SaveGame): SaveGame {
   const biteM = maxBiteM(game.piece.shape.ds.reduce((sum, d) => sum + d, 0));
   if (game.piece.grip.fromEndM <= biteM) return game;
   return { ...game, piece: { ...game.piece, grip: { ...game.piece.grip, fromEndM: biteM } } };

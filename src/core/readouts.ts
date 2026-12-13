@@ -10,6 +10,8 @@ import type { BellowsState } from '../game/bellows';
 import type { PlayerPose } from '../game/stations/roam';
 import { quarterTurnsOf } from '../game/hands';
 import { promptFor } from '../game/session';
+import { freeEndPull } from '../game/stations/roam';
+import { freeSpan } from '../game/grip';
 import type { createBilletRig } from './billetRig';
 import type { Hands } from './stations/hands';
 import type { StationController } from './stations/station';
@@ -30,6 +32,29 @@ export interface ReadoutSources {
   bellows(): BellowsState;
   fps(): number;
   quality(): string;
+}
+
+/**
+ * M5: the steel, read over the free end (the outer 30 %, where the magnet touches and the heat treatment
+ * matters): hardness and phases as maxima or means there.
+ */
+function steelReadout(snapshot: SimSnapshot | null, piece: ReturnType<WorkpieceStore['piece']>) {
+  const n = snapshot?.hardnessHRC.length ?? 0;
+  const { from01, to01 } = freeSpan(piece.grip, 0.7);
+  const span = (values: Float32Array) => Array.from(values.subarray(Math.floor(from01 * n), Math.ceil(to01 * n)));
+  const mean = (values: Float32Array) => { const v = span(values); return v.reduce((a, b) => a + b, 0) / v.length; };
+  return {
+    steel: piece.steel,
+    surfaceHRC: snapshot ? Math.max(...span(snapshot.hardnessHRC)) : 0,
+    austenite01: snapshot ? mean(snapshot.phases.austenite) : 0,
+    martensite01: snapshot ? mean(snapshot.phases.martensite) : 0,
+    grain: snapshot ? Math.max(...snapshot.phases.grain) : 1,
+    oxide01: snapshot ? mean(snapshot.oxide01) : 0,
+    magnetPull01: snapshot ? freeEndPull(snapshot.magnetic01, piece.grip) : 1,
+    plateK: snapshot?.plateK ?? 0,
+    flare01: snapshot?.flare01 ?? 0,
+    maxCrack: snapshot ? Math.max(...snapshot.crack) : 0,
+  };
 }
 
 export function createReadouts(src: ReadoutSources) {
@@ -73,6 +98,7 @@ export function createReadouts(src: ReadoutSources) {
       triangles: renderer.info.render.triangles,
       maxEnergyJ: STRIKE_ENERGY_J.heavy,
       anvilFrom01: IMMERSION_FROM.anvil,
+      ...steelReadout(snapshot, piece),
     };
   };
 
@@ -87,6 +113,7 @@ export function createReadouts(src: ReadoutSources) {
       `aim ${(s.aimM * 100).toFixed(1)} cm = ${Math.round(snapshot.surfaceK[billet.stationAt(s.aimM)]!)} K   ${s.kind}`,
       `length ${(s.lengthM * 100).toFixed(1)} cm   volume ${(s.volumeM3 * 1e6).toFixed(1)} cm³`,
       `crack ${Math.max(...snapshot.crack).toFixed(2)}   burn ${Math.max(...snapshot.burn).toFixed(2)}`,
+      `${s.steel}   ${s.surfaceHRC.toFixed(0)} HRC   γ ${s.austenite01.toFixed(2)}   M ${s.martensite01.toFixed(2)}   grain ${s.grain.toFixed(1)}   plate ${Math.round(snapshot.plateK)} K`,
     ].join('\n');
   };
 

@@ -6,6 +6,7 @@ import {
   supportCaption,
   sliceX, sliceY, splitRuns,
 } from './anvilDraw';
+import { settingsPanel } from './settings';
 import { onChange, quantiseCharge, remarkDurationMs } from './logic';
 import { HUD_CSS } from './styles';
 
@@ -23,6 +24,7 @@ export const createHud: CreateHud = (root) => {
   const debug = element(doc, 'pre', 'ev-debug');
   debug.hidden = true;
 
+  const settings = settingsPanel(doc);
   const panel = element(doc, 'div', 'ev-anvil');
   const result = element(doc, 'div', 'ev-result');
   result.hidden = true;
@@ -51,7 +53,7 @@ export const createHud: CreateHud = (root) => {
     charge.svg,
     prompt,
     remarkLine,
-    titleCard(doc),
+    titleCard(doc, settings.node),
     debug,
   );
   root.append(hud);
@@ -315,6 +317,8 @@ export const createHud: CreateHud = (root) => {
       debug.hidden = text === null;
       debug.textContent = text ?? '';
     }, null),
+
+    setSettings: (current, callback) => settings.set(current, callback),
 
     setTitleVisible: onChange<boolean>((visible) => {
       hud.classList.toggle('ev-title-open', visible);

@@ -119,6 +119,25 @@ export const HUD_CSS = `
 .ev-hud .ev-controls dt { text-align: right; white-space: nowrap; color: ${BRASS}; }
 .ev-hud .ev-controls dd { opacity: 0.88; }
 
+.ev-hud .ev-settings {
+  pointer-events: auto; user-select: none; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 8px 18px; border-block: 1px solid #654b34; background: rgba(19,16,14,.55);
+}
+.ev-hud .ev-settings h2 { color: ${BRASS}; font-weight: 400; font-style: italic; font-size: 15px; }
+.ev-hud .ev-setting { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; font-size: 13.5px; }
+.ev-hud .ev-label { color: ${BRASS}; }
+.ev-hud .ev-hint { opacity: 0.7; font-style: italic; font-size: 12.5px; }
+.ev-hud .ev-segments { display: inline-flex; }
+.ev-hud .ev-option {
+  font: inherit; color: ${PAPER}; background: transparent; cursor: pointer;
+  padding: 3px 12px; border: 1px solid #987549; letter-spacing: 0.04em;
+}
+.ev-hud .ev-segments .ev-option + .ev-option { border-left-width: 0; }
+.ev-hud .ev-option:hover { background: rgba(205, 176, 117, 0.14); }
+.ev-hud .ev-option:focus-visible { outline: 1px solid ${EMBER}; outline-offset: 2px; }
+.ev-hud .ev-option[aria-pressed='true'] { background: rgba(232, 93, 26, 0.28); color: #fff3dc; border-color: ${EMBER}; }
+.ev-hud .ev-toggle .ev-state { margin-left: 8px; font-style: italic; opacity: 0.85; }
+
 @media (max-height: 560px) {
   .ev-hud .ev-title { gap: 8px; padding: 10px; }
   .ev-hud .ev-title h1 { font-size: 34px; }

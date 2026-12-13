@@ -115,7 +115,7 @@ describe('parseSave rejections', () => {
 
   const cases: [string, (g: Any) => void][] = [
     ['version 0', (g) => (g.version = 0)],
-    ['version 2', (g) => (g.version = 2)],
+    ['version 3', (g) => (g.version = 3)],
     ["version '1'", (g) => (g.version = '1')],
     ['missing version', (g) => delete g.version],
     ['missing savedAt', (g) => delete g.savedAt],
@@ -227,7 +227,7 @@ describe('a bite longer than the bar allows', () => {
 describe('saved-game stores', () => {
   it('a rejected save loads as null and is cleared', async () => {
     const bad = clone(freshGame()) as Any;
-    bad.version = 2;
+    bad.version = 3;
     const saves = createMemorySaves(bad);
     expect(saves.raw()).toBeDefined();
     expect(await saves.load()).toBeNull();

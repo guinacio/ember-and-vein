@@ -191,11 +191,17 @@ describe('smithy layout', () => {
       expect(hit, `${id} ray`).toBeDefined();
       const blocker = ray.intersectObjects(blockers, false)[0];
       expect(blocker?.distance ?? Infinity, `${id} occlusion`).toBeGreaterThanOrEqual(hit!.distance - 1e-3);
+      // The reticle takes the nearest interactable: no other proxy may swallow this one (M5: the plate on the hearth).
+      const nearest = world.interactables
+        .map((other) => ({ id: other.id, hit: ray.intersectObject(other.object, true)[0] }))
+        .filter((h) => h.hit)
+        .sort((a, b) => a.hit!.distance - b.hit!.distance)[0];
+      expect(nearest?.id, `${id} is the nearest interactable along its ray`).toBe(id);
     }
   });
 
   it('exposes one proxy per interactable', () => {
-    expect(world.interactables.map((i) => i.id).sort()).toEqual(['anvil', 'bellows', 'hearth', 'rack', 'tub']);
+    expect(world.interactables.map((i) => i.id).sort()).toEqual(['anvil', 'bellows', 'hearth', 'magnet', 'oil', 'plate', 'rack', 'tub']);
   });
 
   it('frames the anvil camera above and in front of the work, looking down', () => {

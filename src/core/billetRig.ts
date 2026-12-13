@@ -6,11 +6,11 @@
  * coordinates, turned end for end when the tongs hold the tip. `game/contact.ts` uses the same transform.
  */
 import * as THREE from 'three';
-import { BILLET, STOCK, TEMP_K } from '../contracts/constants';
+import { BILLET, IMMERSION_FROM, OIL_REACH_M, PLATE_CONTACT_M, STOCK, TEMP_K } from '../contracts/constants';
 import type { BarPose } from '../contracts/handling';
 import type { SimSnapshot } from '../contracts/sim';
 import type { SmithyWorld } from '../contracts/world';
-import type { PieceLocation } from '../contracts/workpiece';
+import type { Grip, PieceLocation } from '../contracts/workpiece';
 import { forge } from '../forge';
 import { sectionCentre, sectionScale } from '../forge/shape';
 import { solveContact } from '../game/contact';
@@ -55,6 +55,21 @@ export function poseBarParts(
   parts.bar.rotation.set(0, tip ? Math.PI : 0, 0);
 }
 
+/** Where the bar meets the oil, from the tang: the oil anchor plunges stock from IMMERSION_FROM.oil on. */
+const OIL_ENTRY_M = IMMERSION_FROM.oil * STOCK.lengthM;
+
+/**
+ * The span of the bar, from the tang, that lies on the temper plate; null elsewhere. The plate touches it from the
+ * held end (PLATE_CONTACT_M), so with the tip in the tongs that span is mirrored. On the anvil the contact solver
+ * (M1) seats the bar instead.
+ */
+function restingSpan(location: PieceLocation, grip: Readonly<Grip>, lengthM: number): { fromM: number; toM: number } | null {
+  if (location !== 'plate') return null;
+  const a = fromHeld(grip, lengthM, PLATE_CONTACT_M.fromM);
+  const b = fromHeld(grip, lengthM, PLATE_CONTACT_M.toM);
+  return { fromM: Math.min(a, b), toM: Math.max(a, b) };
+}
+
 export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
   const buffers = forge.createMeshBuffers();
   const shapeOf = () => store.piece().shape;
@@ -77,6 +92,7 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
   const scratch = new THREE.Vector3();
   const trimBox = new THREE.Box3();
   let onAnvil = false;
+  const axis = new THREE.Vector3();
   /** How far the bar was raised above the solver's rest so a finished piece sits on its wooden grip (m). */
   let anvilLift = 0;
   const inspectTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), .14);
@@ -91,9 +107,10 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
     spill.intensity = 0;
     world.reflectBar(0, 0, 0);
     changed();
-    // The old bar's glow must not carry over while the worker catches up.
+    // The old bar's glow and temper colours must not carry over while the worker catches up.
     const none = new Float32Array(BILLET.stations);
     view.setHeat(new Float32Array(BILLET.stations).fill(TEMP_K.ambient), none, none);
+    view.setTemper(none);
   });
 
   /** Vertical extent of a station as drawn at `rollRad`, and the lateral position of its top. */
@@ -163,7 +180,7 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       world.tongs.visible = !display && location !== 'rack' && inspectRoll === null;
       // The tongs bite `fromEndM` up the bar. Off the anvil they stay where the hand is, so the bar moves back.
       world.tongs.position.set(piece.grip.fromEndM, 0, 0);
-      const keepTongs = location === 'held' || location === 'hearth' || location === 'tub';
+      const keepTongs = location === 'held' || location === 'hearth' || location === 'tub' || location === 'oil';
       roll.position.set(keepTongs && inspectRoll === null ? -piece.grip.fromEndM : 0, 0, 0);
       bar.position.set(tip ? length : 0, 0, 0);
       bar.rotation.set(0, tip ? Math.PI : 0, 0);
@@ -202,9 +219,22 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       root.position.copy(anchor.position);
       if (world.patternTrim.visible && location === 'rack') root.position.y += .008;
       root.quaternion.copy(anchor.quaternion);
+      const rest = restingSpan(location, piece.grip, length);
+      if (rest) {
+        // Rest the lowest part of the bar that lies over the plate on it. (The decorative grip never shows here.)
+        let lowest = 0;
+        for (let i = stationAt(rest.fromM); i <= stationAt(rest.toM); i++) lowest = Math.min(lowest, extent(i, rollRad).min);
+        root.position.y -= lowest;
+      }
       if (location === 'hearth' && hold.hearthDrawM) {
         // Drawn back out of the fire along the bar.
         root.position.add(scratch.set(-hold.hearthDrawM, 0, 0).applyQuaternion(anchor.quaternion));
+      }
+      if (location === 'oil') {
+        // A drawn-out bar slides back up its own axis so only its last OIL_REACH_M goes under: the tip stays off the pot floor.
+        // The tongs stay at the rim, so the part behind their bite never goes under either (`placementFor`).
+        const back = Math.max(0, length - piece.grip.fromEndM - OIL_ENTRY_M - OIL_REACH_M);
+        root.position.addScaledVector(axis.set(1, 0, 0).applyQuaternion(anchor.quaternion), -back);
       }
     },
 
@@ -238,6 +268,7 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       }
       const damage = snapshot.crack.map((crack, i) => Math.max(crack, snapshot.burn[i]!));
       view.setHeat(snapshot.surfaceK, snapshot.scale01, damage);
+      view.setTemper(snapshot.oxide01);
     },
 
     /**
