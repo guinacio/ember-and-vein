@@ -44,7 +44,7 @@ A sandstone wheel on a frame under the window, with a foot treadle, a crank and 
 
 | Input | Behaviour |
 | --- | --- |
-| Space, pressed and released in a rhythm | Pedal the treadle. Wheel speed builds like the bellows' airflow and runs down by itself and under load, also while the smith is away from the wheel: the engine calls the controller's `idle(dtS)` every unpaused frame another station has the input, so the wheel visibly slows and the trough drains in play time. Fresh stock (`R`) resets the station but keeps the wheel's speed and the water. |
+| Space, pressed and released in a rhythm | Pedal the treadle. Wheel speed builds like the bellows' airflow and runs down by itself and under load, also while the smith is away from the wheel: the engine calls the controller's `idle(dtS)` every unpaused frame another station has the input, so the wheel visibly slows and the trough drains in play time. Fresh stock (Backspace twice) resets the station but keeps the wheel's speed and the water. |
 | LMB held | Press the piece to the wheel. Shift: bear down. |
 | Mouse ↔ | Slide the piece across the wheel: the contact band moves along the bar. |
 | Wheel | Tilt the piece against the wheel (the bevel angle). |
@@ -52,7 +52,7 @@ A sandstone wheel on a frame under the window, with a foot treadle, a crank and 
 | T | Fill the trough from the bucket. A wet wheel carries the heat away; the trough slowly empties as the wheel throws water. It starts dry. |
 | E | Take the piece away from the wheel. |
 
-Keys inside these stations are M6's; they never clash with the anvil because only one station has the input at a time (docs/11). `R`, `F2`, `F3` stay global.
+Keys inside these stations are M6's; they never clash with the anvil because only one station has the input at a time (docs/11). Backspace (twice, for fresh stock), `F2` and `F3` stay global.
 
 ## The stroke model (`src/forge/bench.ts`, on `section.ts`)
 

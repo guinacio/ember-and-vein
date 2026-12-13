@@ -35,7 +35,12 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 | Left mouse at the bellows or with the bar in the hearth | Press and release to pump |
 | Hold Shift while looking at the bar in the hearth | Zoom in to watch the metal heat up |
 | Wheel with the bar in the hearth | Push it deeper or draw it back, a centimetre a notch |
-| Backspace twice within 3 s | Discard the current piece and put fresh stock on the rack |
+| Backspace twice within 3 s | Discard the current piece and put fresh stock of the same steel on the rack |
+| Q at the rack, before the piece there is worked | Swap it for the other steel: mild or high-carbon |
+| E at the magnet with the bar in hand | Touch the magnet to the steel. It stops pulling once the steel turns non-magnetic, around 770 °C, the sign that it is ready to quench |
+| E at the oil pot / temper plate | Quench the piece in oil / lay it on the plate to temper |
+| Shift + E at the tub or the oil pot | Lay the piece in flat instead of tip-first |
+| E at the vise / grindstone | Clamp the piece in the vise / take it to the grindstone |
 | I | Inspect any piece in hand. Move the mouse to rotate and press I or E to return |
 | F2 | Cycle Balanced, High and Performance graphics |
 | F3 | Toggle simulation and rendering diagnostics |
@@ -61,6 +66,32 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 | H | Show or hide the decorative grip on a finished piece |
 | C | Enter or cancel the cut preview |
 | E | Lift the bar and leave the anvil view |
+
+| Input | At the vise |
+| --- | --- |
+| Mouse left or right | Move the tool along the bar. It stays out of the jaws |
+| A / D | Loosen the jaws and slide the piece through them |
+| Q / X | Turn the piece a quarter turn / over in the jaws |
+| Wheel / Shift + wheel | Tilt the tool about the bar, 5° / 1° a notch |
+| 1 | Hacksaw |
+| 2 | File. Press again to switch between cross-filing and draw-filing |
+| 3 | Brace drill. Press again to change the bit (5 mm or 3 mm) |
+| 4 | Whetstones. Press again for coarse, fine and the strop |
+| Hold left mouse, then release | One stroke: the tool cuts on the push and returns on release. Files, saw and drill skate on hardened steel |
+| Shift + left mouse | Bear down for more bite |
+| E | Loosen the vise and take the piece |
+
+| Input | At the grindstone |
+| --- | --- |
+| Space, pressed and released in a rhythm | Tread the pedal. The wheel runs down by itself and under load |
+| Hold left mouse / Shift + left mouse | Press the piece to the wheel / bear down |
+| Mouse left or right | Move the piece across the wheel |
+| Wheel | Tilt the piece against the wheel |
+| Q / X | Turn the piece a quarter turn / over in the hands |
+| T | Fill the trough. A wet wheel carries away most of the heat; dry grinding can draw a hardened blade's temper |
+| E | Take the piece away from the wheel |
+
+Settings are on the title (pause) screen: **Heating pace** (Workshop, the default, heats the coals 3.5× faster; Realistic uses true forge times) and **Real damage** (off by default; burnt steel crumbles and cracks grow in the quench).
 
 ### Editing the shape
 

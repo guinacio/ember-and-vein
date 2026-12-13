@@ -192,10 +192,10 @@ With it off, quench cracks still form (they are part of the heat-treat model and
 
 ## 4. Game
 
-- **Stock choice.** At the rack, while the piece there is unworked, `Q` swaps it for the other grade (`freshStock { steel }`), and the prompt says which (`Q — high-carbon stock instead`). `R` keeps the current grade. The prompt and a remark name the grade, so no new HUD is needed.
+- **Stock choice.** At the rack, while the piece there is unworked, `Q` swaps it for the other grade (`freshStock { steel }`), and the prompt says which (`Q — high-carbon stock instead`). Fresh stock (Backspace twice, M1) keeps the current grade. The prompt and a remark name the grade, so no new HUD is needed.
 - **Magnet.** Holding the bar and aiming at the magnet swings it toward the bar by the pull of the free end (the outer 30 %); `E` touches it and remarks on the pull in words ("snaps to the steel", "a weak pull", "hangs slack"). A click plays when it snaps on.
 - **Oil pot and temper plate** are places like the tub: `E — quench it in the oil`, `E — lay it on the temper plate`. `Shift+E` at the tub or the oil pot lays the piece in **flat**: the roam rule emits `move { plunge: 'flat' }`, the store keeps the plunge beside the location until the next move, and `placementFor` sets `Placement.plunge = 'flat'`. It is not saved, so a reloaded piece in the tub sits edge-on. Plain `E` plunges tip-first as today. Leaving the plate or the pot works like leaving the tub.
-- **Oxide colours** show on any surface for now (docs/11). The shader tints by `oxide01` through straw, bronze, purple and blue to grey, fading out at 1.
+- **Oxide colours** showed on any surface until M6 merged; since the M1/M5/M6 integration they show only on bright metal: filed, ground, polished or freshly cut (docs/11, `temperGate` in `render/billetView.ts`). The shader tints by `oxide01` through straw, bronze, purple and blue to grey, fading out at 1.
 - **Settings** live on the title (pause) screen, saved in `localStorage` (`ev-settings`), and are sent to the worker on start and on change: **Heating pace** (Workshop 3.5× default, Realistic 1×) and **Real damage** (off by default). No new global keys.
 - **Readouts.** `__ev.state()` gains `steel`, `surfaceHRC` (max over the free end), `austenite01`, `martensite01`, `grain`, `oxide01`, `magnetPull01`, `plateK`, `flare01`, `maxCrack`. Existing keys are unchanged.
 

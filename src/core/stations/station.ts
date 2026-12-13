@@ -6,7 +6,7 @@
  * merges, before the M1, M5 and M6 tracks start.
  *
  * A frame runs in this order (today's `engine.ts` order, kept so behaviour does not change):
- *   1. Global keys (F2 quality, F3 debug, R fresh stock). Their effects go through the same applier, so fresh
+ *   1. Global keys (F2 quality, F3 debug, Backspace twice for fresh stock). Their effects go through the same applier, so fresh
  *      stock hands control to `roam` before any station reads input.
  *   2. `step` on the active controller: input, rules, hammer timing. Its effects are applied in order.
  *   3. Station changes asked for by `enter` effects: `exit` on the old controller, then `enter` on the new one.
