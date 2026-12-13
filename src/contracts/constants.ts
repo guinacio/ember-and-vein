@@ -19,8 +19,11 @@ export const BILLET = { stations: 48, radial: 16 } as const;
 /** The starting bar. */
 export const STOCK = { lengthM: 0.3, widthM: 0.024, thicknessM: 0.024, carbonPct: 0.2 } as const;
 
+/** Carbon content per stock grade. Only `mild` is on the rack until M5. */
+export const STEELS = { mild: { carbonPct: 0.2 }, highCarbon: { carbonPct: 0.8 } } as const;
+
 /** Fraction of bar length (from the tang) where each medium begins; it runs to the tip. */
-export const IMMERSION_FROM = { air: 0, hearth: 0.35, anvil: 0.2, water: 0.3 } as const;
+export const IMMERSION_FROM = { air: 0, hearth: 0.35, anvil: 0.2, water: 0.3, oil: 0.3, plate: 0.2 } as const;
 
 /** Hammer blow energy range. */
 export const STRIKE_ENERGY_J = { light: 15, heavy: 90 } as const;

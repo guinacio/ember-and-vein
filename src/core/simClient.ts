@@ -20,7 +20,7 @@ export function createSimClient(): SimClient {
   const post = (message: WorkerMessage) => worker.postMessage(message);
   return {
     send: (command) => {
-      if (command.type === 'reset' || command.type === 'cut') {
+      if (command.type === 'reset' || command.type === 'cut' || command.type === 'restore') {
         generation++;
         snapshot = null;
       }

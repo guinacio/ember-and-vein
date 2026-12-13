@@ -17,7 +17,7 @@ import {
 } from 'three';
 import { WORLD } from '../contracts/constants';
 import { bevelBox, jitterGeometry, loftRoundedRects, taperTube, trs, type StaticBatch } from './kit';
-import { ANVIL, ANVIL_X, RACK, ROOM, TUB } from './layout';
+import { ANVIL, ANVIL_GEOMETRY, ANVIL_X, RACK, ROOM, TUB } from './layout';
 import { range, type Rng } from './rng';
 import { basisAlong as basis, timber } from './architecture';
 
@@ -49,28 +49,24 @@ export function buildAnvil(batch: StaticBatch, rng: Rng): void {
     { y: 0.24, w: 0.395, d: 0.106, r: 0.012 },
   ]);
   batch.add('iron', body, trs(ax + mid, stumpTopY, az), { tint: 0x858587, vary: 0 });
+  // Working surfaces come from ANVIL_GEOMETRY, the same data contact and tools use.
+  const g = ANVIL_GEOMETRY;
   // Hardened face plate: top exactly at the contract's face height.
-  const faceLen = ANVIL_X.face1 - ANVIL_X.face0;
   const faceH = 0.065;
-  batch.add('anvilFace', bevelBox(faceLen, faceH, 0.11, 0.007, 3), trs(ax + mid, face - faceH / 2, az), { vary: 0 });
+  batch.add('anvilFace', bevelBox(g.face.x1 - g.face.x0, faceH, 2 * g.face.halfWidth, g.face.edgeRadius, 3),
+    trs(ax + (g.face.x0 + g.face.x1) / 2, face - faceH / 2, az), { vary: 0 });
   // Step (softer, lower) and horn.
-  const stepTop = face - 0.035;
-  batch.add('iron', bevelBox(ANVIL_X.face0 - ANVIL_X.step0, 0.07, 0.1, 0.008), trs(ax + (ANVIL_X.face0 + ANVIL_X.step0) / 2, stepTop - 0.035, az), { tint: 0xafaaab, vary: 0 });
-  const hornPts: Vector3[] = [];
-  const hornR: number[] = [];
-  const n = 12;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const x = ANVIL_X.step0 + 0.01 + (ANVIL_X.hornTip - ANVIL_X.step0 - 0.01) * t;
-    const r = 0.047 * Math.pow(1 - t, 0.85) + 0.005;
-    hornPts.push(v3(ax + x, stepTop - 0.047 + 0.035 * t * t, az));
-    hornR.push(r);
-  }
+  const stepTop = face + g.step.topY;
+  batch.add('iron', bevelBox(g.step.x1 - g.step.x0, 0.07, 2 * g.step.halfWidth, 0.008),
+    trs(ax + (g.step.x0 + g.step.x1) / 2, stepTop - 0.035, az), { tint: 0xafaaab, vary: 0 });
+  const hornPts = g.horn.map((s) => v3(ax + s.x, face + s.axisY, az));
+  const hornR = g.horn.map((s) => s.radius);
   batch.add('iron', taperTube(hornPts, hornR, 14, 0.92), undefined, { tint: 0xafaaab, vary: 0 });
   // Hardy and pritchel holes.
-  batch.add('charcoal', bevelBox(0.024, 0.003, 0.024, 0.0), trs(ax + ANVIL_X.face1 - 0.045, face + 0.0012, az), { tint: 0x101010, vary: 0 });
-  const pritchel = new CylinderGeometry(0.008, 0.008, 0.003, 10);
-  batch.add('charcoal', pritchel, trs(ax + ANVIL_X.face1 - 0.1, face + 0.0012, az), { tint: 0x101010, vary: 0 });
+  const hardy = 2 * g.hardy.halfSize;
+  batch.add('charcoal', bevelBox(hardy, 0.003, hardy, 0.0), trs(ax + g.hardy.x, face + 0.0012, az), { tint: 0x101010, vary: 0 });
+  const pritchel = new CylinderGeometry(g.pritchel.radius, g.pritchel.radius, 0.003, 10);
+  batch.add('charcoal', pritchel, trs(ax + g.pritchel.x, face + 0.0012, az), { tint: 0x101010, vary: 0 });
 }
 
 // ---------------------------------------------------------------- coopered vessels

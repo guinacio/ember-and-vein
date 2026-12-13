@@ -1,5 +1,6 @@
 /** Scene and rendering contracts. */
 import type * as THREE from 'three';
+import type { AnvilGeometry } from './anvil';
 import type { BilletMeshBuffers } from './billet';
 
 export type InteractableId = 'hearth' | 'bellows' | 'anvil' | 'tub' | 'rack';
@@ -51,6 +52,8 @@ export interface SmithyWorld {
   billetAnchors: Record<BilletAnchorId, Pose>;
   /** Station-focus camera over the anvil. */
   anvilCamera: { position: THREE.Vector3; target: THREE.Vector3 };
+  /** The anvil's working surfaces as data; the anvil mesh is built from the same values. */
+  anvil: AnvilGeometry;
   /** Grip at the origin, handle along +Y, striking face toward -Z. Not added to the scene. */
   hammer: THREE.Group;
   /** Jaws at the origin, reins running toward -X. Not added to the scene. */
