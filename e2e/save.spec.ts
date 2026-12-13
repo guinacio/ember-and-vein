@@ -143,8 +143,21 @@ test('a piece worked mid-heat survives a reload', async ({ page }) => {
   await strike(page);
   expect((await state(page)).lengthM).toBeGreaterThan(after.lengthM);
 
-  // Tooling can start over from nothing.
+  // Tooling can start over from nothing. While the game runs, the blow above is autosaved about a second later,
+  // so step out first (which saves at once and stops autosaving) and clear only after that save has landed.
+  const struck = await state(page);
+  const pausedAt = new Date().toISOString();
+  await page.evaluate(() => {
+    document.exitPointerLock();
+    (window as unknown as { __ev: Hook }).__ev.leave();
+  });
+  await expect.poll(async () => {
+    const save = await stored(page);
+    return save !== null && save.savedAt >= pausedAt && Math.abs(save.lengthM - struck.lengthM) < 1e-9;
+  }, { message: 'stepping out saves the struck piece' }).toBe(true);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.clearSave());
   expect(await stored(page)).toBeNull();
+  await page.waitForTimeout(1500);
+  expect(await stored(page), 'nothing saves again while the game is paused').toBeNull();
   expect(errors).toEqual([]);
 });
