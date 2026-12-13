@@ -4,10 +4,10 @@ export const BELLOWS = {
   /** Handle travel per second, in full strokes. */
   pressRate: 2.8,
   riseRate: 3.5,
-  /** Airflow produced per full stroke per second. 0.9 strokes/s gives a good 0.68. */
-  flowPerStrokeRate: 0.75,
-  /** The leather and the fire even out the pulses over roughly this long (s). */
-  smoothingS: 1.5,
+  /** Airflow produced per full stroke per second. 0.9 strokes/s gives a good 0.68 (the mean flow is independent of smoothingS). */
+  flowPerStrokeRate: 0.77,
+  /** The leather and the fire even out the pulses over roughly this long (s): one stroke keeps blowing (docs/15 F5). */
+  smoothingS: 3,
 } as const;
 
 export interface BellowsState {

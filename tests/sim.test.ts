@@ -136,14 +136,14 @@ describe('billet heat', () => {
     expect(s.coreK[TANG]!).toBeLessThan(TEMP_K.faintRed);
   });
 
-  it('a hot working end lying on the anvil drops below 950 K in 10-30 s', () => {
+  it('a hot working end lying on the anvil drops below 950 K in 30-50 s (docs/15 F4 halved the anvil contact conductance)', () => {
     const sim = heatedBar(1373);
     log('T3 start tip surface', sim.snapshot().surfaceK[TIP], 'core', sim.snapshot().coreK[TIP]);
     place(sim, 'anvil');
     const t = runUntil(sim, 60, (s) => s.surfaceK[TIP]! < 950);
     log('T3 tip < 950 K after', t, 's');
-    expect(t).toBeGreaterThanOrEqual(10);
-    expect(t).toBeLessThanOrEqual(30);
+    expect(t).toBeGreaterThanOrEqual(30);
+    expect(t).toBeLessThanOrEqual(50);
   });
 
   it('carried 2 s through the air at 1.5 m/s loses 10-80 K', () => {
