@@ -15,7 +15,7 @@ export function narrate(heat: HeatFacts, location: PieceLocation, status: Readon
   if (heat.burning) {
     effects.push({ type: 'remark', key: 'burning', everyS: 12, text: 'White sparks leap from the coals — the iron is burning!' });
   }
-  const quenched = location === 'tub' && heat.maxSurfaceK < TEMP_K.ambient + 200;
+  const quenched = (location === 'tub' || location === 'oil') && heat.maxSurfaceK < TEMP_K.ambient + 200;
   if (status.worked && !status.finished && quenched) {
     effects.push({ type: 'status', patch: { finished: true } }, { type: 'remark', text: 'Finished. Press I to inspect the piece in hand.' });
   }

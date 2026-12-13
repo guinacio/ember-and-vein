@@ -22,6 +22,8 @@ export interface EffectPorts {
   landed(blow: StrikeInput, energy01: number, result: StrikeResult): void;
   /** A different piece is in hand: reset what is not a station (the roll in the tongs). */
   newPiece(): void;
+  /** M5: the Real damage setting is on (burnt sections crumble under the hammer). Off when omitted. */
+  realDamage?(): boolean;
 }
 
 export interface Effects {
@@ -64,12 +66,16 @@ export function createEffects(
         sim.send({ type: 'ignite' });
         return null;
       case 'move':
-        store.move(effect.to);
+        store.move(effect.to, effect.plunge);
         return null;
       case 'strike': {
         const snapshot = sim.latest();
         if (!snapshot) return null;
         const result = store.strike(snapshot, effect.blow);
+        // Burnt steel falls apart under the blow; the worker gets the crumbled geometry with the strike.
+        if (ports.realDamage?.() && store.crumble(snapshot.burn, result.strain)) {
+          remark('It crumbles like wet sand. The steel is burnt.', 'crumble', 15);
+        }
         sim.send({ type: 'strike', strain: result.strain, energyJ: effect.blow.energyJ, geometry: forge.summarize(store.piece().shape) });
         ports.landed(effect.blow, effect.energy01, result);
         if (result.cold) remark('A dead clink. Too cold to move — back to the coals.', 'cold', 8);
@@ -86,7 +92,7 @@ export function createEffects(
         store.setGuide(effect.guide);
         return null;
       case 'freshStock': {
-        store.fresh();
+        store.fresh(effect.steel);
         ports.newPiece();
         const piece = store.piece();
         for (const station of Object.values(stations)) station.reset(piece);

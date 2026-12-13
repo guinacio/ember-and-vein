@@ -19,14 +19,21 @@ export const newSession: SessionState = { location: 'rack', lit: false };
 export type SessionAction =
   | { type: 'ignite' }
   | { type: 'take'; from: Exclude<BilletLocation, 'held'> }
-  | { type: 'place'; at: Exclude<BilletLocation, 'held'> };
+  | { type: 'place'; at: Exclude<BilletLocation, 'held'> }
+  /** M5: touch the magnet on its chain to the bar in the tongs. */
+  | { type: 'magnet' };
 
-type Station = Exclude<InteractableId, 'bellows'>;
+/** Places the bar can rest: every interactable except the bellows and the magnet. */
+type Station = Exclude<InteractableId, 'bellows' | 'magnet'>;
+
+/** Quenches where Shift+E lays the piece in flat instead of tip-first (M5). */
+export const QUENCHES: readonly BilletLocation[] = ['tub', 'oil'];
 
 function actionFor(state: SessionState, target: InteractableId | null): SessionAction | null {
   // In station focus the only thing to do with the bar is lift it off.
   if (state.location === 'anvil') return { type: 'take', from: 'anvil' };
   if (target === null || target === 'bellows') return null;
+  if (target === 'magnet') return state.location === 'held' ? { type: 'magnet' } : null;
   if (target === 'hearth' && !state.lit) return { type: 'ignite' };
   const station: Station = target;
   if (state.location === 'held') return { type: 'place', at: station };
@@ -36,7 +43,7 @@ function actionFor(state: SessionState, target: InteractableId | null): SessionA
 
 export function use(state: SessionState, target: InteractableId | null): { state: SessionState; action: SessionAction | null } {
   const action = actionFor(state, target);
-  if (!action) return { state, action };
+  if (!action || action.type === 'magnet') return { state, action };
   if (action.type === 'ignite') return { state: { ...state, lit: true }, action };
   return { state: { ...state, location: action.type === 'take' ? 'held' : action.at }, action };
 }
@@ -46,6 +53,8 @@ const PLACE_PROMPT: Record<Station, string> = {
   anvil: 'E — lay it on the anvil',
   tub: 'E — plunge it in the tub',
   rack: 'E — set it on the rack',
+  oil: 'E — quench it in the oil',
+  plate: 'E — lay it on the temper plate',
 };
 
 export function promptFor(state: SessionState, target: InteractableId | null, finished = false): string | null {
@@ -57,9 +66,11 @@ export function promptFor(state: SessionState, target: InteractableId | null, fi
   const action = actionFor(state, target);
   if (!action) return null;
   if (action.type === 'ignite') return 'E — strike flint into the kindling';
+  if (action.type === 'magnet') return 'E — touch the magnet to the steel';
   if (action.type === 'take' && target === 'hearth') return 'LMB — pump bellows   ·   Shift — look closer   ·   E — take the bar';
   if (action.type === 'take') return 'E — take the bar in the tongs';
-  return PLACE_PROMPT[action.at as Station];
+  const place = PLACE_PROMPT[action.at as Station];
+  return QUENCHES.includes(action.at) ? `${place}   ·   Shift+E — lay it in flat` : place;
 }
 
 /**
@@ -72,13 +83,23 @@ export function placementFor(
   walkSpeed: number,
   grip: Readonly<Grip> = TANG_GRIP,
   lengthM: number = STOCK.lengthM,
+  /** M5: how the piece went into the tub or the oil. */
+  plunge: 'edge' | 'flat' = 'edge',
 ): Placement {
-  const medium = location === 'hearth' ? 'hearth' : location === 'anvil' ? 'anvil' : location === 'tub' ? 'water' : 'air';
+  const medium = MEDIUM[location];
   let held01: number = IMMERSION_FROM[medium];
-  if (medium === 'hearth' || medium === 'water') held01 *= STOCK.lengthM / lengthM;
-  return {
+  if (medium === 'hearth' || medium === 'water' || medium === 'oil') held01 *= STOCK.lengthM / lengthM;
+  const placement: Placement = {
     medium,
     ...freeSpan(grip, held01),
     airSpeed: location === 'held' ? walkSpeed : 0,
   };
+  // Only a flat quench carries the plunge (the worker's default is edge-first), so every other placement keeps
+  // today's exact shape.
+  if ((medium === 'water' || medium === 'oil') && plunge === 'flat') placement.plunge = 'flat';
+  return placement;
 }
+
+const MEDIUM: Record<BilletLocation, Placement['medium']> = {
+  rack: 'air', held: 'air', hearth: 'hearth', anvil: 'anvil', tub: 'water', oil: 'oil', plate: 'plate',
+};

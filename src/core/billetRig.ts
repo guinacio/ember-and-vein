@@ -164,6 +164,7 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       }
       const damage = snapshot.crack.map((crack, i) => Math.max(crack, snapshot.burn[i]!));
       view.setHeat(snapshot.surfaceK, snapshot.scale01, damage);
+      view.setTemper(snapshot.oxide01);
     },
   };
 }
