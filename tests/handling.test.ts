@@ -1,7 +1,8 @@
 /** M1 handling: the pose resolver, the hands, the anvil rule's handling and the frame-rate replay (docs/12). */
 import { describe, expect, it } from 'vitest';
 import type { Pattern } from '../src/contracts/billet';
-import { BILLET, STOCK, STRIKE_ENERGY_J } from '../src/contracts/constants';
+import { BILLET, IMMERSION_FROM, STOCK, STRIKE_ENERGY_J } from '../src/contracts/constants';
+import { createHands } from '../src/core/stations/hands';
 import type { BarPose } from '../src/contracts/handling';
 import type { Grip, PieceStatus } from '../src/contracts/workpiece';
 import { forge } from '../src/forge';
@@ -10,7 +11,7 @@ import { DISCARD_ASK, DISCARD_CONFIRM_S, stepDiscard } from '../src/game/discard
 import { maxBiteM, TANG_GRIP } from '../src/game/grip';
 import { HAMMERING, newHammer } from '../src/game/hammering';
 import {
-  isSquare, maxHearthDrawM, quarterTurnsOf, restingHands, rollBy, settleRoll, slideInHearth, snapQuarter,
+  fitHearthDraw, HEARTH_HELD_M, HEARTH_MIN_DEPTH_M, hearthDrawFor, isSquare, maxHearthDrawM, quarterTurnsOf, restingHands, rollBy, settleRoll, slideInHearth, snapQuarter,
 } from '../src/game/hands';
 import { ANVIL_HOME, canHold, REACH, resolvePose, strain, type PoseContext } from '../src/game/pose';
 import { placementFor } from '../src/game/session';
@@ -125,6 +126,38 @@ describe('hearth and grip coverage', () => {
     expect(placementFor('anvil', 0, bite, .3).from01).toBeCloseTo(.2 + .05 / .3, 12);
     expect(placementFor('tub', 0, bite, .3).from01).toBeCloseTo(.3 + .05 / .3, 12);
     expect(placementFor('held', 0, bite, .3)).toMatchObject({ medium: 'air', from01: 0, to01: 1 });
+  });
+});
+
+describe('hearth draw: one depth for the heat and the drawn bar (review #8)', () => {
+  it('rests where the hearth anchor always put the bar', () => {
+    expect(HEARTH_HELD_M).toBeCloseTo(IMMERSION_FROM.hearth * STOCK.lengthM, 12);
+  });
+
+  it('the heat uses exactly the draw the rig draws, including a short bar held far up', () => {
+    for (const [lengthM, biteM, drawM] of [[.3, 0, .05], [.3, .05, 1], [.16, .064, 0], [.16, .064, .02], [.2, 0, .04]]) {
+      const shown = hearthDrawFor(drawM!, lengthM!, biteM!);
+      const placed = placementFor('hearth', 0, { end: 'tang', fromEndM: biteM! }, lengthM!, drawM!);
+      // The heated span starts where the rig puts the hearth's mouth on the bar.
+      expect(placed.from01 * lengthM!).toBeCloseTo(HEARTH_HELD_M + biteM! + shown, 12);
+      // And always keeps at least 3 cm in the coals.
+      expect((1 - placed.from01) * lengthM!).toBeGreaterThanOrEqual(HEARTH_MIN_DEPTH_M - 1e-12);
+    }
+    // 16 cm held 6.4 cm up: the bar goes 1.9 cm deeper than its resting depth, in the rig as in the heat.
+    expect(hearthDrawFor(0, .16, .064)).toBeCloseTo(.16 - .105 - .064 - .03, 12);
+    expect(hearthDrawFor(0, .16, .064)).toBeLessThan(0);
+  });
+
+  it('a stored draw is brought back within reach when the bar shortens or the bite grows', () => {
+    const drawn = slideInHearth(restingHands, 1, .3);
+    expect(drawn.hearthDrawM).toBeCloseTo(.165, 12);
+    expect(fitHearthDraw(drawn, .2, 0).hearthDrawM).toBeCloseTo(.065, 12);
+    expect(fitHearthDraw(drawn, .3, .05).hearthDrawM).toBeCloseTo(.115, 12);
+    expect(fitHearthDraw(drawn, .3, 0)).toBe(drawn);
+    const hands = createHands();
+    hands.state = drawn;
+    hands.fit(.16, .064);
+    expect(hands.state.hearthDrawM).toBe(0);
   });
 });
 

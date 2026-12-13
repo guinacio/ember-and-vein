@@ -4,7 +4,7 @@ import type { Placement } from '../contracts/sim';
 import type { InteractableId } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
 import { freeSpan, TANG_GRIP } from './grip';
-import { HEARTH_MIN_DEPTH_M } from './hands';
+import { HEARTH_HELD_M, hearthDrawFor } from './hands';
 
 /** The piece's location (contracts/workpiece.ts). */
 export type BilletLocation = PieceLocation;
@@ -78,10 +78,11 @@ export function placementFor(
 ): Placement {
   const medium = location === 'hearth' ? 'hearth' : location === 'anvil' ? 'anvil' : location === 'tub' ? 'water' : 'air';
   let held01: number = IMMERSION_FROM[medium];
-  if (medium === 'hearth' || medium === 'water') held01 *= STOCK.lengthM / lengthM;
-  // M1: the bar behind the tongs' bite is never free, and in the hearth the hand may draw the bar back.
+  if (medium === 'water') held01 *= STOCK.lengthM / lengthM;
+  // M1: the bar behind the tongs' bite is never free, and in the hearth the hand may draw the bar back, exactly
+  // as the rig draws it (`hearthDrawFor`).
+  if (medium === 'hearth') held01 = (HEARTH_HELD_M + hearthDrawFor(hearthDrawM, lengthM, grip.fromEndM)) / lengthM;
   if (medium !== 'air') held01 += grip.fromEndM / lengthM;
-  if (medium === 'hearth') held01 = Math.min(held01 + hearthDrawM / lengthM, 1 - HEARTH_MIN_DEPTH_M / lengthM);
   return {
     medium,
     ...freeSpan(grip, held01),

@@ -2,7 +2,7 @@
 import type { SmithyWorld } from '../../contracts/world';
 import type { PlayerPose } from '../../game/stations/roam';
 import { stepRoam } from '../../game/stations/roam';
-import { slideInHearth } from '../../game/hands';
+import { hearthDrawFor, slideInHearth } from '../../game/hands';
 import { promptFor } from '../../game/session';
 import { forge } from '../../forge';
 import type { createBilletRig } from '../billetRig';
@@ -78,9 +78,9 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
       return { effects: out.effects, pumping, walkSpeed: out.walkSpeed, camera: out.camera };
     },
     pose(frame) {
-      const { status } = frame.piece;
+      const { status, shape, grip } = frame.piece;
       billet.place(frame.location, frame.camera, hands.state.rollRad, status.finished, null, status.decorativeGrip,
-        { hearthDrawM: hands.state.hearthDrawM });
+        { hearthDrawM: hearthDrawFor(hands.state.hearthDrawM, forge.lengthM(shape), grip.fromEndM) });
       return findTarget(frame.camera, frame.location);
     },
     hud(frame) {

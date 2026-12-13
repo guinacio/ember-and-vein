@@ -122,6 +122,10 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     },
   });
   store.subscribe(() => autosave.changed());
+  // M1: a trim or a new bite can leave the hearth draw out of reach.
+  store.subscribe((change) => {
+    if (change === 'shape' || change === 'grip') hands.fit(forge.lengthM(store.piece().shape), store.piece().grip.fromEndM);
+  });
 
   const globalKeys = () => {
     const out: StationEffect[] = [];

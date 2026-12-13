@@ -58,6 +58,20 @@ export const rollSettled = (state: HandsState): boolean => !(Math.abs(state.roll
 export const maxHearthDrawM = (lengthM: number, biteM = 0): number =>
   Math.max(0, lengthM - HEARTH_HELD_M - biteM - HEARTH_MIN_DEPTH_M);
 
+/**
+ * How far back from its resting depth the bar actually sits in the hearth (m): the hand's draw, within reach for
+ * this bar and bite. Below 0 when a short bar held far up must go deeper than its resting depth to keep
+ * HEARTH_MIN_DEPTH_M in the coals. The heat (`placementFor`) and the drawn bar (the rig) both use this.
+ */
+export const hearthDrawFor = (drawM: number, lengthM: number, biteM = 0): number =>
+  Math.min(Math.max(drawM, 0), lengthM - HEARTH_HELD_M - biteM - HEARTH_MIN_DEPTH_M);
+
+/** The stored draw brought within reach after the bar or the bite changed. */
+export const fitHearthDraw = (state: HandsState, lengthM: number, biteM = 0): HandsState => {
+  const drawM = Math.max(0, Math.min(maxHearthDrawM(lengthM, biteM), state.hearthDrawM));
+  return drawM === state.hearthDrawM ? state : { ...state, hearthDrawM: drawM };
+};
+
 /** Push the bar deeper (negative) or draw it back (positive) in the coals. */
 export const slideInHearth = (state: HandsState, deltaM: number, lengthM: number, biteM = 0): HandsState =>
   ({ ...state, hearthDrawM: Math.max(0, Math.min(maxHearthDrawM(lengthM, biteM), state.hearthDrawM + deltaM)) });
