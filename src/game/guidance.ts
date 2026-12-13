@@ -34,12 +34,18 @@ export const toleranceM = (targetM: number): number => Math.max(DONE.relative * 
 /** The mark for a station; `none` when it lies outside the guide (`numbers` is null). */
 export function markOf(numbers: GuideNumbers | null): GuideMark {
   if (!numbers) return 'none';
-  const tolT = toleranceM(numbers.targetThicknessM), tolW = toleranceM(numbers.targetWidthM);
-  if (numbers.thicknessErrM < -tolT || numbers.widthErrM < -tolW) return 'thin';
+  const tT = numbers.targetThicknessM, tW = numbers.targetWidthM;
+  const tolT = toleranceM(tT), tolW = toleranceM(tW);
+  // A blow only ever shrinks a section (some of the metal goes into length), so a section already smaller than the
+  // smallest that reads done is over-worked for good. Otherwise a station over on one axis and under on the other is
+  // work still to do, not over-work: a flat blow thins and widens, an edge blow narrows and thickens. (Fresh stock
+  // under a blade guide is too thick and too narrow, and striking flat is exactly the job.)
+  if ((tT + numbers.thicknessErrM) * (tW + numbers.widthErrM) < (tT - tolT) * (tW - tolW)) return 'thin';
   const thick = numbers.thicknessErrM > tolT, wide = numbers.widthErrM > tolW;
   if (thick && wide) return 'thickWide';
   if (thick) return 'thick';
   if (wide) return 'wide';
+  if (numbers.thicknessErrM < -tolT || numbers.widthErrM < -tolW) return 'thin';
   return numbers.unreachable ? 'cut' : 'done';
 }
 
@@ -102,13 +108,23 @@ export function adviceFor(facts: AdviceFacts | null): string | null {
 
   const worst = Math.max(n.thicknessErrM, n.widthErrM);
   const tip = facts.tipwardWork ? '; start nearer the tip' : '';
-  const peen = hammer === 'face' && worst >= DRAW_FASTER_M ? '; R, the cross-peen, draws faster'
-    : hammer === 'peen' && worst <= DRESS_M ? '; R, then dress it with the face' : '';
+  // Short on the other axis, the blow's sideways spread is wanted: the face gives half of it, the peen a fifth.
+  const short = n.thicknessErrM < -toleranceM(n.targetThicknessM) || n.widthErrM < -toleranceM(n.targetWidthM);
+  const peen = hammer === 'face' && worst >= DRAW_FASTER_M && !short ? '; R, the cross-peen, draws faster'
+    : hammer === 'peen' && (worst <= DRESS_M || short) ? '; R, then dress it with the face' : '';
   if (mark === 'thick') {
+    if (n.widthErrM < -toleranceM(n.targetWidthM)) {
+      const how = flat ? 'strike flat: it widens as it thins' : 'Q, then strike flat: it widens as it thins';
+      return `${mmOf(n.thicknessErrM)} too thick, ${mmOf(n.widthErrM)} too narrow here: ${how}${peen}${tip}${rest}`;
+    }
     const how = flat ? 'strike flat, then Q and knock the width back on the edge' : 'Q, then strike flat';
     return `${mmOf(n.thicknessErrM)} too thick here: ${how}${peen}${tip}${rest}`;
   }
   if (mark === 'wide') {
+    if (n.thicknessErrM < -toleranceM(n.targetThicknessM)) {
+      const how = flat ? 'Q, then strike the edge: it thickens as it narrows' : 'strike the edge: it thickens as it narrows';
+      return `${mmOf(n.widthErrM)} too wide, ${mmOf(n.thicknessErrM)} too thin here: ${how}${peen}${tip}${rest}`;
+    }
     const how = flat ? 'Q, then strike the edge' : 'strike the edge';
     return `${mmOf(n.widthErrM)} too wide here: ${how}${peen}${tip}${rest}`;
   }

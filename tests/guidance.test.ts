@@ -156,8 +156,11 @@ describe('game/guidance: marks', () => {
     expect(markOf(numbers({ thicknessErrM: 0.006, widthErrM: 0.009 }))).toBe('thickWide');
     expect(markOf(numbers({ thicknessErrM: -0.003 }))).toBe('thin');
     expect(markOf(numbers({ widthErrM: -0.004 }))).toBe('thin');
-    // Too thin outranks too wide: the shortfall is the news.
+    // Too thin outranks too wide when the section is already smaller than any done one: blows only shrink it.
     expect(markOf(numbers({ thicknessErrM: -0.003, widthErrM: 0.01 }))).toBe('thin');
+    // Over on one axis and under on the other with metal to spare is work, not over-work.
+    expect(markOf(numbers({ thicknessErrM: 0.016, widthErrM: -0.006 }))).toBe('thick');
+    expect(markOf(numbers({ thicknessErrM: -0.002, widthErrM: 0.03 }))).toBe('wide');
     // Within tolerance either side reads done.
     expect(markOf(numbers({ thicknessErrM: tol * 0.9, widthErrM: -tol * 0.9 }))).toBe('done');
     // Out of reach: still hammer work while it is thick, cut work once it is at the reachable section.
@@ -176,6 +179,16 @@ describe('game/guidance: marks', () => {
     }
     const knife = worked('Knife');
     expect([46, 47].map((i) => markOf(compareStation(knife, 'Knife', i)))).toEqual(['done', 'cut']);
+  });
+
+  // Regression (GPU harness, 2026-12-13): fresh 24 mm stock under the Knife guide read "too thin" along the blade
+  // ("22 mm too narrow here: a flat blow widens it, but only by thinning it"). It is too thick and too narrow, and
+  // striking flat is exactly the work: nothing a smith has not yet touched can be over-worked.
+  it('never calls fresh stock over-worked under any guide', () => {
+    for (const pattern of patterns) {
+      const bar = forge.createStock(STOCK);
+      for (let i = FIRST; i < N; i++) expect(markOf(compareStation(bar, pattern, i)), `${pattern} ${i}`).not.toBe('thin');
+    }
   });
 
   it('never calls fresh stock cut work, and calls the handle none', () => {
@@ -246,6 +259,17 @@ describe('game/guidance: advice', () => {
       .toBe('2 mm too thick, 3 mm too wide here: strike flat, Q, strike the edge, in turn');
     expect(adviceFor(facts({ struck: 'width', numbers: { thicknessErrM: 0.002, widthErrM: 0.003 } })))
       .toBe('2 mm too thick, 3 mm too wide here: strike the edge, Q, strike flat, in turn');
+  });
+
+  it('tells stock too thick and too narrow to strike flat, and leaves the peen out of it', () => {
+    expect(adviceFor(facts({ numbers: { thicknessErrM: 0.013, widthErrM: -0.022, targetThicknessM: 0.011, targetWidthM: 0.046 } })))
+      .toBe('13 mm too thick, 22 mm too narrow here: strike flat: it widens as it thins');
+    expect(adviceFor(facts({ struck: 'width', numbers: { thicknessErrM: 0.013, widthErrM: -0.022, targetThicknessM: 0.011, targetWidthM: 0.046 } })))
+      .toBe('13 mm too thick, 22 mm too narrow here: Q, then strike flat: it widens as it thins');
+    expect(adviceFor(facts({ hammer: 'peen', numbers: { thicknessErrM: 0.013, widthErrM: -0.022, targetThicknessM: 0.011, targetWidthM: 0.046 } })))
+      .toMatch(/; R, then dress it with the face$/);
+    expect(adviceFor(facts({ numbers: { thicknessErrM: -0.002, widthErrM: 0.03 } })))
+      .toBe('30 mm too wide, 2 mm too thin here: Q, then strike the edge: it thickens as it narrows');
   });
 
   it('says leave it where the station matches', () => {
