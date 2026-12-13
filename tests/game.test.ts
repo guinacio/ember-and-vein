@@ -97,10 +97,11 @@ describe('hammering', () => {
     expect(tickHammer(release(winding), HAMMERING.downswingS + 0.01, true).impact).not.toBeNull();
   });
 
-  it('keeps the aim on the part of the bar over the anvil', () => {
+  it('keeps the aim on the bar, clear of the tongs', () => {
     const hammer = newHammer(0.3);
     expect(moveAim(hammer, 5, 0.3).aimM).toBeCloseTo(0.3);
-    expect(moveAim(hammer, -5, 0.3).aimM).toBeCloseTo(0.3 * IMMERSION_FROM.anvil);
+    expect(moveAim(hammer, -5, 0.3).aimM).toBeCloseTo(HAMMERING.jawClearM);
+    expect(moveAim(hammer, -5, 0.3, { end: 'tang', fromEndM: .05 }).aimM).toBeCloseTo(.05 + HAMMERING.jawClearM);
   });
 });
 

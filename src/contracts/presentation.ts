@@ -1,4 +1,6 @@
 /** Audio and HUD contracts. */
+import type { HammerKind } from './billet';
+import type { SupportKind } from './handling';
 
 export interface AudioApi {
   /** Must be called from a user gesture; every other method is a safe no-op before it. */
@@ -10,6 +12,32 @@ export interface AudioApi {
   setHearth(state: { fire01: number; airflow01: number }): void;
   /** Quench boiling intensity 0..1; call every frame. */
   setQuench(boil01: number): void;
+}
+
+/**
+ * M1: what is under the bar at the aim, drawn in the cross-section. Coordinates are those of
+ * `AnvilReadout.section`: metres, looking down the bar from the tongs, x across (+ toward the smith, on the right),
+ * y down, origin on the tong axis.
+ */
+export interface SectionSupport {
+  kind: SupportKind;
+  /** Short words for the diagram, e.g. "On the face", "Lifted 4 mm off the step", "Nothing under it". */
+  label: string;
+  /**
+   * The anvil's top across the bar at the aim, packed (x, y) points from left to right, spanning at least the
+   * bar's width where the surface exists. Several runs (a hole between them) are separated by a NaN pair. Empty
+   * over nothing. The HUD fills from it downward.
+   */
+  surface: number[];
+  /** Range of x where the bar touches, or null when it does not touch here. */
+  patch: [number, number] | null;
+  /** Gap under the bar at the aim (m); Infinity over nothing. */
+  clearanceM: number;
+  /**
+   * The hammer face over the aim: the centre of its striking line (x, y on the top of the bar), its half width
+   * across the bar, and its angle (rad; positive lowers the right-hand side).
+   */
+  hammer: { x: number; y: number; halfWidth: number; tiltRad: number; kind: HammerKind };
 }
 
 export interface AnvilReadout {
@@ -26,6 +54,17 @@ export interface AnvilReadout {
   power: number;
   section: number[];
   cut?: { after: number[]; start: number; trim: boolean; slope: number; blocked: boolean };
+  /** M1: the anvil's top under each station, in the frame of `top` and `bottom`; NaN over nothing. */
+  under?: number[];
+  /** M1: share of each station's underside touching the anvil, 0..1. */
+  contact?: number[];
+  /** M1: the support, contact patch and hammer footprint at the aim, for the cross-section. */
+  support?: SectionSupport;
+  /**
+   * M1: V is held — sight down the bar. Every station's outline, packed like `section`, from the tong end to
+   * the free end. The HUD draws these end-on in place of the cross-section.
+   */
+  sight?: number[][];
 }
 
 export interface Hud {

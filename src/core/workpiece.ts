@@ -5,7 +5,7 @@
 import type { BilletMaterialState, BilletShape, Pattern, StrikeInput, StrikeResult } from '../contracts/billet';
 import { BILLET, STEELS, STOCK } from '../contracts/constants';
 import { FRESH_FACET } from '../contracts/station';
-import { FINISH, type PieceLocation, type PieceStatus, type Workpiece } from '../contracts/workpiece';
+import { FINISH, type Grip, type PieceLocation, type PieceStatus, type Workpiece } from '../contracts/workpiece';
 import { forge } from '../forge';
 import { TANG_GRIP } from '../game/grip';
 
@@ -13,7 +13,7 @@ const N = BILLET.stations;
 const R = BILLET.radial;
 
 /** `shape`: the outline changed. `replaced`: a different piece (fresh stock or a loaded save). */
-export type PieceChange = 'shape' | 'replaced' | 'status' | 'guide' | 'location';
+export type PieceChange = 'shape' | 'replaced' | 'status' | 'guide' | 'location' | 'grip';
 
 /** A mild bar from the rack. */
 export function newPiece(): Workpiece {
@@ -51,6 +51,8 @@ export interface WorkpieceStore {
   remove(shape: BilletShape, source: Uint8Array, slots?: Uint8Array): void;
   setStatus(patch: Partial<PieceStatus>): void;
   setGuide(guide: Pattern | null): void;
+  /** M1: the tongs take a new hold. */
+  setGrip(grip: Grip): void;
   move(to: PieceLocation): void;
   /** Discard the piece for fresh stock on the rack. */
   fresh(): void;
@@ -92,6 +94,10 @@ export function createWorkpieceStore(): WorkpieceStore {
     setGuide(guide) {
       piece.guide = guide;
       changed('guide');
+    },
+    setGrip(grip) {
+      piece.grip = { ...grip };
+      changed('grip');
     },
     move(to) {
       location = to;

@@ -4,12 +4,27 @@ import type { Grip } from '../contracts/workpiece';
 /** Today's only grip: the tongs bite the very end of the tang. */
 export const TANG_GRIP: Readonly<Grip> = { end: 'tang', fromEndM: 0 };
 
+/** How far up the bar the tongs may bite: a share of its length, always leaving this much free. */
+export const BITE = { maxShare: 0.4, keepFreeM: 0.06 } as const;
+
 /**
  * The span of the bar, as fractions from the tang, that lies past a holder whose edge is `held01` of the bar
  * from the held end: the free part that reaches into the coals, over the anvil face or into the water.
  * Coverage is measured from the free end, so it follows the grip.
- * M1 decides how moving the tongs up the bar (`fromEndM`) moves that edge; M0 never sets it.
  */
 export function freeSpan(grip: Readonly<Grip>, held01: number): { from01: number; to01: number } {
   return grip.end === 'tang' ? { from01: held01, to01: 1 } : { from01: 0, to01: 1 - held01 };
 }
+
+/**
+ * Metres from the held end of a point `atM` metres from the tang, and back: the map is its own inverse.
+ * Material positions stay "from the tang" everywhere; handling works from the tongs.
+ */
+export const fromHeld = (grip: Readonly<Grip>, lengthM: number, atM: number): number =>
+  grip.end === 'tang' ? atM : lengthM - atM;
+
+/** The furthest up the bar the tongs may bite on a bar this long. */
+export const maxBiteM = (lengthM: number): number => Math.max(0, Math.min(BITE.maxShare * lengthM, lengthM - BITE.keepFreeM));
+
+/** The same hold on the other end of the bar. */
+export const otherEnd = (grip: Readonly<Grip>): Grip => ({ end: grip.end === 'tang' ? 'tip' : 'tang', fromEndM: grip.fromEndM });

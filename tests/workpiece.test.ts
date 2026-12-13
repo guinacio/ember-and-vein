@@ -7,7 +7,7 @@ import { createWorkpieceStore, newPiece, remapFinish, type PieceChange } from '.
 import { forge } from '../src/forge';
 import { planCut } from '../src/forge/cut';
 import { TANG_GRIP } from '../src/game/grip';
-import { moveAim, newHammer } from '../src/game/hammering';
+import { HAMMERING, moveAim, newHammer } from '../src/game/hammering';
 import { placementFor } from '../src/game/session';
 import { createSimCore } from '../src/sim/simCore';
 
@@ -151,7 +151,8 @@ describe('grip-aware placement', () => {
         });
       }
       const aim = newHammer(lengthM);
-      expect(moveAim(aim, -9, lengthM, TANG_GRIP).aimM).toBe(lengthM * IMMERSION_FROM.anvil);
+      // M1: the aim may go anywhere clear of the tongs' jaws.
+      expect(moveAim(aim, -9, lengthM, TANG_GRIP).aimM).toBe(HAMMERING.jawClearM);
       expect(moveAim(aim, 9, lengthM, TANG_GRIP).aimM).toBe(lengthM);
     }
   });
@@ -166,6 +167,6 @@ describe('grip-aware placement', () => {
     expect(placementFor('held', 2, TIP, lengthM)).toEqual({ medium: 'air', from01: 0, to01: 1, airSpeed: 2 });
     const aim = newHammer(lengthM);
     expect(moveAim(aim, -9, lengthM, TIP).aimM).toBe(0);
-    expect(moveAim(aim, 9, lengthM, TIP).aimM).toBeCloseTo(lengthM * (1 - IMMERSION_FROM.anvil), 12);
+    expect(moveAim(aim, 9, lengthM, TIP).aimM).toBeCloseTo(lengthM - HAMMERING.jawClearM, 12);
   });
 });

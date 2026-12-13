@@ -1,7 +1,12 @@
-/** Anvil controller: input into intents, cut plans from forge, and drawing the hammer and the readout. */
+/**
+ * Anvil controller: input into intents, cut plans from forge, the bar's pose and contact, and drawing the hammer
+ * and the readout. The contact is solved once per frame in `pose`, after the roll eased, and the HUD reuses it, so
+ * the 3D view and the diagram come from the same numbers.
+ */
 import * as THREE from 'three';
-import { STRIKE_ENERGY_J, TEMP_K } from '../../contracts/constants';
-import type { AnvilReadout } from '../../contracts/presentation';
+import { BILLET, STRIKE_ENERGY_J, TEMP_K } from '../../contracts/constants';
+import type { BarContact } from '../../contracts/handling';
+import type { AnvilReadout, SectionSupport } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
 import type { StationEffect } from '../../contracts/station';
 import type { SmithyWorld } from '../../contracts/world';
@@ -9,10 +14,18 @@ import type { Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { planCut, type CutPlan } from '../../forge/cut';
 import { fit, guideBounds, patterns, sectionStatus } from '../../forge/patterns';
-import { crossSection, sectionScale } from '../../forge/shape';
-import { newHammer, swingAngle } from '../../game/hammering';
+import { sectionCentre, sectionScale } from '../../forge/shape';
+import type { BilletShape } from '../../contracts/billet';
+import {
+  boundaryAt, newContact, newRolledSection, patchAcross, pointOnBar, rollStation, solveContact,
+  STRIKE_CONTACT_M, supportKind, surfaceAcross, surfaceUnder, type RolledSection,
+} from '../../game/contact';
+import { FACE_HALF_WIDTH_M, newHammer, swingAngle } from '../../game/hammering';
+import { quarterTurnsOf } from '../../game/hands';
 import { promptFor } from '../../game/session';
-import { newAnvil, releaseAnvil, stepAnvil, type AnvilIntents, type AnvilState } from '../../game/stations/anvil';
+import {
+  materialRoll, newAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
+} from '../../game/stations/anvil';
 import type { createBilletRig } from '../billetRig';
 import type { createHammerRig } from '../hammerRig';
 import type { Input } from '../input';
@@ -26,13 +39,38 @@ export interface AnvilDeps {
   hands: Hands;
 }
 
-const IDLE_CAMERA = { anvilFocus: true, watchHearth: false };
+/** Dev tooling (M1 exit check): the solver's view of the bar beside the mesh's. */
+export interface BarProbe {
+  solver: { bottomY: number[]; clearanceM: number[]; contact01: number[]; support: string[]; heldY: number; floating: boolean };
+  mesh: { x: number[]; y: number[]; z: number[] };
+  aim: { station: number; kind: string; clearanceM: number; patch: [number, number] | null } | null;
+}
 
-export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): StationController {
+const IDLE_CAMERA = { anvilFocus: true, watchHearth: false };
+const SURFACE_NAME: Record<string, string> = {
+  face: 'face', nearEdge: 'near edge', farEdge: 'far edge', step: 'step', horn: 'horn',
+};
+
+/** Words for the cross-section caption. */
+export function supportLabel(kind: string, clearanceM: number, floating: boolean): string {
+  if (floating) return 'Nothing under the bar';
+  if (kind === 'hardy') return 'Over the hardy hole';
+  if (kind === 'pritchel') return 'Over the pritchel hole';
+  const name = SURFACE_NAME[kind];
+  if (!name || !Number.isFinite(clearanceM)) return 'Nothing under it here';
+  if (clearanceM <= STRIKE_CONTACT_M) return `On the ${name}`;
+  return `Lifted ${Math.round(clearanceM * 1000)} mm off the ${name}`;
+}
+
+export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): StationController & { probe(): BarProbe | null } {
   // `reset(piece)` runs before the first frame and sizes the hammer's aim to the bar.
   let state: Omit<AnvilState, 'hands'> = newAnvil(newHammer(0), hands.state);
   let plan: CutPlan | null = null;
+  const contact: BarContact = newContact();
+  let solvedFor: Readonly<Workpiece> | null = null;
+  const rolled: RolledSection = newRolledSection();
   const point = new THREE.Vector3();
+  const origin = new THREE.Vector3(...world.anvil.origin);
   /** The rule sees the shared roll as part of its state; it goes back to the hand afterwards. */
   const full = (): AnvilState => ({ ...state, hands: hands.state });
   const keep = ({ hands: held, ...rest }: AnvilState) => {
@@ -47,29 +85,93 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     hammerRig.hide();
   };
 
+  /** Rest the bar for the current pose and roll. */
+  const solve = (piece: Readonly<Workpiece>) => {
+    solveContact(piece.shape, piece.grip, state.pose, hands.state.rollRad, world.anvil, contact);
+    solvedFor = piece;
+    return contact;
+  };
+
+  /** The middle of the bar's width at the aim, from the tong axis, and half that width. */
+  const across = (piece: Readonly<Workpiece>) => {
+    rollStation(piece.shape, stationAt(piece.shape, state.hammer.aimM), hands.state.rollRad, piece.grip, rolled);
+    return { centre: (rolled.minLat + rolled.maxLat) / 2, halfWidth: Math.max(0, (rolled.maxLat - rolled.minLat) / 2 - 0.001) };
+  };
+
   const intents = (input: Input, camera: THREE.PerspectiveCamera): AnvilIntents => {
     const { dx, dy } = input.look();
-    // Mouse movement along the bar, as the smith sees it from the anvil.
-    const axis = new THREE.Vector3(1, 0, 0).applyQuaternion(world.billetAnchors.anvil.quaternion);
+    // Mouse movement along and across the anvil, as the smith sees it.
+    const anchor = world.billetAnchors.anvil.quaternion;
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).setY(0).normalize();
-    const alongPx = right.multiplyScalar(dx).addScaledVector(ahead, -dy).dot(axis);
+    const moved = right.multiplyScalar(dx).addScaledVector(ahead, -dy);
     const digit = input.pressed('Digit3') ? 3 : input.pressed('Digit2') ? 2 : input.pressed('Digit1') ? 1 : null;
+    const held = (code: string) => (input.held(code) ? 1 : 0);
     return {
       take: input.pressed('KeyE'),
       cut: input.pressed('KeyC'),
-      secondary: input.rightPressed(),
+      cancel: input.rightPressed(),
+      face: input.pressed('KeyR'),
       digit,
       fine: input.held('ShiftLeft') || input.held('ShiftRight'),
       dx,
       dy,
-      alongPx,
-      turn: input.pressed('KeyX') ? 2 : input.pressed('KeyQ') ? 1 : input.wheel(),
+      alongPx: moved.dot(new THREE.Vector3(1, 0, 0).applyQuaternion(anchor)),
+      acrossPx: moved.dot(new THREE.Vector3(0, 0, 1).applyQuaternion(anchor)),
+      slideX: held('KeyD') - held('KeyA'),
+      slideZ: held('KeyS') - held('KeyW'),
+      tilting: input.rightHeld(),
+      angling: input.held('KeyZ'),
+      regrip: input.held('KeyG'),
+      sight: input.held('KeyV'),
+      rollNotches: input.wheelDelta(),
+      quarter: input.pressed('KeyQ'),
+      turn: input.wheel(),
+      level: input.pressed('KeyX'),
       finish: input.pressed('KeyF'),
-      grip: input.pressed('KeyH'),
+      decorate: input.pressed('KeyH'),
       guide: input.pressed('KeyP'),
       press: input.leftPressed(),
       release: input.leftReleased(),
+    };
+  };
+
+  /**
+   * A station's outline as the cross-section draws it: x across (+ toward the smith), y down, metres from the tong
+   * axis, as `game/contact.ts` rolls it. `scale` shrinks the taper's last slab toward its cap, as `crossSection` does.
+   */
+  const outline = (shape: Readonly<BilletShape>, tip: boolean, i: number, scale = 1) => {
+    const f = tip ? -1 : 1;
+    const c = Math.cos(hands.state.rollRad), s = Math.sin(hands.state.rollRad);
+    const ou = sectionCentre(shape as BilletShape, i, 0, scale), ov = sectionCentre(shape as BilletShape, i, 1, scale);
+    const out: number[] = [];
+    for (let j = 0; j < BILLET.radial; j++) {
+      const k = (i * BILLET.radial + j) * 2;
+      const u = shape.section[k]! * scale + ou, v = shape.section[k + 1]! * scale + ov;
+      out.push(v * s + f * u * c, -(v * c - f * u * s));
+    }
+    return out;
+  };
+
+  const sectionSupport = (piece: Readonly<Workpiece>, i: number): SectionSupport => {
+    const { shape, grip } = piece;
+    const { rollRad } = hands.state;
+    const kind = supportKind(contact.support[i]!);
+    const clearanceM = contact.clearanceM[i]!;
+    const { centre } = across(piece);
+    const x = centre + state.hammer.acrossM;
+    rollStation(shape, i, rollRad, grip, rolled);
+    const top = boundaryAt(rolled, x, 1);
+    return {
+      kind,
+      label: supportLabel(kind, clearanceM, contact.floating),
+      surface: surfaceAcross(shape, grip, state.pose, rollRad, world.anvil, contact, i),
+      patch: patchAcross(shape, grip, state.pose, rollRad, world.anvil, contact, i),
+      clearanceM,
+      hammer: {
+        x, y: -(Number.isNaN(top) ? rolled.maxV : top),
+        halfWidth: FACE_HALF_WIDTH_M[state.hammer.kind], tiltRad: state.hammer.tiltRad, kind: state.hammer.kind,
+      },
     };
   };
 
@@ -78,7 +180,8 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const { shape, guide: pattern } = piece;
     const { finished } = piece.status;
     const { hammer, lastHit } = state;
-    const { rollRad, quarterTurns } = hands.state;
+    const { rollRad } = hands.state;
+    if (solvedFor !== piece) solve(piece);
     const cut = plan;
     const length = forge.lengthM(shape);
     const i = billet.stationAt(hammer.aimM);
@@ -96,8 +199,9 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const top: number[] = [];
     const bottom: number[] = [];
     const guideTop: number[] = [], guideBottom: number[] = [];
-    const cos = Math.cos(rollRad), sin = Math.sin(rollRad);
-    const side = quarterTurns % 2 ? 'width' : 'height';
+    const seen = materialRoll(piece.grip, rollRad);
+    const cos = Math.cos(seen), sin = Math.sin(seen);
+    const side = quarterTurnsOf(hands.state) % 2 ? 'width' : 'height';
     for (let j = 0; j < shape.ds.length; j++) {
       edges.push(edges[j]! + shape.ds[j]! / length);
       const { min, max } = billet.extent(j, rollRad);
@@ -116,37 +220,62 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       ? `   ·   fit ${match}% → ${Math.floor(100 * fit(cut.shape, pattern))}%` : '';
     const cutStats = cut && (cut.blocked ??
       `${trim ? (cut.start*100).toFixed(1)+' cm left' : Math.round(cut.depth*100)+'% depth'}   ·   ${(cut.removed*1e6).toFixed(2)} cm³ removed${forecast}`);
+    const tip = piece.grip.end === 'tip';
+    const order = piece.grip.end === 'tang' ? (n: number) => n : (n: number) => shape.ds.length - 1 - n;
     return {
       name: cut ? `Cut   /   ${cut.mode}    ·    1 Bevel   2 Slope   3 Trim`
         : `${side === 'width' ? 'Width' : 'Side view'}   /   P  ·  ${mode}     /     ${hammer.kind === 'face' ? 'Flat face' : 'Cross-peen'}`,
       stats: cutStats ?? `[1–3] ${current} / ${limit} J   ·   ${Math.round(temp - 273.15)}°C   ·   ${status}`,
-      section: crossSection(shape, sample, rollRad, scale),
+      section: outline(shape, tip, sample, scale),
       cut: cut ? {
-        after: trim ? [] : crossSection(cut.shape, sample, rollRad, scale),
+        after: trim ? [] : outline(cut.shape, tip, sample, scale),
         start: cut.start / length, trim, blocked: !!cut.blocked,
         slope: cut.mode === 'Slope' ? cut.depth : 0,
       } : undefined,
       aim: hammer.aimM / length, edges, top, bottom, guideTop, guideBottom, heat: snapshot.surfaceK,
       cap: shape.endScale === undefined ? undefined : billet.extent(shape.ds.length - 1, rollRad, shape.endScale),
       power: hammer.phase === 'ready' ? 0 : hammer.charge01 / hammer.limit01,
+      under: surfaceUnder(shape, piece.grip, state.pose, contact),
+      contact: Array.from(contact.contact01),
+      support: cut ? undefined : sectionSupport(piece, i),
+      sight: state.sighting && !cut ? Array.from({ length: shape.ds.length }, (_, n) => outline(shape, tip, order(n))) : undefined,
+    };
+  };
+
+  const debugContact = (piece: Readonly<Workpiece>) => {
+    const at = stationAt(piece.shape, state.hammer.aimM);
+    return {
+      kind: supportKind(contact.support[at]!),
+      clearanceM: contact.clearanceM[at]!,
+      contact01: contact.contact01[at]!,
+      floating: contact.floating,
+      overhangM: contact.overhangM,
+      restingOn: [...new Set(Array.from(contact.support).filter((_, n) => contact.contact01[n]! > 0).map(supportKind))],
     };
   };
 
   return {
     id: 'anvil',
-    enter() {},
+    enter() {
+      // The bar is laid down where the anvil anchor always put it; the roll is the hand's and carries over.
+      state = { ...state, pose: newAnvil(state.hammer, hands.state).pose };
+    },
     exit: settle,
     release: settle,
     step(frame) {
       if (!frame.active) return { effects: [], pumping: false, walkSpeed: 0, camera: IDLE_CAMERA };
       const { piece } = frame;
+      const width = across(piece);
       const out = stepAnvil(full(), intents(frame.input, frame.camera), {
         dtS: frame.dtS,
         lengthM: forge.lengthM(piece.shape),
+        shape: piece.shape,
+        anvil: world.anvil,
         grip: piece.grip,
         status: piece.status,
         guide: piece.guide,
         guides: patterns,
+        aimHalfWidthM: width.halfWidth,
         hasSnapshot: frame.snapshot !== null,
         plan: plan && { blocked: plan.blocked, removed: plan.removed, lengthAfterM: forge.lengthM(plan.shape) },
       });
@@ -156,19 +285,28 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
         effects.unshift({ type: 'remove', shape: plan.shape, source: plan.source, slots: plan.slots });
       }
       if (out.cut === 'plan' && state.cut) {
-        plan = planCut(piece.shape, state.cut.mode, state.hammer.aimM, hands.state.quarterTurns, state.cut.depth);
+        const turns = quarterTurnsOf(hands.state);
+        plan = planCut(piece.shape, state.cut.mode, state.hammer.aimM, piece.grip.end === 'tip' ? -turns : turns, state.cut.depth);
       } else if (!state.cut) plan = null;
       return { effects, pumping: false, walkSpeed: 0, camera: out.camera };
     },
     pose(frame) {
-      const { status } = frame.piece;
+      const { piece } = frame;
+      const { status } = piece;
       const { rollRad } = hands.state;
-      billet.place(frame.location, frame.camera, rollRad, status.finished, null, status.decorativeGrip);
+      solve(piece);
+      billet.place(frame.location, frame.camera, rollRad, status.finished, null, status.decorativeGrip,
+        { anvil: { pose: state.pose, heldY: contact.heldY } });
       billet.previewCut(plan?.planes ?? null);
       // Leave the completed silhouette clear while the player reviews the layout.
       if (!plan && !(status.finished && state.hammer.phase === 'ready')) {
-        billet.surfacePoint(state.hammer.aimM, rollRad, point);
-        hammerRig.pose(point, swingAngle(state.hammer), state.hammer.kind);
+        const { centre } = across(piece);
+        const hit = pointOnBar(piece.shape, piece.grip, state.pose, rollRad, contact.heldY, state.hammer.aimM, centre + state.hammer.acrossM)
+          ?? pointOnBar(piece.shape, piece.grip, state.pose, rollRad, contact.heldY, state.hammer.aimM, centre);
+        if (hit) {
+          point.set(hit.x, hit.y, hit.z).add(origin);
+          hammerRig.pose(point, swingAngle(state.hammer), state.hammer.kind, state.hammer.tiltRad);
+        } else hammerRig.hide();
       } else hammerRig.hide();
       return 'anvil';
     },
@@ -191,6 +329,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     reset(piece: Readonly<Workpiece>) {
       keep(newAnvil(newHammer(forge.lengthM(piece.shape)), hands.state));
       plan = null;
+      solvedFor = null;
     },
     debugState: () => ({
       aimM: state.hammer.aimM,
@@ -199,6 +338,40 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       charge01: state.hammer.charge01,
       lastHit: state.lastHit,
       cutMode: plan?.mode, cutVolumeM3: plan?.removed, cutBlocked: plan?.blocked,
+      bar: {
+        ...state.pose,
+        heldY: contact.heldY,
+        rollRad: hands.state.rollRad,
+        hammerTiltRad: state.hammer.tiltRad,
+        acrossM: state.hammer.acrossM,
+        grip: solvedFor?.grip.end ?? 'tang',
+        gripFromEndM: solvedFor?.grip.fromEndM ?? 0,
+      },
+      contact: solvedFor ? debugContact(solvedFor) : null,
+      sighting: state.sighting,
     }),
+    probe(): BarProbe | null {
+      if (!solvedFor) return null;
+      const piece = solvedFor;
+      const at = stationAt(piece.shape, state.hammer.aimM);
+      return {
+        solver: {
+          bottomY: Array.from(contact.bottomY),
+          clearanceM: Array.from(contact.clearanceM, (c) => (Number.isFinite(c) ? c : -1)),
+          contact01: Array.from(contact.contact01),
+          support: Array.from(contact.support, supportKind),
+          heldY: contact.heldY,
+          floating: contact.floating,
+        },
+        mesh: billet.probeLowest(),
+        aim: {
+          station: at,
+          kind: supportKind(contact.support[at]!),
+          clearanceM: Number.isFinite(contact.clearanceM[at]!) ? contact.clearanceM[at]! : -1,
+          patch: patchAcross(piece.shape, piece.grip, state.pose, hands.state.rollRad, world.anvil, contact, at),
+        },
+      };
+    },
   };
 }
+

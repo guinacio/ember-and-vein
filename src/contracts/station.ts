@@ -17,7 +17,7 @@
  * session. Nothing here is renamed or removed while a track depends on it.
  */
 import type { BilletShape, Pattern, StrikeInput } from './billet';
-import type { PieceLocation, PieceStatus } from './workpiece';
+import type { Grip, PieceLocation, PieceStatus } from './workpiece';
 
 export type StationId = 'roam' | 'anvil' | 'inspect';
 
@@ -55,4 +55,6 @@ export type StationEffect =
   /** Choose or clear the guide for this piece. */
   | { type: 'guide'; guide: Pattern | null }
   /** Discard the piece and take fresh stock from the rack. Control returns to `roam`. */
-  | { type: 'freshStock' };
+  | { type: 'freshStock' }
+  /** M1: the tongs take a new hold on the piece (the other end, or further up the bar). */
+  | { type: 'grip'; grip: Grip };

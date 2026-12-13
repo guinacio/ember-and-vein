@@ -1,5 +1,5 @@
 /** Keyboard, mouse and pointer lock, sampled once per frame. */
-import { createWheelGesture } from './wheel';
+import { createWheelGesture, wheelNotchesOf } from './wheel';
 
 export interface Input {
   /** The player is "in" the world (pointer locked, or forced by tooling). */
@@ -11,8 +11,12 @@ export interface Input {
   leftPressed(): boolean;
   leftReleased(): boolean;
   rightPressed(): boolean;
+  /** M1: the right button is down. */
+  rightHeld(): boolean;
   /** Direction of a scroll gesture that began this frame. */
   wheel(): -1 | 0 | 1;
+  /** M1: scroll travel this frame in wheel notches, positive toward the user; trackpads give fractions. */
+  wheelDelta(): number;
   look(): { dx: number; dy: number };
   endFrame(): void;
 }
@@ -25,6 +29,8 @@ export function createInput(canvas: HTMLCanvasElement, onGesture: () => void): I
   let leftDownEdge = false;
   let leftUpEdge = false;
   let rightEdge = false;
+  let right = false;
+  let wheelNotches = 0;
   const wheelGesture = createWheelGesture();
   let wheelStep: -1 | 0 | 1 = 0;
   let dx = 0;
@@ -36,10 +42,11 @@ export function createInput(canvas: HTMLCanvasElement, onGesture: () => void): I
     keys.clear();
     justPressed.clear();
     left = false;
+    right = false;
   };
 
   window.addEventListener('keydown', (event) => {
-    if (event.code === 'F2' || event.code === 'F3' || event.code === 'Space') event.preventDefault();
+    if (event.code === 'F2' || event.code === 'F3' || event.code === 'Space' || event.code === 'Backspace') event.preventDefault();
     if (event.repeat) return;
     keys.add(event.code);
     justPressed.add(event.code);
@@ -61,13 +68,17 @@ export function createInput(canvas: HTMLCanvasElement, onGesture: () => void): I
       left = true;
       leftDownEdge = true;
     }
-    if (event.button === 2) rightEdge = true;
+    if (event.button === 2) {
+      right = true;
+      rightEdge = true;
+    }
   });
   window.addEventListener('mouseup', (event) => {
     if (event.button === 0 && left) {
       left = false;
       leftUpEdge = true;
     }
+    if (event.button === 2) right = false;
   });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   window.addEventListener('mousemove', (event) => {
@@ -78,6 +89,7 @@ export function createInput(canvas: HTMLCanvasElement, onGesture: () => void): I
   window.addEventListener('wheel', (event) => {
     const step = wheelGesture(event.deltaY, event.timeStamp);
     if (active() && step !== 0) wheelStep = step;
+    if (active()) wheelNotches += wheelNotchesOf(event.deltaY, event.deltaMode);
   });
 
   return {
@@ -91,13 +103,15 @@ export function createInput(canvas: HTMLCanvasElement, onGesture: () => void): I
     leftPressed: () => leftDownEdge,
     leftReleased: () => leftUpEdge,
     rightPressed: () => rightEdge,
+    rightHeld: () => right,
     wheel: () => wheelStep,
+    wheelDelta: () => wheelNotches,
     // Some browsers report a huge jump on the first locked move.
     look: () => ({ dx: Math.max(-250, Math.min(250, dx)), dy: Math.max(-250, Math.min(250, dy)) }),
     endFrame: () => {
       justPressed.clear();
       leftDownEdge = leftUpEdge = rightEdge = false;
-      wheelStep = dx = dy = 0;
+      wheelStep = dx = dy = wheelNotches = 0;
     },
   };
 }
