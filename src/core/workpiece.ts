@@ -5,7 +5,10 @@
 import type { BilletMaterialState, BilletShape, Pattern, StrikeInput, StrikeResult } from '../contracts/billet';
 import { BILLET, STEELS, STOCK } from '../contracts/constants';
 import { FRESH_FACET } from '../contracts/station';
-import { FINISH, type Grip, type PieceLocation, type PieceStatus, type SteelGrade, type Workpiece } from '../contracts/workpiece';
+import {
+  FINISH, MAX_HOLES, type Grip, type Hole, type PieceLocation, type PieceStatus, type SteelGrade, type Workpiece,
+} from '../contracts/workpiece';
+import { holesAfterStrike, isThrough, remapHoles, sortHoles } from '../game/holes';
 import { forge } from '../forge';
 import { crumble } from '../forge/crumble';
 import { maxBiteM, TANG_GRIP } from '../game/grip';
@@ -14,7 +17,7 @@ const N = BILLET.stations;
 const R = BILLET.radial;
 
 /** `shape`: the outline changed. `replaced`: a different piece (fresh stock or a loaded save). */
-export type PieceChange = 'shape' | 'replaced' | 'status' | 'guide' | 'location' | 'grip';
+export type PieceChange = 'shape' | 'replaced' | 'status' | 'guide' | 'location' | 'grip' | 'surface' | 'holes';
 
 /** A bar from the rack: mild steel unless another grade is asked for. */
 export function newPiece(steel: SteelGrade = 'mild'): Workpiece {
@@ -59,6 +62,10 @@ export interface WorkpieceStore {
   setGuide(guide: Pattern | null): void;
   /** M1: the tongs take a new hold. */
   setGrip(grip: Grip): void;
+  /** M6: replace the per-edge finish (length N * R). */
+  setFinish(finish: Uint8Array): void;
+  /** M6: replace the holes; more than `MAX_HOLES` are ignored. */
+  setHoles(holes: readonly Hole[]): void;
   /** M5: `plunge` says how it went into a quench; it lasts until the next move. */
   move(to: PieceLocation, plunge?: 'edge' | 'flat'): void;
   /** M5: how the piece went into the quench it is in (`edge` anywhere else). Not saved. */
@@ -86,13 +93,25 @@ export function createWorkpieceStore(): WorkpieceStore {
     location: () => location,
     carbonPct: () => STEELS[piece.steel].carbonPct,
     strike(state, blow) {
+      const holes = piece.holes;
+      const through = holes?.map((hole) => isThrough(piece.shape, hole));
       const result = forge.applyStrike(piece.shape, state, blow, STEELS[piece.steel].carbonPct);
+      // A hot blow leaves a hole round, but its depth follows the metal: through stays through, blind stays inside.
+      if (holes?.length) piece.holes = holesAfterStrike(holes, piece.shape, through!);
       if (result.peakStrain > 0) setStatus({ worked: true });
       changed('shape');
       return result;
     },
     remove(shape, source, slots) {
       piece.surface = { finish: remapFinish(piece.surface.finish, source, slots) };
+      if (piece.holes?.length) piece.holes = remapHoles(piece.holes, piece.shape, shape, source);
+      // A sawn tang face stays bare while the tang slab survives (anvil cuts do not carry the flag).
+      if (piece.shape.trimmedTang && source[0] === 0 && shape.trimmedTang === undefined) {
+        const before = piece.shape.ds[0]!;
+        let kept = 0;
+        for (let i = 0; i < N && source[i] === 0; i++) kept += shape.ds[i]!;
+        if (kept >= before * (1 - 1e-6)) shape.trimmedTang = true;
+      }
       piece.shape = shape;
       setStatus({ worked: true });
       // M1: the tongs never bite further up the bar than it allows, whatever took the material off (an anvil cut,
@@ -119,6 +138,15 @@ export function createWorkpieceStore(): WorkpieceStore {
     setGrip(grip) {
       piece.grip = { ...grip };
       changed('grip');
+    },
+    setFinish(finish) {
+      if (finish.length !== N * R) return;
+      piece.surface = { finish: finish.slice() };
+      changed('surface');
+    },
+    setHoles(holes) {
+      piece.holes = sortHoles(holes.slice(0, MAX_HOLES).map((hole) => ({ ...hole })));
+      changed('holes');
     },
     move(to, how = 'edge') {
       location = to;

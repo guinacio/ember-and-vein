@@ -17,6 +17,21 @@ export interface AudioApi {
   setFlare(flare01: number): void;
   /** M5: the magnet snaps onto the steel (a short iron click). */
   magnet(): void;
+  /** M6: the tool working the piece this frame, or null for silence; call every frame. Implementations smooth it. */
+  setBench(state: BenchSound | null): void;
+}
+
+/** M6: what a bench tool sounds like this frame. */
+export interface BenchSound {
+  tool: 'saw' | 'file' | 'stone' | 'strop' | 'drill' | 'grind';
+  /** Tool travel speed 0..1 (stroke speed, or wheel speed at the grindstone). */
+  speed01: number;
+  /** How hard it is biting 0..1: 0 is skating or running free, 1 is cutting hard. */
+  bite01: number;
+  /** Steel hardness at the work, so a skating file rings. */
+  hardnessHRC: number;
+  /** The wheel is wet (grindstone only). */
+  wet: boolean;
 }
 
 /**

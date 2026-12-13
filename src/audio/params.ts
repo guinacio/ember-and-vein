@@ -206,3 +206,97 @@ export function createPoissonClock(random: () => number) {
     return true;
   };
 }
+
+/* ----------------------------------------------------------------- bench -- */
+
+/** Most skitter or tick one-shots a second; keeps a per-frame caller cheap. */
+export const BENCH_MAX_SHOTS_PER_S = 6;
+const SKATE_HARDNESS_HRC = 45;
+
+export interface BenchLevels {
+  /** Band-passed white noise: saw and file rasp, stone and strop hiss, grindstone grit. */
+  hiss: { gain: number; hz: number; q: number; amHz: number; amDepth: number };
+  /** Brown-noise wheel rumble. */
+  rumble: { gain: number; hz: number; amHz: number; amDepth: number };
+  /** Narrow wooden creak of the brace. */
+  creak: { gain: number; hz: number; amHz: number; amDepth: number };
+  /** Thin skitter one-shots while a tool skates; null when it is not skating. */
+  skitter: { kind: 'squeal' | 'ring'; perS: number; gain: number; hz: number } | null;
+  /** Crisp curl-cutting ticks of the drill. */
+  tick: { perS: number; gain: number };
+}
+
+const NO_LAYER = { gain: 0, hz: 1000, q: 1, amHz: 1, amDepth: 0 };
+
+export function benchLevels(
+  state: { tool: string; speed01: number; bite01: number; hardnessHRC: number; wet: boolean } | null,
+): BenchLevels {
+  const silent: BenchLevels = {
+    hiss: NO_LAYER,
+    rumble: { gain: 0, hz: 120, amHz: 4, amDepth: 0 },
+    creak: { gain: 0, hz: 280, amHz: 2, amDepth: 0 },
+    skitter: null,
+    tick: { perS: 0, gain: 0 },
+  };
+  if (!state) return silent;
+  const speed = clamp01(state.speed01);
+  const bite = clamp01(state.bite01);
+  const hrc = Number.isFinite(state.hardnessHRC) ? state.hardnessHRC : 0;
+  if (!(speed > 0)) return silent;
+  // 1 when the tool is skating on the steel, 0 once it bites.
+  const skate = 1 - smoothstep(0.02, 0.15, bite);
+
+  switch (state.tool) {
+    case 'saw': {
+      const level = lerp(0.35, 1, bite) * (1 - 0.85 * skate);
+      return {
+        ...silent,
+        hiss: { gain: 0.16 * speed * level, hz: lerp(2400, 4200, speed), q: 1.1, amHz: lerp(14, 40, speed), amDepth: 0.65 },
+        skitter:
+          skate > 0.5
+            ? { kind: 'squeal', perS: BENCH_MAX_SHOTS_PER_S * speed, gain: 0.035 * speed, hz: 5200 }
+            : null,
+      };
+    }
+    case 'file': {
+      const rings = skate > 0.5 && hrc > SKATE_HARDNESS_HRC;
+      const level = lerp(0.4, 1, bite) * (1 - 0.8 * skate);
+      return {
+        ...silent,
+        hiss: { gain: 0.15 * speed * level, hz: lerp(1100, 2200, speed), q: 0.9, amHz: lerp(10, 28, speed), amDepth: 0.8 },
+        skitter: rings ? { kind: 'ring', perS: BENCH_MAX_SHOTS_PER_S * speed, gain: 0.04 * speed, hz: 3200 } : null,
+      };
+    }
+    case 'stone':
+      return { ...silent, hiss: { gain: 0.07 * speed, hz: 4400, q: 1.4, amHz: 1, amDepth: 0 } };
+    case 'strop':
+      return { ...silent, hiss: { gain: 0.06 * speed, hz: 700, q: 0.4, amHz: 1, amDepth: 0 } };
+    case 'drill':
+      return {
+        ...silent,
+        creak: { gain: 0.09 * speed, hz: lerp(240, 340, speed), amHz: lerp(1.5, 5, speed), amDepth: 0.85 },
+        tick: { perS: BENCH_MAX_SHOTS_PER_S * bite * speed, gain: lerp(0.03, 0.09, bite) },
+      };
+    case 'grind': {
+      const wet = state.wet;
+      return {
+        ...silent,
+        rumble: {
+          gain: 0.22 * speed,
+          hz: lerp(80, 200, speed) * (wet ? 0.8 : 1),
+          amHz: lerp(4, 18, speed),
+          amDepth: 0.25,
+        },
+        hiss: {
+          gain: 0.16 * bite * speed * (wet ? 0.7 : 1),
+          hz: wet ? 1700 : 4600,
+          q: wet ? 0.5 : 0.9,
+          amHz: 1,
+          amDepth: 0,
+        },
+      };
+    }
+    default:
+      return silent;
+  }
+}

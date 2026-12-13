@@ -9,6 +9,7 @@ import { SAVE_VERSION, type SaveGame, type SavedSim } from '../contracts/save';
 import type { SimRestore, SimSnapshot, SteelPhases } from '../contracts/sim';
 import { FINISH, type PieceLocation, type Workpiece } from '../contracts/workpiece';
 import { maxBiteM } from './grip';
+import { parseHoles } from './holes';
 import type { PlayerPose } from './stations/roam';
 
 const N = BILLET.stations;
@@ -62,7 +63,7 @@ const PHASES: Record<keyof SteelPhases, true> = {
 // Type-checked against `Pattern`: adding a guide without listing it here fails to compile.
 const GUIDES: Record<Pattern, true> = { Spatula: true, Paddle: true, Knife: true, 'Short sword': true };
 const LOCATIONS: Record<PieceLocation, true> = {
-  rack: true, held: true, hearth: true, anvil: true, tub: true, oil: true, plate: true,
+  rack: true, held: true, hearth: true, anvil: true, tub: true, oil: true, plate: true, vise: true, grindstone: true,
 };
 /** Version 1 knew only these. */
 const V1_LOCATIONS = new Set<string>(['rack', 'held', 'hearth', 'anvil', 'tub']);
@@ -94,6 +95,7 @@ function validPiece(p: unknown): p is Workpiece {
   if (!isObj(grip) || (grip.end !== 'tang' && grip.end !== 'tip') || !finite(grip.fromEndM) || grip.fromEndM < 0) return false;
   if (!isObj(surface) || !bytes(surface.finish, N * R, MAX_FINISH)) return false;
   if (!isObj(status) || !['worked', 'finished', 'decorativeGrip'].every((k) => typeof status[k] === 'boolean')) return false;
+  if (!parseHoles(p)) return false;
   return p.guide === null || has(GUIDES, p.guide);
 }
 

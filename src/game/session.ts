@@ -1,6 +1,7 @@
 /** Where the bar is, what `E` does about it, and what that means for the heat solver. */
 import { IMMERSION_FROM, OIL_REACH_M, PLATE_CONTACT_M, STOCK } from '../contracts/constants';
 import type { Placement } from '../contracts/sim';
+import type { StationId } from '../contracts/station';
 import type { InteractableId } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
 import { freeSpan, heldWindow, TANG_GRIP } from './grip';
@@ -30,9 +31,13 @@ type Station = Exclude<InteractableId, 'bellows' | 'magnet'>;
 /** Quenches where Shift+E lays the piece in flat instead of tip-first (M5). */
 export const QUENCHES: readonly BilletLocation[] = ['tub', 'oil'];
 
+/** Where the piece puts the smith in station focus, and which station that is. */
+export const FOCUS_STATION: Partial<Record<BilletLocation, StationId>> = { anvil: 'anvil', vise: 'vise', grindstone: 'grindstone' };
+
 function actionFor(state: SessionState, target: InteractableId | null): SessionAction | null {
   // In station focus the only thing to do with the bar is lift it off.
   if (state.location === 'anvil') return { type: 'take', from: 'anvil' };
+  if (state.location === 'vise' || state.location === 'grindstone') return { type: 'take', from: state.location };
   if (target === null || target === 'bellows') return null;
   if (target === 'magnet') return state.location === 'held' ? { type: 'magnet' } : null;
   if (target === 'hearth' && !state.lit) return { type: 'ignite' };
@@ -56,6 +61,8 @@ const PLACE_PROMPT: Record<Station, string> = {
   rack: 'E — set it on the rack',
   oil: 'E — quench it in the oil',
   plate: 'E — lay it on the temper plate',
+  vise: 'E — clamp it in the vise',
+  grindstone: 'E — take it to the grindstone',
 };
 
 export function promptFor(state: SessionState, target: InteractableId | null, finished = false): string | null {
@@ -114,4 +121,5 @@ export function placementFor(
 
 const MEDIUM: Record<BilletLocation, Placement['medium']> = {
   rack: 'air', held: 'air', hearth: 'hearth', anvil: 'anvil', tub: 'water', oil: 'oil', plate: 'plate',
+  vise: 'air', grindstone: 'air',
 };

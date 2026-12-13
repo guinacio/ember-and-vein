@@ -7,6 +7,7 @@ import type { InteractableId } from '../contracts/world';
 import { forge } from '../forge';
 import { dimensions } from '../forge/patterns';
 import type { BellowsState } from '../game/bellows';
+import { finishCounts } from '../game/finish';
 import type { PlayerPose } from '../game/stations/roam';
 import { quarterTurnsOf } from '../game/hands';
 import { promptFor } from '../game/session';
@@ -28,6 +29,8 @@ export interface ReadoutSources {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   lit(): boolean;
+  /** M6: the station with the smith's hands. */
+  station?(): StationId;
   target(): InteractableId | null;
   bellows(): BellowsState;
   fps(): number;
@@ -99,6 +102,14 @@ export function createReadouts(src: ReadoutSources) {
       maxEnergyJ: STRIKE_ENERGY_J.heavy,
       anvilFrom01: IMMERSION_FROM.anvil,
       ...steelReadout(snapshot, piece),
+      // M6: bench work.
+      station: src.station?.(),
+      ...stations.vise.debugState(),
+      ...stations.grindstone.debugState(),
+      finish: finishCounts(piece.surface.finish),
+      holes: (piece.holes ?? []).map((hole) => ({ ...hole })),
+      surfaceK: snapshot ? Array.from(snapshot.surfaceK) : [],
+      hardnessHRC: snapshot ? Math.max(...snapshot.hardnessHRC) : 0,
     };
   };
 

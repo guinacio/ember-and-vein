@@ -17,9 +17,9 @@
  * session. Nothing here is renamed or removed while a track depends on it.
  */
 import type { BilletShape, Pattern, StrikeInput } from './billet';
-import type { Grip, PieceLocation, PieceStatus, SteelGrade } from './workpiece';
+import type { Grip, Hole, PieceLocation, PieceStatus, SteelGrade } from './workpiece';
 
-export type StationId = 'roam' | 'anvil' | 'inspect';
+export type StationId = 'roam' | 'anvil' | 'inspect' | 'vise' | 'grindstone';
 
 /** Marks a newly cut face in `remove.slots`: there was no edge there before. */
 export const FRESH_FACET = 255;
@@ -63,4 +63,13 @@ export type StationEffect =
    */
   | { type: 'freshStock'; steel?: SteelGrade }
   /** M1: the tongs take a new hold on the piece (the other end, or further up the bar). */
-  | { type: 'grip'; grip: Grip };
+  | { type: 'grip'; grip: Grip }
+  /**
+   * M6: replace the per-edge surface finish (`SurfaceState.finish`, length N * R). A bench stroke sends it after
+   * its `remove`, to give the faces it made the tool's finish; heat sends it when a bright face scales over.
+   */
+  | { type: 'surface'; finish: Uint8Array }
+  /** M6: friction heat (J per station, length BILLET.stations) from the grindstone, for the worker's `friction`. */
+  | { type: 'friction'; heatJ: Float32Array }
+  /** M6: replace the piece's holes (a hole started or drilled deeper). At most `MAX_HOLES`. */
+  | { type: 'holes'; holes: Hole[] };

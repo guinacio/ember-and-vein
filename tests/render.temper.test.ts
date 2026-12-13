@@ -38,6 +38,7 @@ function buffers(): BilletMeshBuffers {
     normals: new Float32Array(12),
     indices: new Uint16Array([0, 1, 2, 1, 2, 3]),
     vertexStation: new Uint16Array([0, 0, 1, 2]),
+    vertexEdge: new Uint8Array([0, 1, 0, 0]),
     fresh: new Float32Array(4),
   };
 }

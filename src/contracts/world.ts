@@ -3,8 +3,12 @@ import type * as THREE from 'three';
 import type { AnvilGeometry } from './anvil';
 import type { BilletMeshBuffers } from './billet';
 
-/** `oil`, `plate` and `magnet`: M5's oil pot, temper plate and the magnet on its chain. */
-export type InteractableId = 'hearth' | 'bellows' | 'anvil' | 'tub' | 'rack' | 'oil' | 'plate' | 'magnet';
+/**
+ * `oil`, `plate` and `magnet`: M5's oil pot, temper plate and the magnet on its chain. `vise` and `grindstone`: M6's
+ * bench stations.
+ */
+export type InteractableId =
+  | 'hearth' | 'bellows' | 'anvil' | 'tub' | 'rack' | 'oil' | 'plate' | 'magnet' | 'vise' | 'grindstone';
 
 export interface Interactable {
   id: InteractableId;
@@ -25,7 +29,7 @@ export interface Pose {
   quaternion: THREE.Quaternion;
 }
 
-export type BilletAnchorId = 'rack' | 'hearth' | 'anvil' | 'tub' | 'oil' | 'plate';
+export type BilletAnchorId = 'rack' | 'hearth' | 'anvil' | 'tub' | 'oil' | 'plate' | 'vise' | 'grindstone';
 
 export interface WorldVisualState {
   timeS: number;
@@ -41,6 +45,32 @@ export interface WorldVisualState {
   flare01?: number;
   /** M5: temper plate temperature (K). */
   plateK?: number;
+}
+
+/** M6: the hand tools used at the vise. */
+export type BenchTool = 'saw' | 'file' | 'drill' | 'coarseStone' | 'fineStone' | 'strop';
+
+/**
+ * M6: the workbench, its leg vise and tools, and the treadle grindstone with its trough.
+ *
+ * Vise frame: `billetAnchors.vise` is the middle of the jaws, with billet local +X along the clamped bar and +Y up
+ * at roll 0. Grindstone frame: `billetAnchors.grindstone` is the point of the rim the piece is pressed to, with
+ * +X along the axle (the bar lies across the rim) and +Y the rim's outward normal there.
+ */
+export interface BenchProps {
+  /** Station-focus cameras, as `anvilCamera`. */
+  viseCamera: { position: THREE.Vector3; target: THREE.Vector3 };
+  grindCamera: { position: THREE.Vector3; target: THREE.Vector3 };
+  /**
+   * Show one tool in hand at a world pose, or `null` to lay every tool back on the bench. The tool's origin is the
+   * middle of its cutting part, its local +X is the stroke direction and local +Y points away from the work.
+   * `tiltRad` is already in the pose.
+   */
+  holdTool(tool: BenchTool | null, pose?: Pose): void;
+  /** Jaws 0 = clamped, 1 = open about 3 cm. */
+  setVise(open01: number): void;
+  /** Wheel turned by `angleRad` (accumulated by the caller), treadle at `pedal01` (0 up, 1 down), trough water 0..1. */
+  setGrindstone(state: { angleRad: number; pedal01: number; water01: number }): void;
 }
 
 export interface SmithyWorld {
@@ -68,9 +98,24 @@ export interface SmithyWorld {
   tongs: THREE.Group;
   /** Optional grip for finished pieces, in billet-local space. */
   patternTrim: THREE.Group;
+  /** M6: workbench, vise, tools and grindstone. */
+  bench: BenchProps;
   update(dtS: number, state: WorldVisualState): void;
   reflectBar(centreM: number, halfLengthM: number, intensity: number): void;
   burstSparks(at: THREE.Vector3, count: number, tempK: number): void;
+}
+
+/** M6: a hole as the billet shader sees it, in billet-local mesh space (x along the bar, y = v, z = u). */
+export interface HoleView {
+  /** Where the axis enters the surface. */
+  entry: readonly [number, number, number];
+  /** Unit drilling direction, from the entry inward. */
+  axis: readonly [number, number, number];
+  radiusM: number;
+  /** Drilled depth from the entry (m), never more than the metal along the axis. */
+  depthM: number;
+  /** Through the bar: drawn open at both ends. A blind hole has a floor. */
+  through: boolean;
 }
 
 export interface BilletView {
@@ -85,6 +130,10 @@ export interface BilletView {
    * bronze, purple, blue and grey, 1 = scaled over (no colour). Shown on any surface until M6 adds finish.
    */
   setTemper(oxide01: Float32Array): void;
+  /** M6: surface finish per station and outline edge (`SurfaceState.finish`, N * R FinishLevel values). */
+  setFinish(finish: Uint8Array): void;
+  /** M6: drilled holes to cut out of the surface and line with a bore; at most `MAX_HOLES`. */
+  setHoles(holes: readonly HoleView[]): void;
 }
 
 export type GraphicsQuality = 'Performance' | 'Balanced' | 'High';

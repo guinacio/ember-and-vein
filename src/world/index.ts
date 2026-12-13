@@ -21,6 +21,7 @@ import type { BilletAnchorId, CreateSmithy, FloorBox, Interactable, Interactable
 import { createSurfaceUniforms } from '../render';
 import { buildDoorLeaf, buildOutside, buildRoof, buildWalls, floorGeometry } from './architecture';
 import { buildBellows } from './bellows';
+import { BENCH_PROXIES, buildBench, GRINDSTONE_COLLIDER, VISE_COLLIDER_MIN_X } from './bench';
 import { quenchRipples } from './water';
 import { createEffects } from './effects';
 import { buildCoalBed, buildHearthMasonry, buildHood, createFireLights } from './hearth';
@@ -43,7 +44,8 @@ export const COLLIDERS: readonly FloorBox[] = [
   { minX: ANVIL.x - 0.56, maxX: ANVIL.x + 0.27, minZ: ANVIL.z - 0.27, maxZ: ANVIL.z + 0.27 }, // anvil + stump
   { minX: TUB.x - 0.33, maxX: TUB.x + 0.33, minZ: TUB.z - 0.33, maxZ: TUB.z + 0.33 }, // slack tub
   { minX: RACK.minX - 0.05, maxX: 2.15, minZ: ROOM.minZ, maxZ: RACK.maxZ + 0.06 }, // rack + leaning stock
-  { minX: 2.42, maxX: ROOM.maxX, minZ: -1.1, maxZ: 0.6 }, // workbench
+  { minX: VISE_COLLIDER_MIN_X, maxX: ROOM.maxX, minZ: -1.1, maxZ: 0.6 }, // workbench + leg vise
+  GRINDSTONE_COLLIDER, // treadle grindstone, frame and trough
   { minX: ROOM.minX, maxX: -1.4, minZ: 1.7, maxZ: ROOM.maxZ }, // barrel + sacks
   { minX: ROOM.minX, maxX: -2.44, minZ: -0.98, maxZ: -0.32 }, // coal box
   { minX: 2.4, maxX: ROOM.maxX, minZ: 1.5, maxZ: ROOM.maxZ }, // fallen rubble
@@ -58,9 +60,11 @@ const PROXIES: Record<Exclude<InteractableId, 'oil' | 'plate' | 'magnet'>, { min
   anvil: { min: [ANVIL.x - 0.6, 0.45, ANVIL.z - 0.2], max: [ANVIL.x + 0.3, 1.0, ANVIL.z + 0.2] },
   tub: { min: [TUB.x - 0.36, 0, TUB.z - 0.36], max: [TUB.x + 0.36, 0.95, TUB.z + 0.36] },
   rack: { min: [RACK.minX - 0.05, 0.55, ROOM.minZ + 0.02], max: [RACK.maxX + 0.05, 1.15, RACK.maxZ + 0.1] },
+  vise: BENCH_PROXIES.vise,
+  grindstone: BENCH_PROXIES.grindstone,
 };
 
-function pose(id: BilletAnchorId): Pose {
+function pose(id: keyof typeof BAR_POSES): Pose {
   const { tang, dir } = BAR_POSES[id];
   const x = new Vector3(dir[0], dir[1], dir[2]).normalize();
   // Keep the bar's thickness axis (local Y) as close to world up as its direction allows.
@@ -131,6 +135,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
   buildRack(batch, rng);
   buildDressing(batch, rng);
   const bellows = buildBellows(batch, { timber: mats.timber, leather: mats.leather, iron: mats.iron });
+  const bench = buildBench(batch, mats);
 
   // Soft contact shadows under everything that stands on the floor.
   addBlob(batch, ANVIL.x, ANVIL.z, 0.75, 0.75);
@@ -151,7 +156,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
 
   // ---- dynamic pieces
   const coals = buildCoalBed(rng);
-  scene.add(coals.mesh, water, bellows.group);
+  scene.add(coals.mesh, water, bellows.group, bench.group);
   const fire = createFireLights(scene);
   createDuskLights(scene);
   buildOutside(scene, mats.ground, SUN_DIR, textures.valley);
@@ -185,6 +190,8 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
     tub: tubPose,
     oil: quench.anchors.oil,
     plate: quench.anchors.plate,
+    vise: bench.anchors.vise,
+    grindstone: bench.anchors.grindstone,
   };
   const anvilBarCentreX = BAR_POSES.anvil.tang[0] + 0.17;
   const anvilCamera = {
@@ -210,6 +217,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
     hammer,
     tongs,
     patternTrim: createPatternTrim(mats.oak),
+    bench: bench.props,
     update(dtS: number, s: WorldVisualState) {
       const { color, power } = fire.update(dtS, s.timeS, s.fire01, s.bedK, s.airflow01);
       forgeColor.copy(color).multiplyScalar(Math.sqrt(power) * .55);

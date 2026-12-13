@@ -7,9 +7,10 @@ import { forge } from '../src/forge';
 import { pointOnBar, solveContact } from '../src/game/contact';
 import { ANVIL_HOME } from '../src/game/pose';
 import { createSimCore } from '../src/sim/simCore';
-import { Box3, Group, Scene, PerspectiveCamera, Light, Mesh, Object3D, Raycaster, Vector3 } from 'three';
+import { Box3, Group, Scene, PerspectiveCamera, Light, Mesh, Object3D, Quaternion, Raycaster, Vector3 } from 'three';
+import { isBlocked } from '../src/game/movement';
 import { IMMERSION_FROM, STOCK, WORLD } from '../src/contracts/constants';
-import type { FloorBox, SmithyWorld } from '../src/contracts/world';
+import type { BenchTool, FloorBox, SmithyWorld } from '../src/contracts/world';
 import { createSmithy, HEARTH, TUB } from '../src/world';
 import { ANVIL, ANVIL_X, ROOM, WINDOW } from '../src/world/layout';
 import { STEAM } from '../src/world/effects';
@@ -201,7 +202,9 @@ describe('smithy layout', () => {
   });
 
   it('exposes one proxy per interactable', () => {
-    expect(world.interactables.map((i) => i.id).sort()).toEqual(['anvil', 'bellows', 'hearth', 'magnet', 'oil', 'plate', 'rack', 'tub']);
+    expect(world.interactables.map((i) => i.id).sort()).toEqual([
+      'anvil', 'bellows', 'grindstone', 'hearth', 'magnet', 'oil', 'plate', 'rack', 'tub', 'vise',
+    ]);
   });
 
   it('frames the anvil camera above and in front of the work, looking down', () => {
@@ -209,6 +212,207 @@ describe('smithy layout', () => {
     expect(position.y).toBeGreaterThan(target.y + 0.4);
     expect(position.z).toBeGreaterThan(ANVIL.z);
     expect(target.y).toBeCloseTo(WORLD.anvilFaceHeightM, 1);
+  });
+});
+
+describe('M6 bench props', () => {
+  const near = (a: Vector3, b: Vector3) => expect(a.distanceTo(b)).toBeLessThan(1e-6);
+  const toolNames: BenchTool[] = ['saw', 'file', 'drill', 'coarseStone', 'fineStone', 'strop'];
+  const toolGroup = (t: BenchTool) => world.scene.getObjectByName(`bench:tool:${t}`)!;
+
+  it('puts the vise anchor at the jaw centre with the bar along +Z and up as +Y', () => {
+    const a = world.billetAnchors.vise;
+    near(a.position, new Vector3(2.42, 0.95, -0.8));
+    near(new Vector3(1, 0, 0).applyQuaternion(a.quaternion), new Vector3(0, 0, 1));
+    near(new Vector3(0, 1, 0).applyQuaternion(a.quaternion), new Vector3(0, 1, 0));
+    near(new Vector3(0, 0, 1).applyQuaternion(a.quaternion), new Vector3(-1, 0, 0));
+  });
+
+  it('puts the grindstone anchor on the rim 45 degrees toward the smith, +X along the axle, +Y the rim normal', () => {
+    const a = world.billetAnchors.grindstone;
+    const s = Math.SQRT1_2;
+    near(a.position, new Vector3(-2.6 + 0.3 * s, 0.78 + 0.3 * s, 0.78));
+    near(new Vector3(1, 0, 0).applyQuaternion(a.quaternion), new Vector3(0, 0, 1));
+    near(new Vector3(0, 1, 0).applyQuaternion(a.quaternion), new Vector3(s, s, 0));
+    near(new Vector3(0, 0, 1).applyQuaternion(a.quaternion), new Vector3(-s, s, 0));
+    expect(Math.hypot(a.position.x + 2.6, a.position.y - 0.78)).toBeCloseTo(0.3, 6);
+  });
+
+  it('raycasts a proxy for each station that contains its anchor', () => {
+    for (const id of ['vise', 'grindstone'] as const) {
+      const object = world.interactables.find((i) => i.id === id)!.object;
+      const box = new Box3().setFromObject(object);
+      expect(box.containsPoint(world.billetAnchors[id].position), id).toBe(true);
+      const c = box.getCenter(new Vector3());
+      const ray = new Raycaster(c.clone().add(new Vector3(0, 2, 0)), new Vector3(0, -1, 0));
+      expect(ray.intersectObject(object, true).length, id).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps the stations reachable and the spawn free', () => {
+    for (const id of ['vise', 'grindstone'] as const) {
+      const object = world.interactables.find((i) => i.id === id)!.object;
+      const box = new Box3().setFromObject(object);
+      expect(box.containsPoint(world.billetAnchors[id].position)).toBe(true);
+    }
+    expect(isBlocked(world.spawn.x, world.spawn.z, world.colliders, world.walkBounds)).toBe(false);
+    expect(isBlocked(1.95, -0.7, world.colliders, world.walkBounds), 'in front of the vise').toBe(false);
+    expect(isBlocked(-1.9, 0.75, world.colliders, world.walkBounds), 'in front of the grindstone').toBe(false);
+    // The props themselves are solid.
+    expect(isBlocked(-2.6, 0.78, world.colliders, world.walkBounds)).toBe(true);
+    expect(isBlocked(2.45, -0.8, world.colliders, world.walkBounds)).toBe(true);
+  });
+
+  it('sees the jaws and 30 cm of bar from the vise camera', () => {
+    const { position, target } = world.bench.viseCamera;
+    const cam = new PerspectiveCamera(60, 16 / 9, 0.05, 20);
+    cam.position.copy(position);
+    cam.lookAt(target);
+    cam.updateMatrixWorld(true);
+    for (const p of [world.billetAnchors.vise.position, barPoint(world, 'vise', 0.3)]) {
+      const ndc = p.clone().project(cam);
+      expect(Math.max(Math.abs(ndc.x), Math.abs(ndc.y))).toBeLessThan(1);
+    }
+  });
+
+  it('shows exactly one tool off its bench rest pose while it is held', () => {
+    world.bench.holdTool(null);
+    const rest = new Map(toolNames.map((t) => [t, { p: toolGroup(t).position.clone(), q: toolGroup(t).quaternion.clone() }]));
+    const off = () => toolNames.filter((t) => {
+      const r = rest.get(t)!;
+      return toolGroup(t).position.distanceTo(r.p) > 1e-9 || toolGroup(t).quaternion.angleTo(r.q) > 1e-9;
+    });
+    expect(off()).toEqual([]);
+    for (const t of toolNames) {
+      world.bench.holdTool(t, { position: new Vector3(2.42, 1.1, -0.5), quaternion: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.5) });
+      expect(off(), t).toEqual([t]);
+    }
+    world.bench.holdTool('saw', { position: new Vector3(1, 1, 1), quaternion: new Quaternion() });
+    world.bench.holdTool('file', { position: new Vector3(1, 1, 1), quaternion: new Quaternion() });
+    expect(off()).toEqual(['file']);
+    world.bench.holdTool(null);
+    expect(off()).toEqual([]);
+  });
+
+  it('lays every tool on the bench top without overlapping the vise or the bucket', () => {
+    world.bench.holdTool(null);
+    world.scene.updateMatrixWorld(true);
+    const boxes = toolNames.map((t) => new Box3().setFromObject(toolGroup(t)));
+    boxes.forEach((b, i) => {
+      expect(b.min.y, toolNames[i]).toBeCloseTo(0.84, 2);
+      expect(b.min.x).toBeGreaterThan(2.5);
+      expect(b.max.x).toBeLessThan(3.0);
+      expect(b.min.z).toBeGreaterThan(-0.65);
+      expect(b.max.z).toBeLessThan(0.55);
+      for (let j = i + 1; j < boxes.length; j++) expect(b.intersectsBox(boxes[j]!), `${toolNames[i]} vs ${toolNames[j]}`).toBe(false);
+    });
+  });
+
+  it('keeps each tool under 800 triangles', () => {
+    for (const t of toolNames) {
+      let tris = 0;
+      toolGroup(t).traverse((o) => {
+        const g = (o as Mesh).geometry;
+        if (g) tris += (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+      });
+      expect(tris, t).toBeLessThan(800);
+    }
+  });
+
+  it('turns the wheel, moves the treadle and levels the water', () => {
+    const pivot = world.scene.getObjectByName('bench:grindstone:wheelPivot')!;
+    const treadle = world.scene.getObjectByName('bench:grindstone:treadle')!;
+    const water = world.scene.getObjectByName('bench:grindstone:water')!;
+    world.bench.setGrindstone({ angleRad: 0, pedal01: 0, water01: 0 });
+    expect(water.visible).toBe(false);
+    const up = treadle.rotation.z;
+    world.bench.setGrindstone({ angleRad: 1.3, pedal01: 1, water01: 1 });
+    expect(pivot.rotation.z).toBeCloseTo(1.3, 9);
+    expect(treadle.rotation.z).toBeLessThan(up);
+    expect(water.visible).toBe(true);
+    // Full: the rim (bottom at y = 0.48) dips about 2 cm.
+    expect(water.position.y).toBeCloseTo(0.5, 3);
+    world.scene.updateMatrixWorld(true);
+    const wheel = world.scene.getObjectByName('bench:grindstone:wheel')!;
+    const q = wheel.getWorldQuaternion(new Quaternion());
+    expect(new Vector3(1, 0, 0).applyQuaternion(q).angleTo(new Vector3(1, 0, 0))).toBeCloseTo(1.3, 6);
+    // Pitman ends meet the crank pin and the treadle arm.
+    const pitman = world.scene.getObjectByName('bench:grindstone:pitman')!;
+    const top = new Vector3(0, 1, 0).multiply(pitman.scale).applyQuaternion(pitman.quaternion).add(pitman.position);
+    near(top, new Vector3(-2.6 + 0.07 * Math.cos(1.3), 0.78 + 0.07 * Math.sin(1.3), 1.12));
+  });
+
+  it('keeps the bench props to few visible meshes and few shadow casters', () => {
+    const bench = world.scene.getObjectByName('bench')!;
+    const visible = () => {
+      const out: Mesh[] = [];
+      bench.traverseVisible((o) => {
+        if ((o as Mesh).isMesh) out.push(o as Mesh);
+      });
+      return out;
+    };
+    world.bench.holdTool(null);
+    const idle = visible();
+    // Base budget: vise 2 + rack 4 + wheel, crank, treadle, pitman, water.
+    expect(idle.length).toBeLessThanOrEqual(11);
+    expect(idle.filter((m) => m.castShadow).length).toBeLessThanOrEqual(4);
+    expect(idle.filter((m) => m.name.startsWith('bench:rack:')).length).toBeLessThanOrEqual(4);
+  });
+
+  it('holding a tool shows its held mesh and collapses only that tool in the rack', () => {
+    const bench = world.scene.getObjectByName('bench')!;
+    const count = () => {
+      let n = 0;
+      bench.traverseVisible((o) => {
+        if ((o as Mesh).isMesh) n++;
+      });
+      return n;
+    };
+    const rackMeshes = () => bench.getObjectByName('bench:rack')!.children as Mesh[];
+    const collapsed = (tool: BenchTool) => {
+      let any = false;
+      let all = true;
+      for (const m of rackMeshes()) {
+        const r = (m.userData.ranges as Record<string, [number, number]>)[tool];
+        if (!r) continue;
+        const a = m.geometry.getAttribute('position').array as Float32Array;
+        const zero = a.subarray(r[0] * 3, (r[0] + r[1]) * 3).every((v) => v === 0);
+        any = true;
+        all = all && zero;
+      }
+      return any && all;
+    };
+    world.bench.holdTool(null);
+    const idle = count();
+    expect(toolNames.filter(collapsed)).toEqual([]);
+    for (const t of toolNames) {
+      world.bench.holdTool(t, { position: new Vector3(2.42, 1.1, -0.5), quaternion: new Quaternion() });
+      let meshes = 0;
+      toolGroup(t).traverse((o) => {
+        if ((o as Mesh).isMesh) meshes++;
+      });
+      expect(count() - idle, t).toBe(meshes);
+      expect(toolGroup(t).visible, t).toBe(true);
+      expect(toolNames.filter((o) => toolGroup(o).visible), t).toEqual([t]);
+      expect(toolNames.filter(collapsed), t).toEqual([t]);
+    }
+    // A single-material tool adds exactly one mesh.
+    world.bench.holdTool('coarseStone', { position: new Vector3(2.42, 1.1, -0.5), quaternion: new Quaternion() });
+    expect(count() - idle).toBe(1);
+    world.bench.holdTool(null);
+    expect(count()).toBe(idle);
+    expect(toolNames.filter(collapsed)).toEqual([]);
+  });
+
+  it('opens and closes the vise by about 3 cm at the jaw', () => {
+    const front = world.scene.getObjectByName('bench:vise:front')!;
+    world.bench.setVise(0);
+    expect(front.rotation.z).toBe(0);
+    world.bench.setVise(1);
+    expect(Math.tan(front.rotation.z) * 0.95).toBeCloseTo(0.03, 4);
+    world.bench.setVise(2);
+    expect(Math.tan(front.rotation.z) * 0.95).toBeCloseTo(0.03, 4);
+    world.bench.setVise(0);
   });
 });
 

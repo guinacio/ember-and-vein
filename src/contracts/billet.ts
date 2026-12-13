@@ -23,6 +23,8 @@ export interface BilletShape {
   /** Exposed facets, indexed by station and outgoing outline edge. */
   cutEdges?: Uint8Array;
   trimmed?: boolean;
+  /** M6: the tang end is a sawn face (a saw cut kept the tip side), shown as bare metal like a trimmed tip. */
+  trimmedTang?: boolean;
 }
 
 export interface StockDims {
@@ -80,6 +82,11 @@ export interface BilletMeshBuffers {
   indices: Uint16Array;
   /** Station index each vertex belongs to, for mapping per-station heat onto vertices. */
   vertexStation: Uint16Array;
+  /**
+   * M6: the outline edge (0..R-1) whose side face each vertex belongs to, or 255 for an end-cap vertex. With
+   * `vertexStation` it maps per-edge data such as surface finish onto vertices. Filled once, never changes.
+   */
+  vertexEdge: Uint8Array;
   fresh: Float32Array;
 }
 

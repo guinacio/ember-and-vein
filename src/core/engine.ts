@@ -14,7 +14,8 @@ import { restingBellows, stepBellows } from '../game/bellows';
 import { narrate, resultLine } from '../game/narration';
 import { stepDiscard, type DiscardState } from '../game/discard';
 import { toSave } from '../game/save';
-import { placementFor } from '../game/session';
+import { scaleOver } from '../game/finish';
+import { FOCUS_STATION, placementFor } from '../game/session';
 import { freeEndPull } from '../game/stations/roam';
 import { createRenderPipeline } from '../render';
 import { createHud } from '../ui';
@@ -31,9 +32,11 @@ import { createSimClient } from './simClient';
 import { createAnvil } from './stations/anvil';
 import { createEffects } from './stations/effects';
 import { createHands } from './stations/hands';
+import { createGrindstone } from './stations/grindstone';
 import { createInspect } from './stations/inspect';
 import { createRoam } from './stations/roam';
 import type { StationController, StationFrame } from './stations/station';
+import { createVise } from './stations/vise';
 import { createTargeting } from './targeting';
 import { createWorkpieceStore } from './workpiece';
 
@@ -68,10 +71,16 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
   }
 
   const anvil = createAnvil({ world, billet, hammerRig, hands });
+  const grindstone = createGrindstone({ world, billet, sound: (s) => audio.setBench(s) });
   const stations: Record<StationId, StationController> = {
     roam: createRoam({ world, player, billet, hands, findTarget }),
     anvil,
     inspect: createInspect({ billet, hands }),
+    vise: createVise({ world, billet, sound: (s) => audio.setBench(s) }),
+    grindstone,
+  };
+  const focusCameras: Partial<Record<StationId, { position: THREE.Vector3; target: THREE.Vector3 }>> = {
+    vise: world.bench.viseCamera, grindstone: world.bench.grindCamera,
   };
   for (const station of Object.values(stations)) station.reset(store.piece());
 
@@ -107,7 +116,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     },
     newPiece: () => hands.reset(),
     realDamage: () => settings.current().realDamage,
-  }, stations, { station: store.location() === 'anvil' ? 'anvil' : 'roam', lit: saved?.sim.hearth.lit ?? false });
+  }, stations, { station: FOCUS_STATION[store.location()] ?? 'roam', lit: saved?.sim.hearth.lit ?? false });
 
   const frameNow = (): StationFrame => ({
     dtS, timeS, active, input, camera, target,
@@ -162,7 +171,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
 
   const { state, debugText } = createReadouts({
     store, sim, stations, hands, billet, player, camera, renderer: pipeline.renderer,
-    lit: () => effects.lit(), target: () => target, bellows: () => bellows, fps: () => fps, quality: () => quality,
+    lit: () => effects.lit(), target: () => target, station: () => effects.active().id, bellows: () => bellows, fps: () => fps, quality: () => quality,
   });
 
   const frame = (nowMs: number) => {
@@ -175,6 +184,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     if (active) globalKeys();
     const step = effects.active().step(frameNow());
     effects.apply(step.effects, frameNow);
+    // The grindstone wheel runs down in play time while the smith works elsewhere.
+    if (active && effects.active().id !== 'grindstone') grindstone.idle(dtS);
     presence.set(active);
     autosave.tick(active);
     // Read after the input: a fresh bar discards the old bar's snapshot.
@@ -196,7 +207,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       sim.send({ type: 'placement', placement });
     }
 
-    cameraRig.update(dtS, player, step.camera.anvilFocus, active && step.camera.watchHearth);
+    cameraRig.update(dtS, player, step.camera.anvilFocus, active && step.camera.watchHearth,
+      focusCameras[effects.active().id] ?? world.anvilCamera);
     hands.settle(dtS);
     target = effects.active().pose(frameNow());
 
@@ -209,6 +221,9 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       billet.showHeat(snapshot);
       const heat = { burning: snapshot.burning, maxSurfaceK: Math.max(...snapshot.surfaceK) };
       effects.apply(narrate(heat, store.location(), piece.status), frameNow);
+      // Bright metal scales over in the fire.
+      const scaled = scaleOver(store.piece().surface.finish, snapshot.surfaceK);
+      if (scaled) effects.apply([{ type: 'surface', finish: scaled }], frameNow);
     }
     world.update(dtS, {
       timeS,
