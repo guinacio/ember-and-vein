@@ -12,7 +12,7 @@ import type { Medium } from '../contracts/sim';
 import type { BarState } from './bar';
 import { bedContactH, type HearthState } from './hearth';
 import { clampK, conductivity, emissivity, specificHeat } from './steel';
-import { AIR, ANVIL, HEARTH, INTEGRATION, SHELLS, STEEL, STEFAN_BOLTZMANN, WATER } from './tuning';
+import { AIR, ANVIL, HEARTH, INTEGRATION, OIL, PLATE, SHELLS, STEEL, STEFAN_BOLTZMANN, WATER } from './tuning';
 
 export interface ThermalEnvironment {
   medium: Medium;
@@ -20,10 +20,16 @@ export interface ThermalEnvironment {
   coverage: Float64Array;
   airSpeed: number;
   hearth: HearthState;
+  /** Multiplier on heat from the coals into the bar (the time-scale setting; HEARTH.transferGain by default). */
+  heatGain: number;
+  /** Temper plate temperature (K). */
+  plateK: number;
 }
 
 export interface ThermalScratch {
   bedW: number;
+  /** Power into the oil from surface above its flash point (W): what makes it flare. */
+  flareW: number;
   sNum: Float64Array;
   sDen: Float64Array;
   cNum: Float64Array;
@@ -31,12 +37,21 @@ export interface ThermalScratch {
 }
 
 export function createScratch(n: number): ThermalScratch {
-  return { bedW: 0, sNum: new Float64Array(n), sDen: new Float64Array(n), cNum: new Float64Array(n), cDen: new Float64Array(n) };
+  return { bedW: 0, flareW: 0, sNum: new Float64Array(n), sDen: new Float64Array(n), cNum: new Float64Array(n), cDen: new Float64Array(n) };
 }
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
+}
+
+/** Quench oil heat-transfer coefficient: vapour blanket, boiling and convection. */
+export function oilH(surfaceK: number): number {
+  const b = OIL.blendK;
+  const vapour = smoothstep(OIL.vapourK - b, OIL.vapourK + b, surfaceK);
+  const boiling = smoothstep(OIL.boilK - b / 2, OIL.boilK + b / 2, surfaceK);
+  const hot = OIL.hBoiling + (OIL.hVapour - OIL.hBoiling) * vapour;
+  return OIL.hConvective + (hot - OIL.hConvective) * boiling;
 }
 
 /** Water heat-transfer coefficient across film, nucleate and convective regimes (before gain). */
@@ -79,7 +94,7 @@ function addBoundary(bar: BarState, env: ThermalEnvironment, i: number, s: Therm
       case 'hearth': {
         const tb = env.hearth.bedK;
         medArea = w * total;
-        const G = HEARTH.transferGain * (bedContactH(env.hearth) + radiationG(bedEmissivity(eps), ts, tb)) * medArea;
+        const G = env.heatGain * (bedContactH(env.hearth) + radiationG(bedEmissivity(eps), ts, tb)) * medArea;
         s.bedW += G * (tb - ts);
         num += G * tb;
         den += G;
@@ -99,6 +114,22 @@ function addBoundary(bar: BarState, env: ThermalEnvironment, i: number, s: Therm
         num += G * WATER.bathK;
         den += G;
         if (ts > WATER.boilK) steam = G * (ts - WATER.bathK);
+        break;
+      }
+      case 'oil': {
+        medArea = w * total;
+        const h = worstCase ? Math.max(OIL.hVapour, OIL.hBoiling, OIL.hConvective) : oilH(ts);
+        const G = h * medArea;
+        num += G * OIL.bathK;
+        den += G;
+        if (!worstCase && ts > OIL.flashK) s.flareW += G * (ts - OIL.bathK);
+        break;
+      }
+      case 'plate': {
+        medArea = w * side * PLATE.contactFraction;
+        const G = PLATE.hContact * medArea;
+        num += G * env.plateK;
+        den += G;
         break;
       }
       case 'air':
@@ -127,6 +158,7 @@ function gatherConductances(bar: BarState, env: ThermalEnvironment, s: ThermalSc
   const ts = bar.surfaceK;
   const tc = bar.coreK;
   s.bedW = 0;
+  s.flareW = 0;
   s.sNum.fill(0);
   s.sDen.fill(0);
   s.cNum.fill(0);
@@ -188,9 +220,11 @@ export function stepThermal(bar: BarState, env: ThermalEnvironment, s: ThermalSc
   const fS = SHELLS.surfaceMassFraction;
   let bedEnergy = 0;
   let steamEnergy = 0;
+  let flareEnergy = 0;
   for (let k = 0; k < steps; k++) {
     steamEnergy += gatherConductances(bar, env, s, false) * h;
     bedEnergy += s.bedW * h;
+    flareEnergy += s.flareW * h;
     for (let i = 0; i < g.n; i++) {
       const ts = bar.surfaceK[i]!;
       const tc = bar.coreK[i]!;
@@ -207,6 +241,7 @@ export function stepThermal(bar: BarState, env: ThermalEnvironment, s: ThermalSc
     }
   }
   s.bedW = bedEnergy / dt;
+  s.flareW = flareEnergy / dt;
   return steamEnergy / dt;
 }
 

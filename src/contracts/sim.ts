@@ -31,6 +31,8 @@ export interface SteelPhases {
   softHV: Float32Array;
   /** Hollomon–Jaffe tempering parameter (K, seconds form) reached since the last austenitization. */
   temperP: Float32Array;
+  /** The same parameter for the temper oxide film, which only grows out of the quench (in air or on the plate). */
+  filmP: Float32Array;
   /** Scheil sum of dt / t_start(T) since the station last left the austenite field. */
   incubation: Float32Array;
   /** Lowest temperature reached below Ms since austenitizing (K). */

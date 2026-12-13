@@ -34,8 +34,11 @@ export type StationEffect =
   | { type: 'enter'; station: StationId }
   /** Strike flint into the kindling. */
   | { type: 'ignite' }
-  /** Take the piece in the tongs (`held`) or set it down somewhere. */
-  | { type: 'move'; to: PieceLocation }
+  /**
+   * Take the piece in the tongs (`held`) or set it down somewhere. M5: `plunge` says how it went into a quench
+   * (`tub`, `oil`): `flat` slaps a face down and warps it, `edge` (default) goes in tip- or edge-first.
+   */
+  | { type: 'move'; to: PieceLocation; plunge?: 'edge' | 'flat' }
   /**
    * A blow lands with this pose and energy. Applied to the shape against the latest snapshot, then sent to the
    * worker, sound, camera shake and sparks. Dropped when there is no snapshot of the current bar yet.

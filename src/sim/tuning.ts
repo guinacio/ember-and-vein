@@ -159,3 +159,110 @@ export const WORK = {
   /** …and per unit strain at full hardening, or for each blow below faint red. */
   crackPerStrain: 4,
 } as const;
+
+/** Quench oil pot: three regimes like water, oil values (docs/13 §1.11). */
+export const OIL = {
+  /** Warm oil quenches more evenly; the pot sits at 60 °C. */
+  bathK: 333,
+  /** Below this surface temperature the oil only convects. */
+  boilK: 600,
+  /** Above this a vapour blanket insulates the surface. */
+  vapourK: 870,
+  hVapour: 650,
+  hBoiling: 2800,
+  hConvective: 350,
+  blendK: 40,
+  /** Oil flashes into flame where the surface is above this. */
+  flashK: 600,
+  /** flare01 target = 1 − exp(−flarePower / refW). */
+  flareRefW: 4000,
+  flareRiseTauS: 0.1,
+  flareDecayTauS: 0.8,
+} as const;
+
+/** Temper plate at the hearth edge (docs/13 §1.11). */
+export const PLATE = {
+  /** The plate settles at ambient + gain·(bed − ambient). */
+  gain: 0.45,
+  tauS: 90,
+  /** Contact with the bar, as on the anvil. */
+  hContact: 1400,
+  contactFraction: 0.25,
+} as const;
+
+/** Phase model of plain carbon steel (docs/13 §1). Temperatures in K, times in s, hardness in HV. */
+export const METALLURGY = {
+  ac1K: 1000,
+  /** Ac3 = max(Ac1, ac3BaseK − ac3PerSqrtC·√C) (Andrews 1965, carbon term). */
+  ac3BaseK: 1183,
+  ac3PerSqrtC: 203,
+  /** Ms = msBaseK − msPerC·C: fit to 1020 (~450 °C) and 1080 (~220 °C). */
+  msBaseK: 800,
+  msPerC: 380,
+  /** Austenite forms with τ = tauGammaS·exp(−(T − Ac1)/tauGammaFallK). */
+  tauGammaS: 2,
+  tauGammaFallK: 60,
+  /** Ferrite reforms in the intercritical range with this time constant. */
+  tauFerriteS: 8,
+  /** C-curve: t_start = t_nose·exp(((T − noseK)/widthK)²), t_finish = 10·t_start. */
+  noseK: 820,
+  noseWidthK: 90,
+  /** t_nose = noseLowS + (noseHighS − noseLowS)·clamp((C − 0.2)/0.6). */
+  noseLowS: 0.15,
+  noseHighS: 1.0,
+  /** JMAK through (q = 1, 1 %) and (q = 10, 99 %). */
+  jmakK: 0.01005,
+  jmakN: 2.66,
+  /** Pearlite fineness s = clamp((coarseK − T)/(coarseK − noseK)). */
+  coarseK: 980,
+  /** Koistinen–Marburger. */
+  kmAlpha: 0.011,
+  /** Hardness (HV) of each constituent: base + perC·C (+ perC2·C²). */
+  hvCoarse: [103, 109],
+  hvFine: [117, 342],
+  hvBainite: [213, 433],
+  hvMartensite: [220, 1500, -780],
+  /** Carbon above this does not raise martensite hardness further (the quadratic's peak). */
+  martensiteMaxC: 0.83,
+  hvAustenite: 250,
+  /** Hollomon–Jaffe constant with t in seconds (20 with hours). */
+  hjC: 16.44,
+  /** Below this, tempering is too slow to track. */
+  temperMinK: 330,
+  /**
+   * Fraction of martensite's hardness above coarse pearlite left after tempering to P, at 0.8 % C with 12 %
+   * retained austenite, so a 60 s temper at each colour's temperature gives the docs/04 §7.5 hardness (docs/13 §1.7).
+   */
+  temperCurve: [
+    [8199, 1], [8618, 0.854], [8982, 0.778], [9347, 0.71], [9985, 0.619], [10531, 0.492], [11169, 0.37],
+    [12754, 0.23], [16398, 0.081], [18000, 0],
+  ] as readonly (readonly [number, number])[],
+  /** Softening scales with carbon: low-carbon lath martensite keeps more of its hardness. w = clamp(C/temperFullC)^½. */
+  temperFullC: 0.8,
+  /** oxide01 = clamp((P − oxideStartP)/oxideSpanP). */
+  oxideStartP: 8000,
+  oxideSpanP: 4500,
+  /** Grain relaxes upward to 1 + grainSpan·clamp((T − grainK)/grainRangeK) with τ = grainTauS. */
+  grainK: 1220,
+  grainRangeK: 260,
+  grainSpan: 3.5,
+  grainTauS: 20,
+  grainMin: 0.8,
+  /** A cycle ends when austenite falls below cycleEnd after peaking above cycleStart. */
+  cycleStart: 0.9,
+  cycleEnd: 0.02,
+  /** Tick subdivision while the surface moves fast. */
+  subStepK: 10,
+  maxSubSteps: 12,
+  /** Quench cracks: d(crack) = ΔM·crackK·max(0, r − crackRateK)/crackRateRef·carbonF·grainF. */
+  crackK: 0.45,
+  crackRateK: 80,
+  crackRateRef: 400,
+  crackCarbonFrom: 0.25,
+  crackCarbonSpan: 0.55,
+  crackGrainSlope: 0.8,
+  /** Real damage: existing cracks grow by ΔM·crack·crackGrowth·rate factor. */
+  crackGrowth: 2,
+  /** Warp: d(warp) = ΔM·plunge·flatness; edge-first plunges keep this share. */
+  warpEdge: 0.08,
+} as const;
