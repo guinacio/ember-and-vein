@@ -1,6 +1,6 @@
 # Freehand forging — continuous handling and contact
 
-**Status** — Proposed next milestone. The [original proof of concept](../PLAN.md) describes the starting point. The [README](../README.md) covers the current controls.
+**Status** — Folded into the [end-to-end smithing roadmap](./09_end_to_end_smithing_plan.md) as milestones M1–M3, which supersede the controls proposed below. The [original proof of concept](../PLAN.md) describes the starting point. The [README](../README.md) covers the current controls.
 
 ## Player outcome
 
