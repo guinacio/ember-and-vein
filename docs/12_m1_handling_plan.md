@@ -63,12 +63,12 @@ Pure: `(shape, grip, pose, rollRad, AnvilGeometry) → BarContact`. No three.js,
 
 Surfaces, as profiles across the bar at an anvil x:
 
-- **face**: flat at y = 0 out to `halfWidth − edgeRadius`, then the edge radius rolls down to the side. Holes cut it: the square **hardy** hole and the round **pritchel**.
+- **face**: flat at y = 0 out to `halfWidth − edgeRadius`, then the edge radius rolls down to the side. The square **hardy** hole and the round **pritchel** are face for now: the anvil mesh draws them as dark plates on a solid face, so a bar dropping into them would sink into what is drawn (review #15). They open with the mesh; their support kinds stay in the contract.
 - **step**: flat at `step.topY`, square edges.
 - **horn**: a circle of the interpolated radius about the interpolated axis.
 - Where two overlap (step and horn base, step wall and face) the higher wins.
 
-Per station: the outline is rolled (`vertical = v cos r − f·u sin r`, `lateral = v sin r + f·u cos r`, with `f = −1` for the tip grip). The slab is sampled at its two ends and middle. At each sample, every outline vertex and every point where the outline crosses a surface breakpoint (flat to round, round to nothing) is checked. The lift needed is the maximum over all of them; `heldY` is that lift, or, when nothing is under any part of the bar, the height at which the bar would rest on the face plane (the tongs hold it there).
+Per station: the outline is rolled (`vertical = v cos r − f·u sin r`, `lateral = v sin r + f·u cos r`, with `f = −1` for the tip grip). The slab is sampled at its two ends and middle, and also where it crosses the end of a surface (so a tilted underside cannot dip over a corner between samples). A crossing sample counts toward `contact01` in the nearest regular slot, so a bar resting only on a corner rests there rather than floating (review #1). At each sample, every outline vertex and every point where the outline crosses a surface breakpoint (flat to round, round to nothing) is checked. The lift needed is the maximum over all of them; `heldY` is that lift, or, when nothing is under any part of the bar, the height at which the bar would rest on the face plane (the tongs hold it there).
 
 Output, per station (typed arrays, length `BILLET.stations`, so M2 can read it every blow without allocation):
 
@@ -76,7 +76,7 @@ Output, per station (typed arrays, length `BILLET.stations`, so M2 can read it e
 | --- | --- |
 | `clearanceM` | Gap between the underside and the surface under it; `Infinity` over nothing |
 | `contact01` | Share of the underside touching (0.5 mm tolerance): across fraction, averaged over the three samples |
-| `support` | `SupportKind` index: `face`, `nearEdge`, `farEdge`, `step`, `horn`, `hardy`, `pritchel`, `none`. The kind of the touching surface; otherwise the kind under the station (a hole if it is over one) |
+| `support` | `SupportKind` index: `face`, `nearEdge`, `farEdge`, `step`, `horn`, `hardy`, `pritchel`, `none`. The kind of the closest surface under the station (`hardy` and `pritchel` are not produced while the holes are covered) |
 | `surfaceY` | Height of that surface (anvil y), `NaN` over nothing |
 | `spanM` | Distance along the bar to the nearest touching station (0 when touching, `Infinity` when nothing touches): the lever arm M3 needs |
 
@@ -89,9 +89,13 @@ M2 will clip the section between the hammer die and this support; `surfaceY`, `s
 The blow uses the shown roll exactly (`StrikeInput.rollRad`, already continuous). The simplest honest rule for what M2 does properly:
 
 - **Aim station touching** (clearance ≤ 1 mm): today's whole-section blow, at the shown roll. On an edge, the step or the horn it compresses as if flat; tilt (≤ 14°) is ignored. M2 replaces this with the die squeeze.
-- **Bridging a shallow hollow** (clearance ≤ 1 cm, with the bar touching the anvil on both sides of the blow): also today's blow. A section dented on one face and turned dent-down rests on its neighbours a few millimetres up. A hot bar is driven back down there and still forged, as the solver assumed before M1. Without this, the hit-and-quarter-turn draw-out loop lost half its blows (found by `loop.spec.ts`: 3.5–6.7 mm hollows after two blows). The HUD says "Bridging N mm over the face". M2 replaces it with the span shifting down.
-- **Lifted or over nothing** (anything else: a gap with support on one side only, as when tilted or overhanging; deeper than 1 cm; over a hole): the blow lands with **no plastic strain** (`energyJ: 0` in the `strike` effect, so sound, sparks and the camera knock still happen and the worker sees no work). A remark says why: lifted, "it only knocks the bar down"; over nothing, "the bar just swings in the tongs". docs/08 step 2 asks exactly this: "flag unsupported hits and skip plastic deformation there". M2 shifts unsupported spans down; M3 bends them.
+- **Bridged** (clearance ≤ `BRIDGE_GAP_M` = 1 cm, resting within `BRIDGE_SPAN_M` = 4 cm on both sides of the blow): also today's blow. A section dented on one face and turned dent-down rests on its neighbours a few millimetres up; a hot bar is driven back down there and still forged, as the solver assumed before M1. The HUD says "Bridging N mm over the face".
+- **Overhung** (clearance ≤ 1 cm, past the last rest toward the free end, that rest within 4 cm, and the tilt not what lifts it: `−span · sin(tilt) ≤ 1 mm`): also today's blow. After `Q Q` the dented free end hovers 2–8 mm over the face, resting on the tang side; without this, 6 of the loop spec's 14 hit-and-turn blows moved no metal (review #2). The HUD says "Hanging N mm over the face".
+- **Why 4 cm.** About the hammer face's width (38 mm): within it, the face itself spans from rest to rest, so the blow drives the section down rather than bending the bar. Beyond it, a full blow over a centimetre of air bends a hot bar, which is M3's (review #11). Such a blow is **spanning**: it moves no metal and says "The bar rests too far from the blow there — it only springs."
+- **Lifted or over nothing** (anything else: a gap with rests only toward the free end, as when tilted down with the tongs holding the aim up; tilted up past 1 mm over the span; deeper than 1 cm; nothing under the station): the blow lands with **no plastic strain** (`energyJ: 0` in the `strike` effect, so sound, sparks and the camera knock still happen and the worker sees no work). A remark says why: lifted, "it only knocks the bar down"; over nothing, "the bar just swings in the tongs". docs/08 step 2 asks exactly this: "flag unsupported hits and skip plastic deformation there". M2 shifts unsupported spans down; M3 bends them.
 - The across aim moves the hammer and the HUD footprint. It does not change the deformation until M2.
+- From release to impact the pose, the roll and the aim hold still, and so does the shown roll (it stops easing), so the blow lands at the roll the player released at (review #12).
+- A finished piece with the decorative grip shown rests on the grip, drawn 6–9.5 mm above the solver's rest. The rig reports that lift (`anvilLiftM`), and the hammer and the dev probe add it. The HUD still shows the metal against the anvil (review #5).
 
 ### Grip
 
@@ -99,9 +103,13 @@ The blow uses the shown roll exactly (`StrikeInput.rollRad`, already continuous)
 
 Coverage follows the grip: the part behind the bite never counts as free. `placementFor` adds `fromEndM` to the held length.
 
+The slide carries the mouse travel made before the gesture stops being a tap, so the same drag gives the same bite at any frame rate (review #9). G, Z and V are read with `Input.down`, held or pressed since the last frame, so a tap shorter than a frame still counts (review #10).
+
+Cuts work from the tang end only: with the tip held, `C` says "Take the tang end in the tongs (tap G) to cut." (review #6; cutting from either end waits for the saw). A trim re-clamps the bite to the shorter bar with a `grip` effect after `remove`, and `parseSave` refuses a bite beyond `maxBiteM` (review #7).
+
 ### Hearth depth
 
-The hand keeps `hearthDrawM`: how far the bar is drawn back from its deepest. Deepest is today's depth (the tongs a fixed 10.5 cm of stock from the rim), so the default placement is unchanged to the bit. Covered span = from the free end, `L − 0.105 − fromEndM − hearthDrawM`, never less than 3 cm. The rig slides the bar back along the hearth anchor by the same amount, so the glow and the heat agree. No `hearth` focus station is needed.
+The hand keeps `hearthDrawM`: how far the bar is drawn back from its deepest. Deepest is today's depth (the tongs a fixed 10.5 cm of stock from the rim), so the default placement is unchanged to the bit. `hearthDrawFor(draw, L, bite)` is the one depth both the heat (`placementFor`) and the rig use: covered span = from the free end, `L − 0.105 − fromEndM − draw`, never less than 3 cm (a short bar held far up goes deeper than its resting depth to keep it). The engine re-clamps the stored draw whenever the shape or the grip changes (review #8). No `hearth` focus station is needed.
 
 ## Data flow
 
@@ -145,11 +153,11 @@ The contact is solved once per frame in `pose()`, after the roll eased, and reus
 
 - **Frame-rate replay** (unit): one gesture script (slides, push, wheel, Q, RMB tilt, Z hammer, G grip) replayed through `stepAnvil` + `settleRoll` at 30, 60 and 144 Hz gives the same final pose, roll, aim, hammer angle and grip within 1e-6 m / 1e-6 rad. Includes a push into the reach limit and a tilt into the lift limit.
 - **Resolver**: clamps, the lift limit, last valid pose kept, never a penetrating pose over random requests.
-- **Contact**: level on the face (full contact), corner-down (line contact at the centre), tilted both ways (contact at one end, `spanM` grows), over the near and far edge (edge kind, partial across), over the step, on the horn, over the hardy hole (narrow bar falls in, stock bridges it), fully unsupported (`floating`, all `Infinity`), and both grips.
+- **Contact**: level on the face (full contact), corner-down (line contact at the centre), tilted both ways (contact at one end, `spanM` grows), over the near and far edge (edge kind, partial across), over the step, on the horn, over the (covered) hardy hole, resting only on a corner (horn tip, step, heel), fully unsupported (`floating`, all `Infinity`), and both grips.
 - **3D agreement** (unit): the rig's transform chain, built with three.js in the test, puts every station's lowest vertex at the solver's `bottomY`.
 - **Strike rule**: supported and bridged blows carry the exact shown roll; lifted and floating blows carry zero energy and say why.
 - **Hearth**: default placement equals today's; drawing back shrinks coverage from the free end; the tip grip mirrors it.
-- **e2e `m1-handling.spec.ts`**: drive level, corner-down, tilted, over-edge and fully unsupported by real keys and mouse; for each, `__ev.probeBar()` compares the mesh's real world vertices with the readout the HUD draws; screenshots of each. Plus G, Backspace confirmation and the hearth wheel.
+- **e2e `m1-handling.spec.ts`**: drive level, corner-down, tilted, over-edge and fully unsupported by real keys and mouse; for each, `__ev.probeBar()` returns the solver, the mesh's real world vertices and the readout the HUD last drew, and the spec holds the drawing against both: the profile's underside where the mesh is, the contact strip where the solver rests the bar, the drawn gap equal to the clearance, the end view's kind, caption and patch; screenshots of each. Plus G tap and drag, R, Backspace confirmation and the hearth wheel.
 - **Gate:** `npm run typecheck`, `npx vitest run`, `npx vite build`, `EV_E2E_PORT=5201 npx playwright test`.
 
 ## Deferred to M2 and later

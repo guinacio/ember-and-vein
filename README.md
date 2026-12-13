@@ -78,7 +78,7 @@ These edits are a game abstraction available at any temperature. They affect the
 
 ### Reading the work
 
-The coloured strip is a side view of the bar. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim. The inset labelled **AT AIM** shows the rotated cross-section there. The numbers show the current or last blow, selected power limit and surface temperature at the aim point.
+The coloured strip is a side view of the bar. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim; along the underside, green marks where the bar rests on the anvil and dashed brown where there is a gap. The inset labelled **AT AIM** shows the rotated cross-section there over the anvil's top, with the contact patch in green and the hammer's face in white, and the line below the strip says what is under the aim. The numbers show the current or last blow, selected power limit and surface temperature at the aim point.
 
 **Freehand** starts with plain stock. The selected hammer face changes how broadly a hit spreads and how much the bar lengthens. A hit on one face can move a section away from the dashed line, which marks the original axis of the bar.
 
@@ -108,7 +108,7 @@ Press `F2` during play to cycle quality. Balanced starts with a 1600 × 900 pixe
 
 A 20 Hz worker tracks surface and core heat, conduction between sections, cooling, scale, work hardening and damage. The bar has 48 sections with 16 outline points each. Blows redistribute metal while conserving section volume. Each section can move away from the original axis, so compressing one face leaves the lower face at its previous height.
 
-The model uses accelerated heating and simplified support. The bar moves, tilts and rolls freely and rests on whatever part of the anvil is under it; the cross-section view shows the support, the contact patch and the hammer's footprint. A blow moves metal only where the bar touches its support. Elsewhere it knocks the bar down without shaping it, because local impacts and bending over a gap come later. Quenching cools the work and produces steam. Phase transformations, quench hardening and tempering are outside the current build.
+The model uses accelerated heating and simplified support. The bar moves, tilts and rolls freely and rests on whatever part of the anvil is under it; the cross-section view shows the support, the contact patch and the hammer's footprint. A blow moves metal where the bar rests on the anvil, and also where a dented section hovers up to a centimetre over a hollow with the bar resting within about 4 cm of the blow, since a hot bar is driven down there. Elsewhere it knocks the bar down or springs it without shaping it, because local impacts and bending over a gap come later. Cuts work from the tang end: tap `G` to take it if you hold the tip. Quenching cools the work and produces steam. Phase transformations, quench hardening and tempering are outside the current build.
 
 **Next milestone** — [Continuous handling and anvil contact](./docs/08_freehand_forging_plan.md). Free handling and the contact display are in ([M1 plan](./docs/12_m1_handling_plan.md)). Later steps cover localized impacts, contact-dependent cooling and bending over an unsupported span.
 
