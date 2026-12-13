@@ -9,7 +9,7 @@ import { planCut } from '../src/forge/cut';
 import type { BarPose } from '../src/contracts/handling';
 import type { Grip, PieceStatus } from '../src/contracts/workpiece';
 import { forge } from '../src/forge';
-import { BRIDGE_GAP_M, newContact, solveContact, STRIKE_CONTACT_M, strikeMovesMetal, strikeSupport } from '../src/game/contact';
+import { BRIDGE_GAP_M, newContact, solveContact, STRIKE_CONTACT_M, strikeMovesMetal, strikeSupport, supportKind } from '../src/game/contact';
 import { DISCARD_ASK, DISCARD_CONFIRM_S, stepDiscard } from '../src/game/discard';
 import { maxBiteM, TANG_GRIP } from '../src/game/grip';
 import { HAMMERING, newHammer } from '../src/game/hammering';
@@ -395,6 +395,33 @@ describe('anvil rule: blows use the pose as shown', () => {
     expect(out.effects[1]).toMatchObject({ type: 'remark', key: 'unsupported', text: expect.stringMatching(/tongs hold the bar off.*lower them.*right mouse/i) });
     expect(out.effects[1]).not.toMatchObject({ text: expect.stringContaining('knocks') });
     expect(out.state.lastHit).toBe(0);
+  });
+
+  // Review: at the home pose the tang side of the bar hangs 35 mm over the step, below the face it rests on. No tilt in
+  // reach lays it down (27.9 mm at the lowest), so telling the player to lower the tongs sent them round in circles.
+  it('a blow on the part hanging over the step moves no metal and says to slide the bar onto the face, not to lower the tongs', () => {
+    for (const tiltRad of [0, .1]) {
+      const nearTongs = run({ ...start(), pose: { ...ANVIL_HOME, tiltRad } }, { alongPx: -1e6 }).state;
+      expect(nearTongs.hammer.aimM).toBeCloseTo(HAMMERING.jawClearM, 12);
+      const at = stationAt(stock, nearTongs.hammer.aimM);
+      const contact = solveContact(stock, TANG_GRIP, nearTongs.pose, 0, ANVIL_GEOMETRY);
+      expect(strikeSupport(stock, TANG_GRIP, nearTongs.pose, contact, at)).toBe('lifted');
+      expect(supportKind(contact.support[at]!)).toBe('step');
+      const out = blow(nearTongs);
+      expect(out.effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: 0 } });
+      expect(out.effects[1]).toMatchObject({ type: 'remark', key: 'unsupported' });
+      const remark = out.effects[1]!.type === 'remark' ? out.effects[1]!.text : '';
+      expect(remark, `tilt ${tiltRad}`).not.toMatch(/lower them|lower the tongs/i);
+      expect(remark, `tilt ${tiltRad}`).toMatch(/over the step.*toward the heel \(D\).*on the face/);
+    }
+    // Why: lowered as far as the hand reaches, that part is still lifted; D, held a tenth of a second, lays it on the face.
+    const lowest = { ...ANVIL_HOME, tiltRad: REACH.tiltRad[0] };
+    const at = stationAt(stock, HAMMERING.jawClearM);
+    expect(strikeSupport(stock, TANG_GRIP, lowest, solveContact(stock, TANG_GRIP, lowest, 0, ANVIL_GEOMETRY), at)).toBe('lifted');
+    const slid = run(run(start(), { alongPx: -1e6 }).state, { slideX: 1 }, { dtS: .1 }).state;
+    expect(slid.pose.x).toBeGreaterThan(ANVIL_HOME.x);
+    expect(strikeSupport(stock, TANG_GRIP, slid.pose, solveContact(stock, TANG_GRIP, slid.pose, 0, ANVIL_GEOMETRY), at)).toBe('touching');
+    expect(blow(slid).effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: STRIKE_ENERGY_J.heavy } });
   });
 
   it('a free end the tilt holds up moves no metal either, and says to raise the tongs or level (S1 keeps the tilt out of the bend)', () => {
