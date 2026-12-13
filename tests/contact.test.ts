@@ -190,7 +190,11 @@ describe('contact solver', () => {
       const p = pose({ x: -.8 + .75 * rand(), z: -.1 + .2 * rand(), tiltRad: -.25 + .5 * rand() });
       const grip = rand() < .5 ? TANG_GRIP : TIP;
       const { c, lowestGap } = checkRest(shapes[n % 2]!, grip, p, rand() * 7);
-      if (c.floating) continue;
+      if (c.floating) {
+        // Floating means no station is resting anywhere.
+        expect(Math.min(...c.clearanceM)).toBeGreaterThan(CONTACT_TOL_M);
+        continue;
+      }
       // The solver's slab samples and breakpoints may miss a sliver between them: a fraction of a millimetre.
       expect(lowestGap).toBeGreaterThan(-3e-4);
       expect(lowestGap).toBeLessThan(CONTACT_TOL_M);
@@ -246,5 +250,32 @@ describe('what the HUD draws', () => {
     const flipped = pointOnBar(stock(), TIP, pose(), 0, c.heldY, .25, 0)!;
     expect(flipped.x).toBeCloseTo(ANVIL_HOME.x + .05, 6);
     expect(pointOnBar(stock(), TANG_GRIP, pose(), 0, c.heldY, .25, .05)).toBeNull();
+  });
+
+  it('a bar resting only on a surface edge rests there, not floating (review #1)', () => {
+    const corners: BarPose[] = [
+      // The horn's tip, tilted up as far as the hand can.
+      pose({ x: -.8, tiltRad: -.25 }),
+      // Just over the step's corner, and the face's end at the heel.
+      pose({ x: A.step.x1 - .2, tiltRad: -.2 }),
+      pose({ x: A.face.x1 - .3, tiltRad: .2 }),
+    ];
+    for (const p of corners) {
+      for (const grip of [TANG_GRIP, TIP]) {
+        const c = solveContact(stock(), grip, p, 0, A);
+        expect(Math.min(...c.clearanceM), JSON.stringify(p)).toBeLessThanOrEqual(CONTACT_TOL_M);
+        expect(c.floating, JSON.stringify(p)).toBe(false);
+        expect(c.overhangM).toBeLessThan(forge.lengthM(stock()));
+        expect(touching(c).length).toBeGreaterThan(0);
+      }
+    }
+    // Scanning along the reach at a steep tilt, resting and floating never disagree.
+    for (const tiltRad of [-.2, .2]) {
+      for (let n = 0; n <= 1500; n++) {
+        const c = solveContact(stock(), TANG_GRIP, pose({ x: -.8 + n * .0005, tiltRad }), 0, A);
+        const rests = Math.min(...c.clearanceM) <= CONTACT_TOL_M;
+        if (c.floating === rests) throw new Error(`x ${-.8 + n * .0005} tilt ${tiltRad}: floating ${c.floating}, min clearance ${Math.min(...c.clearanceM)}`);
+      }
+    }
   });
 });

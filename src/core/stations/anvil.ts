@@ -59,8 +59,10 @@ export function supportLabel(kind: string, clearanceM: number, support: StrikeSu
   const name = SURFACE_NAME[kind];
   if (!name || !Number.isFinite(clearanceM)) return 'Nothing under it here';
   if (support === 'touching') return `On the ${name}`;
-  if (support === 'bridged') return `Bridging ${Math.round(clearanceM * 1000)} mm over the ${name}`;
-  return `Lifted ${Math.round(clearanceM * 1000)} mm off the ${name}`;
+  const mm = Math.round(clearanceM * 1000);
+  if (support === 'bridged') return `Bridging ${mm} mm over the ${name}`;
+  if (support === 'overhung') return `Hanging ${mm} mm over the ${name}`;
+  return `Lifted ${mm} mm off the ${name}`;
 }
 
 export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): StationController & { probe(): BarProbe | null } {
@@ -165,7 +167,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const top = boundaryAt(rolled, x, 1);
     return {
       kind,
-      label: supportLabel(kind, clearanceM, strikeSupport(contact, i)),
+      label: supportLabel(kind, clearanceM, strikeSupport(shape, grip, state.pose, contact, i)),
       surface: surfaceAcross(shape, grip, state.pose, rollRad, world.anvil, contact, i),
       patch: patchAcross(shape, grip, state.pose, rollRad, world.anvil, contact, i),
       clearanceM,

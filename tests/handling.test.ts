@@ -5,7 +5,7 @@ import { BILLET, STOCK, STRIKE_ENERGY_J } from '../src/contracts/constants';
 import type { BarPose } from '../src/contracts/handling';
 import type { Grip, PieceStatus } from '../src/contracts/workpiece';
 import { forge } from '../src/forge';
-import { BRIDGE_GAP_M, solveContact, STRIKE_CONTACT_M, strikeSupport } from '../src/game/contact';
+import { BRIDGE_GAP_M, newContact, solveContact, STRIKE_CONTACT_M, strikeMovesMetal, strikeSupport } from '../src/game/contact';
 import { DISCARD_ASK, DISCARD_CONFIRM_S, stepDiscard } from '../src/game/discard';
 import { maxBiteM, TANG_GRIP } from '../src/game/grip';
 import { HAMMERING, newHammer } from '../src/game/hammering';
@@ -264,7 +264,7 @@ describe('anvil rule: blows use the pose as shown', () => {
     const contact = solveContact(shape, TANG_GRIP, ANVIL_HOME, 0, ANVIL_GEOMETRY);
     const at = stationAt(shape, start().hammer.aimM);
     expect(contact.clearanceM[at]).toBeCloseTo(.004, 6);
-    expect(strikeSupport(contact, at)).toBe('bridged');
+    expect(strikeSupport(shape, TANG_GRIP, ANVIL_HOME, contact, at)).toBe('bridged');
     const out = blow(start(), { shape });
     expect(out.effects).toHaveLength(1);
     expect(out.effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: STRIKE_ENERGY_J.heavy } });
@@ -272,17 +272,84 @@ describe('anvil rule: blows use the pose as shown', () => {
 
   it('a hollow deeper than a centimetre is not bridged', () => {
     const shape = hollowUnderAim(BRIDGE_GAP_M + .002);
-    expect(strikeSupport(solveContact(shape, TANG_GRIP, ANVIL_HOME, 0, ANVIL_GEOMETRY), stationAt(shape, start().hammer.aimM))).toBe('lifted');
+    expect(strikeSupport(shape, TANG_GRIP, ANVIL_HOME, solveContact(shape, TANG_GRIP, ANVIL_HOME, 0, ANVIL_GEOMETRY), stationAt(shape, start().hammer.aimM))).toBe('lifted');
     expect(blow(start(), { shape }).effects[0]).toMatchObject({ blow: { energyJ: 0 } });
   });
 
   it('a gap with support on one side only is not a bridge', () => {
     // Tilted down to the free end: the aim is between the tongs and the only contact.
-    const contact = solveContact(stock, TANG_GRIP, { ...ANVIL_HOME, tiltRad: .04 }, 0, ANVIL_GEOMETRY);
+    const tilted = { ...ANVIL_HOME, tiltRad: .04 };
+    const contact = solveContact(stock, TANG_GRIP, tilted, 0, ANVIL_GEOMETRY);
     const at = stationAt(stock, start().hammer.aimM);
     expect(contact.clearanceM[at]).toBeGreaterThan(STRIKE_CONTACT_M);
     expect(contact.clearanceM[at]).toBeLessThan(BRIDGE_GAP_M);
-    expect(strikeSupport(contact, at)).toBe('lifted');
+    expect(strikeSupport(stock, TANG_GRIP, tilted, contact, at)).toBe('lifted');
+  });
+
+  /** A contact with the bar resting at `rests` and the blow at `at` hovering `gapM` over the face. */
+  const resting = (rests: number[], at: number, gapM: number) => {
+    const c = newContact();
+    c.floating = false;
+    c.clearanceM.fill(.02);
+    for (const i of rests) {
+      c.clearanceM[i] = 0;
+      c.contact01[i] = 1;
+    }
+    c.clearanceM[at] = gapM;
+    return c;
+  };
+  // Stock stations are 6.25 mm long: 6 stations is 37.5 mm, 7 is 43.75 mm.
+  const level = ANVIL_HOME;
+
+  it('rests on both sides close by carry a shallow gap; far apart they span it and the blow only springs the bar (review #11)', () => {
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([20, 32], 26, .004), 26)).toBe('bridged');
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([19, 32], 26, .004), 26)).toBe('spanning');
+    // A horn-to-face span of 20 cm over a centimetre of air.
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([2, 34], 18, .009), 18)).toBe('spanning');
+    expect(strikeMovesMetal('spanning')).toBe(false);
+  });
+
+  it('past the last rest toward the free end, a dent hovering close by is forged; tilted up, it is not (review #2)', () => {
+    // Tang grip: the free end is at the high indices.
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([30, 41], 47, .006), 47)).toBe('overhung');
+    expect(strikeMovesMetal('overhung')).toBe(true);
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([30, 40], 47, .006), 47)).toBe('spanning');
+    // Tilted free end up, the tilt alone lifts it more than a millimetre over 37.5 mm.
+    expect(strikeSupport(stock, TANG_GRIP, { ...level, tiltRad: -.05 }, resting([30, 41], 47, .006), 47)).toBe('lifted');
+    // Tip grip: the free end is at the low indices, so the same rests leave the tongs side unsupported.
+    const tip: Grip = { end: 'tip', fromEndM: 0 };
+    expect(strikeSupport(stock, tip, level, resting([30, 41], 47, .006), 47)).toBe('lifted');
+    expect(strikeSupport(stock, tip, level, resting([6, 17], 0, .006), 0)).toBe('overhung');
+    // Resting only at the free end side: the tongs hold this part up.
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([44], 40, .003), 40)).toBe('lifted');
+  });
+
+  it('a station at no gap is touching even if the rest of the bar is not', () => {
+    const c = resting([], 47, 0);
+    c.floating = true;
+    expect(strikeSupport(stock, TANG_GRIP, level, c, 47)).toBe('touching');
+  });
+
+  it('hit and turn: every blow of the draw-out forges, dent down or not (review #2)', () => {
+    const shape = forge.createStock(STOCK);
+    const material = {
+      surfaceK: new Float32Array(BILLET.stations).fill(1200),
+      coreK: new Float32Array(BILLET.stations).fill(1200),
+      workHardening: new Float32Array(BILLET.stations),
+    };
+    // Aim at the free end, as the loop spec does.
+    let state = run(start(), { alongPx: 120 }).state;
+    const length0 = forge.lengthM(shape);
+    for (let n = 0; n < 14; n++) {
+      const f = { shape, lengthM: forge.lengthM(shape) };
+      state = { ...state, hands: { ...state.hands, rollRad: state.hands.rollTargetRad } };
+      const out = blow(state, f);
+      const strike = out.effects.find((e) => e.type === 'strike');
+      expect(strike, `blow ${n}`).toMatchObject({ blow: { energyJ: STRIKE_ENERGY_J.heavy } });
+      if (strike?.type === 'strike') forge.applyStrike(shape, material, strike.blow, STOCK.carbonPct);
+      state = run(out.state, { quarter: true }, f).state;
+    }
+    expect(forge.lengthM(shape) / length0).toBeGreaterThan(1.1);
   });
 
   it('a blow over nothing moves no metal and says the bar swings in the tongs', () => {

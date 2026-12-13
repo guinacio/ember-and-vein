@@ -24,30 +24,66 @@ export const CONTACT_TOL_M = 0.0005;
 /** A blow deforms the bar only where it is this close to its support (m)... */
 export const STRIKE_CONTACT_M = 0.001;
 /**
- * ...or where it bridges a hollow no deeper than this (m), resting on the anvil on both sides of the blow: a hot
- * bar dented on its underside is driven back down and still forged, as before M1. M2 replaces this with the bar
- * shifting down over its span.
+ * ...or where it is carried across a hollow no deeper than this (m): a hot bar dented on its underside is driven
+ * back down and still forged, as before M1. M2 replaces this with the bar shifting down over its span.
  */
 export const BRIDGE_GAP_M = 0.01;
+/**
+ * How far from the blow the bar may rest and still carry it across such a hollow (m), on each side. About a face
+ * width (38 mm): the hammer's own face spans from support to support, so the blow drives the section down rather
+ * than bending the bar. Farther than that, a full blow over a centimetre of air bends a hot bar, which is M3.
+ */
+export const BRIDGE_SPAN_M = 0.04;
 
-/** How a blow at station `at` is carried: touching, bridging a shallow hollow, lifted off, or with nothing under
- * the whole bar. */
-export type StrikeSupport = 'touching' | 'bridged' | 'lifted' | 'none';
+/**
+ * How a blow at station `at` is carried:
+ * - `touching`: the section rests on the anvil;
+ * - `bridged`: across a shallow hollow, resting close by on both sides;
+ * - `overhung`: past the last rest toward the free end, hovering a little (a dent turned down), close to the
+ *   rest and not lifted by the tilt;
+ * - `spanning`: a shallow gap, but the rests are too far away to carry the blow;
+ * - `lifted`: off the anvil (deeper gap, over a hole, held up by the tongs or the tilt);
+ * - `none`: nothing under the whole bar.
+ */
+export type StrikeSupport = 'touching' | 'bridged' | 'overhung' | 'spanning' | 'lifted' | 'none';
 
-export function strikeSupport(contact: Readonly<BarContact>, at: number): StrikeSupport {
+const mids = new Float64Array(N);
+
+export function strikeSupport(
+  shape: Readonly<BilletShape>,
+  grip: Readonly<Grip>,
+  pose: Readonly<BarPose>,
+  contact: Readonly<BarContact>,
+  at: number,
+): StrikeSupport {
   const gap = contact.clearanceM[at]!;
-  if (contact.floating) return 'none';
+  // The gap first: a bar resting on nothing but this station is still resting.
   if (gap <= STRIKE_CONTACT_M) return 'touching';
+  if (contact.floating) return 'none';
   // Over a hole, too, the bar is lifted: nothing is under the blow.
-  if (gap > BRIDGE_GAP_M) return 'lifted';
-  let before = false, after = false;
-  for (let i = 0; i < at; i++) before ||= contact.contact01[i]! > 0;
-  for (let i = at + 1; i < contact.contact01.length; i++) after ||= contact.contact01[i]! > 0;
-  return before && after ? 'bridged' : 'lifted';
+  if (!(gap <= BRIDGE_GAP_M)) return 'lifted';
+  slabSpans(shape, grip, near, far);
+  for (let i = 0; i < N; i++) mids[i] = (near[i]! + far[i]!) / 2;
+  // Nearest rest toward the tongs, and toward the free end (metres along the bar).
+  let held = Infinity, free = Infinity;
+  for (let i = 0; i < N; i++) {
+    if (!(contact.contact01[i]! > 0)) continue;
+    const d = mids[i]! - mids[at]!;
+    if (d < 0) held = Math.min(held, -d);
+    else if (d > 0) free = Math.min(free, d);
+  }
+  if (held === Infinity && free === Infinity) return 'lifted';
+  if (free < Infinity && held < Infinity) return held <= BRIDGE_SPAN_M && free <= BRIDGE_SPAN_M ? 'bridged' : 'spanning';
+  // Resting only toward the free end: the tongs hold this part up.
+  if (held === Infinity) return 'lifted';
+  // Resting only toward the tongs. Tilted free end up, the tilt alone lifts it this far.
+  if (-held * Math.sin(pose.tiltRad) > STRIKE_CONTACT_M) return 'lifted';
+  return held <= BRIDGE_SPAN_M ? 'overhung' : 'spanning';
 }
 
 /** True where a blow moves metal. */
-export const strikeMovesMetal = (support: StrikeSupport): boolean => support === 'touching' || support === 'bridged';
+export const strikeMovesMetal = (support: StrikeSupport): boolean =>
+  support === 'touching' || support === 'bridged' || support === 'overhung';
 
 const KIND: Record<SupportKind, number> = Object.fromEntries(SUPPORT_KINDS.map((k, i) => [k, i])) as Record<SupportKind, number>;
 export const supportKind = (index: number): SupportKind => SUPPORT_KINDS[index] ?? 'none';
@@ -282,9 +318,11 @@ function visitStation(i: number, pose: Readonly<BarPose>, anvil: AnvilGeometry, 
   }
   for (let k = 0; k < along.length; k++) {
     const a = along[k]!;
+    // A crossing sample counts toward the share in the nearest regular slot.
+    const slot = k < SAMPLES ? k : Math.round(((a - near[i]!) / (far[i]! - near[i]!)) * (SAMPLES - 1));
     for (let j = 0; j < R; j++) {
       const v = sec.vertical[j]!;
-      visit(i, k, pose.x + a * cos + v * sin, pose.z + sec.lateral[j]!, -a * sin + v * cos, sec.lateral[j]!);
+      visit(i, slot, pose.x + a * cos + v * sin, pose.z + sec.lateral[j]!, -a * sin + v * cos, sec.lateral[j]!);
     }
     const xMid = pose.x + a * cos + sec.minV * sin;
     for (const zb of breakpoints(anvil, xMid, breaks)) {
@@ -292,7 +330,7 @@ function visitStation(i: number, pose: Readonly<BarPose>, anvil: AnvilGeometry, 
       if (lateral <= sec.minLat || lateral >= sec.maxLat) continue;
       const v = boundaryAt(sec, lateral, -1);
       if (Number.isNaN(v)) continue;
-      visit(i, k, pose.x + a * cos + v * sin, zb, -a * sin + v * cos, lateral);
+      visit(i, slot, pose.x + a * cos + v * sin, zb, -a * sin + v * cos, lateral);
     }
   }
 }
@@ -406,7 +444,7 @@ export function solveContact(
       support[i] = s.kind;
       surfaceY[i] = s.y;
     }
-    if (gap <= CONTACT_TOL_M && k < SAMPLES) {
+    if (gap <= CONTACT_TOL_M) {
       const n = i * SAMPLES + k;
       if (lateral < lo[n]!) lo[n] = lateral;
       if (lateral > hi[n]!) hi[n] = lateral;

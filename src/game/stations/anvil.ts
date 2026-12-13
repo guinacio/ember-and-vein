@@ -24,6 +24,13 @@ import { ANVIL_HOME, resolvePose, type PoseContext } from '../pose';
 
 export const AIM_M_PER_PX = 0.0005;
 
+/** Why a blow moved no metal. */
+const UNSUPPORTED_REMARK = {
+  none: 'Nothing under it — the bar just swings in the tongs.',
+  lifted: 'The bar was not touching the anvil there — the blow only knocks it down.',
+  spanning: 'The bar rests too far from the blow there — it only springs.',
+} as const;
+
 /** How fast and how far each hand moves the bar. Shift moves everything at a quarter of the speed. */
 export const HANDLING = {
   /** A / D: toward the horn or the heel (m/s). */
@@ -271,10 +278,10 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
   if (swung.impact && facts.hasSnapshot) {
     const contact = solveContact(facts.shape, grip, pose, hands.rollRad, facts.anvil);
     const at = stationAt(facts.shape, hammer.aimM);
-    const support = strikeSupport(contact, at);
+    const support = strikeSupport(facts.shape, grip, pose, contact, at);
     const supported = strikeMovesMetal(support);
-    // M1: a blow where the bar does not touch (and does not bridge a shallow hollow) moves no metal.
-    // M2 shifts it down; M3 bends it.
+    // M1: a blow moves metal only where the bar rests, or hovers over a shallow hollow close to its rests
+    // (contact.ts, BRIDGE_*). Elsewhere it moves none: M2 shifts the bar down; M3 bends it.
     const energyJ = supported ? swung.impact.energyJ : 0;
     lastHit = energyJ;
     effects.push({
@@ -285,9 +292,7 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     if (!supported) {
       effects.push({
         type: 'remark', key: 'unsupported', everyS: 6,
-        text: support === 'none'
-          ? 'Nothing under it — the bar just swings in the tongs.'
-          : 'The bar was not touching the anvil there — the blow only knocks it down.',
+        text: UNSUPPORTED_REMARK[support === 'none' ? 'none' : support === 'spanning' ? 'spanning' : 'lifted'],
       });
     }
   }
