@@ -119,6 +119,16 @@ The coloured strip is a side view of the bar. Its outline follows the displaced 
 
 **Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when cooled in the tub. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece and resets its settings. There is no undo: the save holds only the current piece, so a discarded piece is gone.
 
+### Hardening and tempering
+
+Work in the order a smith would, because hardened steel refuses the soft-steel tools:
+
+1. **Shape it, then saw, file and drill while it is soft.** The saw, the files and the drill skate on hardened steel.
+2. **Harden.** Heat the working end until the magnet lets go, then quench: water hardest, oil gentler and less likely to crack. Only high-carbon steel gets truly hard; mild steel barely changes.
+3. **Brighten a strip.** Temper colours show only on bright metal, never through scale or forge black. Stone or grind a strip bright before tempering.
+4. **Temper** on the plate and watch the strip: straw for a hard edge, purple to blue for a tougher one. Lift the piece off when the colour you want reaches the edge.
+5. **Grind and stone the edge.** Rough the bevels on the grindstone, wet so the edge stays cool; dry grinding heats it and can draw the temper. The stones and the strop are for the last fraction of a millimetre, not for cutting a bevel.
+
 ## Design direction
 
 The goal is a workshop the player can learn by watching, listening and experimenting. A few principles guide development.
@@ -139,7 +149,7 @@ Press `F2` during play to cycle quality. Balanced starts with a 1600 × 900 pixe
 
 A 20 Hz worker tracks surface and core heat, conduction between sections, cooling, scale, work hardening and damage. The bar has 48 sections with 16 outline points each. Blows redistribute metal while conserving section volume. Each section can move away from the original axis, so compressing one face leaves the lower face at its previous height.
 
-The model uses accelerated heating and simplified support. The bar moves, tilts and rolls freely and rests on whatever part of the anvil is under it; the cross-section view shows the support, the contact patch and the hammer's footprint. A blow moves metal where the bar rests on the anvil, and also where a dented section hovers up to a centimetre over a hollow with the bar resting within about 4 cm of the blow, since a hot bar is driven down there. Elsewhere it knocks the bar down or springs it without shaping it, because local impacts and bending over a gap come later. Cuts work from the tang end: tap `G` to take it if you hold the tip. Quenching cools the work and produces steam. Phase transformations, quench hardening and tempering are outside the current build.
+The model uses accelerated heating and simplified support. The bar moves, tilts and rolls freely and rests on whatever part of the anvil is under it; the cross-section view shows the support, the contact patch and the hammer's footprint. A blow moves metal where the bar rests on the anvil, and also where a dented section hovers up to a centimetre over a hollow with the bar resting within about 4 cm of the blow, since a hot bar is driven down there. Elsewhere it knocks the bar down or springs it without shaping it, because local impacts and bending over a gap come later. Cuts work from the tang end: tap `G` to take it if you hold the tip. Quenching cools the work with steam in water and flame in oil. The worker also tracks the steel's structure: heating past the transformation turns it to austenite, a fast enough quench turns that to hard martensite, and tempering draws the hardness back over time (docs/13).
 
 **Next milestone** — [Continuous handling and anvil contact](./docs/08_freehand_forging_plan.md). Free handling and the contact display are in ([M1 plan](./docs/12_m1_handling_plan.md)). Later steps cover localized impacts, contact-dependent cooling and bending over an unsupported span.
 
