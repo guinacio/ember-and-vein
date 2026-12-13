@@ -1,7 +1,7 @@
 /** Roam controller: keyboard and mouse into walking intents, the smithy's colliders, and targeting. */
 import type { SmithyWorld } from '../../contracts/world';
 import type { PlayerPose } from '../../game/stations/roam';
-import { stepRoam } from '../../game/stations/roam';
+import { canSwapStock, freeEndPull, STEEL_NAMES, stepRoam } from '../../game/stations/roam';
 import { promptFor } from '../../game/session';
 import type { createBilletRig } from '../billetRig';
 import type { createTargeting } from '../targeting';
@@ -50,6 +50,7 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
           pumpHeld: input.leftHeld(),
           pumpPressed: input.leftPressed(),
           lookCloser: shift(frame),
+          swapStock: input.pressed('KeyQ'),
         },
         {
           dtS: frame.dtS,
@@ -58,6 +59,9 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
           target: frame.target,
           colliders: world.colliders,
           walkBounds: world.walkBounds,
+          steel: frame.piece.steel,
+          worked: frame.piece.status.worked,
+          magnetPull01: frame.snapshot ? freeEndPull(frame.snapshot.magnetic01, frame.piece.grip) : 1,
         },
       );
       Object.assign(player, out.state.player);
@@ -75,8 +79,12 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
       let prompt = active ? promptFor({ location, lit: frame.lit }, target, finished) : null;
       if (active && location === 'held') {
         prompt = ['I — inspect', prompt].filter(Boolean).join('   ·   ');
-      } else if (active && finished && location === target && (target === 'rack' || target === 'tub')) {
+      } else if (active && finished && location === target && (target === 'rack' || target === 'tub' || target === 'oil')) {
         prompt = 'E — pick up finished piece';
+      }
+      if (active && canSwapStock({ location, target, worked: frame.piece.status.worked })) {
+        const other = frame.piece.steel === 'mild' ? 'highCarbon' : 'mild';
+        prompt = `${prompt ?? ''}   ·   Q — ${STEEL_NAMES[other]} instead`;
       }
       return { prompt, reticle: !active ? 'hidden' : target && prompt ? 'active' : 'idle', charge01: null, anvil: null };
     },

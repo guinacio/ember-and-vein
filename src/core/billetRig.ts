@@ -1,6 +1,6 @@
 /** The bar in the world: its mesh, the tongs, and where they sit. The shape itself lives in the workpiece store. */
 import * as THREE from 'three';
-import { BILLET, IMMERSION_FROM, STOCK, TEMP_K } from '../contracts/constants';
+import { BILLET, IMMERSION_FROM, OIL_REACH_M, PLATE_CONTACT_M, STOCK, TEMP_K } from '../contracts/constants';
 import type { SimSnapshot } from '../contracts/sim';
 import type { SmithyWorld } from '../contracts/world';
 import type { PieceLocation } from '../contracts/workpiece';
@@ -15,6 +15,16 @@ const HELD_ROTATION = new THREE.Quaternion().setFromUnitVectors(
   new THREE.Vector3(1, 0, 0),
   new THREE.Vector3(0.5, 0.14, -0.855).normalize(),
 );
+
+/** Where the bar meets the oil, from the tang: the oil anchor plunges stock from IMMERSION_FROM.oil on. */
+const OIL_ENTRY_M = IMMERSION_FROM.oil * STOCK.lengthM;
+
+/** The span of the bar, from the tang, that lies on a flat top (the anvil face, the temper plate); null elsewhere. */
+function restingSpan(location: PieceLocation, lengthM: number): { fromM: number; toM: number } | null {
+  if (location === 'anvil') return { fromM: lengthM * IMMERSION_FROM.anvil, toM: lengthM };
+  if (location === 'plate') return PLATE_CONTACT_M;
+  return null;
+}
 
 export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
   const buffers = forge.createMeshBuffers();
@@ -33,6 +43,7 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
   world.scene.add(root);
 
   let onAnvil = false;
+  const axis = new THREE.Vector3();
   const inspectTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), .14);
   const changed = () => {
     forge.writeMesh(shapeOf(), buffers);
@@ -45,9 +56,10 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
     spill.intensity = 0;
     world.reflectBar(0, 0, 0);
     changed();
-    // The old bar's glow must not carry over while the worker catches up.
+    // The old bar's glow and temper colours must not carry over while the worker catches up.
     const none = new Float32Array(BILLET.stations);
     view.setHeat(new Float32Array(BILLET.stations).fill(TEMP_K.ambient), none, none);
+    view.setTemper(none);
   });
 
   const extent = (station: number, rollRad: number, scale = 1) => {
@@ -126,13 +138,19 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       root.position.copy(anchor.position);
       if (world.patternTrim.visible && location === 'rack') root.position.y += .008;
       root.quaternion.copy(anchor.quaternion);
-      if (location === 'anvil') {
-        // Rest the lowest part of the bar that lies over the face on the face.
+      const length = forge.lengthM(shape);
+      const rest = restingSpan(location, length);
+      if (rest) {
+        // Rest the lowest part of the bar that lies over the face (or the plate) on it.
         // Account for the decorative grip while rolling a completed piece.
         let lowest = world.patternTrim.visible ? -(.018 * Math.abs(Math.cos(rollRad)) + .0195 * Math.abs(Math.sin(rollRad))) : 0;
-        const first = stationAt(forge.lengthM(shape) * IMMERSION_FROM.anvil);
-        for (let i = first; i < BILLET.stations; i++) lowest = Math.min(lowest, extent(i, rollRad).min);
+        for (let i = stationAt(rest.fromM); i <= stationAt(rest.toM); i++) lowest = Math.min(lowest, extent(i, rollRad).min);
         root.position.y -= lowest;
+      }
+      if (location === 'oil') {
+        // A drawn-out bar slides back up its own axis so only its last OIL_REACH_M goes under: the tip stays off the pot floor.
+        const back = Math.max(0, length - OIL_ENTRY_M - OIL_REACH_M);
+        root.position.addScaledVector(axis.set(1, 0, 0).applyQuaternion(anchor.quaternion), -back);
       }
     },
 
@@ -164,6 +182,7 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       }
       const damage = snapshot.crack.map((crack, i) => Math.max(crack, snapshot.burn[i]!));
       view.setHeat(snapshot.surfaceK, snapshot.scale01, damage);
+      view.setTemper(snapshot.oxide01);
     },
   };
 }

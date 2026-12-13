@@ -17,7 +17,7 @@
  * session. Nothing here is renamed or removed while a track depends on it.
  */
 import type { BilletShape, Pattern, StrikeInput } from './billet';
-import type { PieceLocation, PieceStatus } from './workpiece';
+import type { PieceLocation, PieceStatus, SteelGrade } from './workpiece';
 
 export type StationId = 'roam' | 'anvil' | 'inspect';
 
@@ -34,8 +34,11 @@ export type StationEffect =
   | { type: 'enter'; station: StationId }
   /** Strike flint into the kindling. */
   | { type: 'ignite' }
-  /** Take the piece in the tongs (`held`) or set it down somewhere. */
-  | { type: 'move'; to: PieceLocation }
+  /**
+   * Take the piece in the tongs (`held`) or set it down somewhere. M5: `plunge` says how it went into a quench
+   * (`tub`, `oil`): `flat` slaps a face down and warps it, `edge` (default) goes in tip- or edge-first.
+   */
+  | { type: 'move'; to: PieceLocation; plunge?: 'edge' | 'flat' }
   /**
    * A blow lands with this pose and energy. Applied to the shape against the latest snapshot, then sent to the
    * worker, sound, camera shake and sparks. Dropped when there is no snapshot of the current bar yet.
@@ -54,5 +57,8 @@ export type StationEffect =
   | { type: 'status'; patch: Partial<PieceStatus> }
   /** Choose or clear the guide for this piece. */
   | { type: 'guide'; guide: Pattern | null }
-  /** Discard the piece and take fresh stock from the rack. Control returns to `roam`. */
-  | { type: 'freshStock' };
+  /**
+   * Discard the piece and take fresh stock from the rack. Control returns to `roam`. `steel` (M5) picks the grade;
+   * omitted keeps the current piece's grade.
+   */
+  | { type: 'freshStock'; steel?: SteelGrade };

@@ -130,6 +130,58 @@ export function quenchLevels(boil01: number) {
   };
 }
 
+/* ------------------------------------------------------------------ flare -- */
+
+/** Oil flaring round red-hot steel: duller, lower and more sluggish than the water quench. */
+export function flareLevels(flare01: number) {
+  const flare = clamp01(flare01);
+  const active = flare > 0.01;
+  return {
+    /** Rolling low roar of burning vapour. */
+    roarGain: flare ** 1.2 * 0.3,
+    roarHz: lerp(140, 420, flare),
+    /** Soft, oily sizzle, well below the water hiss. */
+    sizzleGain: flare * 0.1,
+    sizzleHz: lerp(1000, 1800, flare),
+    bubblesPerS: active ? lerp(2, 14, flare) : 0,
+    bubbleHz: lerp(90, 190, flare),
+    bubbleGain: active ? lerp(0.03, 0.09, flare) : 0,
+    cracklesPerS: active ? lerp(1.5, 9, flare) : 0,
+    crackleHz: lerp(1400, 2600, flare),
+    crackleGain: active ? lerp(0.03, 0.1, flare) : 0,
+  };
+}
+
+/** The soft "whumpf" of the oil catching, played once as a flare begins. */
+export const FLARE_WHUMP = { fromHz: 85, toHz: 38, gain: 0.55, decayS: 0.32, cutoffHz: 420, noiseGain: 0.4, noiseDecayS: 0.22 } as const;
+
+/** Flare level that starts a whumpf, and the level it must fall below before it can start another. */
+export const FLARE_IGNITE = 0.12;
+export const FLARE_REARM = 0.03;
+
+/* ---------------------------------------------------------------- magnet -- */
+
+export const MAGNET_MIN_GAP_S = 0.12;
+
+export interface MagnetVoice {
+  /** Bright metallic tick. */
+  tick: { freqHz: number; gain: number; decayS: number };
+  /** Short body of the clack. */
+  clack: { freqHz: number; gain: number; decayS: number };
+  /** Tiny ring of the small magnet. */
+  ring: { freqsHz: readonly [number, number]; gain: number; decayS: number };
+}
+
+/** A 3-5 cm magnet meeting a bar; `random` varies the pitch a little. */
+export function magnetVoice(random: () => number): MagnetVoice {
+  const detune = 1 + (random() - 0.5) * 0.16;
+  return {
+    tick: { freqHz: 5200 * detune, gain: 0.3, decayS: 0.008 },
+    clack: { freqHz: 780 * detune, gain: 0.2, decayS: 0.035 },
+    ring: { freqsHz: [2350 * detune, 2350 * detune * 2.76], gain: 0.07, decayS: 0.22 },
+  };
+}
+
 /* ----------------------------------------------------------------- grains -- */
 
 /**

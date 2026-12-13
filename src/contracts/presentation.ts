@@ -1,4 +1,5 @@
 /** Audio and HUD contracts. */
+import type { GameSettings } from './settings';
 
 export interface AudioApi {
   /** Must be called from a user gesture; every other method is a safe no-op before it. */
@@ -10,6 +11,10 @@ export interface AudioApi {
   setHearth(state: { fire01: number; airflow01: number }): void;
   /** Quench boiling intensity 0..1; call every frame. */
   setQuench(boil01: number): void;
+  /** M5: oil flaring as a hot piece enters the oil pot, 0..1; call every frame. */
+  setFlare(flare01: number): void;
+  /** M5: the magnet snaps onto the steel (a short iron click). */
+  magnet(): void;
 }
 
 export interface AnvilReadout {
@@ -43,6 +48,11 @@ export interface Hud {
   setDebug(text: string | null): void;
   /** Title card with controls, shown until the player clicks in. */
   setTitleVisible(visible: boolean): void;
+  /**
+   * M5: the settings panel on the title (pause) card shows `current`; the player's changes call `onChange` with the
+   * whole new value. Clicking the panel never starts play. Call again to replace the shown value and callback.
+   */
+  setSettings(current: GameSettings, onChange: (next: GameSettings) => void): void;
 }
 
 export type CreateAudio = () => AudioApi;

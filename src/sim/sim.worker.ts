@@ -33,7 +33,8 @@ function post(): void {
   const s = core.snapshot();
   scope.postMessage(s, [
     s.surfaceK.buffer, s.coreK.buffer, s.scale01.buffer, s.workHardening.buffer, s.crack.buffer, s.burn.buffer,
-    s.hardnessHRC.buffer,
+    s.hardnessHRC.buffer, s.oxide01.buffer, s.magnetic01.buffer,
+    ...Object.values(s.phases).map((values) => values.buffer),
   ]);
 }
 
