@@ -7,6 +7,7 @@ import { beginLoad, createAutosave, createIndexedDbSaves, createMemorySaves, loa
 import { createWorkpieceStore, newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { planCut } from '../src/forge/cut';
+import { maxBiteM } from '../src/game/grip';
 import { toSave, parseSave } from '../src/game/save';
 import type { Workpiece } from '../src/contracts/workpiece';
 import { createSimCore } from '../src/sim/simCore';
@@ -157,8 +158,6 @@ describe('parseSave rejections', () => {
     ['negative grip.fromEndM', (g) => (g.piece.grip.fromEndM = -0.01)],
     ['NaN grip.fromEndM', (g) => (g.piece.grip.fromEndM = Number.NaN)],
     ['missing grip', (g) => delete g.piece.grip],
-    // M1 review #7: the tongs cannot bite past 40 % of the bar or within 6 cm of its free end.
-    ['grip.fromEndM past the longest bite', (g) => (g.piece.grip.fromEndM = 0.4 * g.piece.shape.ds.reduce((a: number, d: number) => a + d, 0) + 0.001)],
     ['surface.finish too short', (g) => (g.piece.surface.finish = new Uint8Array(N * R - 1))],
     ['surface.finish too long', (g) => (g.piece.surface.finish = new Uint8Array(N * R + 1))],
     ['surface.finish above polished', (g) => (g.piece.surface.finish[7] = 5)],
@@ -202,6 +201,26 @@ describe('parseSave rejections', () => {
       mutate(game);
       expect(parseSave(game)).toBeNull();
     }
+  });
+});
+
+describe('a bite longer than the bar allows', () => {
+  it('loads with the tongs slid back, not refused: it is recoverable (M1)', () => {
+    for (const make of [freshGame, workedGame]) {
+      const game = clone(make());
+      const length = game.piece.shape.ds.reduce((a, d) => a + d, 0);
+      game.piece.grip.fromEndM = 0.4 * length + 0.02;
+      const back = parseSave(structuredClone(game));
+      expect(back).not.toBeNull();
+      expect(back!.piece.grip).toEqual({ end: game.piece.grip.end, fromEndM: maxBiteM(length) });
+      // Everything else as saved.
+      expect({ ...back!, piece: { ...back!.piece, grip: game.piece.grip } }).toEqual(game);
+    }
+  });
+
+  it('a bite that fits is returned untouched', () => {
+    const game = workedGame();
+    expect(parseSave(game)).toBe(game);
   });
 });
 

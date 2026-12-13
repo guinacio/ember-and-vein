@@ -334,11 +334,12 @@ function editCut(state: AnvilState, intents: AnvilIntents, facts: AnvilFacts): A
   if (!plan || !intents.press || !facts.hasSnapshot) return step(edited, [], 'keep');
   if (plan.blocked) return step(edited, [{ type: 'remark', text: plan.blocked }], 'keep');
   if (!rollSettled(hands)) return step(edited, [], 'keep');
-  const effects: StationEffect[] = [{ type: 'remark', text: `${mode} · ${(plan.removed * 1e6).toFixed(2)} cm³ removed` }];
-  // A shorter bar holds less of a bite: the tongs slide back toward the end. The controller puts `remove` first.
-  const bite = maxBiteM(plan.lengthAfterM);
-  if (facts.grip.fromEndM > bite) effects.push({ type: 'grip', grip: { ...facts.grip, fromEndM: bite } });
-  return step({ ...edited, hammer: moveAim(hammer, 0, plan.lengthAfterM, facts.grip), cut: null, lastHit: 0 }, effects, 'apply');
+  // The store slides the tongs back if the shorter bar holds less of a bite (WorkpieceStore.remove).
+  return step(
+    { ...edited, hammer: moveAim(hammer, 0, plan.lengthAfterM, facts.grip), cut: null, lastHit: 0 },
+    [{ type: 'remark', text: `${mode} · ${(plan.removed * 1e6).toFixed(2)} cm³ removed` }],
+    'apply',
+  );
 }
 
 /** From release to impact the shown roll holds still, so the blow lands at the roll the player released at. */

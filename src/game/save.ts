@@ -80,8 +80,6 @@ function validPiece(p: unknown): p is Workpiece {
   if (!has(STEELS, p.steel)) return false;
   const { grip, surface, status } = p;
   if (!isObj(grip) || (grip.end !== 'tang' && grip.end !== 'tip') || !finite(grip.fromEndM) || grip.fromEndM < 0) return false;
-  // M1: the tongs never bite further up the bar than the hand can hold it.
-  if (grip.fromEndM > maxBiteM(p.shape.ds.reduce((sum, d) => sum + d, 0)) + 1e-9) return false;
   if (!isObj(surface) || !bytes(surface.finish, N * R, MAX_FINISH)) return false;
   if (!isObj(status) || !['worked', 'finished', 'decorativeGrip'].every((k) => typeof status[k] === 'boolean')) return false;
   return p.guide === null || has(GUIDES, p.guide);
@@ -102,5 +100,9 @@ export function parseSave(raw: unknown): SaveGame | null {
   if (!validPiece(raw.piece) || !has(LOCATIONS, raw.location) || !validSim(raw.sim)) return null;
   const { player } = raw;
   if (!isObj(player) || !['x', 'z', 'yaw', 'pitch'].every((k) => finite(player[k]))) return null;
-  return raw as unknown as SaveGame;
+  const game = raw as unknown as SaveGame;
+  // M1: a bite longer than the bar allows is recoverable, not corrupt: the tongs slide back toward the end.
+  const biteM = maxBiteM(game.piece.shape.ds.reduce((sum, d) => sum + d, 0));
+  if (game.piece.grip.fromEndM <= biteM) return game;
+  return { ...game, piece: { ...game.piece, grip: { ...game.piece.grip, fromEndM: biteM } } };
 }

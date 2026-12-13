@@ -7,7 +7,7 @@ import { BILLET, STEELS, STOCK } from '../contracts/constants';
 import { FRESH_FACET } from '../contracts/station';
 import { FINISH, type Grip, type PieceLocation, type PieceStatus, type Workpiece } from '../contracts/workpiece';
 import { forge } from '../forge';
-import { TANG_GRIP } from '../game/grip';
+import { maxBiteM, TANG_GRIP } from '../game/grip';
 
 const N = BILLET.stations;
 const R = BILLET.radial;
@@ -85,7 +85,13 @@ export function createWorkpieceStore(): WorkpieceStore {
       piece.surface = { finish: remapFinish(piece.surface.finish, source, slots) };
       piece.shape = shape;
       setStatus({ worked: true });
+      // M1: the tongs never bite further up the bar than it allows, whatever took the material off (an anvil cut,
+      // a saw, a file): a shorter bar slides them back toward the end. Clamped before anyone hears of the new shape.
+      const biteM = maxBiteM(forge.lengthM(shape));
+      const slid = piece.grip.fromEndM > biteM;
+      if (slid) piece.grip = { ...piece.grip, fromEndM: biteM };
       changed('shape');
+      if (slid) changed('grip');
     },
     setStatus(patch) {
       setStatus(patch);

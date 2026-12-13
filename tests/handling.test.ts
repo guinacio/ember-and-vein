@@ -4,6 +4,8 @@ import type { Pattern } from '../src/contracts/billet';
 import { BILLET, IMMERSION_FROM, STOCK, STRIKE_ENERGY_J } from '../src/contracts/constants';
 import { createKeys } from '../src/core/input';
 import { createHands } from '../src/core/stations/hands';
+import { createWorkpieceStore } from '../src/core/workpiece';
+import { planCut } from '../src/forge/cut';
 import type { BarPose } from '../src/contracts/handling';
 import type { Grip, PieceStatus } from '../src/contracts/workpiece';
 import { forge } from '../src/forge';
@@ -305,17 +307,30 @@ describe('anvil rule: cuts and the grip', () => {
     expect(run(start(), { cut: true }).state.cut).not.toBeNull();
   });
 
-  it('a trim slides the tongs back so the bite fits the shorter bar (review #7)', () => {
-    const bitten: Grip = { end: 'tang', fromEndM: .12 };
-    const editing: AnvilState = { ...start(), cut: { mode: 'Trim', depth: .5 } };
-    const plan = { blocked: undefined, removed: 1e-6, lengthAfterM: .1625 };
-    const out = run(editing, { press: true }, { grip: bitten, plan });
-    expect(out.cut).toBe('apply');
-    expect(out.effects.at(-1)).toEqual({ type: 'grip', grip: { end: 'tang', fromEndM: maxBiteM(.1625) } });
-    expect(maxBiteM(.1625)).toBeCloseTo(.065, 9);
-    // A bite that still fits is left alone.
-    const fits = run(editing, { press: true }, { grip: { end: 'tang', fromEndM: .03 }, plan });
-    expect(fits.effects.some((e) => e.type === 'grip')).toBe(false);
+  it('any removal slides the tongs back so the bite fits the shorter bar: the store keeps it (review #7)', () => {
+    const store = createWorkpieceStore();
+    store.setGrip({ end: 'tang', fromEndM: .12 });
+    const heard: string[] = [];
+    store.subscribe((change) => heard.push(`${change}:${store.piece().grip.fromEndM.toFixed(4)}`));
+    // A trim to 16.25 cm, as the anvil cut or a saw would leave it.
+    const plan = planCut(store.piece().shape, 'Trim', .1625, 0, .5);
+    expect(plan.blocked).toBeUndefined();
+    store.remove(plan.shape, plan.source, plan.slots);
+    const length = forge.lengthM(store.piece().shape);
+    expect(length).toBeLessThan(.3 * .6);
+    expect(store.piece().grip).toEqual({ end: 'tang', fromEndM: maxBiteM(length) });
+    // Clamped before the shape change is heard, and the grip change follows.
+    const bite = maxBiteM(length).toFixed(4);
+    expect(heard.slice(-2)).toEqual([`shape:${bite}`, `grip:${bite}`]);
+    // A bite that still fits is left alone, and no grip change is heard.
+    const fits = createWorkpieceStore();
+    fits.setGrip({ end: 'tip', fromEndM: .03 });
+    const quiet: string[] = [];
+    fits.subscribe((change) => quiet.push(change));
+    const cut = planCut(fits.piece().shape, 'Trim', .25, 0, .5);
+    fits.remove(cut.shape, cut.source, cut.slots);
+    expect(fits.piece().grip).toEqual({ end: 'tip', fromEndM: .03 });
+    expect(quiet).not.toContain('grip');
   });
 });
 
