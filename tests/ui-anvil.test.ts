@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  centroid, fitCaption, fitOutlines, hammerLine, isTouching, lowestY, profileRadius, sightAlpha, SLICE_AXIS_X,
-  SLICE_AXIS_Y, sliceX, sliceY, splitRuns,
+  centroid, fitCaption, fitOutlines, hammerLine, isTouching, lowestY, MIN_PATCH_PX, patchSpanPx, profileRadius,
+  sightAlpha, SLICE_AXIS_X, SLICE_AXIS_Y, sliceX, sliceY, splitRuns, supportCaption,
 } from '../src/ui/anvilDraw';
 
 describe('anvil drawing helpers', () => {
@@ -48,7 +48,25 @@ describe('anvil drawing helpers', () => {
   it('shades sight outlines toward the free end and classes touching', () => {
     expect(sightAlpha(0, 5)).toBeLessThan(sightAlpha(4, 5));
     expect(sightAlpha(4, 5)).toBe(1);
-    expect(isTouching(0.05)).toBe(false);
+    expect(isTouching(0)).toBe(false);
     expect(isTouching(0.2)).toBe(true);
+  });
+  it('a line contact counts as touching, as the solver says (review #3)', () => {
+    // Corner-down, or any roll off square: 1 mm of a 24 mm section, about 0.03.
+    expect(isTouching(0.001 / 0.024)).toBe(true);
+    expect(isTouching(1e-6)).toBe(true);
+  });
+  it('a zero-width contact patch is drawn at least MIN_PATCH_PX wide, centred (review #3)', () => {
+    const [a, b] = patchSpanPx([0.002, 0.002]);
+    expect(b - a).toBeCloseTo(MIN_PATCH_PX, 9);
+    expect((a + b) / 2).toBeCloseTo(sliceX(0.002), 9);
+    const wide = patchSpanPx([-0.01, 0.01]);
+    expect(wide).toEqual([sliceX(-0.01), sliceX(0.01)]);
+  });
+  it('says what is under the aim in a line of its own (review #14)', () => {
+    expect(supportCaption({ sighting: false, cutting: false, label: 'Lifted 7 mm off the face' })).toBe('Under the aim: Lifted 7 mm off the face');
+    expect(supportCaption({ sighting: false, cutting: true, label: 'On the face' })).toBeNull();
+    expect(supportCaption({ sighting: true, cutting: false, label: 'On the face' })).toMatch(/^Sighting/);
+    expect(supportCaption({ sighting: false, cutting: false })).toBeNull();
   });
 });

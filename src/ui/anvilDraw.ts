@@ -9,10 +9,25 @@ export const SLICE_PX_PER_M = 2200;
 export const SLICE_AXIS_X = SLICE_W / 2;
 export const SLICE_AXIS_Y = 44;
 
-/** Station contact above this share counts as touching. */
-export const TOUCH_SHARE = 0.05;
+/** A station touches wherever the solver says it does: a corner-down line contact scores only ~0.03. */
+export const isTouching = (contact01: number): boolean => contact01 > 0;
 
-export const isTouching = (contact01: number): boolean => contact01 > TOUCH_SHARE;
+/** The narrowest contact patch drawn (px): a line contact [l, l] still shows as a short bar. */
+export const MIN_PATCH_PX = 3;
+
+/** Canvas x span of a contact patch, padded about its middle to at least MIN_PATCH_PX. */
+export function patchSpanPx(patch: readonly [number, number]): [number, number] {
+  const a = sliceX(patch[0]), b = sliceX(patch[1]);
+  const pad = Math.max(0, MIN_PATCH_PX - (b - a)) / 2;
+  return [a - pad, b + pad];
+}
+
+/** The line under the profile that says what is under the aim, in words; null when there is nothing to say. */
+export function supportCaption(view: { sighting: boolean; cutting: boolean; label?: string }): string | null {
+  if (view.sighting) return 'Sighting down the bar, tongs to free end';
+  if (view.cutting || !view.label) return null;
+  return `Under the aim: ${view.label}`;
+}
 
 /** Section metres to canvas pixels for the fixed support view. */
 export const sliceX = (x: number): number => SLICE_AXIS_X + x * SLICE_PX_PER_M;

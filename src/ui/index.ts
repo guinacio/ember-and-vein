@@ -2,7 +2,8 @@
 import type { CreateHud, Hud } from '../contracts/presentation';
 import { chargeArc, element, titleCard } from './dom';
 import {
-  centroid, fitCaption, fitOutlines, hammerLine, isTouching, lowestY, profileRadius, sightAlpha, SLICE_H, SLICE_W,
+  centroid, fitCaption, fitOutlines, hammerLine, isTouching, lowestY, patchSpanPx, profileRadius, sightAlpha, SLICE_H, SLICE_W,
+  supportCaption,
   sliceX, sliceY, splitRuns,
 } from './anvilDraw';
 import { onChange, quantiseCharge, remarkDurationMs } from './logic';
@@ -38,7 +39,9 @@ export const createHud: CreateHud = (root) => {
   slice.height = 128;
   const detail = slice.getContext('2d')!;
   profile.append(graph, slice);
-  panel.append(name, profile, stats);
+  // What is under the aim, in words: legible at the panel's size, unlike text drawn into the small inset.
+  const underLine = element(doc, 'div', 'ev-under');
+  panel.append(name, profile, underLine, stats);
   panel.hidden = true;
   hud.append(
     result,
@@ -176,6 +179,9 @@ export const createHud: CreateHud = (root) => {
 
       detail.clearRect(0, 0, SLICE_W, SLICE_H);
       detail.textAlign = 'center';
+      const said = supportCaption({ sighting: Boolean(data.sight?.length), cutting: Boolean(data.cut), label: data.support?.label });
+      underLine.textContent = said ?? '';
+      underLine.hidden = said === null;
       const caption = (text: string, color: string) => {
         const fit = fitCaption(text, SLICE_W - 6);
         detail.fillStyle = color;
@@ -235,11 +241,12 @@ export const createHud: CreateHud = (root) => {
         outlineAt(data.section, '#687988', '#ffe6ac');
         if (support.patch) {
           const by = sliceY(lowestY(data.section));
+          const [px0, px1] = patchSpanPx(support.patch);
           detail.strokeStyle = '#9bf0a0';
           detail.lineWidth = 3;
           detail.beginPath();
-          detail.moveTo(sliceX(support.patch[0]), by);
-          detail.lineTo(sliceX(support.patch[1]), by);
+          detail.moveTo(px0, by);
+          detail.lineTo(px1, by);
           detail.stroke();
         }
         const [hx0, hy0, hx1, hy1] = hammerLine(support.hammer);
@@ -249,7 +256,7 @@ export const createHud: CreateHud = (root) => {
         detail.moveTo(sliceX(hx0), sliceY(hy0) - 2);
         detail.lineTo(sliceX(hx1), sliceY(hy1) - 2);
         detail.stroke();
-        caption(support.label, '#dec795');
+        caption('AT AIM', '#dec795');
         return;
       }
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;

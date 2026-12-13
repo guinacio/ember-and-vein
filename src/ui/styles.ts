@@ -33,6 +33,7 @@ export const HUD_CSS = `
 .ev-hud .ev-profile { display: grid; grid-template-columns: 1fr 17%; gap: 10px; align-items: center; margin: 8px 0; }
 .ev-hud .ev-profile canvas { display: block; width: 100%; min-width: 0; }
 .ev-hud .ev-profile canvas + canvas { border-left: 1px solid #654b34; }
+.ev-hud .ev-under { color: #dec795; margin: -2px 0 6px; text-align: right; }
 .ev-hud .ev-reticle {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: 4px; height: 4px; border-radius: 50%;
