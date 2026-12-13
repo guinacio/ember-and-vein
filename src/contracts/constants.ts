@@ -10,6 +10,8 @@ export const TEMP_K = {
   orange: 1273,
   lemon: 1473,
   white: 1623,
+  /** M5: ferrite stops being magnetic (770 °C). The magnet test reads it. */
+  curie: 1043,
 } as const;
 
 export const SIM = { hz: 20, dt: 0.05 } as const;
@@ -19,7 +21,7 @@ export const BILLET = { stations: 48, radial: 16 } as const;
 /** The starting bar. */
 export const STOCK = { lengthM: 0.3, widthM: 0.024, thicknessM: 0.024, carbonPct: 0.2 } as const;
 
-/** Carbon content per stock grade. Only `mild` is on the rack until M5. */
+/** Carbon content per stock grade. Both are on the rack (M5). */
 export const STEELS = { mild: { carbonPct: 0.2 }, highCarbon: { carbonPct: 0.8 } } as const;
 
 /** Fraction of bar length (from the tang) where each medium begins; it runs to the tip. */

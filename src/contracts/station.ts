@@ -17,7 +17,7 @@
  * session. Nothing here is renamed or removed while a track depends on it.
  */
 import type { BilletShape, Pattern, StrikeInput } from './billet';
-import type { PieceLocation, PieceStatus } from './workpiece';
+import type { PieceLocation, PieceStatus, SteelGrade } from './workpiece';
 
 export type StationId = 'roam' | 'anvil' | 'inspect';
 
@@ -54,5 +54,8 @@ export type StationEffect =
   | { type: 'status'; patch: Partial<PieceStatus> }
   /** Choose or clear the guide for this piece. */
   | { type: 'guide'; guide: Pattern | null }
-  /** Discard the piece and take fresh stock from the rack. Control returns to `roam`. */
-  | { type: 'freshStock' };
+  /**
+   * Discard the piece and take fresh stock from the rack. Control returns to `roam`. `steel` (M5) picks the grade;
+   * omitted keeps the current piece's grade.
+   */
+  | { type: 'freshStock'; steel?: SteelGrade };
