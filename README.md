@@ -115,7 +115,19 @@ The coloured strip is a side view of the bar. Its outline follows the displaced 
 
 **Optional guides** draw two brass lines around the original axis. Press `P` to cycle through the outlines and back to Freehand. A guide never changes a hit, moves your aim or removes material. The same inputs under the same conditions give you the same metal with any guide.
 
-**Fit** compares local width and thickness with the reference. “Matched here” means both spans closely follow the guide at your cursor. “Outside pattern” marks the unscored end. The percentage has no effect on completion and says nothing about the quality of your work.
+**Fit** compares local width and thickness with the reference. With a guide active the percentage has one decimal and, in brackets, how far the last blow moved it. “Matched here” means both spans are within 3 % of the guide (never less than half a millimetre) at your cursor; “Outside pattern” marks the unscored end. The percentage has no effect on completion and says nothing about the quality of your work.
+
+**The guide band** is a row of colour under the strip, one block per part of the bar, and a line of advice sits under it for the part at your aim. Green is on the guide. Orange is too thick, blue too wide, violet both. Red is too thin or too narrow: the work has gone past the guide, and a blow can give some of it back only by costing the other dimension. Hatched grey is the part a hammer cannot draw that fine (a bar keeps its volume and a part can only be drawn out to 25 mm of length, so its area cannot fall below a quarter of the stock's, and no side below 3 mm): hammer it as far as it goes, then cut or grind the rest at the bench. Fit counts only what a hammer can reach, so a bar worked to the reachable section reads 100 %. The advice yields to the heat: in the cooling band or below it the line tells you to strike now or reheat, and nothing else.
+
+### Drawing a taper
+
+A blow squeezes the side you strike and sends half of that squeeze into the other side and half into length; the cross-peen sends four fifths into length. That is why a flat bar struck only on its flat face grows into a spatula. The advice line follows this method:
+
+1. Work from the tip back, so each blow draws metal along toward a part you have not worked yet.
+2. Strike, `Q`, strike: a few blows on the flat, a quarter turn, then blows on the edge. The flat blows thin the bar and widen it; the edge blows bring the width back and thicken it a little. Alternating draws a taper without spreading it.
+3. Knock the width back on the edge when it spreads. A part that is too wide is struck on the edge; a part that is too thick is struck flat.
+4. Press `R` for the cross-peen to draw faster while the part is far from the guide, then switch back to the flat face to dress it.
+5. Stop at “leave it”: past the guide, nothing a blow does takes the metal back without taking something else.
 
 **Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when cooled in the tub. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece and resets its settings. There is no undo: the save holds only the current piece, so a discarded piece is gone.
 

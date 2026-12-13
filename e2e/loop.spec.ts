@@ -264,8 +264,8 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
   await shot('outline');
   await key('c');
   await key('2');
-  await expect(panel).toContainText(/fit \d+% → \d+%/);
-  const forecast = (await panel.innerText()).match(/→ (\d+%)/)![1];
+  await expect(panel).toContainText(/fit \d+\.\d% → \d+\.\d%/);
+  const forecast = (await panel.innerText()).match(/→ (\d+\.\d%)/)![1];
   await shot('forecast');
   await page.mouse.click(630,340);
   await expect(panel).toContainText(forecast + ' fit');
@@ -310,6 +310,16 @@ test('pattern selection and repeatable light blow', async ({ page }, info) => {
   await page.keyboard.press('1');
   const panel = page.locator('.ev-anvil');
   await expect(panel).toContainText('Spatula');
+  // F1: the fit has a decimal, the guide band sits on its own row of the strip, and the aim has a line of advice.
+  await expect(panel).toContainText(/Spatula · \d+\.\d% fit/);
+  await expect(page.locator('.ev-legend')).toBeVisible();
+  await expect(page.locator('.ev-advice')).toBeVisible();
+  await expect(page.locator('.ev-advice')).toContainText(/too (thick|wide)|Too cold|Cooling/);
+  const band = await page.evaluate(() => {
+    const strip = document.querySelector('.ev-profile canvas') as HTMLCanvasElement;
+    return Array.from(strip.getContext('2d')!.getImageData(700, 115, 1, 1).data);
+  });
+  expect(band[3]).toBeGreaterThan(0);
   await page.mouse.down();
   await expect(panel).toContainText('30 / 30 J');
   await page.mouse.up();

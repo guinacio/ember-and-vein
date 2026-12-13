@@ -1,4 +1,5 @@
 /** HUD styles, every rule scoped under `.ev-hud`. Colours from docs/02. */
+import { MARK_COLOURS } from './anvilDraw';
 
 const INK = '#1E1815';
 const PAPER = '#DFD3BA';
@@ -8,6 +9,11 @@ const BRASS = '#CDB075';
 const SERIF = "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif";
 const MONO = "ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace";
 const CHALK_SHADOW = `0 1px 2px ${INK}, 0 0 8px ${INK}`;
+
+// F1: the guide band's colours, from the one table the drawing uses, for the legend chips and the advice line's edge.
+const MARKED = (Object.entries(MARK_COLOURS) as [string, string | null][]).filter(([, colour]) => colour);
+const MARK_CSS = MARKED.map(([mark, colour]) => `.ev-hud .ev-chip[data-mark='${mark}']::before { background: ${colour}; }`).join('\n');
+const ADVICE_CSS = MARKED.map(([mark, colour]) => `.ev-hud .ev-advice[data-mark='${mark}'] { border-left-color: ${colour}; }`).join('\n');
 
 export const HUD_CSS = `
 .ev-hud {
@@ -33,6 +39,12 @@ export const HUD_CSS = `
 .ev-hud .ev-profile { display: grid; grid-template-columns: 1fr 17%; gap: 10px; align-items: center; margin: 8px 0; }
 .ev-hud .ev-profile canvas { display: block; width: 100%; min-width: 0; }
 .ev-hud .ev-profile canvas + canvas { border-left: 1px solid #654b34; }
+.ev-hud .ev-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 10px; margin: -2px 0 6px; color: #b9ab8f; font-size: 10px; }
+.ev-hud .ev-chip::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 4px; }
+${MARK_CSS}
+.ev-hud .ev-chip[data-mark='cut']::before { background: repeating-linear-gradient(135deg, ${MARK_COLOURS.cut} 0 2px, #3b3430 2px 3px); }
+.ev-hud .ev-advice { margin: 0 0 6px; padding: 3px 8px; border-left: 4px solid #8a7a5c; background: rgba(255,246,224,.06); color: #fff6e0; font-size: 13px; text-align: left; }
+${ADVICE_CSS}
 .ev-hud .ev-under { color: #dec795; margin: -2px 0 6px; text-align: right; }
 .ev-hud .ev-reticle {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
