@@ -27,8 +27,8 @@ export const FORGED_LOOK: FinishLook = { albedo: 0.092, roughness: 0.6, metalnes
 /** Levels 1..4: forged (cut satin), filed, ground, polished. */
 export const FINISH_LOOK: readonly FinishLook[] = [
   { albedo: 0.36, roughness: 0.42, metalness: 0.64, envBoost: 1 },
-  { albedo: 0.34, roughness: 0.55, metalness: 0.25, envBoost: 1 },
-  { albedo: 0.48, roughness: 0.3, metalness: 0.5, envBoost: 2 },
+  { albedo: 0.24, roughness: 0.55, metalness: 0.25, envBoost: 1 },
+  { albedo: 0.5, roughness: 0.3, metalness: 0.4, envBoost: 2 },
   { albedo: 0.85, roughness: 0.06, metalness: 0.95, envBoost: 4.5 },
 ];
 
