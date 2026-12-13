@@ -11,6 +11,7 @@
  */
 import type { BilletMaterialState, BilletShape, StrikeInput, StrikeResult } from '../contracts/billet';
 import { TEMP_K } from '../contracts/constants';
+import { projectRange } from './section';
 import { N, R, at, meanArea, minWidth, recentre, stationCentres } from './shape';
 import { FLOW, HAMMERS, STRIKE } from './tuning';
 
@@ -90,14 +91,7 @@ function limitByThickness(section: Float32Array, i: number, nu: number, nv: numb
 }
 
 // Lowest projection relative to the section centre in the current hammer frame.
-function underside(section: Float32Array, i: number, nu: number, nv: number) {
-  let low = Infinity;
-  for (let j = 0; j < R; j++) {
-    const k = at(i, j);
-    low = Math.min(low, section[k]! * nu + section[k + 1]! * nv);
-  }
-  return low;
-}
+const underside = (section: Float32Array, i: number, nu: number, nv: number) => projectRange(section, i, nu, nv)[0];
 
 export function applyStrike(
   shape: BilletShape,

@@ -21,6 +21,9 @@ import type { PieceLocation, PieceStatus } from './workpiece';
 
 export type StationId = 'roam' | 'anvil' | 'inspect';
 
+/** Marks a newly cut face in `remove.slots`: there was no edge there before. */
+export const FRESH_FACET = 255;
+
 export type StationEffect =
   /**
    * Say something in the HUD. `''` clears the line. With `key`, the same remark is held back for `everyS`
@@ -41,8 +44,12 @@ export type StationEffect =
   /**
    * Material was removed: the shape is replaced. `source[i]` is the old station that new station `i` came from,
    * as in the worker's `cut` command. Cuts use it in M0; hot cuts, files and the grindstone use it later.
+   *
+   * `slots[i * R + s]` is the old outline edge (of old station `source[i]`) that new edge `s` of station `i` came
+   * from, or `FRESH_FACET` for a newly cut face. Per-edge state such as `SurfaceState.finish` follows it.
+   * Omitted when every station keeps its edges as they were (a trim), so edge `s` stays edge `s`.
    */
-  | { type: 'remove'; shape: BilletShape; source: Uint8Array }
+  | { type: 'remove'; shape: BilletShape; source: Uint8Array; slots?: Uint8Array }
   /** Change the piece's status flags. */
   | { type: 'status'; patch: Partial<PieceStatus> }
   /** Choose or clear the guide for this piece. */
