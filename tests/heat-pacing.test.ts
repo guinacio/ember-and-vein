@@ -1,0 +1,192 @@
+/** docs/15 F4 and F5: longer heats at the anvil, and a bed and bellows that ask for fewer pumps. */
+import { describe, expect, it } from 'vitest';
+import { BILLET, burnPointK, STEELS } from '../src/contracts/constants';
+import { BELLOWS, restingBellows, stepBellows, type BellowsState } from '../src/game/bellows';
+import { stockSummary } from '../src/sim/geometry';
+import { SimEngine } from '../src/sim/simCore';
+import { ANVIL, HEARTH, PLATE } from '../src/sim/tuning';
+import { bladeSummary } from './helpers/heatTreat';
+
+const DT = 0.05;
+const TIP = BILLET.stations - 1;
+const WORKING_K = 1350;
+
+/** Seconds for the middle of a bar, uniformly at 1250 K and lying whole on the anvil, to fall to `belowK`. */
+function anvilFallS(geometry: ReturnType<typeof stockSummary>, belowK: number): number {
+  const sim = new SimEngine();
+  sim.handle({ type: 'reset', geometry, carbonPct: STEELS.mild.carbonPct });
+  sim.bar.surfaceK.fill(1250);
+  sim.bar.coreK.fill(1250);
+  sim.handle({ type: 'placement', placement: { medium: 'anvil', from01: 0, to01: 1, airSpeed: 0 } });
+  const mid = BILLET.stations >> 1;
+  for (let t = DT; t < 300; t += DT) {
+    sim.step();
+    if ((sim.bar.surfaceK[mid]! + sim.bar.coreK[mid]!) / 2 < belowK) return t;
+  }
+  return Infinity;
+}
+
+/** A smith working the bellows: one full press and release every 1/rate s, tick by tick into the sim. */
+class Smith {
+  bellows: BellowsState = restingBellows;
+  pumps = 0;
+  t = 0;
+  nextAt = 0;
+  pressing = false;
+  constructor(readonly sim: SimEngine, private readonly rate = 0.9) {}
+
+  tick(pumping: boolean): void {
+    if (pumping && !this.pressing && this.t >= this.nextAt) {
+      this.pressing = true;
+      this.pumps++;
+      this.nextAt = this.t + 1 / this.rate;
+    }
+    if (this.pressing && this.bellows.position01 >= 1) this.pressing = false;
+    this.bellows = stepBellows(this.bellows, this.pressing, DT);
+    this.sim.handle({ type: 'airflow', flow01: this.bellows.flow01 });
+    this.sim.step();
+    this.t += DT;
+  }
+}
+
+function litForge(carbonPct: number, heatGain: number): Smith {
+  const sim = new SimEngine();
+  sim.handle({ type: 'reset', geometry: stockSummary(), carbonPct });
+  sim.handle({ type: 'settings', heatGain, realDamage: false });
+  sim.handle({ type: 'ignite' });
+  return new Smith(sim);
+}
+
+/** Pump steadily for 90 s, then report the flow over the last 30 s and the hottest the bed got. */
+function steadyRhythm(carbonPct: number) {
+  const smith = litForge(carbonPct, 3.5);
+  let flowSum = 0, flowN = 0, minFlow = Infinity, maxFlow = 0, maxBedK = 0;
+  for (let i = 0; i < 120 / DT; i++) {
+    smith.tick(true);
+    if (smith.t <= 90) continue;
+    const f = smith.bellows.flow01;
+    flowSum += f; flowN++; minFlow = Math.min(minFlow, f); maxFlow = Math.max(maxFlow, f);
+    maxBedK = Math.max(maxBedK, smith.sim.hearth.bedK);
+  }
+  return { meanFlow: flowSum / flowN, minFlow, maxFlow, maxBedK };
+}
+
+/**
+ * Settle a bed on steady pumping, leave it idle for `idleS`, then put a stock bar that has cooled to 1000 K in the
+ * coals and pump at 0.9 strokes/s until its tip is at working heat. `maxPumps` stops pumping after that many.
+ */
+function reheat(idleS: number, heatGain: number, maxPumps = Infinity, windowS = 150) {
+  const smith = litForge(STEELS.mild.carbonPct, heatGain);
+  for (let i = 0; i < 90 / DT; i++) smith.tick(true);
+  for (let i = 0; i < idleS / DT; i++) smith.tick(false);
+  const { sim } = smith;
+  const bedK = sim.hearth.bedK;
+  sim.bar.surfaceK.fill(1000);
+  sim.bar.coreK.fill(1000);
+  sim.handle({ type: 'placement', placement: { medium: 'hearth', from01: 0.35, to01: 1, airSpeed: 0 } });
+  smith.pumps = 0;
+  smith.t = 0;
+  smith.nextAt = 0;
+  while (smith.t < windowS && sim.bar.surfaceK[TIP]! < WORKING_K) smith.tick(smith.pumps < maxPumps || smith.pressing);
+  return { reached: sim.bar.surfaceK[TIP]! >= WORKING_K, pumps: smith.pumps, seconds: smith.t, bedK };
+}
+
+describe('F4: the anvil takes its heat more slowly', () => {
+  it('halves the anvil contact conductance and leaves the temper plate alone', () => {
+    expect(ANVIL.hContact).toBe(700);
+    expect(PLATE.hContact).toBe(1400);
+  });
+
+  // Measured at hContact 700: stock 26.9 s to cherry (was 15.6 s at 1400), 70.7 s to the plastic floor (was 40.4);
+  // a 4x30 mm tip 8.8 s (was 5.0 s) and 23.4 s (was 13.0 s).
+  it('keeps fresh 24 mm stock above cherry for 25-29 s and above the plastic floor for 66-75 s', () => {
+    expect(anvilFallS(stockSummary(), 1073)).toBeGreaterThan(25);
+    expect(anvilFallS(stockSummary(), 1073)).toBeLessThan(29);
+    expect(anvilFallS(stockSummary(), 850)).toBeGreaterThan(66);
+    expect(anvilFallS(stockSummary(), 850)).toBeLessThan(75);
+  });
+
+  it('keeps a 4 mm tip above cherry for 8-9.6 s and above the plastic floor for 21-26 s', () => {
+    const tip = bladeSummary(0.03, 0.004);
+    expect(anvilFallS(tip, 1073)).toBeGreaterThan(8);
+    expect(anvilFallS(tip, 1073)).toBeLessThan(9.6);
+    expect(anvilFallS(tip, 850)).toBeGreaterThan(21);
+    expect(anvilFallS(tip, 850)).toBeLessThan(26);
+  });
+
+  it('gives the same times at both Heating paces: the anvil does not use the heat gain', () => {
+    const at = (heatGain: number) => {
+      const sim = new SimEngine();
+      sim.handle({ type: 'reset', geometry: stockSummary(), carbonPct: 0.2 });
+      sim.handle({ type: 'settings', heatGain, realDamage: false });
+      sim.bar.surfaceK.fill(1250);
+      sim.bar.coreK.fill(1250);
+      sim.handle({ type: 'placement', placement: { medium: 'anvil', from01: 0, to01: 1, airSpeed: 0 } });
+      for (let i = 0; i < 20 / DT; i++) sim.step();
+      return sim.bar.surfaceK[TIP]!;
+    };
+    expect(at(1)).toBeCloseTo(at(3.5), 6);
+  });
+});
+
+describe('F5: the bellows and the bed', () => {
+  it('a steady 0.9 strokes/s still settles near flow 0.68, with the pulses evened out', () => {
+    const { meanFlow, minFlow, maxFlow } = steadyRhythm(STEELS.mild.carbonPct);
+    expect(meanFlow).toBeGreaterThan(0.66);
+    expect(meanFlow).toBeLessThan(0.7);
+    // Measured 0.588-0.763 at smoothing 3 s (0.498-0.839 at 1.5 s): the ripple is narrower.
+    expect(maxFlow - minFlow).toBeLessThan(0.25);
+  });
+
+  it('one stroke keeps blowing: its flow falls to half in about smoothingS · ln 2', () => {
+    let b = restingBellows;
+    while (b.position01 < 1) b = stepBellows(b, true, DT);
+    let peak = b.flow01;
+    for (let i = 0; i < 4; i++) { b = stepBellows(b, false, DT); peak = Math.max(peak, b.flow01); }
+    let s = 0;
+    while (b.flow01 > peak / 2) { b = stepBellows(b, false, DT); s += DT; }
+    expect(BELLOWS.smoothingS).toBe(3);
+    expect(s).toBeGreaterThan(1.8);
+    expect(s).toBeLessThan(2.4);
+  });
+
+  it('the bed holds its heat between heats', () => {
+    expect(HEARTH.fallTauS).toBe(120);
+    const hot = reheat(0, 3.5).bedK;
+    // 30 s idle leaves the bed above 1350 K (it was 1138 K at fallTauS 25) and 60 s above 1250 K (1007 K).
+    expect(reheat(30, 3.5, 0, 1).bedK).toBeGreaterThan(1380);
+    expect(reheat(60, 3.5, 0, 1).bedK).toBeGreaterThan(1280);
+    expect(hot).toBeGreaterThan(1500);
+  });
+
+  // Measured (docs/15 F5): continuous pumping to 1350 K at the tip, from a hot bed / 30 s idle / 60 s idle,
+  // Workshop 13/19/21 pumps (was 13/21/23). The floor is the time the bar needs in the coals, about 14 s at 0.9 strokes/s.
+  it('reheats within the measured pump counts at Workshop pace (continuous pumping)', () => {
+    const [hot, idle30, idle60] = [0, 30, 60].map((idle) => reheat(idle, 3.5));
+    for (const r of [hot, idle30, idle60]) expect(r.reached).toBe(true);
+    expect(hot.pumps).toBeLessThanOrEqual(14);
+    expect(idle30.pumps).toBeLessThanOrEqual(20);
+    expect(idle60.pumps).toBeLessThanOrEqual(22);
+  });
+
+  // Measured: pumping a few times and then leaving the bar in the coals, 30 s idle needs 13 pumps (was 20) and 60 s idle 15 (was 22).
+  it('a bar left in a bed that has not been pumped for 30 s needs at most 14 pumps, then no more', () => {
+    expect(reheat(30, 3.5, 14, 45).reached).toBe(true);
+    expect(reheat(60, 3.5, 16, 45).reached).toBe(true);
+    expect(reheat(30, 3.5, 6, 45).reached).toBe(false);
+  });
+
+  it('pumps a hot bed up to working heat with a couple of pumps and then waiting', () => {
+    expect(reheat(0, 3.5, 3, 45).reached).toBe(true);
+  });
+
+  // Measured at smoothing 3 s, fallTauS 120: the hottest the bed gets at a steady 0.9 strokes/s is 1532 K
+  // (1526 K before). Mild steel burns at 1616 K, high-carbon at 1484 K, which the bed already passed before F5.
+  it('the bed at a steady rhythm stays below the burn point of mild steel and within 10 K of the old peak', () => {
+    const mild = steadyRhythm(STEELS.mild.carbonPct).maxBedK;
+    expect(mild).toBeLessThan(burnPointK(STEELS.mild.carbonPct) - 70);
+    expect(mild).toBeLessThanOrEqual(1526 + 10);
+    const high = steadyRhythm(STEELS.highCarbon.carbonPct).maxBedK;
+    expect(high).toBeLessThanOrEqual(1526 + 10);
+  });
+});
