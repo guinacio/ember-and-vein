@@ -33,6 +33,11 @@ export interface ReadoutSources {
   station?(): StationId;
   target(): InteractableId | null;
   bellows(): BellowsState;
+  /**
+   * Playtest F6: the span of the bar the anvil draws heat from, as fractions from the tang: where it touches. Null
+   * while it touches nowhere, undefined while the bar is not on the anvil.
+   */
+  anvilSpan?(): { from01: number; to01: number } | null | undefined;
   fps(): number;
   quality(): string;
 }
@@ -74,6 +79,7 @@ export function createReadouts(src: ReadoutSources) {
     const lit = src.lit();
     const target = src.target();
     const anvil = stations.anvil.debugState() as { aimM: number; kind: string };
+    const anvilSpan = src.anvilSpan?.();
     return {
       location, lit, target,
       prompt: promptFor({ location, lit }, target, status.finished),
@@ -102,7 +108,10 @@ export function createReadouts(src: ReadoutSources) {
       drawCalls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       maxEnergyJ: STRIKE_ENERGY_J.heavy,
-      anvilFrom01: IMMERSION_FROM.anvil,
+      // Where the anvil's contact starts and ends along the bar, from the tang. On the anvil it is the span that
+      // touches (F6; both 0 when nothing touches); elsewhere the span a bar laid flat at home would have.
+      anvilFrom01: anvilSpan === undefined ? IMMERSION_FROM.anvil : anvilSpan?.from01 ?? 0,
+      anvilTo01: anvilSpan === undefined ? 1 : anvilSpan?.to01 ?? 0,
       ...steelReadout(snapshot, piece),
       // M6: bench work.
       station: src.station?.(),

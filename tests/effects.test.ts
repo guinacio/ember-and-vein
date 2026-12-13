@@ -1,6 +1,8 @@
 /** The one effects applier, against fakes (docs/10, M0). */
 import { describe, expect, it } from 'vitest';
-import { STOCK } from '../src/contracts/constants';
+import type { StrikeInput, StrikeRest, StrikeResult } from '../src/contracts/billet';
+import { BILLET, STOCK } from '../src/contracts/constants';
+import { SUPPORT_KINDS, type SupportKind } from '../src/contracts/handling';
 import type { SimCommand, SimSnapshot } from '../src/contracts/sim';
 import type { StationEffect, StationId } from '../src/contracts/station';
 import { createEffects, type EffectPorts } from '../src/core/stations/effects';
@@ -8,6 +10,7 @@ import type { StationController, StationFrame } from '../src/core/stations/stati
 import { createWorkpieceStore } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { planCut } from '../src/forge/cut';
+import { setDownRemark } from '../src/game/stations/anvil';
 import { createSimCore } from '../src/sim/simCore';
 
 function setup(snapshot: SimSnapshot | null = createSimCore().snapshot(), station: StationId = 'roam') {
@@ -155,5 +158,68 @@ describe('effects applier', () => {
     t.apply([{ type: 'status', patch: { finished: true } }, { type: 'guide', guide: 'Paddle' }]);
     expect(t.log).toEqual(['store:status', 'store:guide']);
     expect(t.store.piece()).toMatchObject({ guide: 'Paddle', status: { finished: true, worked: false } });
+  });
+});
+
+describe('set-down remarks (playtest S1)', () => {
+  const N = BILLET.stations;
+  /** A lower die: on `kind` everywhere, the stations from `from` on standing `gapM` off it. */
+  const rest = (from: number, gapM: number, kind: SupportKind = 'face'): StrikeRest => ({
+    held: 'tang',
+    clearanceM: new Float32Array(N).map((_, i) => (i >= from ? gapM : 0)),
+    contact01: new Float32Array(N).map((_, i) => (i >= from ? 0 : 1)),
+    support: new Uint8Array(N).fill(SUPPORT_KINDS.indexOf(kind)),
+  });
+  const remarks = (log: string[]) => log.filter((line) => line.startsWith('remark:'));
+
+  it('a blow that sets the tip down says so, and where', () => {
+    const t = setup(hot());
+    const before = t.store.piece().shape.offset.slice();
+    t.apply([{ type: 'strike', energy01: 1, blow: { atM: .297, rollRad: 0, energyJ: 90, hammer: 'face', rest: rest(44, .012) } }]);
+    expect(remarks(t.log)).toEqual(['remark:The blow sets the tip down onto the face.']);
+    expect(t.store.piece().shape.offset[2 * 47 + 1]!).toBeLessThan(before[2 * 47 + 1]! - .01);
+    // The worker is still told of the blow, with the strain the rest of it forged.
+    expect(t.log).toContain('sim:strike');
+  });
+
+  it('cold stout stock says it is too cold and too stout to bend, and that is the remark left showing', () => {
+    const t = setup(createSimCore().snapshot());
+    t.apply([{ type: 'strike', energy01: 1, blow: { atM: .297, rollRad: 0, energyJ: 90, hammer: 'face', rest: rest(44, .012) } }]);
+    expect(remarks(t.log).at(-1)).toBe('remark:Too cold and too stout to bend — the blow only springs it.');
+    // Nothing was forged: the worker gets a blow with no strain, which it ignores.
+    const strike = t.sent[0] as Extract<SimCommand, { type: 'strike' }>;
+    expect(Array.from(strike.strain).every((e) => e === 0)).toBe(true);
+  });
+
+  it('is worded for the part of the bar and the surface, and stays quiet for a small set-down', () => {
+    const blow = (atM: number, kind: SupportKind): StrikeInput => ({ atM, rollRad: 0, energyJ: 90, hammer: 'face', rest: rest(0, .01, kind) });
+    const result = (setDownM: number, bendJ: number): StrikeResult =>
+      ({ strain: new Float32Array(N), peakStrain: 0, cold: false, tempAtHitK: 1300, setDownM, bendJ });
+    const say = (atM: number, kind: SupportKind, setDownM: number, bendJ: number) => setDownRemark(blow(atM, kind), result(setDownM, bendJ), 10, .3)?.text;
+    expect(say(.28, 'face', .02, 3)).toBe('The blow sets the tip down onto the face.');
+    expect(say(.15, 'horn', .008, 20)).toBe('The blow sets the bar down onto the horn.');
+    expect(say(.03, 'step', .008, 20)).toBe('The blow sets the tang end down onto the step.');
+    expect(say(.15, 'nearEdge', .008, 20)).toBe('The blow sets the bar down onto the face.');
+    // The whole blow went into the bend and the bar is not down yet.
+    expect(say(.28, 'face', .009, 90)).toBe('The blow bends the tip down toward the face — not there yet.');
+    expect(say(.28, 'face', .0008, 90)).toBe('Too cold and too stout to bend — the blow only springs it.');
+    // A dent driven back a millimetre is every other blow of a draw-out: not worth a word.
+    expect(say(.28, 'face', .0015, 2)).toBeUndefined();
+    // No set-down, no remark; and never without the lower die.
+    expect(setDownRemark(blow(.28, 'face'), { strain: new Float32Array(N), peakStrain: .1, cold: false, tempAtHitK: 1300 }, 10, .3)).toBeNull();
+    expect(setDownRemark({ atM: .28, rollRad: 0, energyJ: 90, hammer: 'face' }, result(.02, 3), 10, .3)).toBeNull();
+  });
+
+  it('each keeps its own cooldown, like the other keyed remarks', () => {
+    expect(setDownRemark({ atM: .28, rollRad: 0, energyJ: 90, hammer: 'face', rest: rest(0, .01) },
+      { strain: new Float32Array(N), peakStrain: 0, cold: false, tempAtHitK: 1300, setDownM: .02, bendJ: 3 }, 10, .3))
+      .toMatchObject({ key: 'setdown', everyS: 12 });
+    expect(setDownRemark({ atM: .28, rollRad: 0, energyJ: 90, hammer: 'face', rest: rest(0, .01) },
+      { strain: new Float32Array(N), peakStrain: 0, cold: true, tempAtHitK: 300, setDownM: .0002, bendJ: 90 }, 10, .3))
+      .toMatchObject({ key: 'stout', everyS: 8 });
+    // "Not there yet" and the landing that follows it a blow later do not share a cooldown.
+    expect(setDownRemark({ atM: .28, rollRad: 0, energyJ: 90, hammer: 'face', rest: rest(0, .02) },
+      { strain: new Float32Array(N), peakStrain: 0, cold: false, tempAtHitK: 1000, setDownM: .008, bendJ: 90 }, 10, .3))
+      .toMatchObject({ key: 'setdown-part', everyS: 6 });
   });
 });

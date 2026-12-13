@@ -6,6 +6,7 @@ import type { StrikeInput, StrikeResult } from '../../contracts/billet';
 import type { SimClient } from '../simClient';
 import type { StationEffect, StationId } from '../../contracts/station';
 import { forge } from '../../forge';
+import { setDownRemark, stationAt } from '../../game/stations/anvil';
 import type { WorkpieceStore } from '../workpiece';
 import type { StationController, StationFrame } from './station';
 
@@ -71,6 +72,10 @@ export function createEffects(
       case 'strike': {
         const snapshot = sim.latest();
         if (!snapshot) return null;
+        // Where the blow lands, read before it moves the metal.
+        const { shape } = store.piece();
+        const station = stationAt(shape, effect.blow.atM);
+        const lengthM = forge.lengthM(shape);
         const result = store.strike(snapshot, effect.blow);
         // Burnt steel falls apart under the blow; the worker gets the crumbled geometry with the strike.
         if (ports.realDamage?.() && store.crumble(snapshot.burn, result.strain)) {
@@ -79,6 +84,9 @@ export function createEffects(
         sim.send({ type: 'strike', strain: result.strain, energyJ: effect.blow.energyJ, geometry: forge.summarize(store.piece().shape) });
         ports.landed(effect.blow, effect.energy01, result);
         if (result.cold) remark('A dead clink. Too cold to move — back to the coals.', 'cold', 8);
+        // Playtest S1: the blow bent the bar down onto the anvil, or could not. Said last, so it is what shows.
+        const setDown = setDownRemark(effect.blow, result, station, lengthM);
+        if (setDown) remark(setDown.text, setDown.key, setDown.everyS);
         return null;
       }
       case 'remove':

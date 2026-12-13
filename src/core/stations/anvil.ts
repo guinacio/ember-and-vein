@@ -19,7 +19,7 @@ import { sectionCentre, sectionScale } from '../../forge/shape';
 import type { BilletShape } from '../../contracts/billet';
 import {
   boundaryAt, newContact, newRolledSection, patchAcross, pointOnBar, rollStation, solveContact,
-  strikeSupport, supportKind, type StrikeSupport, surfaceAcross, surfaceUnder, type RolledSection,
+  strikeSupport, supportKind, type StrikeSupport, surfaceAcross, surfaceUnder, touchSpan, type RolledSection,
 } from '../../game/contact';
 import { fromHeld } from '../../game/grip';
 import { FACE_HALF_WIDTH_M, newHammer, swingAngle } from '../../game/hammering';
@@ -92,7 +92,7 @@ export function supportLabel(kind: string, clearanceM: number, support: StrikeSu
   if (support === 'touching') return `On the ${name}`;
   const mm = Math.round(clearanceM * 1000);
   if (support === 'bridged') return `Bridging ${mm} mm over the ${name}`;
-  if (support === 'overhung') return `Hanging ${mm} mm over the ${name}`;
+  if (support === 'overhung' || support === 'hung') return `Hanging ${mm} mm over the ${name}`;
   return `Lifted ${mm} mm off the ${name}`;
 }
 
@@ -103,7 +103,11 @@ function fromHeldMid(piece: Readonly<Workpiece>, n: number): number {
   return fromHeld(piece.grip, forge.lengthM(piece.shape), s + piece.shape.ds[n]! / 2);
 }
 
-export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): StationController & { probe(): BarProbe | null } {
+export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): StationController & {
+  probe(): BarProbe | null;
+  /** Playtest F6: the span of the bar touching the anvil as `pose` last rested it (fractions from the tang), or null. */
+  restSpan(): { from01: number; to01: number } | null;
+} {
   // `reset(piece)` runs before the first frame and sizes the hammer's aim to the bar.
   let state: Omit<AnvilState, 'hands'> = newAnvil(newHammer(0), hands.state);
   let plan: CutPlan | null = null;
@@ -425,6 +429,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       contact: solvedFor ? debugContact(solvedFor) : null,
       sighting: state.sighting,
     }),
+    restSpan: () => (solvedFor ? touchSpan(solvedFor.shape, contact) : null),
     probe(): BarProbe | null {
       if (!solvedFor) return null;
       const piece = solvedFor;

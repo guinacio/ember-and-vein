@@ -11,7 +11,7 @@
  * `core/billetRig.ts` builds the same transform, and a test checks the two agree.
  */
 import type { AnvilGeometry } from '../contracts/anvil';
-import type { BilletShape } from '../contracts/billet';
+import type { BilletShape, StrikeRest } from '../contracts/billet';
 import { BILLET } from '../contracts/constants';
 import { SUPPORT_KINDS, type BarContact, type BarPose, type SupportKind } from '../contracts/handling';
 import type { Grip } from '../contracts/workpiece';
@@ -21,31 +21,45 @@ const R = BILLET.radial;
 
 /** A station touches when it is within this of the surface (m). */
 export const CONTACT_TOL_M = 0.0005;
-/** A blow deforms the bar only where it is this close to its support (m)... */
+/** A blow strikes the bar as lying on its support where it is this close to it (m)... */
 export const STRIKE_CONTACT_M = 0.001;
 /**
  * ...or where it is carried across a hollow no deeper than this (m): a hot bar dented on its underside is driven
- * back down and still forged, as before M1. M2 replaces this with the bar shifting down over its span.
+ * back down and still forged, as before M1. It is also how deep a blow reaches (`forge/tuning.ts` SUPPORT.reachM).
  */
 export const BRIDGE_GAP_M = 0.01;
 /**
- * How far from the blow the bar may rest and still carry it across such a hollow (m), on each side. About a face
- * width (38 mm): the hammer's own face spans from support to support, so the blow drives the section down rather
- * than bending the bar. Farther than that, a full blow over a centimetre of air bends a hot bar, which is M3.
+ * How far from the blow the bar may rest and still carry it across such a hollow (m). About a face width (38 mm):
+ * the hammer's own face spans from the blow to the rest. Farther than that the blow bends the bar down (S1).
  */
 export const BRIDGE_SPAN_M = 0.04;
 
 /**
- * How a blow at station `at` is carried:
+ * How a blow at station `at` is carried (M1, and the playtest fix S1 in docs/15).
+ *
+ * The hammer's face reaches the rest, so the blow forges (the forge sets such a station down first only when that
+ * is cheap, or when it hangs too deep for its thickness to be forged there: `forge/bend.ts`):
  * - `touching`: the section rests on the anvil;
  * - `bridged`: across a shallow hollow, resting close by on both sides;
  * - `overhung`: past the last rest toward the free end, hovering a little (a dent turned down), close to the
  *   rest and not lifted by the tilt;
- * - `spanning`: a shallow gap, but the rests are too far away to carry the blow;
- * - `lifted`: off the anvil (a deeper gap, nothing under this station, held up by the tongs or the tilt);
+ * - `hung`: the mirror of `overhung`. Short of the only rest, which is toward the free end: hovering a little,
+ *   close to that rest and not lifted by the tilt (edge-up, beside the widest point of a tongue).
+ *
+ * The blow first bends the bar down onto the anvil (the set-down, `forge/bend.ts`), then forges with what is left:
+ * - `spanning`: between two rests too far apart, or over a hollow too deep, to be bridged (three-point);
+ * - `proud`: past the last rest toward the free end, too far from it or too high to be overhung (a cantilever:
+ *   a tip flattened on one face and turned over).
+ *
+ * The blow moves no metal:
+ * - `lifted`: the tongs hold this part up. It rests only toward the free end, too far or too high to be `hung`,
+ *   or it is the tongs' tilt that lifts it;
+ * - `tilted`: past the last rest, with the free end tilted up off the anvil;
+ * - `air`: nothing under this station (past an edge, off the horn's tip). Bending round an edge is M3;
  * - `none`: nothing under the whole bar.
  */
-export type StrikeSupport = 'touching' | 'bridged' | 'overhung' | 'spanning' | 'lifted' | 'none';
+export type StrikeSupport =
+  | 'touching' | 'bridged' | 'overhung' | 'hung' | 'spanning' | 'proud' | 'lifted' | 'tilted' | 'air' | 'none';
 
 const mids = new Float64Array(N);
 
@@ -60,8 +74,9 @@ export function strikeSupport(
   // The gap first: a bar resting on nothing but this station is still resting.
   if (gap <= STRIKE_CONTACT_M) return 'touching';
   if (contact.floating) return 'none';
-  // Nothing under this station (past an edge, off the horn's tip) is lifted too.
-  if (!(gap <= BRIDGE_GAP_M)) return 'lifted';
+  // Only a finite gap can be closed: there is nothing to set the bar down onto.
+  if (!Number.isFinite(gap)) return 'air';
+  const shallow = gap <= BRIDGE_GAP_M;
   slabSpans(shape, grip, near, far);
   for (let i = 0; i < N; i++) mids[i] = (near[i]! + far[i]!) / 2;
   // Nearest rest toward the tongs, and toward the free end (metres along the bar).
@@ -73,17 +88,56 @@ export function strikeSupport(
     else if (d > 0) free = Math.min(free, d);
   }
   if (held === Infinity && free === Infinity) return 'lifted';
-  if (free < Infinity && held < Infinity) return held <= BRIDGE_SPAN_M && free <= BRIDGE_SPAN_M ? 'bridged' : 'spanning';
-  // Resting only toward the free end: the tongs hold this part up.
-  if (held === Infinity) return 'lifted';
+  if (free < Infinity && held < Infinity) {
+    return shallow && held <= BRIDGE_SPAN_M && free <= BRIDGE_SPAN_M ? 'bridged' : 'spanning';
+  }
+  const sin = Math.sin(pose.tiltRad);
+  if (held === Infinity) {
+    // Resting only toward the free end: the tongs hold this part up, and no blow bends the bar against a hand.
+    // Close beside the rest the hammer's face bears on it all the same, unless the tong end is tilted up.
+    return shallow && free <= BRIDGE_SPAN_M && !(free * sin > STRIKE_CONTACT_M) ? 'hung' : 'lifted';
+  }
   // Resting only toward the tongs. Tilted free end up, the tilt alone lifts it this far.
-  if (-held * Math.sin(pose.tiltRad) > STRIKE_CONTACT_M) return 'lifted';
-  return held <= BRIDGE_SPAN_M ? 'overhung' : 'spanning';
+  if (-held * sin > STRIKE_CONTACT_M) return 'tilted';
+  return shallow && held <= BRIDGE_SPAN_M ? 'overhung' : 'proud';
 }
 
-/** True where a blow moves metal. */
+/** True where a blow reaches the metal: it forges it, or first sets the bar down onto the anvil and then forges. */
 export const strikeMovesMetal = (support: StrikeSupport): boolean =>
-  support === 'touching' || support === 'bridged' || support === 'overhung';
+  !(support === 'lifted' || support === 'tilted' || support === 'air' || support === 'none');
+
+/**
+ * The lower die for a blow (`StrikeInput.rest`): what the bar rests on, copied from the contact. The solver
+ * reuses its buffers and the forge may keep what it is given, hence the copies.
+ */
+export const strikeRest = (contact: Readonly<BarContact>, grip: Readonly<Grip>): StrikeRest => ({
+  held: grip.end,
+  clearanceM: contact.clearanceM.slice(),
+  contact01: contact.contact01.slice(),
+  support: contact.support.slice(),
+});
+
+/**
+ * Playtest F6: the span of the bar that touches the anvil, as fractions of its length from the tang: the hull of
+ * the touching stations, whole stations, so it changes only when a station lands or lifts. Null when nothing
+ * touches. The anvil draws heat only here.
+ */
+export function touchSpan(shape: Readonly<BilletShape>, contact: Readonly<BarContact>): { from01: number; to01: number } | null {
+  let first = -1, last = -1;
+  for (let i = 0; i < N; i++) {
+    if (!(contact.contact01[i]! > 0)) continue;
+    if (first < 0) first = i;
+    last = i;
+  }
+  if (first < 0) return null;
+  let length = 0, fromM = 0, toM = 0;
+  for (let i = 0; i < N; i++) {
+    if (i === first) fromM = length;
+    length += shape.ds[i]!;
+    if (i === last) toM = length;
+  }
+  return { from01: fromM / length, to01: toM / length };
+}
 
 const KIND: Record<SupportKind, number> = Object.fromEntries(SUPPORT_KINDS.map((k, i) => [k, i])) as Record<SupportKind, number>;
 export const supportKind = (index: number): SupportKind => SUPPORT_KINDS[index] ?? 'none';
