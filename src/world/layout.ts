@@ -65,6 +65,15 @@ export const ANVIL_GEOMETRY: AnvilGeometry = (() => {
 
 export const TUB = { x: 0.38, z: -1.78, radius: 0.31, height: 0.6, waterY: 0.52 } as const;
 
+/** Temper plate: ~25 mm wrought iron lying on the hearth capstone (baseY = HEARTH.topY). */
+export const PLATE = { minX: -0.62, maxX: -0.34, minZ: -1.86, maxZ: -1.56, baseY: HEARTH.topY, thickness: 0.025 } as const;
+
+/** Magnet: hangs on a chain from an iron arm on a floor post just in front of the hearth's right corner. */
+export const MAGNET = { x: -0.12, z: -1.2, postZ: -1.4, armY: 1.55, chainLen: 0.3 } as const;
+
+/** Oil quench pot (x nudged from 0.90 to 0.92 so its collider clears the tub's). */
+export const OIL_POT = { x: 0.92, z: -1.6, radius: 0.17, height: 0.45, surfaceY: 0.4 } as const;
+
 export const RACK = { minX: 1.05, maxX: 1.85, minZ: -2.38, maxZ: -1.94, topY: 0.87 } as const;
 
 export const DOOR = { minX: 0.85, maxX: 1.95, topY: 2.05 } as const;
@@ -80,6 +89,10 @@ export const BAR_POSES = {
   hearth: { tang: [-1.0, 0.846, -1.6], dir: [0, -Math.sin((4 * Math.PI) / 180), -Math.cos((4 * Math.PI) / 180)] },
   anvil: { tang: [-0.5 - 0.235, WORLD.anvilFaceHeightM, -0.5], dir: [1, 0, 0] },
   tub: { tang: [0.38, 0.595, -1.78 + 0.13], dir: [0, -Math.sin((65 * Math.PI) / 180), -Math.cos((65 * Math.PI) / 180)] },
+  /** Like the tub: tang just above the rim inside it, bar plunged ~65 deg tip-first; the oil surface is at 0.40. */
+  oil: { tang: [OIL_POT.x, 0.485, OIL_POT.z + 0.13], dir: [0, -Math.sin((65 * Math.PI) / 180), -Math.cos((65 * Math.PI) / 180)] },
+  /** On the plate top, bar lying flat along -Z, tang overhanging the hearth edge toward the smith. */
+  plate: { tang: [(PLATE.minX + PLATE.maxX) / 2, PLATE.baseY + PLATE.thickness, PLATE.maxZ + 0.06], dir: [0, 0, -1] },
 } as const;
 
 export const SPAWN ={ x: 1.4, z: 1.55, yaw: 0.62 } as const;

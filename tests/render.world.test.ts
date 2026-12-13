@@ -193,7 +193,7 @@ describe('smithy layout', () => {
   });
 
   it('exposes one proxy per interactable', () => {
-    expect(world.interactables.map((i) => i.id).sort()).toEqual(['anvil', 'bellows', 'hearth', 'rack', 'tub']);
+    expect(world.interactables.map((i) => i.id).sort()).toEqual(['anvil', 'bellows', 'hearth', 'magnet', 'oil', 'plate', 'rack', 'tub']);
   });
 
   it('frames the anvil camera above and in front of the work, looking down', () => {
