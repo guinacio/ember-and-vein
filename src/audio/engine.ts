@@ -1,5 +1,6 @@
 /** The AudioApi implementation. The context factory is a parameter so that tests can fake it. */
 import type { AudioApi } from '../contracts/presentation';
+import { createBenchSound } from './bench';
 import { createShotPool, createStage, type AudioContextLike } from './graph';
 import { createHearthSound } from './hearth';
 import { playFlint, playStrike } from './impacts';
@@ -29,6 +30,7 @@ function buildRig(ctx: AudioContextLike, random: () => number) {
     impacts,
     setHearth: createHearthSound(stage, grains),
     setQuench: createQuenchSound(stage, grains),
+    setBench: createBenchSound(stage, grains),
   };
 }
 
@@ -68,6 +70,9 @@ export function createAudioWith({ createContext, page, random = Math.random }: A
     },
     setQuench(boil01) {
       rig?.setQuench(boil01);
+    },
+    setBench(state) {
+      rig?.setBench(state);
     },
   };
 }

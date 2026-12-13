@@ -180,9 +180,6 @@ export function buildDressing(batch: StaticBatch, rng: Rng): void {
   for (const z of [bench.z0 + 0.08, bench.z1 - 0.08])
     for (const x of [wx - bench.depth + 0.07, wx - 0.07]) timber(batch, 'oak', v3(x, 0, z), v3(x, bench.top - 0.07, z), 0.07, 0.07, { tint: 0x7a6858 });
   timber(batch, 'oak', v3(wx - 0.25, 0.2, bench.z0 + 0.08), v3(wx - 0.25, 0.2, bench.z1 - 0.08), 0.05, 0.06);
-  // Leg vise post and screw.
-  timber(batch, 'oak', v3(wx - bench.depth - 0.03, 0, bench.z1 - 0.3), v3(wx - bench.depth - 0.03, bench.top + 0.06, bench.z1 - 0.3), 0.08, 0.06);
-  batch.add('iron', new CylinderGeometry(0.012, 0.012, 0.3, 8).rotateZ(Math.PI / 2), trs(wx - bench.depth - 0.02, bench.top - 0.08, bench.z1 - 0.3), { tint: 0x898582 });
   // Things on the bench.
   batch.add('hearthStone', bevelBox(0.22, 0.05, 0.07, 0.012), trs(wx - 0.3, bench.top + 0.025, bench.z0 + 0.3, 0, 0.3, 0), { tint: 0xb0a090 });
   cooper(batch, rng, v3(wx - 0.22, bench.top, -0.25), { radius: 0.13, height: 0.24, staves: 12, hoops: [0.05, 0.19] });

@@ -17,9 +17,12 @@ import {
 } from 'three';
 import type { BilletMeshBuffers } from '../contracts/billet';
 import type { BilletView, CreateBilletView } from '../contracts/world';
-import { TEMP_K } from '../contracts/constants';
+import { BILLET, TEMP_K } from '../contracts/constants';
 import { blackbodyGlsl, createBlackbodyLUT } from './blackbody';
 import { bumpGlsl, noiseGlsl } from './glsl';
+
+/** `BilletMeshBuffers.vertexEdge` value of an end-cap vertex. */
+const CAP_EDGE = 255;
 
 /** Scales the blackbody curve; 1 keeps its calibration, so bare steel shows its true heat colour. */
 const EMISSIVE_GAIN = 1;
@@ -52,7 +55,9 @@ attribute float aScale;
 attribute float aDamage;
 attribute float aCut;
 attribute float aFresh;
+attribute float aFinish;
 varying float vFresh;
+varying float vFinish;
 varying float vCut;
 varying float vTempK;
 varying float vScale;
@@ -65,6 +70,7 @@ varying vec3 vBilletPos;`,
 vTempK = aTempK;
 vCut = aCut;
 vFresh = aFresh;
+vFinish = aFinish;
 vScale = aScale;
 vDamage = aDamage;
 vBilletPos = position;`,
@@ -77,6 +83,7 @@ uniform sampler2D uBlackbodyLUT;
 uniform float uTime;
 uniform float uEmissiveGain;
 varying float vFresh;
+varying float vFinish;
 varying float vCut;
 varying float vTempK;
 varying float vScale;
@@ -105,25 +112,47 @@ float grain = ev_vnoise(vBilletPos * 900.0);
 vec3 bareSteel = vec3(0.085, 0.092, 0.105) * mix(0.85, 1.1, flake);
 vec3 scaleCol = vec3(0.022, 0.022, 0.026) * mix(0.7, 1.3, cellA.z);
 diffuseColor.rgb = mix(bareSteel, scaleCol, scaleCover);
-// Only player-cut faces expose fresh metal.
+// Bare metal: player-cut faces (vFresh) and filed/ground/polished faces (vFinish) expose steel.
+// vFinish is the stored finish level per face (0 scale, 1 forged, 2 filed, 3 ground, 4 polished; -1 on end caps).
+// evBright (0..1) is the brightness of the bare finish BEFORE the heat fade: the cut satin on cut faces, or
+// (finish - 1) / 3 on side faces. Other tracks (M5 temper colours) can gate on evBright / vFinish.
+bool evCap = vFinish < -0.5;
+float evBright = evCap ? vFresh : max(vFresh, clamp(vFinish - 1.0, 0.0, 3.0) / 3.0);
+// Finish level used for the look; level 1 (forged, caps, cut faces) is exactly the old satin look.
+float evF = evCap ? 1.0 : clamp(vFinish, 1.0, 4.0);
+float fl = clamp(evF - 1.0, 0.0, 1.0);  // toward filed
+float gl = clamp(evF - 2.0, 0.0, 1.0);  // toward ground
+float pl = clamp(evF - 3.0, 0.0, 1.0);  // toward polished
 float brushing = ev_vnoise(vBilletPos * vec3(29.,1540.,1540.));
-vec3 satin = vec3(.46,.51,.57) * (.78 + .13*flake + .22*brushing);
-float exposed = vFresh * (1. - smoothstep(600.,950.,vTempK));
+// Filed: cross-hatch, marks at about +-30 degrees to the bar axis (long along the mark, fine across it).
+float hw = vBilletPos.y + vBilletPos.z * 1.3;
+vec2 hA = vec2(dot(vec2(vBilletPos.x, hw), vec2(.866, .5)), dot(vec2(vBilletPos.x, hw), vec2(-.5, .866)));
+vec2 hB = vec2(dot(vec2(vBilletPos.x, hw), vec2(.866, -.5)), dot(vec2(vBilletPos.x, hw), vec2(.5, .866)));
+float hatch = .5 * (ev_vnoise(vec3(hA.x * 70., hA.y * 1300., 3.)) + ev_vnoise(vec3(hB.x * 70., hB.y * 1300., 7.)));
+// Ground: fine straight scratches across the bar (they vary quickly along its length).
+float scratch = ev_vnoise(vec3(vBilletPos.x * 1900., hw * 45., 5.));
+float brushF = mix(mix(mix(brushing, hatch, fl), scratch, gl), .5, pl);
+float brushAmp = mix(mix(.22, .3, fl), .05, pl);
+float finLum = mix(mix(mix(1., .85, fl), 1.15, gl), 1.6, pl);
+vec3 satin = vec3(.46,.51,.57) * (.78 + .13*flake + brushAmp*brushF) * finLum;
+float exposed = max(vFresh, fl) * (1. - smoothstep(600.,950.,vTempK));
 diffuseColor.rgb = mix(diffuseColor.rgb, satin, exposed);
 diffuseColor.rgb *= 1.0 - 0.85 * fissure;
 diffuseColor.rgb *= 1.0 - 0.35 * vDamage * grain;
-float evHeight = mix(scaleCover * 0.6 + flake * 0.15, .025*brushing + .035*flake, exposed) - fissure;`,
+float finBump = mix(mix(mix(1., 1.3, fl), 1., gl), .04, pl);
+float evHeight = mix(scaleCover * 0.6 + flake * 0.15, (.025*brushF+.035*flake) * finBump, exposed) - fissure;`,
       )
-      .replace(
+  .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 roughnessFactor = mix(0.54 + grain * 0.13, 0.78, scaleCover) + 0.15 * fissure + 0.1 * vDamage;
-roughnessFactor = mix(roughnessFactor, .32+.10*grain, exposed);`,
+float finRough = mix(mix(mix(.32+.10*grain, .45+.06*grain, fl), .28, gl), .08, pl);
+roughnessFactor = mix(roughnessFactor, finRough, exposed);`,
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-metalnessFactor = mix(mix(0.86, 0.2, scaleCover), .64, exposed) * (1.0 - 0.5 * fissure);`,
+metalnessFactor = mix(mix(0.86, 0.2, scaleCover), mix(mix(mix(.64, .75, fl), .85, gl), 1., pl), exposed) * (1.0 - 0.5 * fissure);`,
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -155,7 +184,7 @@ normal = ev_bump(-vViewPosition, normal, evHeight, 0.0004);`,
       outgoingLight += vec3(1.,.63,.18)*(1.-smoothstep(.0,edge*1.25,abs(vCut)));
       #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => 'ev-billet-v2';
+  material.customProgramCacheKey = () => 'ev-billet-v3';
   return { material, uniforms };
 }
 
@@ -176,6 +205,12 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
   geometry.setAttribute('aCut', cut);
   const fresh = new BufferAttribute(buffers.fresh, 1).setUsage(DynamicDrawUsage);
   geometry.setAttribute('aFresh', fresh);
+  // Surface finish per vertex: 0 (scale) on the sides until set, -1 on the end caps (they keep the cut-satin look).
+  const finishAttr = new BufferAttribute(new Float32Array(vertexCount), 1).setUsage(DynamicDrawUsage);
+  const finishArr = finishAttr.array as Float32Array;
+  const vertexEdge = buffers.vertexEdge;
+  for (let i = 0; i < vertexCount; i++) finishArr[i] = vertexEdge[i] === CAP_EDGE ? -1 : 0;
+  geometry.setAttribute('aFinish', finishAttr);
   geometry.setIndex(new BufferAttribute(buffers.indices, 1));
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
@@ -225,6 +260,13 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
       temp.needsUpdate = true;
       scale.needsUpdate = true;
       damage.needsUpdate = true;
+    },
+    setFinish(finish) {
+      for (let i = 0; i < vertexCount; i++) {
+        const e = vertexEdge[i]!;
+        if (e !== CAP_EDGE) finishArr[i] = finish[station[i]! * BILLET.radial + e] ?? 0;
+      }
+      finishAttr.needsUpdate = true;
     },
   };
 };
