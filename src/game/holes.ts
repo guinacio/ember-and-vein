@@ -4,6 +4,7 @@
  */
 import type { BilletShape } from '../contracts/billet';
 import { BILLET } from '../contracts/constants';
+import type { HoleView } from '../contracts/world';
 import { MAX_HOLES, type Hole } from '../contracts/workpiece';
 
 const N = BILLET.stations;
@@ -87,9 +88,10 @@ export function holeBlocked(shape: BilletShape, hole: Hole): string | null {
 }
 
 /**
- * Holes after a `remove`. A hole keeps its place in the material: its distance along the old slab is carried to
- * the new slab that holds that material (a slab whose start was cut away keeps its far part), and its offset
- * across moves against the centroid's shift. A hole whose material is gone is dropped.
+ * Holes after a `remove`. A hole keeps its place in the material: its distance along its old slab is carried to the
+ * new slab that holds that material (slabs split by a trim share it out), so its distance from the tang end follows
+ * any material cut from the tang end. Its offset across moves against the centroid's shift. A hole is dropped when
+ * its slab is gone or a cut passed through it (the slab came back shorter).
  */
 export function remapHoles(holes: readonly Hole[], before: BilletShape, after: BilletShape, source: Uint8Array): Hole[] {
   const out: Hole[] = [];
@@ -101,10 +103,8 @@ export function remapHoles(holes: readonly Hole[], before: BilletShape, after: B
     const oldDs = before.ds[s]!;
     let kept = 0;
     for (const i of children) kept += after.ds[i]!;
-    // Only an end slab of the kept part can be shortened. If it is the first, its tang side was cut away.
-    const cutAway = kept < oldDs - 1e-9 && children[0] === 0 && s !== 0 ? oldDs - kept : 0;
-    const local = hole.along01 * oldDs - cutAway;
-    if (local < -1e-9 || local > kept + 1e-9) continue;
+    if (kept < oldDs * (1 - 1e-6)) continue;
+    const local = hole.along01 * kept;
     let start = 0;
     let station = children.at(-1)!, along01 = 1;
     for (const i of children) {
@@ -122,6 +122,41 @@ export function remapHoles(holes: readonly Hole[], before: BilletShape, after: B
     out.push({ ...hole, station, along01, acrossM: hole.acrossM - (du * au + dv * av) });
   }
   return out;
+}
+
+/** What the brace does at a work point: deepen hole `index`, start `start`, or refuse with a reason. */
+export type DrillPlan = { index: number } | { start: Hole } | { blocked: string };
+
+/**
+ * The brace at `atM`, drilling along `axisRad` (from the entry face inward) with a bit of `diameterM`: continue a
+ * hole the bit is already in, or start one where the wall rule allows, up to `MAX_HOLES`.
+ */
+export function planDrill(shape: BilletShape, holes: readonly Hole[], atM: number, axisRad: number, diameterM: number): DrillPlan {
+  const axis = normalAngle(axisRad);
+  const index = holes.findIndex((hole) => Math.abs(holeAtM(shape, hole) - atM) < hole.diameterM / 2
+    && Math.abs(normalAngle(hole.axisRad - axis + Math.PI) - Math.PI) < 0.05);
+  if (index >= 0) return isThrough(shape, holes[index]!) ? { blocked: 'That hole is through.' } : { index };
+  if (holes.length >= MAX_HOLES) return { blocked: `No room for more than ${MAX_HOLES} holes.` };
+  const { station, along01 } = locate(shape, atM);
+  const start: Hole = { station, along01, axisRad: axis, acrossM: 0, diameterM, depthM: 0 };
+  const blocked = holeBlocked(shape, start);
+  return blocked ? { blocked } : { start };
+}
+
+/** A hole as the billet shader draws it (contracts/world.ts `HoleView`), in billet-local mesh space. */
+export function holeView(shape: BilletShape, hole: Hole): HoleView {
+  const du = Math.cos(hole.axisRad), dv = Math.sin(hole.axisRad);
+  const [au, av] = acrossOf(hole.axisRad);
+  const i = hole.station;
+  // A point on the axis, in the bar frame, then back along the axis to where it enters the outline.
+  const cu = shape.offset[2 * i]! + hole.acrossM * au, cv = shape.offset[2 * i + 1]! + hole.acrossM * av;
+  let back = 0;
+  for (let j = 0; j < R; j++) {
+    const k = (i * R + j) * 2;
+    back = Math.max(back, -((shape.section[k]! + shape.offset[2 * i]! - cu) * du + (shape.section[k + 1]! + shape.offset[2 * i + 1]! - cv) * dv));
+  }
+  const eu = cu - du * back, ev = cv - dv * back;
+  return { entry: [holeAtM(shape, hole), ev, eu], axis: [0, dv, du], radiusM: hole.diameterM / 2, depthM: hole.depthM };
 }
 
 type Obj = Record<string, unknown>;

@@ -7,14 +7,19 @@
  * iron, and draws damage as dark fissures with a burnt sparkle when white hot.
  */
 import {
+  BackSide,
   BufferAttribute,
   BufferGeometry,
   Color,
+  CylinderGeometry,
   DynamicDrawUsage,
   Mesh,
   MeshStandardMaterial,
+  Vector3,
+  Vector4,
   type IUniform,
 } from 'three';
+import { MAX_HOLES } from '../contracts/workpiece';
 import type { BilletMeshBuffers } from '../contracts/billet';
 import type { BilletView, CreateBilletView } from '../contracts/world';
 import { BILLET, TEMP_K } from '../contracts/constants';
@@ -31,6 +36,10 @@ export interface BilletUniforms {
   uBlackbodyLUT: IUniform;
   uTime: IUniform<number>;
   uEmissiveGain: IUniform<number>;
+  /** M6: holes, billet-local. Entry xyz + radius; axis xyz + depth; how many are live. */
+  uHoleEntry: IUniform<Vector4[]>;
+  uHoleAxis: IUniform<Vector4[]>;
+  uHoleCount: IUniform<number>;
 }
 
 export function createBilletMaterial(): { material: MeshStandardMaterial; uniforms: BilletUniforms } {
@@ -43,6 +52,9 @@ export function createBilletMaterial(): { material: MeshStandardMaterial; unifor
     uBlackbodyLUT: { value: createBlackbodyLUT() },
     uTime: { value: 0 },
     uEmissiveGain: { value: EMISSIVE_GAIN },
+    uHoleEntry: { value: Array.from({ length: MAX_HOLES }, () => new Vector4()) },
+    uHoleAxis: { value: Array.from({ length: MAX_HOLES }, () => new Vector4()) },
+    uHoleCount: { value: 0 },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -82,6 +94,9 @@ vBilletPos = position;`,
 uniform sampler2D uBlackbodyLUT;
 uniform float uTime;
 uniform float uEmissiveGain;
+uniform vec4 uHoleEntry[${MAX_HOLES}];
+uniform vec4 uHoleAxis[${MAX_HOLES}];
+uniform int uHoleCount;
 varying float vFresh;
 varying float vFinish;
 varying float vCut;
@@ -92,6 +107,18 @@ varying vec3 vBilletPos;
 ${blackbodyGlsl}
 ${noiseGlsl}
 ${bumpGlsl}`,
+      )
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+// M6: drilled holes are cut out of the surface; a bore tube (a child mesh) lines them.
+for (int h = 0; h < ${MAX_HOLES}; h++) {
+  if (h >= uHoleCount) break;
+  vec3 hd = vBilletPos - uHoleEntry[h].xyz;
+  float ht = dot(hd, uHoleAxis[h].xyz);
+  vec3 hp = hd - uHoleAxis[h].xyz * ht;
+  if (ht > -0.0008 && ht < uHoleAxis[h].w + 0.0002 && dot(hp, hp) < uHoleEntry[h].w * uHoleEntry[h].w) discard;
+}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -184,7 +211,7 @@ normal = ev_bump(-vViewPosition, normal, evHeight, 0.0004);`,
       outgoingLight += vec3(1.,.63,.18)*(1.-smoothstep(.0,edge*1.25,abs(vCut)));
       #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => 'ev-billet-v3';
+  material.customProgramCacheKey = () => 'ev-billet-v4';
   return { material, uniforms };
 }
 
@@ -224,6 +251,19 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
     uniforms.uTime.value = performance.now() / 1000;
   };
 
+  // Bore tubes, one per possible hole: the inside wall seen through the hole.
+  const boreGeometry = new CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, 0.5, 0);
+  const boreMaterial = new MeshStandardMaterial({ color: new Color(0.05, 0.05, 0.055), roughness: 0.55, metalness: 0.7, side: BackSide });
+  const bores = Array.from({ length: MAX_HOLES }, (_, h) => {
+    const bore = new Mesh(boreGeometry, boreMaterial);
+    bore.name = `billet:bore${h}`;
+    bore.visible = false;
+    mesh.add(bore);
+    return bore;
+  });
+  const UP = new Vector3(0, 1, 0);
+  const axisVec = new Vector3();
+
   const station = buffers.vertexStation;
   const tempArr = temp.array as Float32Array;
   const scaleArr = scale.array as Float32Array;
@@ -260,6 +300,20 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
       temp.needsUpdate = true;
       scale.needsUpdate = true;
       damage.needsUpdate = true;
+    },
+    setHoles(holes) {
+      const live = holes.slice(0, MAX_HOLES);
+      uniforms.uHoleCount.value = live.length;
+      bores.forEach((bore, h) => {
+        const hole = live[h];
+        bore.visible = !!hole && hole.depthM > 0;
+        if (!hole) return;
+        uniforms.uHoleEntry.value[h]!.set(...hole.entry, hole.radiusM);
+        uniforms.uHoleAxis.value[h]!.set(...hole.axis, hole.depthM);
+        bore.position.set(...hole.entry);
+        bore.quaternion.setFromUnitVectors(UP, axisVec.set(...hole.axis).normalize());
+        bore.scale.set(hole.radiusM, Math.max(1e-5, hole.depthM), hole.radiusM);
+      });
     },
     setFinish(finish) {
       for (let i = 0; i < vertexCount; i++) {

@@ -93,6 +93,17 @@ export interface SmithyWorld {
   burstSparks(at: THREE.Vector3, count: number, tempK: number): void;
 }
 
+/** M6: a hole as the billet shader sees it, in billet-local mesh space (x along the bar, y = v, z = u). */
+export interface HoleView {
+  /** Where the axis enters the surface. */
+  entry: readonly [number, number, number];
+  /** Unit drilling direction, from the entry inward. */
+  axis: readonly [number, number, number];
+  radiusM: number;
+  /** Drilled depth from the entry (m). */
+  depthM: number;
+}
+
 export interface BilletView {
   mesh: THREE.Mesh;
   previewCut(planes: Float32Array | null): void;
@@ -102,6 +113,8 @@ export interface BilletView {
   setHeat(surfaceK: Float32Array, scale01: Float32Array, damage01: Float32Array): void;
   /** M6: surface finish per station and outline edge (`SurfaceState.finish`, N * R FinishLevel values). */
   setFinish(finish: Uint8Array): void;
+  /** M6: drilled holes to cut out of the surface and line with a bore; at most `MAX_HOLES`. */
+  setHoles(holes: readonly HoleView[]): void;
 }
 
 export type GraphicsQuality = 'Performance' | 'Balanced' | 'High';

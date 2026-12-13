@@ -6,6 +6,7 @@ import type { SmithyWorld } from '../contracts/world';
 import type { PieceLocation } from '../contracts/workpiece';
 import { forge } from '../forge';
 import { sectionCentre, sectionScale } from '../forge/shape';
+import { holeView } from '../game/holes';
 import { createBilletView } from '../render';
 import type { WorkpieceStore } from './workpiece';
 
@@ -38,11 +39,15 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
     forge.writeMesh(shapeOf(), buffers);
     view.markGeometryChanged();
   };
-  // M6: every face shows its own finish.
-  const showFinish = () => view.setFinish(store.piece().surface.finish);
-  showFinish();
+  // M6: every face shows its own finish, and drilled holes go through.
+  const showSurface = () => {
+    const { shape, surface, holes } = store.piece();
+    view.setFinish(surface.finish);
+    view.setHoles((holes ?? []).map((hole) => holeView(shape, hole)));
+  };
+  showSurface();
   store.subscribe((change) => {
-    if (change === 'shape' || change === 'surface' || change === 'replaced') showFinish();
+    if (change === 'shape' || change === 'surface' || change === 'holes' || change === 'replaced') showSurface();
     if (change === 'shape') changed();
     if (change !== 'replaced') return;
     world.patternTrim.visible = false;

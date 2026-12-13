@@ -4,10 +4,10 @@ import { BILLET } from '../../contracts/constants';
 import type { BenchSound } from '../../contracts/presentation';
 import type { StationEffect } from '../../contracts/station';
 import type { BenchTool, SmithyWorld } from '../../contracts/world';
-import { MAX_HOLES, type Hole, type Workpiece } from '../../contracts/workpiece';
+import type { Hole, Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { extentAlong, sever, stationAt, toolNormal } from '../../forge/bench';
-import { DRILL_BITS_M, holeAtM, holeBlocked, isThrough, locate, normalAngle } from '../../game/holes';
+import { DRILL_BITS_M, normalAngle, planDrill, throughDepthM } from '../../game/holes';
 import { bandOf, newVise, releaseVise, rollOf, stepVise, TOOLS, type ViseIntents, type ViseState, type ViseTool, type ViseWork } from '../../game/stations/vise';
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
@@ -52,23 +52,22 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
     held: input.leftHeld(),
   });
 
-  /** The hole the drill is in at the work point, if any. */
-  const holeAt = (piece: Readonly<Workpiece>, atM: number, axisRad: number): number => (piece.holes ?? []).findIndex((hole) =>
-    Math.abs(holeAtM(piece.shape, hole) - atM) < hole.diameterM / 2 && Math.abs(normalAngle(hole.axisRad - axisRad + Math.PI) - Math.PI) < 0.05);
-
+  /** Drilling direction: into the face that looks up in the jaws. */
   const drillAxis = (s: ViseState) => {
     const [nu, nv] = toolNormal(rollOf(s), 0);
     return normalAngle(Math.atan2(-nv, -nu));
   };
-
+  const drillPlan = (piece: Readonly<Workpiece>, s: ViseState) =>
+    planDrill(piece.shape, piece.holes ?? [], s.aimM, drillAxis(s), DRILL_BITS_M[s.bit]!);
   const drillBlocked = (piece: Readonly<Workpiece>, s: ViseState): string | null => {
     if (s.tool !== 'drill') return null;
-    const axisRad = drillAxis(s);
-    const existing = holeAt(piece, s.aimM, axisRad);
-    if (existing >= 0) return isThrough(piece.shape, piece.holes![existing]!) ? 'That hole is through.' : null;
-    if ((piece.holes?.length ?? 0) >= MAX_HOLES) return `No room for more than ${MAX_HOLES} holes.`;
-    const { station, along01 } = locate(piece.shape, s.aimM);
-    return holeBlocked(piece.shape, { station, along01, axisRad, acrossM: 0, diameterM: DRILL_BITS_M[s.bit]!, depthM: 0 });
+    const plan = drillPlan(piece, s);
+    return 'blocked' in plan ? plan.blocked : null;
+  };
+
+  const drillDepth = (piece: Readonly<Workpiece>) => {
+    const plan = drillPlan(piece, state);
+    return 'index' in plan ? piece.holes![plan.index]!.depthM : 0;
   };
 
   const apply = (frame: StationFrame, work: ViseWork): StationEffect[] => {
@@ -94,20 +93,15 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
       ];
     }
     // Drill: deepen the hole the bit is in, or start one.
-    const axisRad = drillAxis(state);
+    const plan = drillPlan(piece, state);
+    if ('blocked' in plan) return [{ type: 'remark', text: plan.blocked, key: 'drill', everyS: 4 }];
     const holes: Hole[] = (piece.holes ?? []).map((hole) => ({ ...hole }));
-    const at = holeAt(piece, work.atM, axisRad);
-    if (at >= 0) {
-      const hole = holes[at]!;
-      const through = extentAlong(piece.shape, hole.station, Math.cos(axisRad), Math.sin(axisRad));
-      hole.depthM = Math.min(through, hole.depthM + work.depthM);
-      const effects: StationEffect[] = [{ type: 'holes', holes }];
-      if (hole.depthM >= through) effects.push({ type: 'remark', text: `The bit breaks through · ${hole.diameterM * 1000} mm hole.` });
-      return effects;
-    }
-    const { station, along01 } = locate(piece.shape, work.atM);
-    holes.push({ station, along01, axisRad, acrossM: 0, diameterM: work.diameterM, depthM: work.depthM });
-    return [{ type: 'holes', holes }];
+    const hole = 'index' in plan ? holes[plan.index]! : (holes.push({ ...plan.start }), holes.at(-1)!);
+    const through = throughDepthM(piece.shape, hole);
+    hole.depthM = Math.min(through, hole.depthM + work.depthM);
+    const effects: StationEffect[] = [{ type: 'holes', holes }];
+    if (hole.depthM >= through) effects.push({ type: 'remark', text: `The bit breaks through · ${hole.diameterM * 1000} mm hole.` });
+    return effects;
   };
 
   return {
@@ -156,7 +150,7 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
       const [nu, nv] = toolNormal(shownRoll, tilt);
       const travel = state.tool === 'drill' ? 0 : (state.stroke.travel01 - 0.5) * spec.strokeM;
       const sinkM = state.tool === 'saw' ? (state.kerf?.depthM ?? 0)
-        : state.tool === 'drill' ? (frame.piece.holes?.[holeAt(frame.piece, state.aimM, drillAxis(state))]?.depthM ?? 0) : 0;
+        : state.tool === 'drill' ? (drillDepth(frame.piece)) : 0;
       const pose = toolPose(bar, frame.piece, bandOf(state), nu, nv, {
         along: state.tool === 'drawFile', travel, sinkM, spinRad: state.tool === 'drill' ? state.stroke.travel01 * Math.PI * 2 : 0,
       });
