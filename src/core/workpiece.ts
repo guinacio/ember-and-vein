@@ -91,6 +91,13 @@ export function createWorkpieceStore(): WorkpieceStore {
     remove(shape, source, slots) {
       piece.surface = { finish: remapFinish(piece.surface.finish, source, slots) };
       if (piece.holes?.length) piece.holes = remapHoles(piece.holes, piece.shape, shape, source);
+      // A sawn tang face stays bare while the tang slab survives (anvil cuts do not carry the flag).
+      if (piece.shape.trimmedTang && source[0] === 0 && shape.trimmedTang === undefined) {
+        const before = piece.shape.ds[0]!;
+        let kept = 0;
+        for (let i = 0; i < N && source[i] === 0; i++) kept += shape.ds[i]!;
+        if (kept >= before * (1 - 1e-6)) shape.trimmedTang = true;
+      }
       piece.shape = shape;
       setStatus({ worked: true });
       changed('shape');

@@ -62,7 +62,9 @@ export function clipOutline(section: Float32Array, i: number, a: number, b: numb
  * marked exposed in `cutEdges`; every other edge keeps the flag of the source edge it came from.
  * With `slots` (N * R), it also records which source edge each new edge came from, or
  * `FRESH_FACET`, so per-edge state such as surface finish can follow (contracts/station.ts).
- * Returns false, leaving the shape untouched, when there are fewer than 3 or more than R corners.
+ * More than R corners: the most nearly collinear (smallest triangle with its neighbours) are dropped until R
+ * remain, which keeps the outline convex and inside the clip. Returns false, leaving the shape untouched, when
+ * there are fewer than 3 corners.
  */
 export function resampleCorners(shape: BilletShape, i: number, points: readonly OutlinePoint[], slots?: Uint8Array): boolean {
   const { section } = shape;
@@ -71,7 +73,16 @@ export function resampleCorners(shape: BilletShape, i: number, points: readonly 
     const x = p.u-prev.u, y = p.v-prev.v, dx = next.u-p.u, dy = next.v-p.v;
     return x*dy-y*dx > 1e-5 * Math.hypot(x,y)*Math.hypot(dx,dy);
   });
-  if (corners.length < 3 || corners.length > R) return false;
+  while (corners.length > R) {
+    let flattest = 0, least = Infinity;
+    for (let j = 0; j < corners.length; j++) {
+      const prev = corners[(j+corners.length-1)%corners.length], p = corners[j], next = corners[(j+1)%corners.length];
+      const area = Math.abs((p.u-prev.u)*(next.v-p.v)-(p.v-prev.v)*(next.u-p.u));
+      if (area < least) { least = area; flattest = j; }
+    }
+    corners.splice(flattest, 1);
+  }
+  if (corners.length < 3) return false;
   // Assign slots in a unit box so a change in aspect ratio along the bar
   // cannot twist a facet into its neighbour. Keep the actual points in metres.
   // The box is the outline before this edit.

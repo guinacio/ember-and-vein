@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { SIM, STOCK, TEMP_K } from '../src/contracts/constants';
 import { heatPerStation } from '../src/core/stations/grindstone';
 import { forge } from '../src/forge';
-import { stationsIn } from '../src/forge/bench';
+import { abrade, stationAt, stationsIn, supportOf, toolNormal } from '../src/forge/bench';
 import { GRIND, newGrind, stepGrind, type GrindIntents } from '../src/game/stations/grindstone';
 import { createSimCore } from '../src/sim/simCore';
 
@@ -52,5 +52,37 @@ describe('grinding heat', () => {
     const rise = (s: Float32Array) => Math.max(...s) - TEMP_K.ambient;
     expect(wet.sentJ / dry.sentJ).toBeCloseTo(GRIND.intoSteelWet / GRIND.intoSteelDry, 1);
     expect(rise(wet.surfaceK)).toBeLessThan(rise(dry.surfaceK) * 0.3);
+  });
+});
+
+// Lead review regression: sweeping across the wheel heated evenly but cut only where each 0.5 s flush landed.
+describe('grinding removal', () => {
+  it('one steady pass across the wheel takes metal off evenly along the swept stretch', () => {
+    let shape = forge.createStock(STOCK);
+    const original = shape;
+    let state = { ...newGrind(lengthM), treadle: { pedal01: 0, speed01: 1 } };
+    const dt = 1 / 60, speedMPerS = 0.1, lo = 0.1, hi = 0.25;
+    // One pass from hi down to lo, the wheel already turning.
+    state = { ...state, aimM: hi };
+    const dir = -1;
+    for (let t = 0; state.aimM > lo; t += dt) {
+      const intents: GrindIntents = {
+        take: false, pedal: t % 0.85 < 0.4, press: true, fine: false, alongPx: (dir * speedMPerS * dt) / 0.0004, tilt: 0, turn: 0, fill: false,
+      };
+      const out = stepGrind(state, intents, { dtS: dt, lengthM, hasSnapshot: true, hardnessHRC: 20 });
+      state = out.state;
+      if (out.work) {
+        const [nu, nv] = toolNormal(out.work.rollRad, out.work.tiltRad);
+        shape = abrade(shape, { fromM: out.work.fromM, toM: out.work.toM, nu, nv, depthM: out.work.depthM, minEdgeM: 0 }).shape;
+      }
+    }
+    const [nu, nv] = toolNormal(0, 0);
+    const depths: number[] = [];
+    for (let i = stationAt(original, lo + 0.02); i <= stationAt(original, hi - 0.02); i++) {
+      depths.push(supportOf(original, i, nu, nv) - supportOf(shape, i, nu, nv));
+    }
+    const least = Math.min(...depths), most = Math.max(...depths);
+    expect(least, depths.map((d) => (d * 1e6).toFixed(0)).join(' ')).toBeGreaterThan(0);
+    expect(most / least, depths.map((d) => (d * 1e6).toFixed(0)).join(' ')).toBeLessThan(1.6);
   });
 });

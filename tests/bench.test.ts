@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BILLET, STOCK } from '../src/contracts/constants';
 import { FRESH_FACET } from '../src/contracts/station';
 import { forge } from '../src/forge';
-import { abrade, edgeWidth, extentAlong, sever, stationAt, stationsIn, supportOf, toolNormal } from '../src/forge/bench';
+import { abrade, edgeWidth, extentAlong, sever, stationAt, stationsIn, supportOf, toolNormal, workedEdge } from '../src/forge/bench';
 import { at, sectionArea } from '../src/forge/shape';
 
 const N = BILLET.stations;
@@ -186,5 +186,96 @@ describe('a tapered tip', () => {
     expect(sever(shape, length - shape.ds[BILLET.stations - 1]! / 2, 'tang')).toEqual({ blocked: 'Saw clear of the taper' });
     expect(sever(shape, length - shape.ds[BILLET.stations - 1]! / 2, 'tip')).toEqual({ blocked: 'Saw clear of the taper' });
     expect('shape' in sever(shape, 0.2, 'tang')).toBe(true);
+  });
+});
+
+// Lead review regression: once a station had R corners, a stroke needing one more was a silent no-op.
+describe('the corner budget', () => {
+  it('keeps cutting a station past R corners, dropping the flattest corner, and stays convex', () => {
+    let shape = forge.createStock(STOCK);
+    const i = stationAt(shape, 0.15);
+    let lastRemoved = 0;
+    for (let k = 0; k < 40; k++) {
+      // Facets fanning around the whole section, each a little deeper than the support at its angle.
+      const angle = (k * 2 * Math.PI * 7) / 40;
+      const pass = abrade(shape, { fromM: 0.145, toM: 0.155, nu: Math.cos(angle), nv: Math.sin(angle), depthM: 0.0002, minEdgeM: 0 });
+      expect(pass.touched, `pass ${k}`).toContain(i);
+      lastRemoved = pass.removedM3;
+      shape = pass.shape;
+    }
+    expect(lastRemoved).toBeGreaterThan(0);
+    // Convex: every turn has the same sign.
+    const R = BILLET.radial;
+    let sign = 0;
+    for (let j = 0; j < R; j++) {
+      const a = at(i, j), b = at(i, (j + 1) % R), c = at(i, (j + 2) % R);
+      const cross = (shape.section[b]! - shape.section[a]!) * (shape.section[c + 1]! - shape.section[b + 1]!)
+        - (shape.section[b + 1]! - shape.section[a + 1]!) * (shape.section[c]! - shape.section[b]!);
+      if (Math.abs(cross) < 1e-14) continue;
+      if (sign === 0) sign = Math.sign(cross);
+      expect(Math.sign(cross)).toBe(sign);
+    }
+  });
+});
+
+// Lead review regression: a saw cut keeping the tip left the new sawn tang end looking scaled.
+describe('the sawn end', () => {
+  it('shows bare metal at whichever end the saw made, and keeps it through an anvil trim', async () => {
+    const { createMeshBuffers, writeMesh } = await import('../src/forge/mesh');
+    const { createWorkpieceStore } = await import('../src/core/workpiece');
+    const { planCut } = await import('../src/forge/cut');
+    const capFresh = (shape: ReturnType<typeof forge.createStock>, station: number) => {
+      const buffers = createMeshBuffers();
+      writeMesh(shape, buffers);
+      const caps: number[] = [];
+      for (let k = 0; k < buffers.fresh.length; k++) {
+        if (buffers.vertexEdge[k] === 255 && buffers.vertexStation[k] === station) caps.push(buffers.fresh[k]!);
+      }
+      return caps;
+    };
+    const stock = forge.createStock(STOCK);
+    const tip = sever(stock, 0.05, 'tip');
+    if ('blocked' in tip) throw new Error(tip.blocked);
+    expect(capFresh(tip.shape, 0).every((f) => f === 1)).toBe(true);
+    expect(capFresh(tip.shape, BILLET.stations - 1).every((f) => f === 0)).toBe(true);
+    const tang = sever(stock, 0.25, 'tang');
+    if ('blocked' in tang) throw new Error(tang.blocked);
+    expect(capFresh(tang.shape, 0).every((f) => f === 0)).toBe(true);
+    expect(capFresh(tang.shape, BILLET.stations - 1).every((f) => f === 1)).toBe(true);
+
+    const store = createWorkpieceStore();
+    store.remove(tip.shape, tip.source);
+    const trim = planCut(store.piece().shape, 'Trim', 0.2, 0, 0.5);
+    expect(trim.blocked).toBeUndefined();
+    store.remove(trim.shape, trim.source, trim.slots);
+    expect(capFresh(store.piece().shape, 0).every((f) => f === 1)).toBe(true);
+  });
+});
+
+// Lead review regression: a fine edge A let the file keep sharpening edge B below its 0.5 mm limit.
+describe('the edge limit on a double-edged blade', () => {
+  it('measures the edge the tool is working, not the finest edge on the section', () => {
+    // A flat blade blank, 30 x 4 mm, bevelled at 15 degrees on both faces of each edge.
+    let shape = forge.createStock({ ...STOCK, widthM: 0.03, thicknessM: 0.004 });
+    const i = stationAt(shape, 0.15);
+    const band = { fromM: 0.14, toM: 0.16 };
+    const bevel = (side: 1 | -1, minEdgeM: number, passes: number) => {
+      for (let k = 0; k < passes; k++) {
+        const face = k % 2 === 0 ? 1 : -1;
+        // Top face at roll 0 or bottom face at roll pi, tilted toward the edge on `side` (-u or +u).
+        const roll = face === 1 ? 0 : Math.PI, tilt = side * face * ((15 * Math.PI) / 180);
+        const [nu, nv] = toolNormal(roll, tilt);
+        shape = abrade(shape, { ...band, nu, nv, depthM: 0.0002, minEdgeM, edgeDir: workedEdge(roll, tilt) }).shape;
+      }
+    };
+    // Edge A (-u) honed keen with no limit.
+    bevel(-1, 0, 60);
+    expect(edgeWidth(shape.section, i, [-1, 0]).widthM).toBeLessThan(0.0003);
+    // Edge B (+u) with a file: it must stop at its 0.5 mm limit.
+    expect(edgeWidth(shape.section, i, [1, 0]).widthM, 'edge B starts coarse').toBeGreaterThan(0.0008);
+    bevel(1, 0.0005, 60);
+    const b = edgeWidth(shape.section, i, [1, 0]).widthM;
+    expect(b).toBeGreaterThanOrEqual(0.0005 - 1e-6);
+    expect(b).toBeLessThan(0.0012);
   });
 });

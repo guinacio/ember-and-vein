@@ -9,7 +9,7 @@ import type { SimSnapshot } from '../../contracts/sim';
 import type { StationEffect } from '../../contracts/station';
 import type { FinishLevel, Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
-import { abrade, edgeWidth, stationsIn, supportOf, toolNormal } from '../../forge/bench';
+import { abrade, edgeWidth, stationsIn, supportOf, toolNormal, workedEdge } from '../../forge/bench';
 import { crossSection } from '../../forge/shape';
 import { edgeGrade, withToolFinish } from '../../game/finish';
 import { remapFinish } from '../workpiece';
@@ -81,7 +81,10 @@ export function passEffects(piece: Readonly<Workpiece>, pass: {
   fromM: number; toM: number; depthM: number; rollRad: number; tiltRad: number; minEdgeM: number; finish: FinishLevel;
 }): { effects: StationEffect[]; removedM3: number; limited: boolean } {
   const [nu, nv] = toolNormal(pass.rollRad, pass.tiltRad);
-  const result = abrade(piece.shape, { fromM: pass.fromM, toM: pass.toM, nu, nv, depthM: pass.depthM, minEdgeM: pass.minEdgeM });
+  const result = abrade(piece.shape, {
+    fromM: pass.fromM, toM: pass.toM, nu, nv, depthM: pass.depthM, minEdgeM: pass.minEdgeM,
+    edgeDir: workedEdge(pass.rollRad, pass.tiltRad),
+  });
   if (result.touched.length === 0) return { effects: [], removedM3: 0, limited: result.limited.length > 0 };
   const finish = withToolFinish(remapFinish(piece.surface.finish, result.source, result.slots), result.slots, pass.finish);
   return {

@@ -56,6 +56,9 @@ export interface GrindState {
   /** Depth ground since the last applied grind (m), and the contact time it took (s). */
   pendingM: number;
   pendingS: number;
+  /** The stretch of bar the wheel has touched since the last applied grind (m); empty while from > to. */
+  spanFromM: number;
+  spanToM: number;
   /** Friction heat not yet sent (J), and for how long it has gathered (s). */
   heatJ: number;
   heatS: number;
@@ -106,6 +109,7 @@ export interface GrindStep {
 }
 
 const FOCUS = { anvilFocus: true, watchHearth: false };
+const EMPTY_SPAN = { spanFromM: Infinity, spanToM: -Infinity } as const;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
 export const grindRoll = (state: Pick<GrindState, 'turns'>) => (state.turns * Math.PI) / 2;
@@ -120,7 +124,7 @@ export function frictionW(speed01: number, bearing: boolean, wet: boolean): numb
 export function newGrind(lengthM: number): GrindState {
   return {
     aimM: clamp(lengthM - 0.04, GRIND.heldM, lengthM), turns: 0, tiltRad: 0, treadle: restingTreadle, water01: 0,
-    pressing: false, pendingM: 0, pendingS: 0, heatJ: 0, heatS: 0,
+    pressing: false, pendingM: 0, pendingS: 0, heatJ: 0, heatS: 0, ...EMPTY_SPAN,
   };
 }
 
@@ -165,13 +169,16 @@ export function stepGrind(state: GrindState, intents: GrindIntents, facts: Grind
     next.pendingS += facts.dtS;
     next.heatJ += frictionW(speed01, bearing, wet) * facts.dtS;
     next.heatS += facts.dtS;
-    if (next.pendingS >= GRIND.grindEveryS) {
+    next.spanFromM = Math.min(next.spanFromM, fromM);
+    next.spanToM = Math.max(next.spanToM, toM);
+    const spanM = next.spanToM - next.spanFromM;
+    // Sweeping the piece across the wheel spreads the same metal over all it touched, not the last band only.
+    if (next.pendingS >= GRIND.grindEveryS || spanM >= 4 * GRIND.halfBandM) {
       work = {
-        fromM, toM, depthM: next.pendingM, rollRad: grindRoll(next), tiltRad: next.tiltRad,
-        minEdgeM: GRIND.minEdgeM, finish: GRIND.finish,
+        fromM: next.spanFromM, toM: next.spanToM, depthM: next.pendingM * (2 * GRIND.halfBandM) / spanM,
+        rollRad: grindRoll(next), tiltRad: next.tiltRad, minEdgeM: GRIND.minEdgeM, finish: GRIND.finish,
       };
-      next.pendingM = 0;
-      next.pendingS = 0;
+      Object.assign(next, EMPTY_SPAN, { pendingM: 0, pendingS: 0 });
     }
     if (next.heatS >= GRIND.heatEveryS) {
       heat = { fromM, toM, joules: next.heatJ };
@@ -180,6 +187,7 @@ export function stepGrind(state: GrindState, intents: GrindIntents, facts: Grind
     }
   } else if (!pressing) {
     next.pendingM = next.pendingS = next.heatJ = next.heatS = 0;
+    Object.assign(next, EMPTY_SPAN);
   }
   if (pressing && speed01 <= 0.02) {
     effects.push({ type: 'remark', text: 'The wheel is still. Tread the pedal — Space, in a steady rhythm.', key: 'still', everyS: 10 });
@@ -194,7 +202,6 @@ export function stepGrind(state: GrindState, intents: GrindIntents, facts: Grind
   return { state: next, effects, work, heat, sound, camera: FOCUS };
 }
 
-/** Leaving the wheel or losing focus: stop pressing; the wheel keeps turning. */
 /**
  * The wheel left alone for `awayS` while the smith is elsewhere: it runs down with the treadle's time constant and
  * keeps throwing water from the trough while it turns.
@@ -208,4 +215,6 @@ export function idleGrind(state: GrindState, awayS: number): GrindState {
   return { ...state, treadle: { pedal01: 0, speed01 }, water01: clamp(state.water01 - drained, 0, 1) };
 }
 
-export const releaseGrind = (state: GrindState): GrindState => ({ ...state, pressing: false, pendingM: 0, pendingS: 0, heatJ: 0, heatS: 0 });
+/** Leaving the wheel or losing focus: stop pressing; the wheel keeps turning. */
+export const releaseGrind = (state: GrindState): GrindState =>
+  ({ ...state, ...EMPTY_SPAN, pressing: false, pendingM: 0, pendingS: 0, heatJ: 0, heatS: 0 });

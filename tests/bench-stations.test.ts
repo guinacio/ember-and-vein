@@ -6,7 +6,7 @@ import { FINISH } from '../src/contracts/workpiece';
 import { edgeGrade, finishCounts, SCALE_OVER_K, scaleOver, withToolFinish } from '../src/game/finish';
 import { DRILL_BITS_M } from '../src/game/holes';
 import { GRIND, frictionW, idleGrind, isWet, newGrind, stepGrind, type GrindIntents, type GrindState } from '../src/game/stations/grindstone';
-import { TOOLS, VISE, allowedAim, fitVise, hardFactor, kerfAtM, newVise, stepVise, type ViseFacts, type ViseIntents, type ViseState } from '../src/game/stations/vise';
+import { TOOLS, VISE, allowedAim, fitVise, hardFactor, inJaws, kerfAtM, newVise, stepVise, type ViseFacts, type ViseIntents, type ViseState } from '../src/game/stations/vise';
 import { STROKE, restingStroke, stepStroke, type StrokeState } from '../src/game/stroke';
 import { TREADLE, restingTreadle, stepTreadle } from '../src/game/treadle';
 
@@ -616,6 +616,27 @@ describe('vise and grindstone review fixes', () => {
     expect(fitted.clampM).toBeLessThanOrEqual(0.13);
     expect(fitted.aimM).toBeLessThanOrEqual(0.15);
     expect(fitted.aimM).toBe(allowedAim(0.15, 0.15, fitted.clampM, TOOLS[state.tool].halfBandM, 0.15));
+  });
+
+  // Lead review regression: on short kept pieces (6-10 cm) the work point sat inside the 10 cm jaws.
+  it('refuses a stroke whose band would be inside the jaws, with a remark', () => {
+    const short = fitVise(newVise(0.06), 0.06);
+    expect(inJaws(short.aimM, short.clampM, TOOLS.file.halfBandM)).toBe(true);
+    let state = short;
+    const shortFacts = { ...facts, lengthM: 0.06 };
+    let effects: StationEffect[] = [];
+    let work = null;
+    for (let k = 0; k < 120 && !work; k++) {
+      const out = stepVise(state, { ...idle, held: k < 50 }, shortFacts);
+      state = out.state;
+      effects = effects.concat(out.effects);
+      work = out.work;
+    }
+    expect(work).toBeNull();
+    expect(remarks(effects).map((r) => r.text)).toContain('No room to work outside the jaws. Slide it (A/D) to clamp it by one end.');
+    // A piece clamped by one end with room beyond the jaws still works.
+    const room = fitVise({ ...newVise(0.3), clampM: 0.02 }, 0.1);
+    expect(inJaws(room.aimM, room.clampM, TOOLS.file.halfBandM)).toBe(false);
   });
 
   it('a wheel left alone runs down and throws water meanwhile', () => {

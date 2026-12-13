@@ -145,6 +145,10 @@ export const bandOf = (state: Pick<ViseState, 'tool' | 'aimM'>) => {
   return { fromM: state.aimM - half, toM: state.aimM + half };
 };
 
+/** The tool's band at `aimM` would overlap the jaws gripping at `clampM`. */
+export const inJaws = (aimM: number, clampM: number, halfBandM: number) =>
+  Math.abs(aimM - clampM) < VISE.jawHalfM + halfBandM - 1e-9;
+
 /** Keeps the tool off the jaws, on the side it came from if it can, and on the bar. */
 export function allowedAim(aimM: number, previousM: number, clampM: number, halfBandM: number, lengthM: number): number {
   const lo = clampM - VISE.jawHalfM - halfBandM, hi = clampM + VISE.jawHalfM + halfBandM;
@@ -230,7 +234,10 @@ export function stepVise(state: ViseState, intents: ViseIntents, facts: ViseFact
 
   if (stroked.ended !== null && stroked.ended >= VISE.minPush01 && facts.hasSnapshot) {
     const push = stroked.ended;
-    if (factor === 0) {
+    if (inJaws(next.aimM, next.clampM, spec.halfBandM)) {
+      // A short piece can leave no room outside the jaws: the tool would strike the vise.
+      effects.push({ type: 'remark', text: 'No room to work outside the jaws. Slide it (A/D) to clamp it by one end.', key: 'jaws', everyS: 4 });
+    } else if (factor === 0) {
       effects.push({ type: 'remark', text: SKATE[next.tool]!, key: 'skate', everyS: 4 });
     } else if (next.tool === 'saw') {
       const kerf = next.kerf && kerfAtM(next) === next.kerf.atM ? next.kerf : { atM: next.aimM, depthM: 0 };

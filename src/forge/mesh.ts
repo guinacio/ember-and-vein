@@ -100,6 +100,7 @@ export function writeMesh(shape: BilletShape, buffers: BilletMeshBuffers): void 
   const { positions, normals } = buffers;
   buffers.fresh.fill(0);
   if (shape.trimmed) buffers.fresh.fill(1, CAP1);
+  if (shape.trimmedTang) buffers.fresh.fill(1, CAP0, CAP1);
 
   let x = 0;
   for (let i = 0; i < N; i++) {

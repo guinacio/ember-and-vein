@@ -23,6 +23,8 @@ export interface BilletShape {
   /** Exposed facets, indexed by station and outgoing outline edge. */
   cutEdges?: Uint8Array;
   trimmed?: boolean;
+  /** M6: the tang end is a sawn face (a saw cut kept the tip side), shown as bare metal like a trimmed tip. */
+  trimmedTang?: boolean;
 }
 
 export interface StockDims {

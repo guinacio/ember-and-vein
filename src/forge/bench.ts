@@ -58,6 +58,16 @@ export function extentAlong(shape: BilletShape, i: number, nu: number, nv: numbe
   return high - low;
 }
 
+/**
+ * The edge a tilted tool works: a tool tilted by `tiltRad` toward `across(rollRad)` bevels the edge on that side.
+ * Untilted, it works no edge in particular (undefined).
+ */
+export function workedEdge(rollRad: number, tiltRad: number): [number, number] | undefined {
+  if (Math.abs(tiltRad) < 1e-6) return undefined;
+  const s = Math.sign(tiltRad);
+  return [s * Math.cos(rollRad), s * Math.sin(rollRad)];
+}
+
 /** How far behind the sharpest point an edge is measured (m). */
 export const EDGE_DEPTH_M = 0.0005;
 const EDGE_DIRECTIONS = 64;
@@ -65,13 +75,15 @@ const EDGE_DIRECTIONS = 64;
 /**
  * Edge width of station `i`: the narrowest chord of its outline `EDGE_DEPTH_M` behind its most extreme point, over
  * 64 directions. A square corner reads 1 mm, a 20° knife edge about 0.18 mm plus whatever flat is left at the
- * apex. `apex` is the outline point the narrowest chord is measured behind.
+ * apex. `apex` is the outline point the narrowest chord is measured behind. With `toward` (a unit direction), only
+ * edges within 60 degrees of it count: one edge of a double-edged section, not the finer one across from it.
  */
-export function edgeWidth(section: Float32Array, i: number): { widthM: number; apex: number } {
+export function edgeWidth(section: Float32Array, i: number, toward?: readonly [number, number]): { widthM: number; apex: number } {
   let best = Infinity, apex = 0;
   for (let k = 0; k < EDGE_DIRECTIONS; k++) {
     const angle = (k / EDGE_DIRECTIONS) * 2 * Math.PI;
     const du = Math.cos(angle), dv = Math.sin(angle);
+    if (toward && du * toward[0] + dv * toward[1] < 0.5) continue;
     let high = -Infinity, top = 0, low = Infinity;
     for (let j = 0; j < R; j++) {
       const d = section[at(i, j)]! * du + section[at(i, j) + 1]! * dv;
@@ -110,6 +122,12 @@ export interface Abrasion {
   depthM: number;
   /** The tool cannot make an edge finer than this (m); a station it would take below keeps its outline. 0: no limit. */
   minEdgeM: number;
+  /**
+   * The edge the tool is working: a unit direction (u, v) toward it, from `workedEdge`. Only that edge is held to
+   * `minEdgeM`, so a finer edge elsewhere on the section does not let this one go below the limit. Absent: the
+   * station's finest edge.
+   */
+  edgeDir?: readonly [number, number];
 }
 
 export interface AbrasionResult {
@@ -129,7 +147,7 @@ export interface AbrasionResult {
 
 const copyShape = (s: BilletShape): BilletShape => ({
   ds: s.ds.slice(), offset: s.offset.slice(), section: s.section.slice(),
-  cutEdges: s.cutEdges?.slice(), trimmed: s.trimmed, endScale: s.endScale, endBias: s.endBias,
+  cutEdges: s.cutEdges?.slice(), trimmed: s.trimmed, trimmedTang: s.trimmedTang, endScale: s.endScale, endBias: s.endBias,
 });
 
 /**
@@ -171,8 +189,12 @@ export function abrade(original: BilletShape, pass: Abrasion): AbrasionResult {
       else if (shape.cutEdges) shape.cutEdges.fill(0, i * R, (i + 1) * R);
       for (let s = 0; s < R; s++) slots[i * R + s] = s;
     };
-    const before = pass.minEdgeM > 0 ? edgeWidth(shape.section, i).widthM : Infinity;
-    if (!resampleCorners(shape, i, points, slots)) { restore(); continue; }
+    const before = pass.minEdgeM > 0 ? edgeWidth(shape.section, i, pass.edgeDir).widthM : Infinity;
+    if (!resampleCorners(shape, i, points, slots)) {
+      restore();
+      limited.push(i);
+      continue;
+    }
     recentre(shape.section, i, shape.offset);
     if (i === N - 1 && shape.endScale !== undefined) {
       // The taper converges on the same point: move its bias against the centroid's shift, as cut.ts does.
@@ -185,7 +207,7 @@ export function abrade(original: BilletShape, pass: Abrasion): AbrasionResult {
       continue;
     }
     if (pass.minEdgeM > 0) {
-      const after = edgeWidth(shape.section, i).widthM;
+      const after = edgeWidth(shape.section, i, pass.edgeDir).widthM;
       if (after < pass.minEdgeM && after < before - 1e-9) {
         restore();
         limited.push(i);
@@ -214,7 +236,8 @@ export interface Severance {
 /**
  * Cuts the bar through at `atM` and keeps one side, resampled over all N stations: the longest kept spans are
  * split, and each child keeps its parent's section. The kept volume is exact: a slab the cut passes through is
- * shortened, not interpolated. Keeping the tang side drops a taper at the tip and marks the new tip face trimmed.
+ * shortened, not interpolated. Keeping the tang side drops a taper at the tip and marks the new tip face trimmed;
+ * keeping the tip side marks the new tang face (`trimmedTang`).
  */
 export function sever(original: BilletShape, atM: number, keep: 'tang' | 'tip'): Severance | { blocked: string } {
   const total = lengthM(original);
@@ -247,12 +270,14 @@ export function sever(original: BilletShape, atM: number, keep: 'tang' | 'tip'):
     ds: new Float32Array(N), offset: new Float32Array(N * 2), section: new Float32Array(N * R * 2),
     cutEdges: original.cutEdges ? new Uint8Array(N * R) : undefined,
     trimmed: keep === 'tang' ? true : original.trimmed,
+    trimmedTang: keep === 'tip' ? true : original.trimmedTang,
     endScale: keepsTaper ? original.endScale : undefined,
     endBias: keepsTaper ? original.endBias : undefined,
   };
   if (shape.cutEdges === undefined) delete shape.cutEdges;
   if (shape.endScale === undefined) { delete shape.endScale; delete shape.endBias; }
   if (shape.trimmed === undefined) delete shape.trimmed;
+  if (shape.trimmedTang === undefined) delete shape.trimmedTang;
   const source = new Uint8Array(N);
   let dst = 0;
   spans.forEach(({ i, len }, k) => {
