@@ -7,11 +7,11 @@ import type { BenchTool, SmithyWorld } from '../../contracts/world';
 import type { Hole, Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { extentAlong, sever, stationAt, toolNormal } from '../../forge/bench';
-import { DRILL_BITS_M, holeTip, normalAngle, planDrill, throughDepthM } from '../../game/holes';
+import { DRILL_BITS_M, drillReadout, holeTip, normalAngle, planDrill, throughDepthM } from '../../game/holes';
 import { bandOf, fitVise, kerfAtM, newVise, releaseVise, rollOf, stepVise, TOOLS, type ViseIntents, type ViseState, type ViseTool, type ViseWork } from '../../game/stations/vise';
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
-import { benchReadout, degrees, edgeAt, finishName, hardestIn, passEffects, toolPose, type BarPose } from './bench';
+import { benchReadout, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn, passEffects, toolPose, type BarPose } from './bench';
 import type { StationController, StationFrame } from './station';
 
 export interface ViseDeps {
@@ -26,11 +26,15 @@ const PROP_TOOL: Record<ViseTool, BenchTool> = {
   saw: 'saw', file: 'file', drawFile: 'file', drill: 'drill', coarseStone: 'coarseStone', fineStone: 'fineStone', strop: 'strop',
 };
 const X_AXIS = new THREE.Vector3(1, 0, 0);
+const STONES: readonly ViseTool[] = ['coarseStone', 'fineStone', 'strop'];
+/** The stones take a hundredth of a millimetre a stroke: said where they are in hand, before ten minutes go into a bevel. */
+const STONE_HINT = 'Stones finish an edge: cut the bevel with the file (2) or at the wheel';
 
 export function createVise({ world, billet, sound }: ViseDeps): StationController {
   let state: ViseState = newVise(0.3);
   let shownRoll = 0;
   let lastRemoved = 0;
+  const shown = createReadoutMemory();
   const bar: BarPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), rollRad: 0 };
 
   const settle = () => {
@@ -86,6 +90,8 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
       const out = sever(piece.shape, work.atM, work.keep);
       if ('blocked' in out) return [{ type: 'remark', text: out.blocked }];
       lastRemoved = out.removedM3;
+      // The kept part is resampled: an old snapshot's stations are not this bar's.
+      shown.drop();
       // The jaws keep their grip on the same metal: a kept tip side starts at the cut.
       if (work.keep === 'tip') state = { ...state, clampM: Math.max(0.02, state.clampM - work.atM), aimM: 0 };
       state = { ...state, clampM: Math.min(state.clampM, out.keptM - 0.02), aimM: Math.min(state.aimM, out.keptM) };
@@ -161,17 +167,19 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
       return 'vise';
     },
     hud(frame) {
-      const { active, snapshot, piece } = frame;
+      const { active, piece } = frame;
       if (!active) return { prompt: null, reticle: 'hidden', charge01: null, anvil: null };
       const prompt = 'LMB stroke   ·   Shift bear down   ·   Mouse ↔ along   ·   Wheel tilt   ·   A/D slide   ·   Q turn   ·   '
-        + '1 saw   2 file   3 drill   4 stones   ·   E take';
+        + '1 saw   2 file   3 drill   4 stones   ·   E take' + (STONES.includes(state.tool) ? `   ·   ${STONE_HINT}` : '');
+      // The strip stays up while the worker answers a stroke's cut; strokes themselves wait for the live snapshot.
+      const snapshot = shown.read(frame.snapshot, frame.timeS);
       if (!snapshot) return { prompt, reticle: 'hidden', charge01: null, anvil: null };
       const i = billet.stationAt(state.aimM);
-      const edge = edgeAt(piece, i);
       const hrc = hardestIn(piece, snapshot, bandOf(state).fromM, bandOf(state).toM);
+      const drill = state.tool === 'drill' ? drillReadout(piece.shape, piece.holes ?? [], drillPlan(piece, state)) : null;
       const work = state.tool === 'saw' ? `cut ${((state.kerf?.depthM ?? 0) * 1000).toFixed(1)} mm`
-        : state.tool === 'drill' ? `${(piece.holes?.length ?? 0)} holes`
-          : `edge ${(edge.widthM * 1000).toFixed(2)} mm ${edge.grade}`;
+        : drill ? `${drill.work}   ·   ${drill.count}`
+          : edgeText(edgeAt(piece, i, { rollRad: rollOf(state), tiltRad: state.tiltRad }));
       const face = finishName(Math.max(...piece.surface.finish.subarray(i * BILLET.radial, (i + 1) * BILLET.radial)));
       return {
         prompt,
@@ -188,6 +196,7 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
       state = newVise(forge.lengthM(piece.shape));
       shownRoll = 0;
       lastRemoved = 0;
+      shown.drop();
     },
     debugState: () => ({
       viseTool: state.tool, clampM: state.clampM, viseAimM: state.aimM, viseTurns: state.turns, viseTiltRad: state.tiltRad,

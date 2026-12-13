@@ -73,6 +73,34 @@ export const EDGE_DEPTH_M = 0.0005;
 const EDGE_DIRECTIONS = 64;
 
 /**
+ * The chord of station `i`'s outline `EDGE_DEPTH_M` behind its most extreme point along the unit direction
+ * (du, dv), and that point's index. Null when the section is shallower than twice the depth along it.
+ */
+function chordBehind(section: Float32Array, i: number, du: number, dv: number): { widthM: number; apex: number } | null {
+  let high = -Infinity, top = 0, low = Infinity;
+  for (let j = 0; j < R; j++) {
+    const d = section[at(i, j)]! * du + section[at(i, j) + 1]! * dv;
+    if (d > high) { high = d; top = j; }
+    low = Math.min(low, d);
+  }
+  if (high - low < 2 * EDGE_DEPTH_M) return null;
+  const c = high - EDGE_DEPTH_M;
+  // The chord where the line d = c crosses the convex outline: two crossings.
+  const hits: number[] = [];
+  for (let j = 0; j < R && hits.length < 4; j++) {
+    const a = at(i, j), b = at(i, (j + 1) % R);
+    const da = section[a]! * du + section[a + 1]! * dv - c;
+    const db = section[b]! * du + section[b + 1]! * dv - c;
+    if ((da > 0) !== (db > 0)) {
+      const t = da / (da - db);
+      hits.push(section[a]! + t * (section[b]! - section[a]!), section[a + 1]! + t * (section[b + 1]! - section[a + 1]!));
+    }
+  }
+  if (hits.length < 4) return null;
+  return { widthM: Math.hypot(hits[0]! - hits[2]!, hits[1]! - hits[3]!), apex: top };
+}
+
+/**
  * Edge width of station `i`: the narrowest chord of its outline `EDGE_DEPTH_M` behind its most extreme point, over
  * 64 directions. A square corner reads 1 mm, a 20° knife edge about 0.18 mm plus whatever flat is left at the
  * apex. `apex` is the outline point the narrowest chord is measured behind. With `toward` (a unit direction), only
@@ -84,30 +112,53 @@ export function edgeWidth(section: Float32Array, i: number, toward?: readonly [n
     const angle = (k / EDGE_DIRECTIONS) * 2 * Math.PI;
     const du = Math.cos(angle), dv = Math.sin(angle);
     if (toward && du * toward[0] + dv * toward[1] < 0.5) continue;
-    let high = -Infinity, top = 0, low = Infinity;
-    for (let j = 0; j < R; j++) {
-      const d = section[at(i, j)]! * du + section[at(i, j) + 1]! * dv;
-      if (d > high) { high = d; top = j; }
-      low = Math.min(low, d);
-    }
-    if (high - low < 2 * EDGE_DEPTH_M) continue;
-    const c = high - EDGE_DEPTH_M;
-    // The chord where the line d = c crosses the convex outline: two crossings.
-    const hits: number[] = [];
-    for (let j = 0; j < R && hits.length < 4; j++) {
-      const a = at(i, j), b = at(i, (j + 1) % R);
-      const da = section[a]! * du + section[a + 1]! * dv - c;
-      const db = section[b]! * du + section[b + 1]! * dv - c;
-      if ((da > 0) !== (db > 0)) {
-        const t = da / (da - db);
-        hits.push(section[a]! + t * (section[b]! - section[a]!), section[a + 1]! + t * (section[b + 1]! - section[a + 1]!));
-      }
-    }
-    if (hits.length < 4) continue;
-    const width = Math.hypot(hits[0]! - hits[2]!, hits[1]! - hits[3]!);
-    if (width < best) { best = width; apex = top; }
+    const chord = chordBehind(section, i, du, dv);
+    if (chord && chord.widthM < best) { best = chord.widthM; apex = chord.apex; }
   }
   return { widthM: best, apex };
+}
+
+/**
+ * How thick the edge toward `dir` (a unit direction, from `workedEdge`) still is: the chord `EDGE_DEPTH_M` behind
+ * the outline's extreme point along that one direction. Unlike `edgeWidth`, no other direction can win, so a square
+ * corner or the shoulder of a bevel does not hide the work: on a bar being bevelled it falls from the thickness of
+ * the edge face to the knife edge. A section shallower than twice the depth reads its whole extent across `dir`.
+ * This is a readout; the tools' limit stays on `edgeWidth`.
+ */
+export function edgeThickness(section: Float32Array, i: number, dir: readonly [number, number]): { widthM: number; apex: number } {
+  const chord = chordBehind(section, i, dir[0], dir[1]);
+  if (chord) return chord;
+  let high = -Infinity, apex = 0;
+  for (let j = 0; j < R; j++) {
+    const d = section[at(i, j)]! * dir[0] + section[at(i, j) + 1]! * dir[1];
+    if (d > high) { high = d; apex = j; }
+  }
+  const [low, top] = projectRange(section, i, -dir[1], dir[0]);
+  return { widthM: top - low, apex };
+}
+
+/**
+ * Width of the flat that station `i` shows to a plane with outward normal (nu, nv): the length of outline lying on
+ * the section's support along that normal, within `tolM`. With the tool's normal this is the bevel facet the tool
+ * has cut (0 on a corner it has not touched); with the direction of an edge it is the flat left on that edge.
+ */
+export function flatWidth(section: Float32Array, i: number, nu: number, nv: number, tolM = 5e-6): number {
+  const high = projectRange(section, i, nu, nv)[1];
+  let width = 0;
+  for (let j = 0; j < R; j++) {
+    const a = at(i, j), b = at(i, (j + 1) % R);
+    if (high - (section[a]! * nu + section[a + 1]! * nv) > tolM || high - (section[b]! * nu + section[b + 1]! * nv) > tolM) continue;
+    width += Math.hypot(section[b]! - section[a]!, section[b + 1]! - section[a + 1]!);
+  }
+  return width;
+}
+
+/** Below this much flat on an edge (m), the bevels on either side of it have met. */
+export const MEET_FLAT_M = 0.00005;
+
+/** True when a pass took the flat on the edge toward `dir` at station `i` from more than `MEET_FLAT_M` to within it. */
+export function bevelsMeet(before: Float32Array, after: Float32Array, i: number, dir: readonly [number, number]): boolean {
+  return flatWidth(before, i, dir[0], dir[1]) > MEET_FLAT_M && flatWidth(after, i, dir[0], dir[1]) <= MEET_FLAT_M;
 }
 
 /** A pass of a flat abrasive or cutting face over part of the bar. */

@@ -275,6 +275,22 @@ describe('M6 bench props', () => {
     }
   });
 
+  // Playtest fix R2: the strip is drawn tang left, tip right. The vise camera shows the bar that way round; the grind
+  // camera shows it the other way, which is why the grindstone's strip is mirrored (core/stations/grindstone.ts).
+  it('shows the tip on the right at the vise and on the left at the grindstone', () => {
+    const screenX = (view: { position: Vector3; target: Vector3 }, p: Vector3) => {
+      const cam = new PerspectiveCamera(52, 16 / 9, 0.05, 20);
+      cam.position.copy(view.position);
+      cam.lookAt(view.target);
+      cam.updateMatrixWorld(true);
+      return p.clone().project(cam).x;
+    };
+    // Toward the tip is the anchor's +X, whatever the tool's or the wheel's place along the bar.
+    const vise = world.bench.viseCamera, grind = world.bench.grindCamera;
+    expect(screenX(vise, barPoint(world, 'vise', 0.1))).toBeGreaterThan(screenX(vise, barPoint(world, 'vise', -0.1)) + 0.2);
+    expect(screenX(grind, barPoint(world, 'grindstone', 0.1))).toBeLessThan(screenX(grind, barPoint(world, 'grindstone', -0.1)) - 0.2);
+  });
+
   it('shows exactly one tool off its bench rest pose while it is held', () => {
     world.bench.holdTool(null);
     const rest = new Map(toolNames.map((t) => [t, { p: toolGroup(t).position.clone(), q: toolGroup(t).quaternion.clone() }]));
