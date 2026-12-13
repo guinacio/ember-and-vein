@@ -9,7 +9,7 @@ Steel that hardens, tempers and fails the way plain carbon steel does. The worke
 
 ### 1.1 Where it runs and what it tracks
 
-The model runs in the worker (`src/sim/phases.ts`, called from `SimEngine.step()` after the thermal and damage steps). It follows the **surface shell** of each station: that is what a file bites, what shows temper colour, and what a quench cools fastest. The core shell keeps only its temperature. A 24 mm bar quenched in oil therefore stays soft at the surface, as real plain carbon steel does, while a 4 mm blade hardens.
+The model runs in the worker (`src/sim/phases.ts`, called from `SimEngine.step()` after the thermal and damage steps). It follows the **surface shell** of each station: that is what a file bites, what shows temper colour, and what a quench cools fastest. The core shell keeps only its temperature. A 24 mm bar quenched in oil therefore stays soft at the surface (~39 HRC: fine pearlite), as real plain carbon steel does, while a 4 mm blade hardens (~61 HRC).
 
 Per station:
 
@@ -18,7 +18,8 @@ Per station:
 | `austenite` | 0..1 | Austenite fraction (hot, or retained after a quench) |
 | `martensite` | 0..1 | Martensite fraction, tempered or not |
 | `softHV` | HV | Hardness of the rest (ferrite, pearlite, bainite), a running fraction-weighted mean |
-| `temperP` | K | Hollomon–Jaffe tempering parameter reached since the last austenitization |
+| `temperP` | K | Hollomon–Jaffe tempering parameter of the martensite, reached since it formed (it stays 0 until martensite is present) |
+| `filmP` | K | The same parameter for the oxide film, which grows only out of the quench |
 | `incubation` | ≥ 0 | Scheil sum of `dt / t_start(T)` since the station last left the austenite field |
 | `msLowK` | K | Lowest temperature reached below Ms since austenitizing (Koistinen–Marburger is athermal) |
 | `peakAustenite` | 0..1 | Highest austenite fraction since the last transformation cycle ended |
@@ -43,6 +44,8 @@ Above Ac1 the equilibrium austenite fraction is `A_eq = clamp((T − Ac1) / (Ac3
 
 Austenitizing resets the history the new austenite does not inherit: `incubation = 0`, `temperP = 0`, `msLowK = Ms`.
 
+Tempering needs martensite to act on: `temperP` grows only once the station holds martensite. Otherwise a hold before any forms (an intercritical soak of mild steel, a slack quench's stop in the pearlite range) would count as tempering for martensite made later (M5 review: mild steel water-quenched from 1045 K read 10 HRC softer than from 1050 K).
+
 **The magnet test falls out of this.** A station attracts the magnet in proportion to its ferromagnetic fraction, `(1 − austenite) · smoothstep(Curie, Curie − 40, T)`. High-carbon steel stops pulling just as it becomes austenite (Ac3 ≈ 1001 K is below Curie, so the pull fades with the austenite). Mild steel stops pulling at Curie while it is still only half austenite (Ac3 = 1092 K), which is the real limitation of the magnet test on low-carbon steel and the lesson in the docs/09 demo.
 
 ### 1.4 Cooling: pearlite by additivity
@@ -51,10 +54,10 @@ Below Ac1, austenite decomposes diffusionally on a simplified C-curve (the same 
 
 ```
 t_start(T) = t_nose(C) · exp(((T − 820 K) / 90 K)²)        t_finish = 10 · t_start
-t_nose(C)  = 0.15 s + 0.85 s · clamp((C − 0.2) / 0.6)        (0.15 s at 0.2 % C, 1.0 s at 0.8 % C)
+t_nose(C)  = 0.15 s + 0.30 s · clamp((C − 0.2) / 0.6)        (0.15 s at 0.2 % C, 0.45 s at 0.8 % C)
 ```
 
-The nose at ~820 K and ~1 s matches published 1080 TTT diagrams; mild steel's ferrite nose is much shorter. Because `t_finish / t_start` is the same at every temperature, the curve is isokinetic and Scheil additivity is exact: the transformed fraction of the parent austenite is
+The nose sits at ~820 K. Its time is set by the continuous-cooling result it has to give, not read off an isothermal diagram: as first planned (1.0 s, the 1080 TTT nose), constant-rate cooling of 0.8 % C reached 50 % martensite at 35 K/s, and the 24 mm stock hardened to 58 HRC in oil. At 0.45 s, eutectoid steel cooled at a constant rate gives ~1 % martensite at 35 K/s, ~40 % at 70 K/s, ~80 % at 140 K/s and ~89 % (all but the retained austenite) at 400 K/s. That matches the eutectoid CCT diagram, which is essentially all pearlite below ~35 °C/s, and docs/04 §7.4, where nodes cooling slower than 70 K/s go to pearlite or bainite (M5 review). Mild steel's ferrite nose is much shorter. Because `t_finish / t_start` is the same at every temperature, the curve is isokinetic and Scheil additivity is exact: the transformed fraction of the parent austenite is
 
 ```
 X(q) = 1 − exp(−0.01005 · q^n),  n = ln(ln 0.01 / ln 0.99) / ln 10 = 2.66,   q = Σ dt / t_start(T)
@@ -65,13 +68,13 @@ which gives 1 % at `q = 1` (start) and 99 % at `q = 10` (finish) (JMAK with addi
 The product's hardness depends on where it formed, which is what separates annealed from normalized steel:
 
 ```
-s = clamp((980 K − T) / 160 K)                     pearlite fineness, 0 coarse … 1 fine at the nose
+s = clamp((1000 K − T) / 180 K)                    pearlite fineness, 0 coarse at Ac1 … 1 fine at the nose
 HV_soft(C, T) = HV_coarse + (HV_fine − HV_coarse) · s                          for T ≥ 820 K
 HV_soft(C, T) = HV_fine + (HV_bainite − HV_fine) · clamp((820 − T) / (820 − Ms))  below the nose (bainite)
-HV_coarse = 103 + 109·C    HV_fine = 117 + 342·C    HV_bainite = 213 + 433·C
+HV_coarse = 103 + 109·C    HV_fine = 117 + 380·C    HV_bainite = 213 + 433·C
 ```
 
-Fixed points (0.8 % C): coarse 190 HV (annealed 1080 is ~180–190), fine pearlite 391 HV (~40 HRC), lower bainite 559 HV (~53 HRC). Air cooling a forged section transforms near 880–920 K, giving ~280–300 HV, the published normalized hardness of 1080 (~293 HB). New soft phase is mixed into `softHV` by fraction. Fresh stock is fully annealed: `softHV = HV_coarse`.
+Fixed points (0.8 % C): coarse 190 HV (annealed 1080 is ~180–190), fine pearlite 421 HV (~43 HRC), lower bainite 559 HV (~53 HRC). With the faster nose, air cooling a forged section transforms hotter, so fine pearlite is a little harder than first planned (342 → 380 per % C) and the fineness is referenced to Ac1, to keep the normalized blade at ~27 HRC (published normalized 1080 is ~293 HB, ~30 HRC). New soft phase is mixed into `softHV` by fraction. Fresh stock is fully annealed: `softHV = HV_coarse`.
 
 Decomposition runs at any temperature below Ac1, including below Ms, where the curve is so slow that retained austenite survives a short temper, as it does in a real shop temper.
 
@@ -97,20 +100,36 @@ As built, the softening `1 − g(P)` is weighted by `√(C / 0.8)`: low-carbon m
 
 Tempering uses the Hollomon–Jaffe parameter with `t` in seconds: `P = T · (16.44 + log10 t)` (Hollomon and Jaffe 1945, `C = 20` with hours). Varying temperature is handled with equivalent time: `t_eq = 10^(P/T − 16.44)`, then `P = max(P, T · (16.44 + log10(t_eq + dt)))`. It is skipped below 330 K.
 
-`g(P)` is a table calibrated so that a **60 s plate temper** at each colour's temperature gives the docs/04 §7.5 hardness for 0.8 % C (as built, with the ~12 % retained austenite a water quench leaves; the values in `METALLURGY.temperCurve` supersede the g column below):
+`g(P)` is a table fitted (M5 review) so that **1 h tempers** of water-quenched 0.8 % C steel, with the ~11 % retained austenite the quench leaves, give the hardness of 1095-class steel. The first plan instead fitted a 60 s plate temper at each colour's temperature to the docs/04 §7.5 colour table. That made a 1 h temper at 650 °C as soft as annealed stock, and put 300 °C for an hour at 45 HRC.
 
-| Colour (docs/04) | T (K) | P at 60 s | HRC target | g(P) |
+| 1 h temper | P | HRC target | As built | g(P) |
 | --- | --- | --- | --- | --- |
-| untempered | ≤ 450 | ≤ 8199 | 65 | 1.00 |
-| pale straw | 473 | 8618 | 62 | 0.84 |
-| golden straw | 493 | 8982 | 60 | 0.76 |
-| bronze | 513 | 9347 | 58 | 0.70 |
-| purple | 548 | 9985 | 55 | 0.61 |
-| blue | 578 | 10531 | 50 | 0.49 |
-| grey-blue | 613 | 11169 | 44 | 0.37 |
-| (beyond) | 700 / 900 | 12754 / 16398 | 35 / 22 | 0.23 / 0.09 |
+| none | ≤ 8199 | — | 65.5 | 1.00 |
+| 200 °C | 9458 | 62.5 | 62.5 | 0.863 |
+| 300 °C | 11458 | 56 | 56.0 | 0.622 |
+| 400 °C | 13457 | 50 | 50.0 | 0.447 |
+| 500 °C | 15457 | 44 | 44.0 | 0.334 |
+| 600 °C | 17456 | 36 | 36.0 | 0.224 |
+| 650 °C | 18456 | — | 31.0 | 0.166 |
+| 700 °C | 19456 | — | 29.8 | 0.16 |
+| long subcritical soaks | 21000 → 23000 | annealed | → 12 | 0.07 → 0 |
 
-Oxide film growth is thermally activated too, which is why colour tempering works at all. So the colour is read from the same kind of parameter: `oxide01 = clamp((filmP − 8000) / 4500)`, where the bands above sit at fixed `oxide01` values and 1 means scaled over (no colour). As built, `filmP` is its own field: it grows like `temperP` but only while the station is out of the quench, because no film forms under water or oil while the steel still tempers there. Both reset while the station is more than half austenite, so the film is gone after a hardening heat; dipping in water drops `T` below where they can grow, so **the colour stops**, with no extra rule.
+**Source.** The 200–600 °C targets are the lead's review figures for 1095-class steel, water-quenched and tempered for 1 h. I could not find an authoritative 1 h table to cite beyond them. The one public table found, a 1095 double-temper recipe chart (heattreatbench.pages.dev/1095), gives 63 HRC at 204 °C, which agrees with the 200 °C point. The 650 and 700 °C points are chosen, not sourced: they keep any tempering heat short of a long spheroidizing soak above the normalized blade (~27 HRC). `tests/phases.test.ts` holds the five targets to ±3 HRC and checks that 10 s, 60 s and 600 s at 700–995 K never fall below normalized.
+
+**Colour tempers are short, so they temper lightly.** The colour still comes from `filmP`, unchanged: a 60 s temper at each colour's temperature reaches that colour. By Hollomon–Jaffe a minute at the colour's heat equals far less than an hour at it, so the hardness of a colour temper now reads:
+
+| Colour (docs/04) | T (K) | P at 60 s | docs/04 §7.5 | As built (60 s) |
+| --- | --- | --- | --- | --- |
+| pale straw | 473 | 8618 | 62 | 64.6 |
+| golden straw | 493 | 8982 | 60 | 63.7 |
+| bronze | 513 | 9347 | 58 | 62.8 |
+| purple | 548 | 9985 | 55 | 60.9 |
+| blue | 578 | 10531 | 50 | 58.9 |
+| grey-blue | 613 | 11169 | 44 | 56.5 |
+
+docs/04 §7.5's colour-to-hardness column cannot hold alongside the 1 h data: blue at 50 HRC would need far more than a minute at 305 °C. The colour remains the smith's thermometer, and a longer hold, or a second pass on the plate, draws the temper further.
+
+Oxide film growth is thermally activated too, which is why colour tempering works at all. So the colour is read from the same kind of parameter: `oxide01 = clamp((filmP − 8000) / 4500)`, where the colour bands sit at fixed `oxide01` values and 1 means scaled over (no colour). As built, `filmP` is its own field: it grows like `temperP` but only while the station is out of the quench, because no film forms under water or oil while the steel still tempers there. Both reset while the station is more than half austenite, so the film is gone after a hardening heat; dipping in water drops `T` below where they can grow, so **the colour stops**, with no extra rule.
 
 Grinding friction (M6's `friction` command) heats the surface shell, raising `P`, so a burnt edge loses hardness and shows the colour without any M6-specific code.
 
@@ -146,7 +165,7 @@ With it off, quench cracks still form (they are part of the heat-treat model and
 | Medium | Model |
 | --- | --- |
 | `oil` | Three regimes like water, oil values: bath 333 K (warm oil), vapour blanket above 870 K at h = 650, boiling 600–870 K at h = 2800, convection below 600 K at h = 350 W/m²K (typical fast quench oil curves). Coverage as in the tub. Oil **flares**: power into oil from surface above its 600 K flash point drives `flare01` (same filter as `boil01`) |
-| `plate` | Contact like the anvil (h = 1400 on a quarter of the side) toward the plate temperature. The plate warms toward `293 + 0.38 · (bedK − 293)` with `τ = 90 s` (~540 K over embers, ~700 K over a hard fire; 0.45 let it pass 800 K and glow) and is worker state |
+| `plate` | Contact like the anvil (h = 1400 on a quarter of the side) toward the plate temperature, over only the metal lying on the plate: `PLATE_CONTACT_M`, 0.06–0.36 m from the held end, for either grip. The plate warms toward `293 + 0.38 · (bedK − 293)` with `τ = 90 s` and is worker state: ~540 K over embers, ~700 K over a working fire, and ~830 K over the hottest bed (~1720 K). That last is past where it starts to glow (760 K) and would run a blade through blue to grey in seconds. It is left that way on purpose (M5 review): an iron plate on a roaring fire does overshoot, and the smith tempers over a quieter fire |
 
 ### 1.12 Time scale (setting)
 
@@ -159,7 +178,7 @@ With it off, quench cracks still form (they are part of the heat-treat model and
 | `contracts/sim.ts` | `SteelPhases` (the per-station arrays above, plus `filmP`). `SimSettings { heatGain, realDamage }`. `SimSnapshot` gains `phases`, `oxide01`, `magnetic01`, `plateK`, `flare01`. `SimRestore` gains optional `phases` and optional `hearth.plateK`. `Placement` gains optional `plunge: 'edge' \| 'flat'`. `SimCommand` gains `{ type: 'settings' } & SimSettings` |
 | `contracts/save.ts` | `SAVE_VERSION = 2`. `SaveGame.sim` is a `SavedSim`: a `SimRestore` whose `hearth.plateK` is required. `phases` stays optional and is absent only on a migrated v1 save |
 | `contracts/settings.ts` (new) | `GameSettings { heatingPace: 'workshop' \| 'realistic'; realDamage }`, `DEFAULT_SETTINGS`, `HEAT_GAIN` |
-| `contracts/constants.ts` | `TEMP_K.curie = 1043`. `STEELS` unchanged |
+| `contracts/constants.ts` | `TEMP_K.curie = 1043`. `STEELS` unchanged. M5 review: `PLATE_CONTACT_M` (the plate touches 0.06–0.36 m from the held end) and `OIL_REACH_M` (0.4 m of bar at most under the oil), shared by the game's placement and the world's anchors |
 | `contracts/workpiece.ts` | `PieceLocation` += `oil`, `plate` (reserved) |
 | `contracts/world.ts` | `InteractableId` += `oil`, `plate`, `magnet`; `BilletAnchorId` += `oil`, `plate` (reserved). `WorldVisualState` gains `magnetPull01`, `flare01`, `plateK` for the new props. `BilletView.setTemper(oxide01)` (reserved) |
 | `contracts/station.ts` | `freshStock` gains `steel?: SteelGrade`; omitted keeps the current grade. `move` gains `plunge?: 'edge' \| 'flat'` (lead's steer) |
@@ -186,9 +205,9 @@ New file `src/world/quench.ts`, registered in `world/index.ts`. Positions from t
 
 | Prop | Where | Notes |
 | --- | --- | --- |
-| Temper plate | x −0.62..−0.34, z −1.86..−1.56, on the hearth top (y 0.78) | Thick dark iron plate; glows from 760 K. Anchor lays the bar flat on it. The hearth's raycast proxy stops at x −0.66 so the plate can be targeted |
-| Magnet | hangs at x −0.12, z −1.20 on a 0.3 m chain from an arm on a floor post at z −1.40 | Swings toward the smith by `magnetPull01` |
-| Oil pot | centre x 0.92, z −1.60, radius 0.17 (nudged so its collider clears the tub's) | Lidded iron pot, lid open; a flame sheet on the oil surface driven by `flare01`. Collider around it only |
+| Temper plate | x −1.56..−1.34, z −1.86..−1.56, on the hearth capstone's left shoulder (y 0.78), beside the fire pot | Thick dark iron plate; glows from 760 K. The anchor lays the bar flat on it, seated on the plate top, with its held end `PLATE_CONTACT_M.fromM` past the near edge. It was planned for the right shoulder, but there the hood's front-right post hid it from every spot the anvil leaves the smith (M5 review). The hearth's raycast proxy starts at `PLATE.maxX + 0.04` so the plate can be targeted |
+| Magnet | hangs at x −0.12, z −1.20 on a 0.3 m chain from an arm on a floor post at z −1.40 | Swings toward the smith by `magnetPull01`. Its target box stays at rest, deepened to cover the swung magnet, so the swing never takes it from under the reticle |
+| Oil pot | centre x 0.92, z −1.60, radius 0.17, 0.5 m tall, oil at 0.45 m, inside floor at 0.04 m (nudged so its collider clears the tub's; deepened so `OIL_REACH_M` of bar fits at 65°). A longer bar slides back up its axis | Lidded iron pot, lid open; a flame sheet on the oil surface driven by `flare01`. Collider around it only |
 
 ## 6. Delegation
 
@@ -213,9 +232,9 @@ New file `src/world/quench.ts`, registered in `world/index.ts`. Positions from t
   | Normalized (heat to 1100 K, cool in air) | 24–33 |
   | Water-hardened blade | 62–66 |
   | Oil-hardened blade | 58–65 |
-  | Hardened, tempered to straw on the plate, dipped | 58–62 |
-  | Hardened, tempered to blue on the plate, dipped | 47–53 |
-  | Oil quench of the 24 mm stock | well below the blade (shallow hardening) |
+  | Hardened, tempered to straw on the plate, dipped | 62–65 (was 58–62; §1.7) |
+  | Hardened, tempered to blue on the plate, dipped | 55–61, at least 3 below straw (was 47–53; §1.7) |
+  | Oil quench of the 24 mm stock | < 45, and well below the blade (shallow hardening) |
   | Mild steel, water-hardened blade | 38–50 |
 
   Plus: the colour stops changing after a water dip; overheating to 1450 K raises `grain` above 3; water crack after overheating exceeds the fine-grain crack, which exceeds oil's; three normalizing cycles refine grain to ≤ 1.1; a flat plunge warps more than tip-first; the magnet pull is 1 cold and ~0 for high-carbon once austenitized; mild steel loses its pull at Curie while only about half austenite; `friction` heat lowers hardness.
@@ -224,20 +243,24 @@ New file `src/world/quench.ts`, registered in `world/index.ts`. Positions from t
 - **e2e** (`e2e/m5-heat-treatment.spec.ts`, port 5205): choose high-carbon at the rack, heat, test with the magnet, quench in oil, lay on the plate, and check `steel`, `martensite01`, `surfaceHRC` and `oxide01` through `__ev.state()`. It avoids `R` and RMB at the anvil and starts from a fresh page.
 - **Gate:** `npm run typecheck`, `npx vitest run`, `npx vite build`, `EV_E2E_PORT=5205 npx playwright test`.
 
-## 8. Calibrated results (high-carbon 30 × 4 mm blade unless noted)
+## 8. Calibrated results (high-carbon 30 × 4 mm blade unless noted; after the M5 review)
 
-| Path | HRC |
-| --- | --- |
-| As supplied | 12.4 |
-| Normalized | 27.7 (normalize count 1) |
-| Water-hardened | 64.8 |
-| Oil-hardened | 63.2 |
-| Oil-hardened 24 mm stock | 57.8 (58.0 in the e2e run) |
-| Straw | 61.4 |
-| Blue | 49.6 |
-| Mild steel, water-hardened | 39.4 |
+| Path | HRC | First calibration |
+| --- | --- | --- |
+| As supplied | 12.4 | 12.4 |
+| Normalized | 27.3 (normalize count 1) | 27.7 |
+| Annealed in the dying embers | 19.7 | — |
+| Water-hardened | 64.8 | 64.8 |
+| Oil-hardened | 61.1 | 63.2 |
+| Oil-hardened 24 mm stock | 40.4 (fine pearlite: stays soft) | 57.8 |
+| Straw (colour run, dipped) | 63.8 | 61.4 |
+| Blue (colour run, dipped) | 58.1 | 49.6 |
+| Mild steel, water-hardened | 42.3 | 39.4 |
+| Mild steel, oil | 13.2 | 11.8 |
 
-Overheated to 1450 K the grain reaches 3.6 and the water crack is 0.46 against 0.16 fine-grained; oil leaves ~0. A flat plunge warps 0.82 against 0.07 edge-first.
+The e2e run slopes the stock's tip cold at the anvil (to ~14 mm²), hardens it in oil to 63.6 HRC with no crack, and tempers it on the plate to 60.3 HRC.
+
+Overheating coarsens the grain past 3 and raises the water crack well above the fine-grained one, while oil leaves ~0. A flat plunge warps several times more than an edge-first plunge; `tests/heat-treat.test.ts` holds those orderings.
 
 ## 9. Open points for the lead
 

@@ -4,7 +4,7 @@
  */
 import { expect, test, type Page } from './fixtures';
 
-type Target = 'hearth' | 'bellows' | 'rack' | 'oil' | 'plate' | 'magnet';
+type Target = 'hearth' | 'bellows' | 'rack' | 'anvil' | 'oil' | 'plate' | 'magnet';
 
 interface State {
   location: string;
@@ -13,6 +13,9 @@ interface State {
   bedK: number;
   tipK: number;
   maxK: number;
+  tipAreaM2: number;
+  cutMode?: string;
+  cutVolumeM3?: number;
   steel: string;
   surfaceHRC: number;
   austenite01: number;
@@ -95,7 +98,7 @@ test('the settings on the title card stay put and do not start play', async ({ p
   expect(errors).toEqual([]);
 });
 
-test('high-carbon stock: magnet, oil hardening and a temper on the plate', async ({ page }, info) => {
+test('high-carbon stock: magnet, a thin tip hardened in oil, and a temper on the plate', async ({ page }, info) => {
   const errors = watchErrors(page);
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
   await page.goto('/');
@@ -118,6 +121,23 @@ test('high-carbon stock: magnet, oil hardening and a temper on the plate', async
   await expect(page.locator('.ev-remark')).toContainText('snaps');
   await shot('1-magnet-cold');
 
+  // 24 mm stock stays soft in oil; a thin section hardens. Slope the tip cold at the anvil (C, 2, aim, click).
+  const stock = await state(page);
+  await use(page, 'anvil', { location: 'anvil' });
+  await page.waitForTimeout(400);
+  await page.keyboard.press('c', { delay: 65 });
+  await page.keyboard.press('2', { delay: 65 });
+  await page.mouse.move(750, 175, { steps: 6 });
+  await expect.poll(async () => (await state(page)).cutMode).toBe('Slope');
+  await expect.poll(async () => (await state(page)).cutVolumeM3 ?? 0).toBeGreaterThan(0);
+  await page.mouse.click(750, 175);
+  await expect(page.locator('.ev-anvil')).toContainText('Freehand');
+  const sloped = await state(page);
+  console.log(`sloped: tip ${(stock.tipAreaM2 * 1e6).toFixed(0)} -> ${(sloped.tipAreaM2 * 1e6).toFixed(0)} mm²`);
+  expect(sloped.tipAreaM2, 'the tip is a thin section now').toBeLessThan(stock.tipAreaM2 * 0.35);
+  await page.keyboard.press('e', { delay: 65 });
+  await expect.poll(async () => (await state(page)).location).toBe('held');
+
   await use(page, 'hearth', { lit: true });
   await pumpUntil(page, (s) => s.bedK > 1350, 60);
   await use(page, 'hearth', { location: 'hearth' });
@@ -137,13 +157,13 @@ test('high-carbon stock: magnet, oil hardening and a temper on the plate', async
   await expect.poll(async () => (await state(page)).flare01, { message: 'the oil flares', timeout: 5_000, intervals: [50] })
     .toBeGreaterThan(0.2);
   await shot('3-oil-flare');
-  // Thick stock in oil hardens its skin and the thin tip; the mean over the free end is a mix.
+  // The thin tip hardens in the oil; the thick body stays soft (surfaceHRC is the hardest station of the free end).
   await expect.poll(async () => (await state(page)).maxK, { timeout: 120_000 }).toBeLessThan(420);
-  expect((await state(page)).martensite01).toBeGreaterThan(0.3);
   const hard = await state(page);
   console.log(`oil-hardened: ${hard.surfaceHRC.toFixed(1)} HRC, martensite ${hard.martensite01.toFixed(2)}, crack ${hard.maxCrack.toFixed(2)}`);
-  expect(hard.surfaceHRC).toBeGreaterThan(55);
-  expect(hard.maxCrack, 'oil does not crack the high-carbon stock').toBeLessThan(0.1);
+  expect(hard.surfaceHRC, 'oil hardens the thin tip').toBeGreaterThan(58);
+  expect(hard.martensite01, 'the thick body does not harden through').toBeLessThan(0.6);
+  expect(hard.maxCrack, 'oil does not crack high-carbon steel').toBeLessThan(0.1);
 
   // The plate warms off the fire; keep the fire up while it does.
   await use(page, 'oil', { location: 'held' });
