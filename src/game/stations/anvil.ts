@@ -1,17 +1,56 @@
 /**
- * Anvil: the smith is in station focus with the bar on the face. Aim, roll, hammer face, power limit, wind-up
- * and release; the guide, finish and decorative grip; and editing a cut. Pure rule: no DOM, no three.js.
+ * Anvil: the smith is in station focus with the bar on the anvil, tongs in the left hand and hammer in the right.
+ * Moving the bar (slide, push, roll, tilt, regrip), aim along and across, hammer face and angle, power limit,
+ * wind-up and release; the guide, finish and decorative grip; and editing a cut. Pure rule: no DOM, no three.js.
+ *
+ * The bar's pose is resolved against the anvil (`game/pose.ts`) and rests on whatever is under it
+ * (`game/contact.ts`). A blow uses the pose as shown: the roll the bar is drawn at, and the support under the aim.
  *
  * A cut is planned by `forge`, which a rule cannot reach. The rule keeps the cut's settings and says when the
  * plan must be redrawn or applied; the controller plans it and turns an applied plan into a `remove` effect.
  */
-import type { HammerKind, Pattern } from '../../contracts/billet';
+import type { AnvilGeometry } from '../../contracts/anvil';
+import type { BilletShape, HammerKind, Pattern } from '../../contracts/billet';
+import type { BarPose } from '../../contracts/handling';
 import type { StationEffect } from '../../contracts/station';
 import type { Grip, PieceStatus } from '../../contracts/workpiece';
-import { lowerHammer, moveAim, release, startWindUp, swapFace, tickHammer, type HammerState } from '../hammering';
-import { rollTarget, rollSettled, turnBar, type HandsState } from '../hands';
+import { solveContact, strikeMovesMetal, strikeSupport } from '../contact';
+import { maxBiteM, otherEnd } from '../grip';
+import {
+  lowerHammer, moveAcross, moveAim, release, startWindUp, swapFace, tickHammer, tiltHammer, type HammerState,
+} from '../hammering';
+import { rollBy, rollSettled, snapQuarter, squareUp, turnBar, type HandsState } from '../hands';
+import { ANVIL_HOME, resolvePose, type PoseContext } from '../pose';
 
 export const AIM_M_PER_PX = 0.0005;
+
+export const CUT_NEEDS_TANG = 'Take the tang end in the tongs (tap G) to cut.';
+
+/** Why a blow moved no metal. */
+const UNSUPPORTED_REMARK = {
+  none: 'Nothing under it — the bar just swings in the tongs.',
+  lifted: 'The bar was not touching the anvil there — the blow only knocks it down.',
+  spanning: 'The bar rests too far from the blow there — it only springs.',
+} as const;
+
+/** How fast and how far each hand moves the bar. Shift moves everything at a quarter of the speed. */
+export const HANDLING = {
+  /** A / D: toward the horn or the heel (m/s). */
+  slideXMps: 0.25,
+  /** W / S: away or toward the smith (m/s). */
+  slideZMps: 0.12,
+  /** RMB + mouse ↕: tilt per pixel (rad). Moving the mouse away raises the tong end. */
+  tiltRadPerPx: 0.0015,
+  /** Z + mouse ↔: hammer angle per pixel (rad). */
+  hammerRadPerPx: 0.004,
+  /** One wheel notch of roll (rad). */
+  rollRadPerNotch: Math.PI / 18,
+  /** G + mouse ↔: tongs along the bar per pixel (m). */
+  biteMPerPx: 0.0005,
+  /** G released after less mouse travel than this (px) is a tap: take the other end. */
+  tapPx: 4,
+  fine: 0.25,
+} as const;
 
 /** Same names as `forge/cut.ts`, which this layer cannot import. */
 export type CutMode = 'Bevel' | 'Slope' | 'Trim';
@@ -26,9 +65,16 @@ export interface AnvilState {
   hammer: HammerState;
   /** The roll is the hand's; the anvil is the only station that turns it. */
   hands: HandsState;
+  /** Where the tongs hold the bar over the anvil. Its height comes from the contact solver. */
+  pose: BarPose;
+  /** G is held: mouse travel so far (px), to tell a tap from a slide. */
+  /** G held: mouse travel so far, and the travel along the bar not yet applied (until it is not a tap). */
+  regrip: { travelPx: number; pendingAlongPx: number } | null;
+  /** V is held: sighting down the bar. */
+  sighting: boolean;
   /** The cut being edited, or null. */
   cut: CutSettings | null;
-  /** Energy of the last blow that landed (J); 0 after a cut or with fresh stock. */
+  /** Energy of the last blow that landed (J); 0 after a cut, a blow that only knocked the bar, or fresh stock. */
   lastHit: number;
 }
 
@@ -37,8 +83,10 @@ export interface AnvilIntents {
   take: boolean;
   /** C: start or cancel a cut. */
   cut: boolean;
-  /** RMB: swap the hammer face, or cancel a cut. */
-  secondary: boolean;
+  /** RMB went down this frame: cancels a cut. */
+  cancel: boolean;
+  /** R: swap the hammer face. */
+  face: boolean;
   /** The highest of 1, 2 and 3 pressed this frame: power limit, or cut mode while cutting. */
   digit: 1 | 2 | 3 | null;
   /** Shift: fine control. */
@@ -46,12 +94,31 @@ export interface AnvilIntents {
   /** Mouse movement this frame (px), in screen space. */
   dx: number;
   dy: number;
-  /** Mouse movement this frame (px) along the bar as seen from the anvil. */
+  /** Mouse movement this frame (px) along the anvil (+ toward the heel) and across it (+ toward the smith). */
   alongPx: number;
-  /** X turns the bar over (2), Q a quarter turn (1), the wheel a quarter either way. */
-  turn: -1 | 0 | 1 | 2;
+  acrossPx: number;
+  /** D minus A, S minus W: -1..1 each. */
+  slideX: number;
+  slideZ: number;
+  /** RMB is held: the mouse tilts the bar. */
+  tilting: boolean;
+  /** Z is held: the mouse angles the hammer. */
+  angling: boolean;
+  /** G is held. */
+  regrip: boolean;
+  /** V is held. */
+  sight: boolean;
+  /** Wheel travel this frame, in notches (fractions from a trackpad). */
+  rollNotches: number;
+  /** Q: square the bar, or turn it a quarter. */
+  quarter: boolean;
+  /** A whole wheel gesture this frame, for the cut editor's quarter turns. */
+  turn: -1 | 0 | 1;
+  /** X: level the bar and the hammer. */
+  level: boolean;
   finish: boolean;
-  grip: boolean;
+  /** H: the decorative grip on a finished piece. */
+  decorate: boolean;
   guide: boolean;
   /** LMB went down / came up this frame. */
   press: boolean;
@@ -61,11 +128,15 @@ export interface AnvilIntents {
 export interface AnvilFacts {
   dtS: number;
   lengthM: number;
+  shape: Readonly<BilletShape>;
+  anvil: AnvilGeometry;
   grip: Readonly<Grip>;
   status: Readonly<PieceStatus>;
   guide: Pattern | null;
   /** Guides in the order P cycles through them. */
   guides: readonly Pattern[];
+  /** Half the bar's width across at the aim (m), for the across aim. */
+  aimHalfWidthM: number;
   /** The worker has a snapshot of the current bar: blows and cuts wait for one. */
   hasSnapshot: boolean;
   /** The plan on screen for `state.cut`, as the controller last drew it. */
@@ -85,8 +156,26 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 const CUT_MODES: Record<1 | 2 | 3, CutMode> = { 1: 'Bevel', 2: 'Slope', 3: 'Trim' };
 const LIMITS: Record<1 | 2 | 3, number> = { 1: .2, 2: .6, 3: 1 };
 const FACE_REMARK: Record<HammerKind, string> = { face: 'The flat face.', peen: 'The cross-peen.' };
+const END_REMARK = { tang: 'You take the tang end in the tongs.', tip: 'You take the tip end in the tongs.' } as const;
 
-export const newAnvil = (hammer: HammerState, hands: HandsState): AnvilState => ({ hammer, hands, cut: null, lastHit: 0 });
+export const newAnvil = (hammer: HammerState, hands: HandsState): AnvilState =>
+  ({ hammer, hands, pose: { ...ANVIL_HOME }, regrip: null, sighting: false, cut: null, lastHit: 0 });
+
+/** Station `i` holding the point `atM` metres from the tang. */
+export function stationAt(shape: Readonly<BilletShape>, atM: number): number {
+  let end = 0;
+  for (let i = 0; i < shape.ds.length; i++) {
+    end += shape.ds[i]!;
+    if (atM <= end) return i;
+  }
+  return shape.ds.length - 1;
+}
+
+/**
+ * The roll a blow or cut sees in the section's own (u, v) frame. Turned end for end, the same roll shows the
+ * bar's other side, so for the tip grip it is mirrored.
+ */
+export const materialRoll = (grip: Readonly<Grip>, rollRad: number): number => (grip.end === 'tip' ? -rollRad : rollRad);
 
 /** One frame at the anvil. */
 export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: AnvilFacts): AnvilStep {
@@ -95,13 +184,18 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
 
   if (intents.take) {
     return {
-      state: { ...state, cut: null },
+      state: { ...state, cut: null, regrip: null, sighting: false },
       effects: [{ type: 'move', to: 'held' }, { type: 'enter', station: 'roam' }],
       cut: 'keep',
       camera: { anvilFocus: false, watchHearth: false },
     };
   }
-  if (state.cut && (intents.cut || intents.secondary)) return done({ ...state, cut: null });
+  if (state.cut && (intents.cut || intents.cancel)) return done({ ...state, cut: null });
+  if (!state.cut && intents.cut && state.hammer.phase === 'ready' && facts.grip.end === 'tip') {
+    // M1: cuts work from the tang end (Trim keeps the held part, Slope and Bevel taper toward the tip). Cutting
+    // from either end waits for the saw.
+    return done(state, [{ type: 'remark', text: CUT_NEEDS_TANG }]);
+  }
   if (state.cut || (intents.cut && state.hammer.phase === 'ready')) return editCut(state, intents, facts);
   if (state.hammer.phase === 'ready' && intents.finish) {
     const finished = !facts.status.finished;
@@ -112,27 +206,82 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
   }
 
   const effects: StationEffect[] = [];
-  if (facts.status.finished && intents.grip) {
+  if (facts.status.finished && intents.decorate) {
     const decorativeGrip = !facts.status.decorativeGrip;
     effects.push(
       { type: 'status', patch: { decorativeGrip } },
       { type: 'remark', text: decorativeGrip ? 'Wood and brass grip.' : 'Bare metal.' },
     );
   }
-  let { hammer, hands, lastHit } = state;
+  let { hammer, hands, pose, regrip, lastHit } = state;
+  let grip: Readonly<Grip> = facts.grip;
+  const sighting = intents.sight;
+  // From release through impact the bar, the roll and the aim stay as they are: the blow lands where it was shown.
   if (hammer.phase !== 'down') {
-    hammer = moveAim(hammer, intents.alongPx * AIM_M_PER_PX * (intents.fine ? .25 : 1), facts.lengthM, facts.grip);
-    if (intents.guide) {
-      const { guides, guide } = facts;
-      const next = guides[guide ? guides.indexOf(guide) + 1 : 0] ?? null;
-      effects.push({ type: 'guide', guide: next }, { type: 'remark', text: next ? 'Outline only. Press X to flip the work.' : 'Guide hidden.' });
-    }
-    if (intents.digit) hammer = { ...hammer, limit01: LIMITS[intents.digit] };
-    if (intents.turn) hands = turnBar(hands, intents.turn);
-    if (intents.secondary) {
+    const fine = intents.fine ? HANDLING.fine : 1;
+    const mouseFree = !intents.tilting && !intents.angling && !intents.regrip;
+
+    // The hammer hand: aim, face, angle.
+    if (mouseFree) {
+      const along = intents.alongPx * AIM_M_PER_PX * fine * (grip.end === 'tang' ? 1 : -1);
+      hammer = moveAim(hammer, along, facts.lengthM, grip);
+      hammer = moveAcross(hammer, intents.acrossPx * AIM_M_PER_PX * fine, facts.aimHalfWidthM);
+    } else hammer = moveAcross(hammer, 0, facts.aimHalfWidthM);
+    if (intents.angling) hammer = tiltHammer(hammer, intents.dx * HANDLING.hammerRadPerPx * fine);
+    if (intents.face) {
       hammer = swapFace(hammer);
       effects.push({ type: 'remark', text: FACE_REMARK[hammer.kind] });
     }
+    if (intents.guide) {
+      const { guides, guide } = facts;
+      const next = guides[guide ? guides.indexOf(guide) + 1 : 0] ?? null;
+      effects.push({ type: 'guide', guide: next }, { type: 'remark', text: next ? 'Outline only. Q turns the work over, a quarter at a time.' : 'Guide hidden.' });
+    }
+    if (intents.digit) hammer = { ...hammer, limit01: LIMITS[intents.digit] };
+
+    // The tongs hand: grip, roll, slide, push, tilt.
+    if (intents.regrip) {
+      const travel = (regrip?.travelPx ?? 0) + Math.abs(intents.dx) + Math.abs(intents.dy);
+      // Travel before the gesture stops being a tap is kept and applied when it does, so the same drag slides the
+      // bite the same distance however the frames split it.
+      const along = (regrip?.pendingAlongPx ?? 0) + intents.alongPx * fine;
+      let pending = along;
+      if (travel >= HANDLING.tapPx) {
+        pending = 0;
+        const fromEndM = clamp(grip.fromEndM + along * HANDLING.biteMPerPx, 0, maxBiteM(facts.lengthM));
+        if (fromEndM !== grip.fromEndM) {
+          grip = { ...grip, fromEndM };
+          effects.push({ type: 'grip', grip });
+        }
+      }
+      regrip = { travelPx: travel, pendingAlongPx: pending };
+    } else if (regrip) {
+      if (regrip.travelPx < HANDLING.tapPx) {
+        grip = otherEnd(grip);
+        effects.push({ type: 'grip', grip }, { type: 'remark', text: END_REMARK[grip.end] });
+      }
+      regrip = null;
+    }
+    if (grip !== facts.grip) hammer = moveAim(hammer, 0, facts.lengthM, grip);
+
+    hands = rollBy(hands, intents.rollNotches * HANDLING.rollRadPerNotch);
+    if (intents.quarter) hands = snapQuarter(hands);
+    let tilt = intents.tilting ? -intents.dy * HANDLING.tiltRadPerPx * fine : 0;
+    if (intents.level) {
+      hands = squareUp(hands);
+      hammer = { ...hammer, tiltRad: 0 };
+      tilt = -pose.tiltRad;
+    }
+    const delta: BarPose = {
+      x: intents.slideX * HANDLING.slideXMps * fine * facts.dtS,
+      z: intents.slideZ * HANDLING.slideZMps * fine * facts.dtS,
+      tiltRad: tilt,
+    };
+    if (delta.x !== 0 || delta.z !== 0 || delta.tiltRad !== 0) {
+      const ctx: PoseContext = { shape: facts.shape, grip, rollRad: hands.rollRad, anvil: facts.anvil };
+      pose = resolvePose(pose, delta, ctx);
+    }
+
     if (intents.press) hammer = startWindUp(hammer);
     if (intents.release) hammer = release(hammer);
   }
@@ -140,27 +289,44 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
   const swung = tickHammer(hammer, facts.dtS, true);
   hammer = swung.state;
   if (swung.impact && facts.hasSnapshot) {
-    lastHit = swung.impact.energyJ;
+    const contact = solveContact(facts.shape, grip, pose, hands.rollRad, facts.anvil);
+    const at = stationAt(facts.shape, hammer.aimM);
+    const support = strikeSupport(facts.shape, grip, pose, contact, at);
+    const supported = strikeMovesMetal(support);
+    // M1: a blow moves metal only where the bar rests, or hovers over a shallow hollow close to its rests
+    // (contact.ts, BRIDGE_*). Elsewhere it moves none: M2 shifts the bar down; M3 bends it.
+    const energyJ = supported ? swung.impact.energyJ : 0;
+    lastHit = energyJ;
     effects.push({
       type: 'strike',
-      blow: { atM: hammer.aimM, rollRad: rollTarget(hands), energyJ: swung.impact.energyJ, hammer: hammer.kind },
+      blow: { atM: hammer.aimM, rollRad: materialRoll(grip, hands.rollRad), energyJ, hammer: hammer.kind },
       energy01: swung.impact.energy01,
     });
+    if (!supported) {
+      effects.push({
+        type: 'remark', key: 'unsupported', everyS: 6,
+        text: UNSUPPORTED_REMARK[support === 'none' ? 'none' : support === 'spanning' ? 'spanning' : 'lifted'],
+      });
+    }
   }
-  return done({ ...state, hammer, hands, lastHit }, effects);
+  return done({ ...state, hammer, hands, pose, regrip, sighting, lastHit }, effects);
 }
 
 function editCut(state: AnvilState, intents: AnvilIntents, facts: AnvilFacts): AnvilStep {
   const { cut } = state;
   const mode = intents.digit ? CUT_MODES[intents.digit] : cut?.mode ?? 'Bevel';
   const depth = clamp((cut?.depth ?? .5) - intents.dy * (intents.fine ? .00075 : .003), .05, .975);
-  const hands = intents.turn ? turnBar(state.hands, intents.turn) : state.hands;
-  const hammer = moveAim(state.hammer, intents.dx * AIM_M_PER_PX * (intents.fine ? .25 : 1), facts.lengthM, facts.grip);
-  const edited = { ...state, hammer, hands, cut: { mode, depth } };
+  const turn = intents.quarter ? 1 : intents.turn;
+  // A cut works on a square bar: square it as the cut starts, then turn by quarters.
+  const squared = cut ? state.hands : squareUp(state.hands);
+  const hands = turn ? turnBar(squared, turn) : squared;
+  const along = intents.dx * AIM_M_PER_PX * (intents.fine ? .25 : 1) * (facts.grip.end === 'tang' ? 1 : -1);
+  const hammer = moveAim(state.hammer, along, facts.lengthM, facts.grip);
+  const edited = { ...state, hammer, hands, regrip: null, sighting: false, cut: { mode, depth } };
   const step = (next: AnvilState, effects: StationEffect[], action: AnvilStep['cut']): AnvilStep =>
     ({ state: next, effects, cut: action, camera: FOCUS });
 
-  if (!cut || mode !== cut.mode || intents.dx !== 0 || intents.turn !== 0 || depth !== cut.depth) {
+  if (!cut || mode !== cut.mode || intents.dx !== 0 || turn !== 0 || depth !== cut.depth) {
     return step(edited, cut ? [] : [{ type: 'remark', text: '' }], 'plan');
   }
   // Never apply a different plan from the one on screen.
@@ -168,6 +334,7 @@ function editCut(state: AnvilState, intents: AnvilIntents, facts: AnvilFacts): A
   if (!plan || !intents.press || !facts.hasSnapshot) return step(edited, [], 'keep');
   if (plan.blocked) return step(edited, [{ type: 'remark', text: plan.blocked }], 'keep');
   if (!rollSettled(hands)) return step(edited, [], 'keep');
+  // The store slides the tongs back if the shorter bar holds less of a bite (WorkpieceStore.remove).
   return step(
     { ...edited, hammer: moveAim(hammer, 0, plan.lengthAfterM, facts.grip), cut: null, lastHit: 0 },
     [{ type: 'remark', text: `${mode} · ${(plan.removed * 1e6).toFixed(2)} cm³ removed` }],
@@ -175,5 +342,9 @@ function editCut(state: AnvilState, intents: AnvilIntents, facts: AnvilFacts): A
   );
 }
 
+/** From release to impact the shown roll holds still, so the blow lands at the roll the player released at. */
+export const holdsRoll = (state: Readonly<AnvilState>): boolean => state.hammer.phase === 'down';
+
 /** Leaving the anvil, losing focus or taking fresh stock: nothing half-done may fire later. */
-export const releaseAnvil = (state: AnvilState): AnvilState => ({ ...state, hammer: lowerHammer(state.hammer), cut: null });
+export const releaseAnvil = (state: AnvilState): AnvilState =>
+  ({ ...state, hammer: lowerHammer(state.hammer), cut: null, regrip: null, sighting: false });

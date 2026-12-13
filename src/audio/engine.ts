@@ -1,10 +1,11 @@
 /** The AudioApi implementation. The context factory is a parameter so that tests can fake it. */
 import type { AudioApi } from '../contracts/presentation';
 import { createBenchSound } from './bench';
+import { createFlareSound } from './flare';
 import { createShotPool, createStage, type AudioContextLike } from './graph';
 import { createHearthSound } from './hearth';
-import { playFlint, playStrike } from './impacts';
-import { strikeVoice } from './params';
+import { playFlint, playMagnet, playStrike } from './impacts';
+import { MAGNET_MIN_GAP_S, magnetVoice, strikeVoice } from './params';
 import { createQuenchSound } from './quench';
 import { startWind } from './wind';
 
@@ -30,12 +31,14 @@ function buildRig(ctx: AudioContextLike, random: () => number) {
     impacts,
     setHearth: createHearthSound(stage, grains),
     setQuench: createQuenchSound(stage, grains),
+    setFlare: createFlareSound(stage, grains),
     setBench: createBenchSound(stage, grains),
   };
 }
 
 export function createAudioWith({ createContext, page, random = Math.random }: AudioOptions): AudioApi {
   let rig: ReturnType<typeof buildRig> | null = null;
+  let lastMagnetAt = Number.NEGATIVE_INFINITY;
 
   // A hidden tab keeps its audio running, while the frame loop that sets the levels has stopped.
   page?.addEventListener('visibilitychange', () => {
@@ -70,6 +73,16 @@ export function createAudioWith({ createContext, page, random = Math.random }: A
     },
     setQuench(boil01) {
       rig?.setQuench(boil01);
+    },
+    setFlare(flare01) {
+      rig?.setFlare(flare01);
+    },
+    magnet() {
+      if (!rig) return;
+      const now = rig.ctx.currentTime;
+      if (now - lastMagnetAt < MAGNET_MIN_GAP_S) return;
+      lastMagnetAt = now;
+      playMagnet(rig.stage, rig.impacts, magnetVoice(random));
     },
     setBench(state) {
       rig?.setBench(state);

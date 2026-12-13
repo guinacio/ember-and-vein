@@ -1,7 +1,9 @@
 /** Station rules driven by intents alone: no DOM, no three.js (docs/10, M0). */
 import { describe, expect, it } from 'vitest';
 import type { Pattern } from '../src/contracts/billet';
-import { STRIKE_ENERGY_J } from '../src/contracts/constants';
+import { STOCK, STRIKE_ENERGY_J } from '../src/contracts/constants';
+import { forge } from '../src/forge';
+import { ANVIL_GEOMETRY } from '../src/world/layout';
 import type { PieceStatus } from '../src/contracts/workpiece';
 import { TANG_GRIP } from '../src/game/grip';
 import { HAMMERING, newHammer } from '../src/game/hammering';
@@ -16,12 +18,14 @@ const status = (patch: Partial<PieceStatus> = {}): PieceStatus => ({ worked: fal
 
 describe('anvil rule', () => {
   const idle: AnvilIntents = {
-    take: false, cut: false, secondary: false, digit: null, fine: false, dx: 0, dy: 0, alongPx: 0,
-    turn: 0, finish: false, grip: false, guide: false, press: false, release: false,
+    take: false, cut: false, cancel: false, face: false, digit: null, fine: false, dx: 0, dy: 0, alongPx: 0, acrossPx: 0,
+    slideX: 0, slideZ: 0, tilting: false, angling: false, regrip: false, sight: false, rollNotches: 0, quarter: false,
+    turn: 0, level: false, finish: false, decorate: false, guide: false, press: false, release: false,
   };
+  const shape = forge.createStock(STOCK);
   const facts = (patch: Partial<AnvilFacts> = {}): AnvilFacts => ({
-    dtS: 1 / 60, lengthM: .3, grip: TANG_GRIP, status: status(), guide: null, guides: GUIDES,
-    hasSnapshot: true, plan: null, ...patch,
+    dtS: 1 / 60, lengthM: .3, shape, anvil: ANVIL_GEOMETRY, grip: TANG_GRIP, status: status(), guide: null, guides: GUIDES,
+    aimHalfWidthM: .011, hasSnapshot: true, plan: null, ...patch,
   });
   const start = (): AnvilState => newAnvil(newHammer(.3), restingHands);
   const run = (state: AnvilState, intents: Partial<AnvilIntents>, f: Partial<AnvilFacts> = {}) =>
@@ -60,22 +64,24 @@ describe('anvil rule', () => {
     expect(out.state.hammer.phase).toBe('recoil');
   });
 
-  it('turns the bar a quarter, or over, and the blow uses the turned roll', () => {
-    const quarter = run(start(), { turn: 1 }).state;
-    expect(quarter.hands.quarterTurns).toBe(1);
-    expect(run(quarter, { turn: 2 }).state.hands.quarterTurns).toBe(3);
-    expect(run(quarter, { turn: -1 }).state.hands.quarterTurns).toBe(0);
+  it('Q squares the bar or turns it a quarter, and the wheel rolls it continuously', () => {
+    const quarter = run(start(), { quarter: true }).state;
+    expect(quarter.hands.rollTargetRad).toBeCloseTo(Math.PI / 2);
+    const rolled = run(quarter, { rollNotches: 1.5 }).state;
+    expect(rolled.hands.rollTargetRad).toBeCloseTo(Math.PI / 2 + 1.5 * Math.PI / 18);
+    expect(run(rolled, { quarter: true }).state.hands.rollTargetRad).toBeCloseTo(Math.PI / 2);
+    expect(run(rolled, { level: true }).state.hands.rollTargetRad).toBeCloseTo(Math.PI / 2);
   });
 
-  it('swaps the hammer face with RMB and says which', () => {
-    const out = run(start(), { secondary: true });
+  it('swaps the hammer face with R and says which', () => {
+    const out = run(start(), { face: true });
     expect(out.state.hammer.kind).toBe('peen');
     expect(out.effects).toEqual([{ type: 'remark', text: 'The cross-peen.' }]);
   });
 
-  it('keeps the aim over the face, measured from the free end', () => {
+  it('keeps the aim on the bar, clear of the tongs', () => {
     expect(run(start(), { alongPx: 1e6 }).state.hammer.aimM).toBeCloseTo(.3);
-    expect(run(start(), { alongPx: -1e6 }).state.hammer.aimM).toBeCloseTo(.06);
+    expect(run(start(), { alongPx: -1e6 }).state.hammer.aimM).toBeCloseTo(.03);
     // Shift aims at a quarter of the speed.
     const fine = run(start(), { alongPx: 10, fine: true }).state.hammer.aimM - start().hammer.aimM;
     const coarse = run(start(), { alongPx: 10 }).state.hammer.aimM - start().hammer.aimM;
@@ -93,8 +99,8 @@ describe('anvil rule', () => {
     const winding = run(start(), { press: true }).state;
     expect(run(winding, { finish: true }).effects).toEqual([]);
 
-    expect(run(start(), { grip: true }).effects).toEqual([]);
-    expect(run(start(), { grip: true }, { status: status({ finished: true }) }).effects).toEqual([
+    expect(run(start(), { decorate: true }).effects).toEqual([]);
+    expect(run(start(), { decorate: true }, { status: status({ finished: true }) }).effects).toEqual([
       { type: 'status', patch: { decorativeGrip: false } },
       { type: 'remark', text: 'Bare metal.' },
     ]);
@@ -133,7 +139,7 @@ describe('anvil rule', () => {
       expect(out.cut).toBe('plan');
       expect(out.effects).toEqual([{ type: 'remark', text: '' }]);
       expect(run(out.state, { cut: true }).state.cut).toBeNull();
-      expect(run(out.state, { secondary: true }).state.cut).toBeNull();
+      expect(run(out.state, { cancel: true }).state.cut).toBeNull();
       // Not while the hammer is up.
       expect(run(run(start(), { press: true }).state, { cut: true }).state.cut).toBeNull();
     });
@@ -148,7 +154,8 @@ describe('anvil rule', () => {
       expect(run(editing, { dy: -10, fine: true }).state.cut!.depth).toBeCloseTo(.5075);
       expect(run(editing, { dy: -1e6 }).state.cut!.depth).toBe(.975);
       expect(run(editing, { dx: 5 }).cut).toBe('plan');
-      expect(run(editing, { turn: 1 })).toMatchObject({ cut: 'plan', state: { hands: { quarterTurns: 1 } } });
+      expect(run(editing, { turn: 1 }).cut).toBe('plan');
+      expect(run(editing, { turn: 1 }).state.hands.rollTargetRad).toBeCloseTo(Math.PI / 2);
       expect(run(editing, {}, { plan }).cut).toBe('keep');
     });
 
@@ -156,7 +163,7 @@ describe('anvil rule', () => {
       const editing = run(start(), { cut: true }).state;
       expect(run(editing, { press: true }, { plan: null }).cut).toBe('keep');
       expect(run(editing, { press: true }, { plan, hasSnapshot: false }).cut).toBe('keep');
-      const turning = { ...editing, hands: { quarterTurns: 1, rollRad: .5 } };
+      const turning = { ...editing, hands: { rollTargetRad: Math.PI / 2, rollRad: .5, hearthDrawM: 0 } };
       expect(run(turning, { press: true }, { plan }).cut).toBe('keep');
       const blocked = run(editing, { press: true }, { plan: { ...plan, blocked: 'Keep at least 16 cm' } });
       expect(blocked).toMatchObject({ cut: 'keep', effects: [{ type: 'remark', text: 'Keep at least 16 cm' }] });

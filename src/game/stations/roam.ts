@@ -1,12 +1,14 @@
 /**
- * Roam: walking the smithy with the piece in the tongs or set down. E uses the rack, hearth, tub and anvil,
- * LMB works the bellows, and I turns a held piece over in the hand. Pure rule: no DOM, no three.js.
+ * Roam: walking the smithy with the piece in the tongs or set down. E uses the rack, hearth, tub, oil pot, temper
+ * plate, magnet and anvil (Shift+E lays the piece into a quench flat), Q at the rack swaps unworked stock for the
+ * other grade, LMB works the bellows, and I turns a held piece over in the hand. Pure rule: no DOM, no three.js.
  */
 import type { StationEffect } from '../../contracts/station';
 import type { FloorBox, InteractableId } from '../../contracts/world';
-import type { PieceLocation } from '../../contracts/workpiece';
+import type { Grip, PieceLocation, SteelGrade } from '../../contracts/workpiece';
 import { stepPlayer } from '../movement';
-import { FOCUS_STATION, use } from '../session';
+import { freeSpan } from '../grip';
+import { FOCUS_STATION, QUENCHES, use } from '../session';
 
 export const LOOK_RAD_PER_PX = 0.0022;
 export const MAX_PITCH = 1.45;
@@ -35,8 +37,10 @@ export interface RoamIntents {
   strafe: number;
   pumpHeld: boolean;
   pumpPressed: boolean;
-  /** Shift: lean in to watch the coals. */
+  /** Shift: lean in to watch the coals; with E at the tub or the oil, lay the piece in flat. */
   lookCloser: boolean;
+  /** M5. Q: at the rack, swap unworked stock for the other grade. */
+  swapStock?: boolean;
 }
 
 export interface RoamFacts {
@@ -47,6 +51,40 @@ export interface RoamFacts {
   target: InteractableId | null;
   colliders: readonly FloorBox[];
   walkBounds: FloorBox;
+  /** M5: the piece's grade (default mild) and whether it has been struck or cut (default false). */
+  steel?: SteelGrade;
+  worked?: boolean;
+  /** M5: how hard the magnet pulls on the free end of the piece, 0..1 (default 1, a cold bar). */
+  magnetPull01?: number;
+}
+
+export const STEEL_NAMES: Record<SteelGrade, string> = { mild: 'mild steel', highCarbon: 'high-carbon steel' };
+const OTHER_GRADE: Record<SteelGrade, SteelGrade> = { mild: 'highCarbon', highCarbon: 'mild' };
+
+/** The part of the bar the smith touches the magnet to: the free end, the outer 30 %. */
+const MAGNET_SPAN01 = 0.3;
+
+/** How hard the magnet pulls on the free end of the piece: the mean ferromagnetic fraction there, 0..1. */
+export function freeEndPull(magnetic01: ArrayLike<number>, grip: Readonly<Grip>): number {
+  const n = magnetic01.length;
+  const { from01, to01 } = freeSpan(grip, 1 - MAGNET_SPAN01);
+  const first = Math.min(n - 1, Math.floor(from01 * n));
+  const last = Math.max(first, Math.ceil(to01 * n) - 1);
+  let sum = 0;
+  for (let i = first; i <= last; i++) sum += magnetic01[i]!;
+  return sum / (last - first + 1);
+}
+
+/** What the smith learns from the magnet, in words (the hardening cue, docs/13 §4). */
+export function magnetRemark(pull01: number): string {
+  if (pull01 >= 0.6) return 'The magnet snaps to the steel.';
+  if (pull01 >= 0.15) return 'A weak pull. Nearly there.';
+  return 'The magnet hangs slack. No pull at all.';
+}
+
+/** Stock on the rack can be swapped for the other grade while it is still unworked. */
+export function canSwapStock(facts: Pick<RoamFacts, 'location' | 'target' | 'worked'>): boolean {
+  return facts.location === 'rack' && facts.target === 'rack' && facts.worked !== true;
 }
 
 export interface RoamStep {
@@ -69,13 +107,24 @@ export function stepRoam(state: RoamState, intents: RoamIntents, facts: RoamFact
 
   const effects: StationEffect[] = [];
   let location = facts.location;
+  if (intents.swapStock && canSwapStock(facts)) {
+    const steel = OTHER_GRADE[facts.steel ?? 'mild'];
+    // Fresh stock hands control back to roam, so this frame ends here.
+    return still({ ...state, pumping: false }, [
+      { type: 'freshStock', steel },
+      { type: 'remark', text: `You take ${STEEL_NAMES[steel]} from the rack.` },
+    ], 'rack');
+  }
   if (intents.use) {
     const outcome = use({ location, lit: facts.lit }, facts.target);
     if (outcome.action?.type === 'ignite') {
       effects.push({ type: 'ignite' }, { type: 'remark', key: 'lit', text: 'The kindling catches.' });
+    } else if (outcome.action?.type === 'magnet') {
+      effects.push({ type: 'remark', text: magnetRemark(facts.magnetPull01 ?? 1) });
     } else if (outcome.action) {
       location = outcome.state.location;
-      effects.push({ type: 'move', to: location });
+      const flat = intents.lookCloser && outcome.action.type === 'place' && QUENCHES.includes(location);
+      effects.push(flat ? { type: 'move', to: location, plunge: 'flat' } : { type: 'move', to: location });
     }
   }
   // Laying the bar on the anvil (or in the vise, or at the grindstone) hands the smith to that station.

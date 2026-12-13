@@ -16,6 +16,10 @@ interface State {
   swing: string;
   charge01: number;
   pose: { x: number; z: number; yaw: number; pitch: number };
+  steel: string;
+  austenite01: number;
+  grain: number;
+  plateK: number;
 }
 
 interface Hook {
@@ -59,7 +63,7 @@ async function strike(page: Page) {
 }
 
 /** The stored save, read straight from IndexedDB. */
-const stored = (page: Page) => page.evaluate(() => new Promise<{ savedAt: string; lengthM: number; location: string } | null>((resolve) => {
+const stored = (page: Page) => page.evaluate(() => new Promise<{ savedAt: string; lengthM: number; location: string; version: number; phases: boolean } | null>((resolve) => {
   const open = indexedDB.open('ember-and-vein');
   open.onsuccess = () => {
     const db = open.result;
@@ -70,7 +74,10 @@ const stored = (page: Page) => page.evaluate(() => new Promise<{ savedAt: string
       db.close();
       let lengthM = 0;
       if (save) for (const ds of save.piece.shape.ds as Float32Array) lengthM += ds;
-      resolve(save ? { savedAt: save.savedAt, lengthM, location: save.location } : null);
+      resolve(save ? {
+        savedAt: save.savedAt, lengthM, location: save.location, version: save.version,
+        phases: save.sim.phases?.austenite instanceof Float32Array,
+      } : null);
     };
   };
 }));
@@ -123,6 +130,8 @@ test('a piece worked mid-heat survives a reload', async ({ page }) => {
   // How far the tip cools before the save depends on wall-clock time under load, so the bar only has to be
   // well clear of a fresh bar at room temperature; the restore itself is checked against what was saved.
   expect(saved.tipK, 'the piece was saved hot').toBeGreaterThan(600);
+  // M5: version 2 carries the steel's phases.
+  expect(await stored(page)).toMatchObject({ version: 2, phases: true });
 
   await page.reload();
   await page.waitForFunction(() => '__ev' in window);
@@ -136,6 +145,11 @@ test('a piece worked mid-heat survives a reload', async ({ page }) => {
     expect(Math.abs(after[key] - saved[key]), `${key} ${saved[key]} -> ${after[key]}`).toBeLessThan(10);
   }
   expect(Math.abs(after.bedK - saved.bedK), 'the coals keep their heat').toBeLessThan(25);
+  // M5: the grade, the phases and the plate come back with the heat.
+  expect(after.steel).toBe(saved.steel);
+  expect(Math.abs(after.austenite01 - saved.austenite01), `austenite ${saved.austenite01} -> ${after.austenite01}`).toBeLessThan(0.05);
+  expect(after.grain).toBeCloseTo(saved.grain, 2);
+  expect(Math.abs(after.plateK - saved.plateK), 'the plate keeps its heat').toBeLessThan(10);
 
   // Back at the anvil with the hammer in hand: a blow lands on the restored bar.
   await enterGame(page);
@@ -143,8 +157,21 @@ test('a piece worked mid-heat survives a reload', async ({ page }) => {
   await strike(page);
   expect((await state(page)).lengthM).toBeGreaterThan(after.lengthM);
 
-  // Tooling can start over from nothing.
+  // Tooling can start over from nothing. While the game runs, the blow above is autosaved about a second later,
+  // so step out first (which saves at once and stops autosaving) and clear only after that save has landed.
+  const struck = await state(page);
+  const pausedAt = new Date().toISOString();
+  await page.evaluate(() => {
+    document.exitPointerLock();
+    (window as unknown as { __ev: Hook }).__ev.leave();
+  });
+  await expect.poll(async () => {
+    const save = await stored(page);
+    return save !== null && save.savedAt >= pausedAt && Math.abs(save.lengthM - struck.lengthM) < 1e-9;
+  }, { message: 'stepping out saves the struck piece' }).toBe(true);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.clearSave());
   expect(await stored(page)).toBeNull();
+  await page.waitForTimeout(1500);
+  expect(await stored(page), 'nothing saves again while the game is paused').toBeNull();
   expect(errors).toEqual([]);
 });

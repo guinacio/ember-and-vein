@@ -7,8 +7,11 @@
  */
 import type { BilletShape, Pattern } from './billet';
 
-/** Where the piece is. `anvil` also means the smith is in station focus. */
-export type PieceLocation = 'rack' | 'held' | 'hearth' | 'anvil' | 'tub' | 'vise' | 'grindstone';
+/**
+ * Where the piece is. `anvil`, `vise` and `grindstone` also mean the smith is in station focus. `oil` and `plate`
+ * are M5's oil pot and temper plate; `vise` and `grindstone` are M6's bench stations.
+ */
+export type PieceLocation = 'rack' | 'held' | 'hearth' | 'anvil' | 'tub' | 'oil' | 'plate' | 'vise' | 'grindstone';
 
 /** Stock on the rack. Carbon content per grade lives in `STEELS` (constants.ts). */
 export type SteelGrade = 'mild' | 'highCarbon';

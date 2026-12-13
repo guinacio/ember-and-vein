@@ -12,9 +12,11 @@ import { createAudio } from '../audio';
 import { forge } from '../forge';
 import { restingBellows, stepBellows } from '../game/bellows';
 import { narrate, resultLine } from '../game/narration';
+import { stepDiscard, type DiscardState } from '../game/discard';
 import { toSave } from '../game/save';
 import { scaleOver } from '../game/finish';
 import { FOCUS_STATION, placementFor } from '../game/session';
+import { freeEndPull } from '../game/stations/roam';
 import { createRenderPipeline } from '../render';
 import { createHud } from '../ui';
 import { createSmithy } from '../world';
@@ -25,6 +27,7 @@ import { createInput } from './input';
 import { createPresence } from './presence';
 import { createReadouts } from './readouts';
 import { createAutosave } from './save';
+import { createSettings } from './settings';
 import { createSimClient } from './simClient';
 import { createAnvil } from './stations/anvil';
 import { createEffects } from './stations/effects';
@@ -52,6 +55,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
   const audio = createAudio();
   const sim = createSimClient();
   const input = createInput(canvas, () => audio.unlock());
+  const settings = createSettings(hud, sim);
 
   const store = createWorkpieceStore();
   const billet = createBilletRig(world, store);
@@ -66,10 +70,11 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     Object.assign(player, saved.player);
   }
 
+  const anvil = createAnvil({ world, billet, hammerRig, hands });
   const grindstone = createGrindstone({ world, billet, sound: (s) => audio.setBench(s) });
   const stations: Record<StationId, StationController> = {
     roam: createRoam({ world, player, billet, hands, findTarget }),
-    anvil: createAnvil({ world, billet, hammerRig, hands }),
+    anvil,
     inspect: createInspect({ billet, hands }),
     vise: createVise({ world, billet, sound: (s) => audio.setBench(s) }),
     grindstone,
@@ -91,6 +96,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
   let showDebug = false;
   let fps = 60;
   let greeted = false;
+  let magnetPull01 = 0;
+  let discard: DiscardState = null;
   const point = new THREE.Vector3();
 
   const effects = createEffects({
@@ -108,6 +115,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       }
     },
     newPiece: () => hands.reset(),
+    realDamage: () => settings.current().realDamage,
   }, stations, { station: FOCUS_STATION[store.location()] ?? 'roam', lit: saved?.sim.hearth.lit ?? false });
 
   const frameNow = (): StationFrame => ({
@@ -128,6 +136,10 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     },
   });
   store.subscribe(() => autosave.changed());
+  // M1: a trim or a new bite can leave the hearth draw out of reach.
+  store.subscribe((change) => {
+    if (change === 'shape' || change === 'grip') hands.fit(forge.lengthM(store.piece().shape), store.piece().grip.fromEndM);
+  });
 
   const globalKeys = () => {
     const out: StationEffect[] = [];
@@ -137,7 +149,10 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       out.push({ type: 'remark', text: `Graphics · ${quality}` });
     }
     if (input.pressed('F3')) showDebug = !showDebug;
-    if (input.pressed('KeyR')) out.push({ type: 'freshStock' });
+    // M1: Backspace, twice, scraps the piece (R is the hammer face at the anvil).
+    const scrap = stepDiscard(discard, input.pressed('Backspace'), timeS);
+    discard = scrap.state;
+    out.push(...scrap.effects);
     effects.apply(out, frameNow);
   };
 
@@ -182,7 +197,10 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       sim.send({ type: 'airflow', flow01: sentAirflow });
     }
     const piece = store.piece();
-    const placement = placementFor(store.location(), Math.round(step.walkSpeed * 2) / 2, piece.grip, forge.lengthM(piece.shape));
+    const placement = placementFor(
+      store.location(), Math.round(step.walkSpeed * 2) / 2, piece.grip, forge.lengthM(piece.shape),
+      hands.state.hearthDrawM, store.plunge(),
+    );
     const placementKey = JSON.stringify(placement);
     if (placementKey !== sentPlacement) {
       sentPlacement = placementKey;
@@ -194,6 +212,11 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     hands.settle(dtS);
     target = effects.active().pose(frameNow());
 
+    // The magnet swings to a held bar the reticle rests on, and clicks as it snaps on.
+    const pull = active && store.location() === 'held' && target === 'magnet' && snapshot
+      ? freeEndPull(snapshot.magnetic01, piece.grip) : 0;
+    if (pull >= 0.6 && magnetPull01 < 0.6) audio.magnet();
+    magnetPull01 = pull;
     if (snapshot) {
       billet.showHeat(snapshot);
       const heat = { burning: snapshot.burning, maxSurfaceK: Math.max(...snapshot.surfaceK) };
@@ -209,9 +232,13 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       airflow01: bellows.flow01,
       bellows01: bellows.position01,
       boil01: active ? (snapshot?.boil01 ?? 0) : 0,
+      magnetPull01,
+      flare01: active ? (snapshot?.flare01 ?? 0) : 0,
+      plateK: snapshot?.plateK ?? TEMP_K.ambient,
     });
     audio.setHearth({ fire01: snapshot?.fire01 ?? 0, airflow01: bellows.flow01 });
     audio.setQuench(active ? (snapshot?.boil01 ?? 0) : 0);
+    audio.setFlare(active ? (snapshot?.flare01 ?? 0) : 0);
 
     const view = effects.active().hud(frameNow());
     hud.setResult(active ? resultLine(store.location(), store.piece().status, forge.lengthM(piece.shape)) : null);
@@ -242,7 +269,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
   return {
     start: () => pipeline.renderer.setAnimationLoop(frame),
     /** For the dev tooling in debugHook.ts only. */
-    internals: { world, camera, input, player, cameraRig, findTarget, state, clearSave: () => saves.clear() },
+    internals: { world, camera, input, player, cameraRig, findTarget, state, clearSave: () => saves.clear(), probeBar: () => anvil.probe() },
   };
 }
 

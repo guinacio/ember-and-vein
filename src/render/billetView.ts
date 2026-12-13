@@ -1,7 +1,7 @@
 /**
  * The billet: forge-owned buffers shown with a patched MeshStandardMaterial.
  *
- * Per-vertex attributes aTempK / aScale / aDamage are filled from per-station arrays via
+ * Per-vertex attributes aTempK / aScale / aDamage / aOxide are filled from per-station arrays via
  * `buffers.vertexStation`. The fragment shader adds blackbody emission that shines through the
  * cracks of a procedural mill-scale crust (cellular noise in billet space), darkens cold scaled
  * iron, and draws damage as dark fissures with a burnt sparkle when white hot.
@@ -34,6 +34,63 @@ const CAP_EDGE = 255;
 
 /** Scales the blackbody curve; 1 keeps its calibration, so bare steel shows its true heat colour. */
 const EMISSIVE_GAIN = 1;
+
+/** Temper oxide film bands (docs/13 1.7): oxide01 -> sRGB hex of the interference colour. */
+export const TEMPER_BANDS: ReadonlyArray<readonly [number, number]> = [
+  [0.14, 0xeadca2], // pale straw
+  [0.22, 0xd9b45c], // golden straw
+  [0.3, 0xa9743c], // bronze
+  [0.44, 0x7a3f74], // purple
+  [0.56, 0x3f63ad], // blue
+  [0.7, 0x6e8497], // grey-blue
+];
+/** The film ramps in over [TEMPER_IN.from, TEMPER_IN.to] and fades out over [TEMPER_OUT.from, TEMPER_OUT.to]. */
+export const TEMPER_IN = { from: 0.1, to: 0.14 } as const;
+export const TEMPER_OUT = { from: 0.85, to: 1.0 } as const;
+
+const srgbToLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const bandLinear = (hex: number): [number, number, number] => [
+  srgbToLinear(((hex >> 16) & 255) / 255),
+  srgbToLinear(((hex >> 8) & 255) / 255),
+  srgbToLinear((hex & 255) / 255),
+];
+const ramp = (a: number, b: number, x: number): number => Math.min(1, Math.max(0, (x - a) / (b - a)));
+
+/** Film strength 0..1: 0 when bright or scaled over. */
+export function temperStrength(oxide01: number): number {
+  return ramp(TEMPER_IN.from, TEMPER_IN.to, oxide01) * (1 - ramp(TEMPER_OUT.from, TEMPER_OUT.to, oxide01));
+}
+
+/** Linear film colour scaled by its strength (the tint to mix over the metal), or null when there is none. */
+export function temperColour(oxide01: number): [number, number, number] | null {
+  const k = temperStrength(oxide01);
+  if (!(k > 0)) return null;
+  let c = bandLinear(TEMPER_BANDS[0]![1]);
+  for (let i = 1; i < TEMPER_BANDS.length; i++) {
+    const t = ramp(TEMPER_BANDS[i - 1]![0], TEMPER_BANDS[i]![0], oxide01);
+    const n = bandLinear(TEMPER_BANDS[i]![1]);
+    c = [c[0] + (n[0] - c[0]) * t, c[1] + (n[1] - c[1]) * t, c[2] + (n[2] - c[2]) * t];
+  }
+  return [c[0] * k, c[1] * k, c[2] * k];
+}
+
+const f5 = (v: number): string => v.toFixed(5);
+/** GLSL twin of temperStrength/temperColour, generated from the same table. */
+export const temperGlsl = `
+float ev_temperStrength(float x) {
+  return clamp((x - ${f5(TEMPER_IN.from)}) / ${f5(TEMPER_IN.to - TEMPER_IN.from)}, 0.0, 1.0)
+    * (1.0 - clamp((x - ${f5(TEMPER_OUT.from)}) / ${f5(TEMPER_OUT.to - TEMPER_OUT.from)}, 0.0, 1.0));
+}
+vec3 ev_temperColour(float x) {
+  vec3 c = vec3(${bandLinear(TEMPER_BANDS[0]![1]).map(f5).join(', ')});
+${TEMPER_BANDS.slice(1)
+  .map((b, i) => {
+    const a = TEMPER_BANDS[i]![0];
+    return `  c = mix(c, vec3(${bandLinear(b[1]).map(f5).join(', ')}), clamp((x - ${f5(a)}) / ${f5(b[0] - a)}, 0.0, 1.0));`;
+  })
+  .join('\n')}
+  return c;
+}`;
 
 export interface BilletUniforms {
   uBlackbodyLUT: IUniform;
@@ -68,6 +125,7 @@ export function createBilletMaterial(): { material: MeshStandardMaterial; unifor
 attribute float aTempK;
 attribute float aScale;
 attribute float aDamage;
+attribute float aOxide;
 attribute float aCut;
 attribute float aFresh;
 attribute float aFinish;
@@ -77,6 +135,7 @@ varying float vCut;
 varying float vTempK;
 varying float vScale;
 varying float vDamage;
+varying float vOxide;
 varying vec3 vBilletPos;`,
       )
       .replace(
@@ -88,6 +147,7 @@ vFresh = aFresh;
 vFinish = aFinish;
 vScale = aScale;
 vDamage = aDamage;
+vOxide = aOxide;
 vBilletPos = position;`,
       );
     shader.fragmentShader = shader.fragmentShader
@@ -106,8 +166,10 @@ varying float vCut;
 varying float vTempK;
 varying float vScale;
 varying float vDamage;
+varying float vOxide;
 varying vec3 vBilletPos;
 ${blackbodyGlsl}
+${temperGlsl}
 ${noiseGlsl}
 ${bumpGlsl}
 ${finishLadderGlsl}`,
@@ -170,6 +232,10 @@ float finLum = evLadder(evF, ${ladderArgs('albedo')}) / ${FINISH_LOOK[0]!.albedo
 vec3 satin = vec3(.46,.51,.57) * (.78 + .13*flake + brushAmp*brushF) * finLum;
 float exposed = max(vFresh, fl) * (1. - smoothstep(600.,950.,vTempK));
 diffuseColor.rgb = mix(diffuseColor.rgb, satin, exposed);
+// Temper film: interference colour replaces most of the albedo on any surface (subtler over heavy scale),
+// and fades out where the bar is hot enough for emission to dominate.
+float temperT = ev_temperStrength(vOxide) * mix(1.0, 0.6, scaleCover) * (1.0 - smoothstep(600.0, 900.0, vTempK));
+diffuseColor.rgb = mix(diffuseColor.rgb, ev_temperColour(vOxide) * 0.85, temperT * 0.85);
 diffuseColor.rgb *= 1.0 - 0.85 * fissure;
 diffuseColor.rgb *= 1.0 - 0.35 * vDamage * grain;
 float finBump = mix(mix(mix(1., 1.3, fl), 1., gl), .04, pl);
@@ -180,7 +246,8 @@ float evHeight = mix(scaleCover * 0.6 + flake * 0.15, (.025*brushF+.035*flake) *
         `#include <roughnessmap_fragment>
 roughnessFactor = mix(0.54 + grain * 0.13, 0.78, scaleCover) + 0.15 * fissure + 0.1 * vDamage;
 float finRough = evLadder(evF, .32 + .10*grain, ${FINISH_LOOK[1]!.roughness.toFixed(3)} + .06*grain, ${FINISH_LOOK[2]!.roughness.toFixed(3)}, ${FINISH_LOOK[3]!.roughness.toFixed(3)});
-roughnessFactor = mix(roughnessFactor, finRough, exposed);`,
+roughnessFactor = mix(roughnessFactor, finRough, exposed);
+roughnessFactor -= 0.15 * temperT * roughnessFactor;`,
       )
       .replace(
         '#include <metalnessmap_fragment>',
@@ -226,7 +293,7 @@ normal = ev_bump(-vViewPosition, normal, evHeight, 0.0004);`,
       outgoingLight += vec3(1.,.63,.18)*(1.-smoothstep(.0,edge*1.25,abs(vCut)));
       #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => 'ev-billet-v5';
+  material.customProgramCacheKey = () => 'ev-billet-v6';
   return { material, uniforms };
 }
 
@@ -243,6 +310,8 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
   geometry.setAttribute('aTempK', temp);
   geometry.setAttribute('aScale', scale);
   geometry.setAttribute('aDamage', damage);
+  const oxide = new BufferAttribute(new Float32Array(vertexCount), 1).setUsage(DynamicDrawUsage);
+  geometry.setAttribute('aOxide', oxide);
   const cut = new BufferAttribute(new Float32Array(vertexCount).fill(-1), 1).setUsage(DynamicDrawUsage);
   geometry.setAttribute('aCut', cut);
   const fresh = new BufferAttribute(buffers.fresh, 1).setUsage(DynamicDrawUsage);
@@ -294,6 +363,7 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
   const tempArr = temp.array as Float32Array;
   const scaleArr = scale.array as Float32Array;
   const damageArr = damage.array as Float32Array;
+  const oxideArr = oxide.array as Float32Array;
   let previousPlanes: Float32Array | null = null;
 
   return {
@@ -326,6 +396,17 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
       temp.needsUpdate = true;
       scale.needsUpdate = true;
       damage.needsUpdate = true;
+    },
+    setTemper(oxide01) {
+      let changed = false;
+      for (let i = 0; i < vertexCount; i++) {
+        const v = oxide01[station[i]!] ?? 0;
+        if (oxideArr[i] !== v) {
+          oxideArr[i] = v;
+          changed = true;
+        }
+      }
+      if (changed) oxide.needsUpdate = true;
     },
     setHoles(holes) {
       const live = holes.slice(0, MAX_HOLES);

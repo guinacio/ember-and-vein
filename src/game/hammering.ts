@@ -1,14 +1,21 @@
 /** Hammer wind-up, swing timing and aim at the anvil. The bar's roll is the hand's (hands.ts). */
-import { IMMERSION_FROM, STRIKE_ENERGY_J } from '../contracts/constants';
+import { STRIKE_ENERGY_J } from '../contracts/constants';
 import type { HammerKind } from '../contracts/billet';
 import type { Grip } from '../contracts/workpiece';
-import { freeSpan, TANG_GRIP } from './grip';
+import { TANG_GRIP } from './grip';
 
 export const HAMMERING = {
   windUpS: 0.7,
   downswingS: 0.09,
   recoilS: 0.18,
+  /** The aim stays this far clear of the tongs' jaws (m). */
+  jawClearM: 0.03,
+  /** Largest angle of the hammer face across the bar (rad). */
+  maxTiltRad: Math.PI / 6,
 } as const;
+
+/** Half width of each striking face across the bar (m), for the HUD footprint. M2 gives the dies real shapes. */
+export const FACE_HALF_WIDTH_M: Record<HammerKind, number> = { face: 0.019, peen: 0.016 };
 
 export type SwingPhase = 'ready' | 'windup' | 'down' | 'recoil';
 
@@ -21,6 +28,10 @@ export interface HammerState {
   kind: HammerKind;
   /** Aim, metres along the bar from the tang. */
   aimM: number;
+  /** M1: aim across the bar (m) from its centre line, + toward the smith. */
+  acrossM: number;
+  /** M1: angle of the face across the bar (rad); positive lowers the side toward the smith. */
+  tiltRad: number;
 }
 
 export const newHammer = (barLengthM: number): HammerState => ({
@@ -30,14 +41,27 @@ export const newHammer = (barLengthM: number): HammerState => ({
   limit01: 1,
   kind: 'face',
   aimM: barLengthM * 0.85,
+  acrossM: 0,
+  tiltRad: 0,
 });
 
-/** Keeps the aim on the free part of the bar that lies over the face, measured from the free end. */
+/**
+ * Moves the aim along the bar. It may go anywhere on the bar clear of the tongs' jaws, measured from the held
+ * end, so it follows the grip; whether a blow there is supported is the contact solver's business.
+ */
 export function moveAim(state: HammerState, deltaM: number, barLengthM: number, grip: Readonly<Grip> = TANG_GRIP): HammerState {
-  const { from01, to01 } = freeSpan(grip, IMMERSION_FROM.anvil);
-  const min = barLengthM * from01;
-  return { ...state, aimM: Math.min(barLengthM * to01, Math.max(min, state.aimM + deltaM)) };
+  const held = Math.min(barLengthM, grip.fromEndM + HAMMERING.jawClearM);
+  const [min, max] = grip.end === 'tang' ? [held, barLengthM] : [0, barLengthM - held];
+  return { ...state, aimM: Math.min(max, Math.max(min, state.aimM + deltaM)) };
 }
+
+/** Moves the aim across the bar, keeping it on the bar's width (`halfWidthM` either side of the centre line). */
+export const moveAcross = (state: HammerState, deltaM: number, halfWidthM: number): HammerState =>
+  ({ ...state, acrossM: Math.max(-halfWidthM, Math.min(halfWidthM, state.acrossM + deltaM)) });
+
+/** Angles the face across the bar. */
+export const tiltHammer = (state: HammerState, deltaRad: number): HammerState =>
+  ({ ...state, tiltRad: Math.max(-HAMMERING.maxTiltRad, Math.min(HAMMERING.maxTiltRad, state.tiltRad + deltaRad)) });
 
 export const swapFace = (state: HammerState): HammerState => ({
   ...state,

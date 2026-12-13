@@ -3,7 +3,12 @@ import type * as THREE from 'three';
 import type { AnvilGeometry } from './anvil';
 import type { BilletMeshBuffers } from './billet';
 
-export type InteractableId = 'hearth' | 'bellows' | 'anvil' | 'tub' | 'rack' | 'vise' | 'grindstone';
+/**
+ * `oil`, `plate` and `magnet`: M5's oil pot, temper plate and the magnet on its chain. `vise` and `grindstone`: M6's
+ * bench stations.
+ */
+export type InteractableId =
+  | 'hearth' | 'bellows' | 'anvil' | 'tub' | 'rack' | 'oil' | 'plate' | 'magnet' | 'vise' | 'grindstone';
 
 export interface Interactable {
   id: InteractableId;
@@ -24,7 +29,7 @@ export interface Pose {
   quaternion: THREE.Quaternion;
 }
 
-export type BilletAnchorId = 'rack' | 'hearth' | 'anvil' | 'tub' | 'vise' | 'grindstone';
+export type BilletAnchorId = 'rack' | 'hearth' | 'anvil' | 'tub' | 'oil' | 'plate' | 'vise' | 'grindstone';
 
 export interface WorldVisualState {
   timeS: number;
@@ -34,6 +39,12 @@ export interface WorldVisualState {
   /** Bellows handle position: 0 = raised, 1 = fully pressed. */
   bellows01: number;
   boil01: number;
+  /** M5 (all three default to rest: 0, 0 and ambient): how hard the magnet swings toward the smith's bar, 0 = hangs still, 1 = snapped onto it. */
+  magnetPull01?: number;
+  /** M5: oil flaring in the oil pot, 0..1. */
+  flare01?: number;
+  /** M5: temper plate temperature (K). */
+  plateK?: number;
 }
 
 /** M6: the hand tools used at the vise. */
@@ -72,7 +83,8 @@ export interface SmithyWorld {
   /**
    * Pose of the billet mesh origin (tang end); billet local +X points to the tip.
    * `anvil`: position lies ON the face (y = anvil face height); the game raises the bar by half its height.
-   * `hearth` and `tub`: the part from IMMERSION_FROM onward sits inside the coals / water.
+   * `hearth`, `tub` and `oil`: the part from IMMERSION_FROM onward sits inside the coals / water / oil.
+   * `plate`: like `anvil`, position lies ON the plate's top and the bar lies flat across it.
    * The game rolls the bar by post-multiplying a rotation about local X.
    */
   billetAnchors: Record<BilletAnchorId, Pose>;
@@ -113,6 +125,11 @@ export interface BilletView {
   markGeometryChanged(): void;
   /** Per-station arrays (length BILLET.stations). */
   setHeat(surfaceK: Float32Array, scale01: Float32Array, damage01: Float32Array): void;
+  /**
+   * M5: temper oxide film per station (length BILLET.stations), `SimSnapshot.oxide01`: 0 = bright, then straw,
+   * bronze, purple, blue and grey, 1 = scaled over (no colour). Shown on any surface until M6 adds finish.
+   */
+  setTemper(oxide01: Float32Array): void;
   /** M6: surface finish per station and outline edge (`SurfaceState.finish`, N * R FinishLevel values). */
   setFinish(finish: Uint8Array): void;
   /** M6: drilled holes to cut out of the surface and line with a bore; at most `MAX_HOLES`. */

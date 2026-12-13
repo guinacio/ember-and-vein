@@ -7,6 +7,7 @@ import { beginLoad, createAutosave, createIndexedDbSaves, createMemorySaves, loa
 import { createWorkpieceStore, newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { planCut } from '../src/forge/cut';
+import { maxBiteM } from '../src/game/grip';
 import { toSave, parseSave } from '../src/game/save';
 import type { Workpiece } from '../src/contracts/workpiece';
 import { createSimCore } from '../src/sim/simCore';
@@ -114,7 +115,7 @@ describe('parseSave rejections', () => {
 
   const cases: [string, (g: Any) => void][] = [
     ['version 0', (g) => (g.version = 0)],
-    ['version 2', (g) => (g.version = 2)],
+    ['version 3', (g) => (g.version = 3)],
     ["version '1'", (g) => (g.version = '1')],
     ['missing version', (g) => delete g.version],
     ['missing savedAt', (g) => delete g.savedAt],
@@ -203,10 +204,30 @@ describe('parseSave rejections', () => {
   });
 });
 
+describe('a bite longer than the bar allows', () => {
+  it('loads with the tongs slid back, not refused: it is recoverable (M1)', () => {
+    for (const make of [freshGame, workedGame]) {
+      const game = clone(make());
+      const length = game.piece.shape.ds.reduce((a, d) => a + d, 0);
+      game.piece.grip.fromEndM = 0.4 * length + 0.02;
+      const back = parseSave(structuredClone(game));
+      expect(back).not.toBeNull();
+      expect(back!.piece.grip).toEqual({ end: game.piece.grip.end, fromEndM: maxBiteM(length) });
+      // Everything else as saved.
+      expect({ ...back!, piece: { ...back!.piece, grip: game.piece.grip } }).toEqual(game);
+    }
+  });
+
+  it('a bite that fits is returned untouched', () => {
+    const game = workedGame();
+    expect(parseSave(game)).toBe(game);
+  });
+});
+
 describe('saved-game stores', () => {
   it('a rejected save loads as null and is cleared', async () => {
     const bad = clone(freshGame()) as Any;
-    bad.version = 2;
+    bad.version = 3;
     const saves = createMemorySaves(bad);
     expect(saves.raw()).toBeDefined();
     expect(await saves.load()).toBeNull();

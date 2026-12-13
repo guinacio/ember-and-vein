@@ -4,7 +4,7 @@
  * The smith works facing -Z: anvil in front, hearth beyond it, tub to the right, bellows to the left.
  */
 import type { AnvilGeometry } from '../contracts/anvil';
-import { WORLD } from '../contracts/constants';
+import { PLATE_CONTACT_M, WORLD } from '../contracts/constants';
 
 export const ROOM = { minX: -3, maxX: 3, minZ: -2.4, maxZ: 2.4, wallT: 0.5, eaveY: 2.5, ridgeY: 3.95 } as const;
 
@@ -65,6 +65,27 @@ export const ANVIL_GEOMETRY: AnvilGeometry = (() => {
 
 export const TUB = { x: 0.38, z: -1.78, radius: 0.31, height: 0.6, waterY: 0.52 } as const;
 
+/**
+ * Temper plate: ~25 mm wrought iron lying on the hearth capstone (baseY = HEARTH.topY), on the left shoulder beside
+ * the fire pot. The smith faces it square on from in front, inside the hood's front-left post. (On the right shoulder
+ * the anvil kept the smith to the front-right, and from there the front-right post hid the plate.) It is
+ * PLATE_CONTACT_M.toM − fromM deep along the bar.
+ */
+export const PLATE = { minX: -1.56, maxX: -1.34, minZ: -1.86, maxZ: -1.56, baseY: HEARTH.topY, thickness: 0.025 } as const;
+
+/** Magnet: hangs on a chain from an iron arm on a floor post just in front of the hearth's right corner. */
+export const MAGNET = { x: -0.12, z: -1.2, postZ: -1.4, armY: 1.55, chainLen: 0.3 } as const;
+
+/**
+ * Oil quench pot (x nudged from 0.90 to 0.92 so its collider clears the tub's). Deep enough that OIL_REACH_M of bar,
+ * plunged like the tub's, stays off its floor (the inside bottom at floorY).
+ */
+export const OIL_POT = { x: 0.92, z: -1.6, radius: 0.17, height: 0.5, surfaceY: 0.45, floorY: 0.04 } as const;
+
+/** Oil anchor plunge, and how far along the bar it meets the oil: a hair before IMMERSION_FROM.oil of stock (90 mm). */
+const OIL_PLUNGE = (65 * Math.PI) / 180;
+const OIL_SURFACE_ALONG_M = 0.085;
+
 export const RACK = { minX: 1.05, maxX: 1.85, minZ: -2.38, maxZ: -1.94, topY: 0.87 } as const;
 
 export const DOOR = { minX: 0.85, maxX: 1.95, topY: 2.05 } as const;
@@ -80,6 +101,16 @@ export const BAR_POSES = {
   hearth: { tang: [-1.0, 0.846, -1.6], dir: [0, -Math.sin((4 * Math.PI) / 180), -Math.cos((4 * Math.PI) / 180)] },
   anvil: { tang: [-0.5 - 0.235, WORLD.anvilFaceHeightM, -0.5], dir: [1, 0, 0] },
   tub: { tang: [0.38, 0.595, -1.78 + 0.13], dir: [0, -Math.sin((65 * Math.PI) / 180), -Math.cos((65 * Math.PI) / 180)] },
+  /**
+   * Like the tub: tang just above the rim inside it, bar plunged ~65 deg tip-first, meeting the oil OIL_SURFACE_ALONG_M in.
+   * The game slides a bar longer than that plus OIL_REACH_M back out along this axis, so the tip stays off the floor.
+   */
+  oil: {
+    tang: [OIL_POT.x, OIL_POT.surfaceY + OIL_SURFACE_ALONG_M * Math.sin(OIL_PLUNGE), OIL_POT.z + 0.13],
+    dir: [0, -Math.sin(OIL_PLUNGE), -Math.cos(OIL_PLUNGE)],
+  },
+  /** On the plate top, bar lying flat along -Z, tang overhanging the plate's near edge by PLATE_CONTACT_M.fromM. */
+  plate: { tang: [(PLATE.minX + PLATE.maxX) / 2, PLATE.baseY + PLATE.thickness, PLATE.maxZ + PLATE_CONTACT_M.fromM], dir: [0, 0, -1] },
 } as const;
 
 export const SPAWN ={ x: 1.4, z: 1.55, yaw: 0.62 } as const;

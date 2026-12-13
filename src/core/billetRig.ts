@@ -1,12 +1,22 @@
-/** The bar in the world: its mesh, the tongs, and where they sit. The shape itself lives in the workpiece store. */
+/**
+ * The bar in the world: its mesh, the tongs, and where they sit. The shape itself lives in the workpiece store.
+ *
+ * The hierarchy follows the hand: `root` is the held end (on the anvil, the resolved pose and its tilt);
+ * `roll` turns about the bar's axis and carries the tongs at the bite; `bar` holds the mesh in material
+ * coordinates, turned end for end when the tongs hold the tip. `game/contact.ts` uses the same transform.
+ */
 import * as THREE from 'three';
-import { BILLET, IMMERSION_FROM, STOCK, TEMP_K } from '../contracts/constants';
+import { BILLET, IMMERSION_FROM, OIL_REACH_M, PLATE_CONTACT_M, STOCK, TEMP_K } from '../contracts/constants';
+import type { BarPose } from '../contracts/handling';
 import type { SimSnapshot } from '../contracts/sim';
 import type { SmithyWorld } from '../contracts/world';
-import type { PieceLocation } from '../contracts/workpiece';
+import type { Grip, PieceLocation } from '../contracts/workpiece';
 import { forge } from '../forge';
 import { sectionCentre, sectionScale } from '../forge/shape';
+import { solveContact } from '../game/contact';
+import { fromHeld } from '../game/grip';
 import { holeView } from '../game/holes';
+import { ANVIL_HOME } from '../game/pose';
 import { createBilletView } from '../render';
 import type { WorkpieceStore } from './workpiece';
 
@@ -16,6 +26,50 @@ const HELD_ROTATION = new THREE.Quaternion().setFromUnitVectors(
   new THREE.Vector3(1, 0, 0),
   new THREE.Vector3(0.5, 0.14, -0.855).normalize(),
 );
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
+
+/** Where the hand holds the bar this frame, beyond its location. */
+export interface Hold {
+  /** On the anvil: the resolved pose and the tong end's height from the contact solver. */
+  anvil?: { pose: BarPose; heldY: number };
+  /** In the hearth: how far the bar is drawn back from its deepest (m). */
+  hearthDrawM?: number;
+}
+
+/** The parts of the bar's transform, shared with tests that check it against the contact solver. */
+export function poseBarParts(
+  parts: { root: THREE.Object3D; roll: THREE.Object3D; bar: THREE.Object3D },
+  origin: THREE.Vector3,
+  base: THREE.Quaternion,
+  anvil: { pose: BarPose; heldY: number },
+  rollRad: number,
+  tip: boolean,
+  lengthM: number,
+) {
+  const { pose, heldY } = anvil;
+  parts.root.position.set(origin.x + pose.x, origin.y + heldY, origin.z + pose.z);
+  parts.root.quaternion.copy(base).multiply(new THREE.Quaternion().setFromAxisAngle(Z_AXIS, -pose.tiltRad));
+  parts.root.scale.setScalar(1);
+  parts.roll.position.set(0, 0, 0);
+  parts.roll.rotation.set(rollRad, 0, 0);
+  parts.bar.position.set(tip ? lengthM : 0, 0, 0);
+  parts.bar.rotation.set(0, tip ? Math.PI : 0, 0);
+}
+
+/** Where the bar meets the oil, from the tang: the oil anchor plunges stock from IMMERSION_FROM.oil on. */
+const OIL_ENTRY_M = IMMERSION_FROM.oil * STOCK.lengthM;
+
+/**
+ * The span of the bar, from the tang, that lies on the temper plate; null elsewhere. The plate touches it from the
+ * held end (PLATE_CONTACT_M), so with the tip in the tongs that span is mirrored. On the anvil the contact solver
+ * (M1) seats the bar instead.
+ */
+function restingSpan(location: PieceLocation, grip: Readonly<Grip>, lengthM: number): { fromM: number; toM: number } | null {
+  if (location !== 'plate') return null;
+  const a = fromHeld(grip, lengthM, PLATE_CONTACT_M.fromM);
+  const b = fromHeld(grip, lengthM, PLATE_CONTACT_M.toM);
+  return { fromM: Math.min(a, b), toM: Math.max(a, b) };
+}
 
 export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
   const buffers = forge.createMeshBuffers();
@@ -25,7 +79,9 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
   const view = createBilletView(buffers);
   const root = new THREE.Group();
   const roll = new THREE.Group();
-  roll.add(view.mesh, world.tongs, world.patternTrim);
+  const bar = new THREE.Group();
+  bar.add(view.mesh, world.patternTrim);
+  roll.add(bar, world.tongs);
   root.add(roll);
   // Approximate the glowing surface by a light at its radiance-weighted centre.
   const spill = new THREE.PointLight(0xff5720, 0, 1.65, 2);
@@ -33,7 +89,13 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
   root.add(spill);
   world.scene.add(root);
 
+  const anvilOrigin = new THREE.Vector3(...world.anvil.origin);
+  const scratch = new THREE.Vector3();
+  const trimBox = new THREE.Box3();
   let onAnvil = false;
+  const axis = new THREE.Vector3();
+  /** How far the bar was raised above the solver's rest so a finished piece sits on its wooden grip (m). */
+  let anvilLift = 0;
   const inspectTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), .14);
   const changed = () => {
     forge.writeMesh(shapeOf(), buffers);
@@ -54,26 +116,34 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
     spill.intensity = 0;
     world.reflectBar(0, 0, 0);
     changed();
-    // The old bar's glow must not carry over while the worker catches up.
+    // The old bar's glow and temper colours must not carry over while the worker catches up.
     const none = new Float32Array(BILLET.stations);
     view.setHeat(new Float32Array(BILLET.stations).fill(TEMP_K.ambient), none, none);
+    view.setTemper(none);
   });
 
+  /** Vertical extent of a station as drawn at `rollRad`, and the lateral position of its top. */
   const extent = (station: number, rollRad: number, scale = 1) => {
     const shape = shapeOf();
+    const f = store.piece().grip.end === 'tip' ? -1 : 1;
     const u = sectionCentre(shape, station, 0, scale);
     const v = sectionCentre(shape, station, 1, scale);
     const cos = Math.cos(rollRad);
     const sin = Math.sin(rollRad);
     let min = Infinity;
     let max = -Infinity;
+    let lateral = 0;
     for (let j = 0; j < BILLET.radial; j++) {
       const k = (station * BILLET.radial + j) * 2;
-      const y = (shape.section[k + 1]! * scale + v) * cos - (shape.section[k]! * scale + u) * sin;
+      const pu = shape.section[k]! * scale + u, pv = shape.section[k + 1]! * scale + v;
+      const y = pv * cos - f * pu * sin;
       min = Math.min(min, y);
-      max = Math.max(max, y);
+      if (y > max) {
+        max = y;
+        lateral = pv * sin + f * pu * cos;
+      }
     }
-    return { min, max, lateral: u * cos + v * sin };
+    return { min, max, lateral };
   };
 
   const stationAt = (atM: number) => {
@@ -86,37 +156,49 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
     return BILLET.stations - 1;
   };
 
+  /** Metres along `root`'s x of a point `atM` from the tang. */
+  const alongRoot = (atM: number) => roll.position.x + fromHeld(store.piece().grip, forge.lengthM(shapeOf()), atM);
+
   return {
     stationAt,
     extent,
     mesh: view.mesh,
     previewCut: view.previewCut,
-    /** World point on top of the bar, for the hammer to land on. Assumes it is on the anvil. */
+    /** World point on top of the bar `atM` from the tang, where a blow lands. */
     surfacePoint(atM: number, rollRad: number, target: THREE.Vector3): THREE.Vector3 {
       const shape = shapeOf();
       root.updateMatrixWorld();
       const { max, lateral } = extent(stationAt(atM), rollRad, sectionScale(shape, forge.lengthM(shape) - atM));
-      return root.localToWorld(target.set(atM, max, lateral));
+      return root.localToWorld(target.set(alongRoot(atM), max, lateral));
     },
 
     place(location: PieceLocation, camera: THREE.PerspectiveCamera, rollRad: number,
-      completed = false, inspectRoll: number | null = null, grip = true) {
-      const shape = shapeOf();
+      completed = false, inspectRoll: number | null = null, decorativeGrip = true, hold: Hold = {}) {
+      const piece = store.piece();
+      const shape = piece.shape;
+      const length = forge.lengthM(shape);
+      const tip = piece.grip.end === 'tip';
       if (onAnvil && location !== 'anvil') world.reflectBar(0, 0, 0);
       onAnvil = location === 'anvil';
       const display = completed && (location === 'held' || location === 'rack' || onAnvil);
-      world.patternTrim.visible = display && grip;
+      world.patternTrim.visible = display && decorativeGrip;
       // Leave the work visible even when the player has trimmed the bar short.
-      if (world.patternTrim.visible) world.patternTrim.scale.x = Math.min(1, forge.lengthM(shape) / STOCK.lengthM);
-      roll.rotation.x = inspectRoll ?? (display && !onAnvil ? (location === 'rack' ? 0 : -1.02) : rollRad);
+      if (world.patternTrim.visible) world.patternTrim.scale.x = Math.min(1, length / STOCK.lengthM);
+      anvilLift = 0;
+      roll.rotation.set(inspectRoll ?? (display && !onAnvil ? (location === 'rack' ? 0 : -1.02) : rollRad), 0, 0);
       world.tongs.visible = !display && location !== 'rack' && inspectRoll === null;
+      // The tongs bite `fromEndM` up the bar. Off the anvil they stay where the hand is, so the bar moves back.
+      world.tongs.position.set(piece.grip.fromEndM, 0, 0);
+      const keepTongs = location === 'held' || location === 'hearth' || location === 'tub' || location === 'oil';
+      roll.position.set(keepTongs && inspectRoll === null ? -piece.grip.fromEndM : 0, 0, 0);
+      bar.position.set(tip ? length : 0, 0, 0);
+      bar.rotation.set(0, tip ? Math.PI : 0, 0);
       root.scale.setScalar(1);
       if (location === 'held') {
         camera.updateMatrixWorld();
         if (inspectRoll !== null) {
           // Centre the real mesh in a close camera-space preview. Fit even
           // narrow screens without moving the player or changing the stock.
-          const length = forge.lengthM(shape);
           const depth = .18;
           const height = 2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
           const scale = height * Math.min(1.4, camera.aspect * .72) / (length + .014);
@@ -131,17 +213,37 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
         root.quaternion.copy(camera.quaternion).multiply(HELD_ROTATION);
         return;
       }
+      if (location === 'anvil') {
+        const anvil = hold.anvil ?? { pose: ANVIL_HOME, heldY: solveContact(shape, piece.grip, ANVIL_HOME, roll.rotation.x, world.anvil).heldY };
+        poseBarParts({ root, roll, bar }, anvilOrigin, world.billetAnchors.anvil.quaternion, anvil, roll.rotation.x, tip, length);
+        if (world.patternTrim.visible) {
+          // A finished piece rests on its wooden grip where that sits lower than the metal.
+          root.updateMatrixWorld(true);
+          anvilLift = Math.max(0, anvilOrigin.y - trimBox.setFromObject(world.patternTrim).min.y);
+          root.position.y += anvilLift;
+        }
+        return;
+      }
       const anchor = world.billetAnchors[location];
       root.position.copy(anchor.position);
       if (world.patternTrim.visible && location === 'rack') root.position.y += .008;
       root.quaternion.copy(anchor.quaternion);
-      if (location === 'anvil') {
-        // Rest the lowest part of the bar that lies over the face on the face.
-        // Account for the decorative grip while rolling a completed piece.
-        let lowest = world.patternTrim.visible ? -(.018 * Math.abs(Math.cos(rollRad)) + .0195 * Math.abs(Math.sin(rollRad))) : 0;
-        const first = stationAt(forge.lengthM(shape) * IMMERSION_FROM.anvil);
-        for (let i = first; i < BILLET.stations; i++) lowest = Math.min(lowest, extent(i, rollRad).min);
+      const rest = restingSpan(location, piece.grip, length);
+      if (rest) {
+        // Rest the lowest part of the bar that lies over the plate on it. (The decorative grip never shows here.)
+        let lowest = 0;
+        for (let i = stationAt(rest.fromM); i <= stationAt(rest.toM); i++) lowest = Math.min(lowest, extent(i, rollRad).min);
         root.position.y -= lowest;
+      }
+      if (location === 'hearth' && hold.hearthDrawM) {
+        // Drawn back out of the fire along the bar.
+        root.position.add(scratch.set(-hold.hearthDrawM, 0, 0).applyQuaternion(anchor.quaternion));
+      }
+      if (location === 'oil') {
+        // A drawn-out bar slides back up its own axis so only its last OIL_REACH_M goes under: the tip stays off the pot floor.
+        // The tongs stay at the rim, so the part behind their bite never goes under either (`placementFor`).
+        const back = Math.max(0, length - piece.grip.fromEndM - OIL_ENTRY_M - OIL_REACH_M);
+        root.position.addScaledVector(axis.set(1, 0, 0).applyQuaternion(anchor.quaternion), -back);
       }
     },
 
@@ -174,20 +276,51 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
         temperature += weight * heat;
         x += ds;
       }
+      const centre = flux > 0 ? moment / flux : 0;
       if (onAnvil) {
-        const centre = flux > 0 ? moment / flux : 0;
         // A uniformly glowing segment of half-length L has variance L²/3.
         const variance = flux > 0 ? secondMoment / flux - centre * centre : 0;
         const halfLength = Math.sqrt(3 * Math.max(0, variance));
-        world.reflectBar(centre, halfLength * .85, Math.min(1.45, flux / Math.max(.04, halfLength)));
+        root.updateMatrixWorld();
+        const glowX = root.localToWorld(scratch.set(alongRoot(centre), 0, 0)).x;
+        world.reflectBar(glowX - world.billetAnchors.anvil.position.x, halfLength * .85, Math.min(1.45, flux / Math.max(.04, halfLength)));
       }
       spill.intensity = Math.min(.16, flux * (onAnvil ? .18 : .42));
       if (flux > 0) {
-        spill.position.set(moment / flux, .035, 0);
+        spill.position.set(alongRoot(centre), .035, 0);
         spill.color.setRGB(1, .035 + .18 * temperature / flux, .028 * temperature / flux);
       }
       const damage = snapshot.crack.map((crack, i) => Math.max(crack, snapshot.burn[i]!));
       view.setHeat(snapshot.surfaceK, snapshot.scale01, damage);
+      view.setTemper(snapshot.oxide01);
+    },
+
+    /**
+     * On the anvil, how far above the contact solver's rest the bar is drawn (m): a finished piece rests on its
+     * wooden grip where that hangs lower than the metal. Everything placed on the drawn bar (the hammer, the chalk
+     * ticks, dev probes) adds it to the solver's `heldY`; 0 elsewhere and without the grip.
+     */
+    anvilLiftM: () => anvilLift,
+
+    /**
+     * Dev tooling (M1 exit check): the lowest point of each station in the drawn mesh, in the anvil frame. It reads
+     * the real vertex buffer through the real world matrix, so it shows what is on screen.
+     */
+    probeLowest(): { x: number[]; y: number[]; z: number[] } {
+      root.updateMatrixWorld(true);
+      const n = BILLET.stations;
+      const out = { x: new Array<number>(n).fill(NaN), y: new Array<number>(n).fill(Infinity), z: new Array<number>(n).fill(NaN) };
+      const p = buffers.positions;
+      for (let k = 0; k < buffers.vertexStation.length; k++) {
+        const i = buffers.vertexStation[k]!;
+        scratch.set(p[k * 3]!, p[k * 3 + 1]!, p[k * 3 + 2]!).applyMatrix4(view.mesh.matrixWorld).sub(anvilOrigin);
+        if (scratch.y < out.y[i]!) {
+          out.y[i] = scratch.y;
+          out.x[i] = scratch.x;
+          out.z[i] = scratch.z;
+        }
+      }
+      return out;
     },
   };
 }

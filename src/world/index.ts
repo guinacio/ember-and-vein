@@ -26,13 +26,14 @@ import { quenchRipples } from './water';
 import { createEffects } from './effects';
 import { buildCoalBed, buildHearthMasonry, buildHood, createFireLights } from './hearth';
 import { boxUV, StaticBatch, trs } from './kit';
-import { ANVIL, ANVIL_GEOMETRY, BAR_POSES, BELLOWS, HEARTH, RACK, ROOM, SPAWN, TUB } from './layout';
+import { ANVIL, ANVIL_GEOMETRY, BAR_POSES, BELLOWS, HEARTH, OIL_POT, PLATE, RACK, ROOM, SPAWN, TUB } from './layout';
 import { createDuskLights, createEnvironment, SUN_DIR } from './lighting';
 import { createMaterials, TILES, type SmithyMaterials } from './materials';
 import { addBlob, buildAnvil, buildDressing, buildRack, buildTub, createBlobMaterial, hammerParts, tongsParts, type ToolParts } from './props';
 import { mulberry32 } from './rng';
 import { smithyTextures } from './textures';
 import { createPatternTrim } from './patternTrim';
+import { createQuenchProps, QUENCH_COLLIDERS } from './quench';
 
 export { ROOM, HEARTH, ANVIL, TUB, RACK, BELLOWS, BAR_POSES } from './layout';
 
@@ -48,11 +49,13 @@ export const COLLIDERS: readonly FloorBox[] = [
   { minX: ROOM.minX, maxX: -1.4, minZ: 1.7, maxZ: ROOM.maxZ }, // barrel + sacks
   { minX: ROOM.minX, maxX: -2.44, minZ: -0.98, maxZ: -0.32 }, // coal box
   { minX: 2.4, maxX: ROOM.maxX, minZ: 1.5, maxZ: ROOM.maxZ }, // fallen rubble
+  ...QUENCH_COLLIDERS, // oil pot, magnet post
 ];
 
 /** Raycast proxies (generous, and enclosing the billet where it rests). */
-const PROXIES: Record<InteractableId, { min: [number, number, number]; max: [number, number, number] }> = {
-  hearth: { min: [HEARTH.minX - 0.02, 0.55, ROOM.minZ + 0.05], max: [HEARTH.maxX + 0.02, 1.35, HEARTH.maxZ + 0.12] },
+const PROXIES: Record<Exclude<InteractableId, 'oil' | 'plate' | 'magnet'>, { min: [number, number, number]; max: [number, number, number] }> = {
+  // M5: starts past the temper plate on the capstone's left shoulder, which has its own proxy; nearest hit wins.
+  hearth: { min: [PLATE.maxX + 0.04, 0.55, ROOM.minZ + 0.05], max: [HEARTH.maxX + 0.02, 1.35, HEARTH.maxZ + 0.12] },
   bellows: { min: [ROOM.minX + 0.05, 0.3, ROOM.minZ + 0.05], max: [HEARTH.minX - 0.04, 1.6, -1.3] },
   anvil: { min: [ANVIL.x - 0.6, 0.45, ANVIL.z - 0.2], max: [ANVIL.x + 0.3, 1.0, ANVIL.z + 0.2] },
   tub: { min: [TUB.x - 0.36, 0, TUB.z - 0.36], max: [TUB.x + 0.36, 0.95, TUB.z + 0.36] },
@@ -137,6 +140,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
   // Soft contact shadows under everything that stands on the floor.
   addBlob(batch, ANVIL.x, ANVIL.z, 0.75, 0.75);
   addBlob(batch, TUB.x, TUB.z, 0.85, 0.85);
+  addBlob(batch, OIL_POT.x, OIL_POT.z, 0.55, 0.55);
   addBlob(batch, (RACK.minX + RACK.maxX) / 2, (RACK.minZ + RACK.maxZ) / 2, 1.0, 0.65);
   addBlob(batch, (BELLOWS.hingeX + BELLOWS.tailX) / 2, BELLOWS.z, 1.2, 0.7);
   addBlob(batch, (HEARTH.minX + HEARTH.maxX) / 2, HEARTH.maxZ, 1.7, 0.35);
@@ -164,7 +168,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
 
   // ---- interactables
   const proxyMat = new MeshBasicMaterial({ visible: false });
-  const interactables: Interactable[] = (Object.keys(PROXIES) as InteractableId[]).map((id) => {
+  const interactables: Interactable[] = (Object.keys(PROXIES) as (keyof typeof PROXIES)[]).map((id) => {
     const { min, max } = PROXIES[id];
     const mesh = new Mesh(new BoxGeometry(max[0] - min[0], max[1] - min[1], max[2] - min[2]), proxyMat);
     mesh.position.set((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
@@ -175,11 +179,17 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
     return { id, object: mesh };
   });
 
+  const quench = createQuenchProps(mats, pose);
+  scene.add(quench.group);
+  interactables.push(...quench.interactables);
+
   const billetAnchors: Record<BilletAnchorId, Pose> = {
     rack: pose('rack'),
     hearth: pose('hearth'),
     anvil: pose('anvil'),
     tub: tubPose,
+    oil: quench.anchors.oil,
+    plate: quench.anchors.plate,
     vise: bench.anchors.vise,
     grindstone: bench.anchors.grindstone,
   };
@@ -218,6 +228,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
       coals.uniforms.uAir.value = s.airflow01;
       coals.uniforms.uTime.value = s.timeS;
       bellows.update(s.bellows01);
+      quench.update(dtS, s);
       effects.update(dtS, s.timeS, s.fire01, s.bedK, s.airflow01, s.boil01);
       const n = mats.water.normalMap;
       if (n) {

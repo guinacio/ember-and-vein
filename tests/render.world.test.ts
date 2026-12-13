@@ -4,6 +4,8 @@ import { planCut } from '../src/forge/cut';
 import { createBilletRig } from '../src/core/billetRig';
 import { createWorkpieceStore } from '../src/core/workpiece';
 import { forge } from '../src/forge';
+import { pointOnBar, solveContact } from '../src/game/contact';
+import { ANVIL_HOME } from '../src/game/pose';
 import { createSimCore } from '../src/sim/simCore';
 import { Box3, Group, Scene, PerspectiveCamera, Light, Mesh, Object3D, Quaternion, Raycaster, Vector3 } from 'three';
 import { isBlocked } from '../src/game/movement';
@@ -190,11 +192,19 @@ describe('smithy layout', () => {
       expect(hit, `${id} ray`).toBeDefined();
       const blocker = ray.intersectObjects(blockers, false)[0];
       expect(blocker?.distance ?? Infinity, `${id} occlusion`).toBeGreaterThanOrEqual(hit!.distance - 1e-3);
+      // The reticle takes the nearest interactable: no other proxy may swallow this one (M5: the plate on the hearth).
+      const nearest = world.interactables
+        .map((other) => ({ id: other.id, hit: ray.intersectObject(other.object, true)[0] }))
+        .filter((h) => h.hit)
+        .sort((a, b) => a.hit!.distance - b.hit!.distance)[0];
+      expect(nearest?.id, `${id} is the nearest interactable along its ray`).toBe(id);
     }
   });
 
   it('exposes one proxy per interactable', () => {
-    expect(world.interactables.map((i) => i.id).sort()).toEqual(['anvil', 'bellows', 'grindstone', 'hearth', 'rack', 'tub', 'vise']);
+    expect(world.interactables.map((i) => i.id).sort()).toEqual([
+      'anvil', 'bellows', 'grindstone', 'hearth', 'magnet', 'oil', 'plate', 'rack', 'tub', 'vise',
+    ]);
   });
 
   it('frames the anvil camera above and in front of the work, looking down', () => {
@@ -524,6 +534,38 @@ it('inspects the player mesh without changing its geometry or its next placement
   expect(patternTrim.visible).toBe(true);
   store.fresh();
   expect(patternTrim.visible).toBe(false);
+});
+
+it('a finished piece on its grip: the hammer lands on the bar as drawn, not inside it (M1 review #5)', () => {
+  const scene = new Scene();
+  const patternTrim = world.patternTrim.clone();
+  const store = createWorkpieceStore();
+  const rig = createBilletRig({ ...world, scene, tongs: new Group(), patternTrim }, store);
+  const camera = new PerspectiveCamera(70, 16 / 9, .05, 120);
+  const { shape, grip } = store.piece();
+  const origin = new Vector3(...world.anvil.origin);
+  for (const [roll, pose] of [[0, ANVIL_HOME], [Math.PI / 4, { ...ANVIL_HOME, z: .02 }]] as const) {
+    const contact = solveContact(shape, grip, pose, roll, world.anvil);
+    const aimM = .26;
+    // Unfinished: drawn exactly at the solver's rest.
+    rig.place('anvil', camera, roll, false, null, true, { anvil: { pose, heldY: contact.heldY } });
+    expect(rig.anvilLiftM()).toBe(0);
+    // Finished with the grip shown: raised onto the grip, and the rig says by how much.
+    rig.place('anvil', camera, roll, true, null, true, { anvil: { pose, heldY: contact.heldY } });
+    scene.updateMatrixWorld(true);
+    expect(rig.anvilLiftM()).toBeGreaterThan(.003);
+    expect(new Box3().setFromObject(patternTrim).min.y).toBeCloseTo(origin.y, 4);
+    // The drawn top of the bar at the aim, and where the controller puts the hammer.
+    const drawn = rig.surfacePoint(aimM, roll, new Vector3()).sub(origin);
+    const { lateral } = rig.extent(rig.stationAt(aimM), roll);
+    const hammer = pointOnBar(shape, grip, pose, roll, contact.heldY + rig.anvilLiftM(), aimM, lateral, 1)!;
+    expect(hammer.y).toBeCloseTo(drawn.y, 4);
+    expect(hammer.x).toBeCloseTo(drawn.x, 4);
+    expect(hammer.z).toBeCloseTo(drawn.z, 4);
+  }
+  // Off the anvil, nothing is raised.
+  rig.place('rack', camera, 0, true);
+  expect(rig.anvilLiftM()).toBe(0);
 });
 
 it('moves the reflection with the hot zone and clears it when the bar leaves', () => {

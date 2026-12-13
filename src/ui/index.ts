@@ -1,6 +1,12 @@
 /** Quiet DOM overlay: reticle, prompt, wind-up arc, remarks, debug panel and title card. */
 import type { CreateHud, Hud } from '../contracts/presentation';
 import { chargeArc, element, titleCard } from './dom';
+import {
+  centroid, fitCaption, fitOutlines, hammerLine, isTouching, lowestY, patchSpanPx, profileRadius, sightAlpha, SLICE_H, SLICE_W,
+  supportCaption,
+  sliceX, sliceY, splitRuns,
+} from './anvilDraw';
+import { settingsPanel } from './settings';
 import { onChange, quantiseCharge, remarkDurationMs } from './logic';
 import { HUD_CSS } from './styles';
 
@@ -18,6 +24,7 @@ export const createHud: CreateHud = (root) => {
   const debug = element(doc, 'pre', 'ev-debug');
   debug.hidden = true;
 
+  const settings = settingsPanel(doc);
   const panel = element(doc, 'div', 'ev-anvil');
   const result = element(doc, 'div', 'ev-result');
   result.hidden = true;
@@ -34,7 +41,9 @@ export const createHud: CreateHud = (root) => {
   slice.height = 128;
   const detail = slice.getContext('2d')!;
   profile.append(graph, slice);
-  panel.append(name, profile, stats);
+  // What is under the aim, in words: legible at the panel's size, unlike text drawn into the small inset.
+  const underLine = element(doc, 'div', 'ev-under');
+  panel.append(name, profile, underLine, stats);
   panel.hidden = true;
   hud.append(
     result,
@@ -44,7 +53,7 @@ export const createHud: CreateHud = (root) => {
     charge.svg,
     prompt,
     remarkLine,
-    titleCard(doc),
+    titleCard(doc, settings.node),
     debug,
   );
   root.append(hud);
@@ -72,10 +81,26 @@ export const createHud: CreateHud = (root) => {
       if (stats.textContent !== data.stats) stats.textContent = data.stats;
       ctx.clearRect(0, 0, 800, 104);
       // Use the original axis as the fixed reference even as the piece turns.
-      const radius = Math.max(.016, -Math.min(...data.bottom, ...data.guideBottom), ...data.top, ...data.guideTop);
+      const radius = profileRadius(Math.max(.016, -Math.min(...data.bottom, ...data.guideBottom), ...data.top, ...data.guideTop), data.under);
       const y = (height: number) => 46 - height * 40 / radius;
       const x = (i: number) => 4 + data.edges[i] * 792;
       const last = data.top.length - 1;
+      const under = data.under;
+      if (under) {
+        // The anvil top under each station: a solid band, a gap where nothing is under the bar.
+        ctx.fillStyle = '#5d6066';
+        ctx.strokeStyle = '#9aa0a6';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < under.length && i < data.top.length; i++) {
+          if (!Number.isFinite(under[i])) continue;
+          const top = Math.min(96, y(under[i]));
+          ctx.fillRect(x(i), top, x(i + 1) - x(i) + .5, 96 - top);
+          ctx.beginPath();
+          ctx.moveTo(x(i), top);
+          ctx.lineTo(x(i + 1), top);
+          ctx.stroke();
+        }
+      }
       const middle = (i: number) => data.cap && i === last ? x(i) : (x(i)+x(i+1))/2;
       // Follow the same station centres as the rendered mesh.
       ctx.save();
@@ -111,6 +136,22 @@ export const createHud: CreateHud = (root) => {
         ctx.fillRect(4+cut.start*792,0,792,94);
       }
       ctx.restore();
+      const contact = data.contact;
+      if (contact) {
+        // Underside by contact: solid green where it rests, dashed brown where there is a gap.
+        ctx.save();
+        for (let i = 0; i < contact.length && i < data.bottom.length; i++) {
+          const touching = isTouching(contact[i]);
+          ctx.strokeStyle = touching ? '#7fd28a' : '#9a6a3a';
+          ctx.lineWidth = touching ? 3 : 2;
+          ctx.setLineDash(touching ? [] : [4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(x(i), y(data.bottom[i]));
+          ctx.lineTo(x(i + 1), y(data.bottom[i]));
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       ctx.save();
       ctx.lineWidth = 2;
       ctx.strokeStyle = 'rgba(255,246,224,.66)';
@@ -138,11 +179,98 @@ export const createHud: CreateHud = (root) => {
       ctx.fillStyle = '#efa950';
       ctx.fillRect(4, 98, 792 * data.power, 6);
 
-      detail.clearRect(0,0,148,128);
-      const xx = data.section.filter((_, i) => i%2 === 0);
-      const yy = data.section.filter((_, i) => i%2 === 1);
-      const cx = (Math.min(...xx)+Math.max(...xx))/2, cy = (Math.min(...yy)+Math.max(...yy))/2;
-      const zoom = 86/Math.max(Math.max(...xx)-Math.min(...xx), Math.max(...yy)-Math.min(...yy), .001);
+      detail.clearRect(0, 0, SLICE_W, SLICE_H);
+      detail.textAlign = 'center';
+      const said = supportCaption({ sighting: Boolean(data.sight?.length), cutting: Boolean(data.cut), label: data.support?.label });
+      underLine.textContent = said ?? '';
+      underLine.hidden = said === null;
+      const caption = (text: string, color: string) => {
+        const fit = fitCaption(text, SLICE_W - 6);
+        detail.fillStyle = color;
+        detail.font = `${fit.size}px monospace`;
+        detail.fillText(fit.text, SLICE_W / 2, 121);
+      };
+      const sight = data.sight;
+      if (sight?.length) {
+        const fit = fitOutlines(sight);
+        const px = (v: number, c: number, mid: number) => mid + (v - c) * fit.zoom;
+        detail.lineWidth = 1;
+        for (let k = 0; k < sight.length; k++) {
+          const o = sight[k];
+          detail.beginPath();
+          for (let j = 0; j + 1 < o.length; j += 2) detail.lineTo(px(o[j], fit.cx, 74), px(o[j + 1], fit.cy, 48));
+          detail.closePath();
+          detail.strokeStyle = `rgba(255,230,172,${sightAlpha(k, sight.length).toFixed(2)})`;
+          detail.lineWidth = k === sight.length - 1 ? 2 : 1;
+          detail.stroke();
+        }
+        detail.beginPath();
+        for (const o of sight) {
+          const [mx, my] = centroid(o);
+          detail.lineTo(px(mx, fit.cx, 74), px(my, fit.cy, 48));
+        }
+        detail.strokeStyle = '#7fd2ff';
+        detail.lineWidth = 1.5;
+        detail.stroke();
+        caption('SIGHT', '#dec795');
+        return;
+      }
+      const support = cut ? undefined : data.support;
+      if (support) {
+        const s = support.surface;
+        detail.fillStyle = '#5d6066';
+        detail.strokeStyle = '#9aa0a6';
+        detail.lineWidth = 2;
+        for (const [a, b] of splitRuns(s)) {
+          detail.beginPath();
+          for (let j = a; j < b; j += 2) detail.lineTo(sliceX(s[j]), sliceY(s[j + 1]));
+          detail.stroke();
+          detail.lineTo(sliceX(s[b - 2]), SLICE_H);
+          detail.lineTo(sliceX(s[a]), SLICE_H);
+          detail.closePath();
+          detail.fill();
+        }
+        const outlineAt = (points: number[], fill: string, stroke: string) => {
+          detail.beginPath();
+          for (let j = 0; j + 1 < points.length; j += 2) detail.lineTo(sliceX(points[j]), sliceY(points[j + 1]));
+          detail.closePath();
+          detail.fillStyle = fill;
+          detail.fill();
+          detail.strokeStyle = stroke;
+          detail.lineWidth = 2;
+          detail.stroke();
+        };
+        outlineAt(data.section, '#687988', '#ffe6ac');
+        if (support.patch) {
+          const by = sliceY(lowestY(data.section));
+          const [px0, px1] = patchSpanPx(support.patch);
+          detail.strokeStyle = '#9bf0a0';
+          detail.lineWidth = 3;
+          detail.beginPath();
+          detail.moveTo(px0, by);
+          detail.lineTo(px1, by);
+          detail.stroke();
+        }
+        const [hx0, hy0, hx1, hy1] = hammerLine(support.hammer);
+        detail.strokeStyle = '#fff';
+        detail.lineWidth = 2.5;
+        detail.beginPath();
+        detail.moveTo(sliceX(hx0), sliceY(hy0) - 2);
+        detail.lineTo(sliceX(hx1), sliceY(hy1) - 2);
+        detail.stroke();
+        caption('AT AIM', '#dec795');
+        return;
+      }
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let j = 0; j + 1 < data.section.length; j += 2) {
+        const px = data.section[j], py = data.section[j + 1];
+        if (px < x0) x0 = px;
+        if (px > x1) x1 = px;
+        if (py < y0) y0 = py;
+        if (py > y1) y1 = py;
+      }
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      const zoom = 86 / Math.max(x1 - x0, y1 - y0, .001);
       const outline = (points: number[], fill: string, stroke: string) => {
         detail.beginPath();
         for (let j = 0; j < points.length; j+=2) {
@@ -161,7 +289,6 @@ export const createHud: CreateHud = (root) => {
       } else outline(data.section, '#687988', '#ffe6ac');
       detail.fillStyle = cut?.blocked ? '#ff8762' : '#dec795';
       detail.font = '19px monospace';
-      detail.textAlign = 'center';
       detail.fillText(cut?.after.length ? 'END VIEW' : 'AT AIM', 74, 121);
     },
     setPrompt: onChange<string | null>((text) => {
@@ -190,6 +317,8 @@ export const createHud: CreateHud = (root) => {
       debug.hidden = text === null;
       debug.textContent = text ?? '';
     }, null),
+
+    setSettings: (current, callback) => settings.set(current, callback),
 
     setTitleVisible: onChange<boolean>((visible) => {
       hud.classList.toggle('ev-title-open', visible);

@@ -30,6 +30,8 @@ export function createHammerRig(world: SmithyWorld) {
   const orientation = new THREE.Quaternion();
   const swing = new THREE.Quaternion();
   const head = new THREE.Vector3();
+  const across = new THREE.Quaternion();
+  const ALONG = new THREE.Vector3(1, 0, 0).applyQuaternion(world.billetAnchors.anvil.quaternion);
 
   // Two chalk ticks flanking the bar where the next blow will land.
   const marks = new THREE.Group();
@@ -49,7 +51,8 @@ export function createHammerRig(world: SmithyWorld) {
       hammer.visible = false;
       marks.visible = false;
     },
-    pose(hit: THREE.Vector3, angle: number, kind: HammerKind) {
+    /** `tiltRad` angles the face across the bar about the anvil's long axis; positive lowers the side toward the smith. */
+    pose(hit: THREE.Vector3, angle: number, kind: HammerKind, tiltRad = 0) {
       hammer.visible = true;
       marks.visible = true;
       // At the height of the bar's top, so the far tick is not hidden behind it.
@@ -59,6 +62,11 @@ export function createHammerRig(world: SmithyWorld) {
       head.set(0, headY, kind === 'face' ? box.min.z : box.max.z).applyQuaternion(orientation);
       hammer.position.copy(hit).sub(head);
       hammer.quaternion.copy(swing.setFromAxisAngle(side, angle)).multiply(orientation);
+      if (tiltRad !== 0) {
+        across.setFromAxisAngle(ALONG, tiltRad);
+        hammer.position.sub(hit).applyQuaternion(across).add(hit);
+        hammer.quaternion.premultiply(across);
+      }
     },
   };
 }

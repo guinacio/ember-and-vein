@@ -5,22 +5,25 @@
 import type { BilletMaterialState, BilletShape, Pattern, StrikeInput, StrikeResult } from '../contracts/billet';
 import { BILLET, STEELS, STOCK } from '../contracts/constants';
 import { FRESH_FACET } from '../contracts/station';
-import { FINISH, MAX_HOLES, type Hole, type PieceLocation, type PieceStatus, type Workpiece } from '../contracts/workpiece';
+import {
+  FINISH, MAX_HOLES, type Grip, type Hole, type PieceLocation, type PieceStatus, type SteelGrade, type Workpiece,
+} from '../contracts/workpiece';
 import { holesAfterStrike, isThrough, remapHoles, sortHoles } from '../game/holes';
 import { forge } from '../forge';
-import { TANG_GRIP } from '../game/grip';
+import { crumble } from '../forge/crumble';
+import { maxBiteM, TANG_GRIP } from '../game/grip';
 
 const N = BILLET.stations;
 const R = BILLET.radial;
 
 /** `shape`: the outline changed. `replaced`: a different piece (fresh stock or a loaded save). */
-export type PieceChange = 'shape' | 'replaced' | 'status' | 'guide' | 'location' | 'surface' | 'holes';
+export type PieceChange = 'shape' | 'replaced' | 'status' | 'guide' | 'location' | 'grip' | 'surface' | 'holes';
 
-/** A mild bar from the rack. */
-export function newPiece(): Workpiece {
+/** A bar from the rack: mild steel unless another grade is asked for. */
+export function newPiece(steel: SteelGrade = 'mild'): Workpiece {
   return {
     shape: forge.createStock(STOCK),
-    steel: 'mild',
+    steel,
     grip: { ...TANG_GRIP },
     surface: { finish: new Uint8Array(N * R).fill(FINISH.scale) },
     status: { worked: false, finished: false, decorativeGrip: true },
@@ -50,15 +53,25 @@ export interface WorkpieceStore {
   strike(state: BilletMaterialState, blow: StrikeInput): StrikeResult;
   /** Material was removed: the shape is replaced and the finish follows `source` and `slots`. */
   remove(shape: BilletShape, source: Uint8Array, slots?: Uint8Array): void;
+  /**
+   * M5 (Real damage): a blow crumbled burnt stations, shrinking their sections in place. Returns whether any
+   * did. Burn and strain are per station.
+   */
+  crumble(burn: ArrayLike<number>, strain: ArrayLike<number>): boolean;
   setStatus(patch: Partial<PieceStatus>): void;
   setGuide(guide: Pattern | null): void;
+  /** M1: the tongs take a new hold. */
+  setGrip(grip: Grip): void;
   /** M6: replace the per-edge finish (length N * R). */
   setFinish(finish: Uint8Array): void;
   /** M6: replace the holes; more than `MAX_HOLES` are ignored. */
   setHoles(holes: readonly Hole[]): void;
-  move(to: PieceLocation): void;
-  /** Discard the piece for fresh stock on the rack. */
-  fresh(): void;
+  /** M5: `plunge` says how it went into a quench; it lasts until the next move. */
+  move(to: PieceLocation, plunge?: 'edge' | 'flat'): void;
+  /** M5: how the piece went into the quench it is in (`edge` anywhere else). Not saved. */
+  plunge(): 'edge' | 'flat';
+  /** Discard the piece for fresh stock on the rack, of `steel` (M5) or else the current grade. */
+  fresh(steel?: SteelGrade): void;
   /** Resume a saved piece. */
   load(piece: Workpiece, location: PieceLocation): void;
   /** Called after every change. Returns a function that unsubscribes. */
@@ -68,6 +81,7 @@ export interface WorkpieceStore {
 export function createWorkpieceStore(): WorkpieceStore {
   let piece = newPiece();
   let location: PieceLocation = 'rack';
+  let plunge: 'edge' | 'flat' = 'edge';
   const listeners = new Set<(change: PieceChange) => void>();
   const changed = (change: PieceChange) => listeners.forEach((listener) => listener(change));
   const setStatus = (patch: Partial<PieceStatus>) => {
@@ -100,7 +114,18 @@ export function createWorkpieceStore(): WorkpieceStore {
       }
       piece.shape = shape;
       setStatus({ worked: true });
+      // M1: the tongs never bite further up the bar than it allows, whatever took the material off (an anvil cut,
+      // a saw, a file): a shorter bar slides them back toward the end. Clamped before anyone hears of the new shape.
+      const biteM = maxBiteM(forge.lengthM(shape));
+      const slid = piece.grip.fromEndM > biteM;
+      if (slid) piece.grip = { ...piece.grip, fromEndM: biteM };
       changed('shape');
+      if (slid) changed('grip');
+    },
+    crumble(burn, strain) {
+      if (!crumble(piece.shape, burn, strain)) return false;
+      changed('shape');
+      return true;
     },
     setStatus(patch) {
       setStatus(patch);
@@ -109,6 +134,10 @@ export function createWorkpieceStore(): WorkpieceStore {
     setGuide(guide) {
       piece.guide = guide;
       changed('guide');
+    },
+    setGrip(grip) {
+      piece.grip = { ...grip };
+      changed('grip');
     },
     setFinish(finish) {
       if (finish.length !== N * R) return;
@@ -119,18 +148,22 @@ export function createWorkpieceStore(): WorkpieceStore {
       piece.holes = sortHoles(holes.slice(0, MAX_HOLES).map((hole) => ({ ...hole })));
       changed('holes');
     },
-    move(to) {
+    move(to, how = 'edge') {
       location = to;
+      plunge = how;
       changed('location');
     },
-    fresh() {
-      piece = newPiece();
+    plunge: () => plunge,
+    fresh(steel) {
+      piece = newPiece(steel ?? piece.steel);
       location = 'rack';
+      plunge = 'edge';
       changed('replaced');
     },
     load(saved, at) {
       piece = saved;
       location = at;
+      plunge = 'edge';
       changed('replaced');
     },
     subscribe(listener) {

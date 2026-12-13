@@ -373,15 +373,17 @@ Players can mix **Refractory Clay Slip** (`clay + fine charcoal powder + washed 
 ### 7.5 Tempering (Thin-Film Oxide Color Progression)
 As-quenched martensite (`64 HRC`) is glass-brittle—dropping it on stone can shatter it. The smith must **polish a bright inspection window** on the scale-darkened blade with sandstone/file, then gently reheat it on a glowing **hot iron temper block**, hot ash bed, or high above dying embers while watching thin-film iron oxide interference colors sweep from spine to edge:
 
-| Oxide Color | Temp (`K` / `°C`) | Resulting Hardness (`0.85% C`) | Toughness & Application |
+| Oxide Color | Temp (`K` / `°C`) | Resulting Hardness (`0.8% C`, a colour run of about a minute) | Toughness & Application |
 | :--- | :--- | :--- | :--- |
 | **Bright Silver (Untempered)** | `< 450 K` (`< 177 °C`) | `64–66 HRC` | Glass-brittle; unsafe for impact tools. |
-| **Pale Straw** | `473 K` (`200 °C`) | `61–63 HRC` | **Razors, gravers, metal-cutting chisels, fine carving knives.** |
-| **Golden / Dark Straw** | `493 K` (`220 °C`) | `59–61 HRC` | **Chef/belt knives, wood planes, cold chisels.** |
-| **Brown / Bronze** | `513 K` (`240 °C`) | `57–59 HRC` | **Heavy hunting knives, axe bits, shears, drawknives.** |
-| **Purple / Plum** | `543–553 K` (`270–280 °C`) | `54–56 HRC` | **Swords, machetes, hot-cuts, heavy punches, hammers (face).** |
-| **Peacock / Cornflower Blue** | `573–583 K` (`300–310 °C`) | `48–52 HRC` | **Leaf springs, saw blades, sword spines, tweezers, screwdrivers.** |
-| **Grey-Blue (Over-Tempered)** | `> 613 K` (`> 340 °C`) | `< 44 HRC` | Edge too soft for cutting; must re-austenitize & re-quench! |
+| **Pale Straw** | `473 K` (`200 °C`) | `64–65 HRC` | **Razors, gravers, metal-cutting chisels, fine carving knives.** |
+| **Golden / Dark Straw** | `493 K` (`220 °C`) | `63–64 HRC` | **Chef/belt knives, wood planes, cold chisels.** |
+| **Brown / Bronze** | `513 K` (`240 °C`) | `62–63 HRC` | **Heavy hunting knives, axe bits, shears, drawknives.** |
+| **Purple / Plum** | `543–553 K` (`270–280 °C`) | `60–61 HRC` | **Swords, machetes, hot-cuts, heavy punches, hammers (face).** |
+| **Peacock / Cornflower Blue** | `573–583 K` (`300–310 °C`) | `58–59 HRC` | **Leaf springs, saw blades, sword spines, tweezers, screwdrivers.** |
+| **Grey-Blue (Over-Tempered)** | `> 613 K` (`> 340 °C`) | `≤ 57 HRC`, falling the longer it stays hot | Past the colours: held there the edge keeps softening; to recover, re-austenitize & re-quench! |
+
+> **Hardness of a colour run (M5):** A colour reached in about a minute tempers far less than an hour at the same heat (Hollomon–Jaffe time–temperature equivalence), so these hardnesses sit above the 1 h tempering figures: an hour at 300 °C gives ~56 HRC, at 400 °C ~50, at 500 °C ~44. The model, its calibration and its sources are in docs/13 §1.7; this table follows it. Holding at a colour, or a second pass on the plate, draws the temper further.
 
 > **Tempering Lock-In:** Once the cutting edge reaches the target hue (e.g., Golden Straw on a knife, Purple on an axe), the player immediately dips the blade in water to halt further oxide progression—then performs a slow heat on the tang/spine if needed for differential springiness.  
 > *(Colorblind Support `FR-SYS-04`: Optional "Color-Assist" mode adds subtle surface shimmer/sheen transitions and clean diegetic ledger-etched thermal cues alongside the oxide hues.)*
