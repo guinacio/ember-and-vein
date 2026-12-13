@@ -1,9 +1,11 @@
 /**
  * M6 props: the leg vise and hand tools on the workbench, and the treadle grindstone with its trough.
  *
- * Static parts (rear jaw, frame, trough) go into the shared StaticBatch. Everything that moves is a small
- * merged mesh (one per material) under the `bench` group: the front jaw with leg and screw, the six hand
- * tools, the wheel, the crank, the pitman rod, the treadle and the trough water.
+ * Static parts (rear jaw, frame, trough, axle and hub) go into the shared StaticBatch. What moves lives under
+ * the `bench` group: the front jaw assembly (one mesh per material), the wheel, crank, treadle, pitman and
+ * water, and the six hand tools as a merged rack (one mesh per material) plus invisible held-tool groups.
+ * Holding a tool shows its group and collapses its range in the rack, only when the held tool changes.
+ * Only the wheel and the vise's oak jaw and leg cast shadows among the moving parts.
  */
 import {
   Box3,
@@ -19,6 +21,7 @@ import {
   Vector3,
   type BufferGeometry,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BenchProps, BenchTool, FloorBox, Pose } from '../contracts/world';
 import { alongSegment, bevelBox, boxUV, StaticBatch, taperTube, trs } from './kit';
 import { timber } from './architecture';
@@ -75,9 +78,10 @@ const IRON_DARK = 0x6a6460;
 const OAK = 0xcdb9a4;
 const TIMBER = 0xb8a690;
 
-function localBatch(mats: SmithyMaterials, keys: Key[], seed: number): StaticBatch {
+/** A batch for moving parts. Only the materials in `casters` cast shadows: small parts do not earn a shadow draw. */
+function localBatch(mats: SmithyMaterials, keys: Key[], seed: number, casters: readonly Key[] = []): StaticBatch {
   const batch = new StaticBatch(mulberry32(seed));
-  for (const k of keys) batch.define(k, mats[k], TILES[k], { cast: true, receive: true });
+  for (const k of keys) batch.define(k, mats[k], TILES[k], { cast: casters.includes(k), receive: true });
   return batch;
 }
 
@@ -122,7 +126,8 @@ function buildViseFront(mats: SmithyMaterials): Group {
   const front = new Group();
   front.name = 'bench:vise:front';
   front.position.set(pivotX, 0, jaw.z);
-  const b = localBatch(mats, ['oak', 'iron'], 7101);
+  // The oak jaw and leg cast; the iron screw, face and tommy bar are too small to.
+  const b = localBatch(mats, ['oak', 'iron'], 7101, ['oak']);
   const L = (px: number, py: number, pz: number) => v3(px - pivotX, py, pz - jaw.z);
   // Jaw and leg are one oak piece in the batch: two overlapping boxes.
   b.add('oak', bevelBox(0.06, 0.13, 0.1, 0.008), trs(0, 0.945, 0), { tint: OAK });
@@ -216,6 +221,69 @@ function restPose(group: Group, spec: { x: number; z: number; yaw: number; roll:
   return { position: v3(spec.x - c.x, BENCH_TOP + 0.0005 - box.min.y, spec.z - c.z), quaternion: q };
 }
 
+/**
+ * The six tools at rest, merged into one mesh per material under a `bench:rack` group. Each tool keeps its
+ * vertex range in every mesh (`userData.ranges[tool] = [firstVertex, vertexCount]`), so holding a tool can
+ * collapse that range to a point instead of costing a second draw. Called only when the held tool changes.
+ */
+interface Rack {
+  group: Group;
+  setHidden(tool: BenchTool, hidden: boolean): void;
+}
+
+function buildRack(tools: ReadonlyMap<BenchTool, Group>, rest: ReadonlyMap<BenchTool, Pose>): Rack {
+  const byMaterial = new Map<Mesh['material'], { key: string; geos: BufferGeometry[]; ranges: Record<string, [number, number]>; verts: number }>();
+  for (const tool of TOOLS) {
+    const pose = rest.get(tool)!;
+    const m = new Matrix4().compose(pose.position, pose.quaternion, v3(1, 1, 1));
+    for (const child of tools.get(tool)!.children) {
+      const mesh = child as Mesh;
+      let slot = byMaterial.get(mesh.material);
+      if (!slot) byMaterial.set(mesh.material, (slot = { key: mesh.name.split(':').pop()!, geos: [], ranges: {}, verts: 0 }));
+      const geo = mesh.geometry.clone().applyMatrix4(m);
+      const count = geo.getAttribute('position').count;
+      slot.ranges[tool] = [slot.verts, count];
+      slot.verts += count;
+      slot.geos.push(geo);
+    }
+  }
+  const group = new Group();
+  group.name = 'bench:rack';
+  const meshes: { mesh: Mesh; rest: Float32Array }[] = [];
+  for (const [material, slot] of byMaterial) {
+    const merged = mergeGeometries(slot.geos);
+    if (!merged) throw new Error(`bench rack: merge failed for ${slot.key}`);
+    for (const g of slot.geos) g.dispose();
+    // Bounds from the rest layout, once: they must not shrink when a range is collapsed.
+    merged.computeBoundingSphere();
+    merged.computeBoundingBox();
+    const mesh = new Mesh(merged, material);
+    mesh.name = `bench:rack:${slot.key}`;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    mesh.userData.ranges = slot.ranges;
+    group.add(mesh);
+    meshes.push({ mesh, rest: Float32Array.from(merged.getAttribute('position').array as Float32Array) });
+  }
+  return {
+    group,
+    setHidden(tool, hidden) {
+      for (const { mesh, rest: restPositions } of meshes) {
+        const range = (mesh.userData.ranges as Record<string, [number, number]>)[tool];
+        if (!range) continue;
+        const attr = mesh.geometry.getAttribute('position') as BufferAttribute;
+        const array = attr.array as Float32Array;
+        const from = range[0] * 3;
+        const to = (range[0] + range[1]) * 3;
+        if (hidden) array.fill(0, from, to);
+        else array.set(restPositions.subarray(from, to), from);
+        attr.needsUpdate = true;
+      }
+    },
+  };
+}
+
 // ---------------------------------------------------------------- grindstone
 
 const AXLE = v3(GRINDSTONE.axle.x, GRINDSTONE.axle.y, GRINDSTONE.axle.z);
@@ -249,6 +317,9 @@ function buildGrindstoneStatic(batch: StaticBatch): void {
     for (const sx of [-0.12, 0.12]) batch.add('iron', bevelBox(0.014, 0.14, 0.006, 0.0015), trs(x + sx, bottomY + h / 2, z + s * (outerZ / 2 + 0.002)), { tint: IRON_DARK, vary: 0 });
   }
   addBlob(batch, ax.x, ax.z, 0.95, 1.1);
+  // Axle and hub are symmetric about the axle, so turning the wheel never moves them: static.
+  rod(batch, 'iron', v3(ax.x, ax.y, 0.48), v3(ax.x, ax.y, 1.14), 0.014, IRON_DARK, 8);
+  batch.add('iron', new CylinderGeometry(0.045, 0.045, 0.08, 12).rotateX(Math.PI / 2), trs(ax.x, ax.y, ax.z), { tint: IRON_DARK, vary: 0 });
 }
 
 interface Grindstone {
@@ -285,8 +356,6 @@ function buildGrindstone(mats: SmithyMaterials): Grindstone {
 
   const crank = localBatch(mats, ['iron'], 7301);
   const zr = (wz: number) => wz - ax.z;
-  rod(crank, 'iron', v3(0, 0, zr(0.48)), v3(0, 0, zr(1.14)), 0.014, IRON_DARK, 8);
-  crank.add('iron', new CylinderGeometry(0.045, 0.045, 0.08, 12).rotateX(Math.PI / 2), undefined, { tint: IRON_DARK, vary: 0 });
   crank.add('iron', bevelBox(0.095, 0.018, 0.012, 0.003), trs(0.0275, 0, zr(1.1)), { tint: IRON, vary: 0 });
   rod(crank, 'iron', v3(GRINDSTONE.crankRadius, 0, zr(1.1)), v3(GRINDSTONE.crankRadius, 0, zr(1.14)), 0.007, IRON, 8);
   buildInto(wheelPivot, 'grindstone', crank);
@@ -364,14 +433,18 @@ export function buildBench(batch: StaticBatch, mats: SmithyMaterials): BenchBuil
   const grind = buildGrindstone(mats);
   group.add(front, grind.group);
 
+  // Held-tool meshes: one group per tool, invisible (no draw call) unless that tool is in hand.
   const rest = new Map<BenchTool, Pose>();
   const tools = new Map<BenchTool, Group>();
   for (const tool of TOOLS) {
     const g = buildTool(tool, mats);
     rest.set(tool, restPose(g, REST_LAYOUT[tool]));
+    g.visible = false;
     tools.set(tool, g);
     group.add(g);
   }
+  const rack = buildRack(tools, rest);
+  group.add(rack.group);
   const layBack = (tool: BenchTool) => {
     const g = tools.get(tool)!;
     const p = rest.get(tool)!;
@@ -379,18 +452,31 @@ export function buildBench(batch: StaticBatch, mats: SmithyMaterials): BenchBuil
     g.quaternion.copy(p.quaternion);
   };
   for (const tool of TOOLS) layBack(tool);
+  let held: BenchTool | null = null;
 
   const maxOpen = Math.atan2(VISE.openM, VISE.jaw.y);
   const props: BenchProps = {
     viseCamera: { position: v3(...VISE.camera.position), target: v3(...VISE.camera.target) },
     grindCamera: { position: v3(...GRINDSTONE.camera.position), target: v3(...GRINDSTONE.camera.target) },
     holdTool(tool, pose) {
-      for (const t of TOOLS) {
-        if (t === tool && pose) {
-          const g = tools.get(t)!;
-          g.position.copy(pose.position);
-          g.quaternion.copy(pose.quaternion);
-        } else layBack(t);
+      const next = tool && pose ? tool : null;
+      if (next !== held) {
+        // Swap which tool shows as the held mesh and which rack copy is collapsed; only on a change.
+        if (held) {
+          layBack(held);
+          tools.get(held)!.visible = false;
+          rack.setHidden(held, false);
+        }
+        if (next) {
+          tools.get(next)!.visible = true;
+          rack.setHidden(next, true);
+        }
+        held = next;
+      }
+      if (next && pose) {
+        const g = tools.get(next)!;
+        g.position.copy(pose.position);
+        g.quaternion.copy(pose.quaternion);
       }
     },
     setVise(open01) {

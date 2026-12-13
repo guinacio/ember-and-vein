@@ -332,6 +332,68 @@ describe('M6 bench props', () => {
     near(top, new Vector3(-2.6 + 0.07 * Math.cos(1.3), 0.78 + 0.07 * Math.sin(1.3), 1.12));
   });
 
+  it('keeps the bench props to few visible meshes and few shadow casters', () => {
+    const bench = world.scene.getObjectByName('bench')!;
+    const visible = () => {
+      const out: Mesh[] = [];
+      bench.traverseVisible((o) => {
+        if ((o as Mesh).isMesh) out.push(o as Mesh);
+      });
+      return out;
+    };
+    world.bench.holdTool(null);
+    const idle = visible();
+    // Base budget: vise 2 + rack 4 + wheel, crank, treadle, pitman, water.
+    expect(idle.length).toBeLessThanOrEqual(11);
+    expect(idle.filter((m) => m.castShadow).length).toBeLessThanOrEqual(4);
+    expect(idle.filter((m) => m.name.startsWith('bench:rack:')).length).toBeLessThanOrEqual(4);
+  });
+
+  it('holding a tool shows its held mesh and collapses only that tool in the rack', () => {
+    const bench = world.scene.getObjectByName('bench')!;
+    const count = () => {
+      let n = 0;
+      bench.traverseVisible((o) => {
+        if ((o as Mesh).isMesh) n++;
+      });
+      return n;
+    };
+    const rackMeshes = () => bench.getObjectByName('bench:rack')!.children as Mesh[];
+    const collapsed = (tool: BenchTool) => {
+      let any = false;
+      let all = true;
+      for (const m of rackMeshes()) {
+        const r = (m.userData.ranges as Record<string, [number, number]>)[tool];
+        if (!r) continue;
+        const a = m.geometry.getAttribute('position').array as Float32Array;
+        const zero = a.subarray(r[0] * 3, (r[0] + r[1]) * 3).every((v) => v === 0);
+        any = true;
+        all = all && zero;
+      }
+      return any && all;
+    };
+    world.bench.holdTool(null);
+    const idle = count();
+    expect(toolNames.filter(collapsed)).toEqual([]);
+    for (const t of toolNames) {
+      world.bench.holdTool(t, { position: new Vector3(2.42, 1.1, -0.5), quaternion: new Quaternion() });
+      let meshes = 0;
+      toolGroup(t).traverse((o) => {
+        if ((o as Mesh).isMesh) meshes++;
+      });
+      expect(count() - idle, t).toBe(meshes);
+      expect(toolGroup(t).visible, t).toBe(true);
+      expect(toolNames.filter((o) => toolGroup(o).visible), t).toEqual([t]);
+      expect(toolNames.filter(collapsed), t).toEqual([t]);
+    }
+    // A single-material tool adds exactly one mesh.
+    world.bench.holdTool('coarseStone', { position: new Vector3(2.42, 1.1, -0.5), quaternion: new Quaternion() });
+    expect(count() - idle).toBe(1);
+    world.bench.holdTool(null);
+    expect(count()).toBe(idle);
+    expect(toolNames.filter(collapsed)).toEqual([]);
+  });
+
   it('opens and closes the vise by about 3 cm at the jaw', () => {
     const front = world.scene.getObjectByName('bench:vise:front')!;
     world.bench.setVise(0);
