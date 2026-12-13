@@ -5,7 +5,7 @@ import { BILLET, STOCK, STRIKE_ENERGY_J } from '../src/contracts/constants';
 import type { BarPose } from '../src/contracts/handling';
 import type { Grip, PieceStatus } from '../src/contracts/workpiece';
 import { forge } from '../src/forge';
-import { solveContact } from '../src/game/contact';
+import { BRIDGE_GAP_M, solveContact, STRIKE_CONTACT_M, strikeSupport } from '../src/game/contact';
 import { DISCARD_ASK, DISCARD_CONFIRM_S, stepDiscard } from '../src/game/discard';
 import { maxBiteM, TANG_GRIP } from '../src/game/grip';
 import { HAMMERING, newHammer } from '../src/game/hammering';
@@ -14,7 +14,7 @@ import {
 } from '../src/game/hands';
 import { ANVIL_HOME, canHold, REACH, resolvePose, strain, type PoseContext } from '../src/game/pose';
 import { placementFor } from '../src/game/session';
-import { HANDLING, newAnvil, stepAnvil, type AnvilFacts, type AnvilIntents, type AnvilState } from '../src/game/stations/anvil';
+import { HANDLING, newAnvil, stationAt, stepAnvil, type AnvilFacts, type AnvilIntents, type AnvilState } from '../src/game/stations/anvil';
 import { ANVIL_GEOMETRY, BAR_POSES } from '../src/world/layout';
 
 const stock = forge.createStock(STOCK);
@@ -250,6 +250,39 @@ describe('anvil rule: blows use the pose as shown', () => {
     expect(out.effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: 0 }, energy01: 1 });
     expect(out.effects[1]).toMatchObject({ type: 'remark', key: 'unsupported', text: expect.stringContaining('knocks it down') });
     expect(out.state.lastHit).toBe(0);
+  });
+
+  /** Stock with the section under the aim raised by `m`, as a dent on its underside leaves it when turned over. */
+  const hollowUnderAim = (m: number) => {
+    const s = forge.createStock(STOCK);
+    s.offset[2 * stationAt(s, start().hammer.aimM) + 1] += m;
+    return s;
+  };
+
+  it('a bar bridging a shallow hollow under the blow is driven down and forged, as before M1', () => {
+    const shape = hollowUnderAim(.004);
+    const contact = solveContact(shape, TANG_GRIP, ANVIL_HOME, 0, ANVIL_GEOMETRY);
+    const at = stationAt(shape, start().hammer.aimM);
+    expect(contact.clearanceM[at]).toBeCloseTo(.004, 6);
+    expect(strikeSupport(contact, at)).toBe('bridged');
+    const out = blow(start(), { shape });
+    expect(out.effects).toHaveLength(1);
+    expect(out.effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: STRIKE_ENERGY_J.heavy } });
+  });
+
+  it('a hollow deeper than a centimetre is not bridged', () => {
+    const shape = hollowUnderAim(BRIDGE_GAP_M + .002);
+    expect(strikeSupport(solveContact(shape, TANG_GRIP, ANVIL_HOME, 0, ANVIL_GEOMETRY), stationAt(shape, start().hammer.aimM))).toBe('lifted');
+    expect(blow(start(), { shape }).effects[0]).toMatchObject({ blow: { energyJ: 0 } });
+  });
+
+  it('a gap with support on one side only is not a bridge', () => {
+    // Tilted down to the free end: the aim is between the tongs and the only contact.
+    const contact = solveContact(stock, TANG_GRIP, { ...ANVIL_HOME, tiltRad: .04 }, 0, ANVIL_GEOMETRY);
+    const at = stationAt(stock, start().hammer.aimM);
+    expect(contact.clearanceM[at]).toBeGreaterThan(STRIKE_CONTACT_M);
+    expect(contact.clearanceM[at]).toBeLessThan(BRIDGE_GAP_M);
+    expect(strikeSupport(contact, at)).toBe('lifted');
   });
 
   it('a blow over nothing moves no metal and says the bar swings in the tongs', () => {

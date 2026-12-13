@@ -14,7 +14,7 @@ import type { BilletShape, HammerKind, Pattern } from '../../contracts/billet';
 import type { BarPose } from '../../contracts/handling';
 import type { StationEffect } from '../../contracts/station';
 import type { Grip, PieceStatus } from '../../contracts/workpiece';
-import { solveContact, STRIKE_CONTACT_M } from '../contact';
+import { solveContact, strikeMovesMetal, strikeSupport } from '../contact';
 import { maxBiteM, otherEnd } from '../grip';
 import {
   lowerHammer, moveAcross, moveAim, release, startWindUp, swapFace, tickHammer, tiltHammer, type HammerState,
@@ -271,8 +271,10 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
   if (swung.impact && facts.hasSnapshot) {
     const contact = solveContact(facts.shape, grip, pose, hands.rollRad, facts.anvil);
     const at = stationAt(facts.shape, hammer.aimM);
-    const supported = contact.clearanceM[at]! <= STRIKE_CONTACT_M;
-    // M1: a blow where the bar does not touch moves no metal. M2 shifts it down; M3 bends it.
+    const support = strikeSupport(contact, at);
+    const supported = strikeMovesMetal(support);
+    // M1: a blow where the bar does not touch (and does not bridge a shallow hollow) moves no metal.
+    // M2 shifts it down; M3 bends it.
     const energyJ = supported ? swung.impact.energyJ : 0;
     lastHit = energyJ;
     effects.push({
@@ -283,7 +285,7 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     if (!supported) {
       effects.push({
         type: 'remark', key: 'unsupported', everyS: 6,
-        text: contact.floating
+        text: support === 'none'
           ? 'Nothing under it — the bar just swings in the tongs.'
           : 'The bar was not touching the anvil there — the blow only knocks it down.',
       });

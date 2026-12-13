@@ -89,7 +89,8 @@ M2 will clip the section between the hammer die and this support; `surfaceY`, `s
 The blow uses the shown roll exactly (`StrikeInput.rollRad`, already continuous). The simplest honest rule for what M2 does properly:
 
 - **Aim station touching** (clearance ≤ 1 mm): today's whole-section blow, at the shown roll. On an edge, the step or the horn it compresses as if flat; tilt (≤ 14°) is ignored. M2 replaces this with the die squeeze.
-- **Lifted or over nothing** (clearance > 1 mm): the blow lands with **no plastic strain** (`energyJ: 0` in the `strike` effect, so sound, sparks and the camera knock still happen and the worker sees no work). A remark says why: lifted, "it only knocks the bar down"; over nothing, "the bar just swings in the tongs". docs/08 step 2 asks exactly this: "flag unsupported hits and skip plastic deformation there". M2 shifts unsupported spans down; M3 bends them.
+- **Bridging a shallow hollow** (clearance ≤ 1 cm, with the bar touching the anvil on both sides of the blow): also today's blow. A section dented on one face and turned dent-down rests on its neighbours a few millimetres up. A hot bar is driven back down there and still forged, as the solver assumed before M1. Without this, the hit-and-quarter-turn draw-out loop lost half its blows (found by `loop.spec.ts`: 3.5–6.7 mm hollows after two blows). The HUD says "Bridging N mm over the face". M2 replaces it with the span shifting down.
+- **Lifted or over nothing** (anything else: a gap with support on one side only, as when tilted or overhanging; deeper than 1 cm; over a hole): the blow lands with **no plastic strain** (`energyJ: 0` in the `strike` effect, so sound, sparks and the camera knock still happen and the worker sees no work). A remark says why: lifted, "it only knocks the bar down"; over nothing, "the bar just swings in the tongs". docs/08 step 2 asks exactly this: "flag unsupported hits and skip plastic deformation there". M2 shifts unsupported spans down; M3 bends them.
 - The across aim moves the hammer and the HUD footprint. It does not change the deformation until M2.
 
 ### Grip
@@ -146,7 +147,7 @@ The contact is solved once per frame in `pose()`, after the roll eased, and reus
 - **Resolver**: clamps, the lift limit, last valid pose kept, never a penetrating pose over random requests.
 - **Contact**: level on the face (full contact), corner-down (line contact at the centre), tilted both ways (contact at one end, `spanM` grows), over the near and far edge (edge kind, partial across), over the step, on the horn, over the hardy hole (narrow bar falls in, stock bridges it), fully unsupported (`floating`, all `Infinity`), and both grips.
 - **3D agreement** (unit): the rig's transform chain, built with three.js in the test, puts every station's lowest vertex at the solver's `bottomY`.
-- **Strike rule**: supported blows carry the exact shown roll; lifted and floating blows carry zero energy and say why.
+- **Strike rule**: supported and bridged blows carry the exact shown roll; lifted and floating blows carry zero energy and say why.
 - **Hearth**: default placement equals today's; drawing back shrinks coverage from the free end; the tip grip mirrors it.
 - **e2e `m1-handling.spec.ts`**: drive level, corner-down, tilted, over-edge and fully unsupported by real keys and mouse; for each, `__ev.probeBar()` compares the mesh's real world vertices with the readout the HUD draws; screenshots of each. Plus G, Backspace confirmation and the hearth wheel.
 - **Gate:** `npm run typecheck`, `npx vitest run`, `npx vite build`, `EV_E2E_PORT=5201 npx playwright test`.

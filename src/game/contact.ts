@@ -21,8 +21,33 @@ const R = BILLET.radial;
 
 /** A station touches when it is within this of the surface (m). */
 export const CONTACT_TOL_M = 0.0005;
-/** A blow deforms the bar only where it is this close to its support (m). */
+/** A blow deforms the bar only where it is this close to its support (m)... */
 export const STRIKE_CONTACT_M = 0.001;
+/**
+ * ...or where it bridges a hollow no deeper than this (m), resting on the anvil on both sides of the blow: a hot
+ * bar dented on its underside is driven back down and still forged, as before M1. M2 replaces this with the bar
+ * shifting down over its span.
+ */
+export const BRIDGE_GAP_M = 0.01;
+
+/** How a blow at station `at` is carried: touching, bridging a shallow hollow, lifted off, or with nothing under
+ * the whole bar. */
+export type StrikeSupport = 'touching' | 'bridged' | 'lifted' | 'none';
+
+export function strikeSupport(contact: Readonly<BarContact>, at: number): StrikeSupport {
+  const gap = contact.clearanceM[at]!;
+  if (contact.floating) return 'none';
+  if (gap <= STRIKE_CONTACT_M) return 'touching';
+  // Over a hole, too, the bar is lifted: nothing is under the blow.
+  if (gap > BRIDGE_GAP_M) return 'lifted';
+  let before = false, after = false;
+  for (let i = 0; i < at; i++) before ||= contact.contact01[i]! > 0;
+  for (let i = at + 1; i < contact.contact01.length; i++) after ||= contact.contact01[i]! > 0;
+  return before && after ? 'bridged' : 'lifted';
+}
+
+/** True where a blow moves metal. */
+export const strikeMovesMetal = (support: StrikeSupport): boolean => support === 'touching' || support === 'bridged';
 
 const KIND: Record<SupportKind, number> = Object.fromEntries(SUPPORT_KINDS.map((k, i) => [k, i])) as Record<SupportKind, number>;
 export const supportKind = (index: number): SupportKind => SUPPORT_KINDS[index] ?? 'none';

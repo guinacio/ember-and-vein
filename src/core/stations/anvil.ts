@@ -18,7 +18,7 @@ import { sectionCentre, sectionScale } from '../../forge/shape';
 import type { BilletShape } from '../../contracts/billet';
 import {
   boundaryAt, newContact, newRolledSection, patchAcross, pointOnBar, rollStation, solveContact,
-  STRIKE_CONTACT_M, supportKind, surfaceAcross, surfaceUnder, type RolledSection,
+  strikeSupport, supportKind, type StrikeSupport, surfaceAcross, surfaceUnder, type RolledSection,
 } from '../../game/contact';
 import { FACE_HALF_WIDTH_M, newHammer, swingAngle } from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
@@ -52,13 +52,14 @@ const SURFACE_NAME: Record<string, string> = {
 };
 
 /** Words for the cross-section caption. */
-export function supportLabel(kind: string, clearanceM: number, floating: boolean): string {
-  if (floating) return 'Nothing under the bar';
+export function supportLabel(kind: string, clearanceM: number, support: StrikeSupport): string {
+  if (support === 'none') return 'Nothing under the bar';
   if (kind === 'hardy') return 'Over the hardy hole';
   if (kind === 'pritchel') return 'Over the pritchel hole';
   const name = SURFACE_NAME[kind];
   if (!name || !Number.isFinite(clearanceM)) return 'Nothing under it here';
-  if (clearanceM <= STRIKE_CONTACT_M) return `On the ${name}`;
+  if (support === 'touching') return `On the ${name}`;
+  if (support === 'bridged') return `Bridging ${Math.round(clearanceM * 1000)} mm over the ${name}`;
   return `Lifted ${Math.round(clearanceM * 1000)} mm off the ${name}`;
 }
 
@@ -164,7 +165,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const top = boundaryAt(rolled, x, 1);
     return {
       kind,
-      label: supportLabel(kind, clearanceM, contact.floating),
+      label: supportLabel(kind, clearanceM, strikeSupport(contact, i)),
       surface: surfaceAcross(shape, grip, state.pose, rollRad, world.anvil, contact, i),
       patch: patchAcross(shape, grip, state.pose, rollRad, world.anvil, contact, i),
       clearanceM,
