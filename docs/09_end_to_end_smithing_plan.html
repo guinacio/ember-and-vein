@@ -1,0 +1,1182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember &amp; Vein · End-to-end smithing roadmap</title>
+<style>
+:root {
+  --bg: #13100e; --panel: #1c1815; --panel2: #241f1b; --line: #3a322b; --line2: #4c4239;
+  --text: #ece4d8; --muted: #a8998a; --faint: #74685c;
+  --ember: #ff7a2f; --ember2: #ffb15e; --brass: #c9a35a; --steel: #9aa6b0; --wood: #9b6b3e;
+  --ok: #8fbf7a; --warn: #e0b04a; --bad: #e0644a; --blue: #6f9bd8;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+body {
+  margin: 0; color: var(--text);
+  background: radial-gradient(1200px 700px at 15% -10%, #2c1a0f 0%, transparent 60%), var(--bg);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+h1, h2, h3 { font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif; font-weight: 600; letter-spacing: .01em; }
+h1 { font-size: 34px; margin: 0 0 6px; }
+h2 { font-size: 24px; margin: 0 0 4px; }
+h3 { font-size: 17px; margin: 0 0 6px; }
+p { margin: 0 0 10px; }
+a { color: var(--ember2); }
+code, kbd { font: 12.5px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+kbd { background: var(--panel2); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--text); }
+nav {
+  position: sticky; top: 0; z-index: 10; display: flex; gap: 4px; flex-wrap: wrap; align-items: center;
+  padding: 10px 24px; background: rgba(19,16,14,.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line);
+}
+nav .brand { font-family: Georgia, serif; color: var(--ember2); margin-right: 12px; font-size: 15px; }
+nav a { color: var(--muted); text-decoration: none; padding: 4px 10px; border-radius: 99px; font-size: 13px; }
+nav a:hover { color: var(--text); background: var(--panel2); }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 80px; }
+section { margin: 44px 0; }
+.lede { color: var(--muted); max-width: 820px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+@media (max-width: 900px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+.tag { display: inline-block; font-size: 11.5px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line2); color: var(--muted); white-space: nowrap; }
+.tag.ok { color: var(--ok); border-color: #4c6b40; } .tag.warn { color: var(--warn); border-color: #6e5626; }
+.tag.bad { color: var(--bad); border-color: #6e3326; } .tag.ember { color: var(--ember2); border-color: #7a4320; }
+.tag.brass { color: var(--brass); border-color: #6b5730; } .tag.blue { color: var(--blue); border-color: #34507a; }
+.hint { color: var(--faint); font-size: 13px; }
+.status { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 500; font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; }
+td:first-child { font-weight: 600; white-space: nowrap; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 10px 0; }
+.controls label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.controls output { color: var(--text); min-width: 48px; font-variant-numeric: tabular-nums; }
+input[type=range] { accent-color: var(--ember); width: 140px; }
+button {
+  font: inherit; font-size: 13px; color: var(--text); background: var(--panel2); border: 1px solid var(--line2);
+  border-radius: 8px; padding: 6px 12px; cursor: pointer;
+}
+button:hover { border-color: var(--ember); }
+button.primary { background: #5a2b12; border-color: var(--ember); }
+button.on { border-color: var(--brass); color: var(--brass); }
+.seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; border-right: 1px solid var(--line2); }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: #3b2a17; color: var(--ember2); }
+.readout { font-variant-numeric: tabular-nums; font-size: 13.5px; color: var(--muted); }
+.readout b { color: var(--text); font-weight: 600; }
+canvas, svg { display: block; max-width: 100%; }
+.focusable { outline: none; border-radius: 10px; }
+.focusable:focus-visible, .focusable.focused { box-shadow: 0 0 0 2px var(--brass); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+/* Roadmap */
+.road { display: grid; grid-template-columns: 110px 1fr; gap: 10px 14px; align-items: stretch; }
+.lane-label { color: var(--muted); font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; padding-top: 14px; }
+.lane { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+.card {
+  flex: 1 1 160px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+  cursor: pointer; position: relative; transition: border-color .15s, transform .15s;
+}
+.card:hover { border-color: var(--line2); transform: translateY(-1px); }
+.card.sel { border-color: var(--ember); box-shadow: 0 0 0 1px var(--ember) inset; }
+.card .mid { font: 600 12px ui-monospace, Consolas, monospace; color: var(--ember2); }
+.card .t { font-weight: 600; margin: 2px 0 4px; }
+.card .s { color: var(--muted); font-size: 12.5px; }
+.card.wide { flex-basis: 100%; }
+.arrow { color: var(--faint); align-self: center; font-size: 18px; }
+#roadDetail { margin-top: 16px; }
+#roadDetail ul { margin: 6px 0 10px; padding-left: 20px; }
+#roadDetail li { margin: 3px 0; }
+
+/* Floor plan */
+#plan { width: 100%; height: auto; background: #181411; border-radius: 10px; }
+#plan .st { cursor: pointer; }
+#plan .st:hover .shape, #plan .st.hl .shape { stroke: var(--ember2); stroke-width: 3; }
+#plan text { font: 11px system-ui, sans-serif; fill: var(--text); pointer-events: none; }
+#plan .small { font-size: 9px; fill: var(--muted); }
+.tip { position: fixed; pointer-events: none; z-index: 20; max-width: 300px; background: #0f0d0b; border: 1px solid var(--line2);
+  border-radius: 8px; padding: 8px 10px; font-size: 13px; opacity: 0; transition: opacity .1s; }
+.tip b { color: var(--ember2); }
+
+/* Process */
+.steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 12px; }
+.step { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; position: relative; }
+.step .n { position: absolute; top: 8px; right: 10px; color: var(--faint); font: 12px ui-monospace, monospace; }
+.step .t { font-weight: 600; margin-bottom: 3px; padding-right: 22px; }
+.step .d { color: var(--muted); font-size: 12.5px; margin-bottom: 6px; }
+.step.skip { opacity: .38; }
+.step.today { border-color: #4c6b40; }
+.finish { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 10px; }
+.finish div { height: 58px; border-radius: 8px; border: 1px solid var(--line2); position: relative; }
+.finish span { position: absolute; bottom: -20px; left: 0; font-size: 12px; color: var(--muted); white-space: nowrap; }
+@media (max-width: 700px) { .finish { grid-template-columns: repeat(3, 1fr); row-gap: 30px; } }
+
+/* Architecture */
+.arch { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .arch { grid-template-columns: 1fr; } }
+.box { border: 1px solid var(--line2); border-radius: 8px; padding: 8px 10px; margin: 6px 0; background: var(--panel2); font-size: 13px; }
+.box.hot { border-color: #7a3a20; background: #2a1810; }
+.box.new { border-color: #6b5730; border-style: dashed; }
+.box small { color: var(--muted); display: block; }
+.row { display: flex; gap: 6px; flex-wrap: wrap; }
+.row .box { flex: 1 1 120px; margin: 0; }
+.down { text-align: center; color: var(--faint); margin: 2px 0; }
+ol.decisions li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<nav>
+  <span class="brand">Ember &amp; Vein · Roadmap</span>
+  <a href="#today">Today</a><a href="#roadmap">Roadmap</a><a href="#workshop">Workshop</a>
+  <a href="#handling">M1 Handling</a><a href="#strike">M2 Blows</a><a href="#bending">M3 Bending</a>
+  <a href="#heat">M5 Heat treat</a><a href="#process">Process</a><a href="#arch">Architecture</a><a href="#decisions">Decisions</a>
+</nav>
+<main>
+
+<header>
+  <h1>End-to-end smithing</h1>
+  <p class="lede">A visual companion to <a href="./09_end_to_end_smithing_plan.md">docs/09</a>. The goal: take any piece from bar stock to a finished, usable object with real tools, real handling and real heat treatment. The demos below use simplified versions of the proposed models so you can check the ideas before any game code changes.</p>
+  <div class="status">
+    <span class="tag ok">Accepted 2026-12-13</span>
+    <span class="tag ember">Next: M0 foundation</span>
+    <span class="tag">Based on main @ dad6397</span>
+    <span class="tag">Typecheck clean · 154 tests passing</span>
+  </div>
+</header>
+
+<!-- ============================== TODAY ============================== -->
+<section id="today">
+  <h2>Where the game is today</h2>
+  <p class="lede">Heat, the hearth and volume-conserving deformation are simulated. Several steps are abstractions a player can see through.</p>
+  <div class="panel">
+    <table>
+      <thead><tr><th>Area</th><th>Real</th><th>Abstraction</th><th>Fixed in</th></tr></thead>
+      <tbody id="todayRows"></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============================== ROADMAP ============================== -->
+<section id="roadmap">
+  <h2>Roadmap</h2>
+  <p class="lede">M0 lands first with no visible change. Three tracks then run in parallel because they touch different files. Click a milestone for its scope and exit check.</p>
+  <div class="panel">
+    <div class="road" id="road"></div>
+    <div id="roadDetail" class="panel" style="background:var(--panel2)"></div>
+  </div>
+</section>
+
+<!-- ============================== WORKSHOP ============================== -->
+<section id="workshop">
+  <h2>The workshop, with new stations</h2>
+  <p class="lede">Top-down plan at the game's real coordinates (6 × 4.8 m). Solid shapes exist today. Dashed brass shapes are proposed. Hover for what each one does. Positions are a first proposal; the triangle of hearth, anvil and quench stays tight because every metre walked costs heat.</p>
+  <div class="panel">
+    <svg id="plan" viewBox="-340 -285 680 570"></svg>
+    <div class="legend">
+      <span><i style="background:#3a312a;border:1px solid #6a5c50"></i>Exists today</span>
+      <span><i style="border:1.5px dashed var(--brass)"></i>Proposed</span>
+      <span><i style="background:var(--ember)"></i>Heat source</span>
+      <span>The smith faces up the page (−Z), toward the hearth.</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== HANDLING ============================== -->
+<section id="handling">
+  <h2>M1 · Free handling at the anvil</h2>
+  <p class="lede">The left hand holds the tongs and the right hand holds the hammer. Move the bar anywhere over the face, edges, step, horn and hardy, roll it freely and tilt it. The contact solver colours each part of the bar by what is under it, and the hammer reads what a blow at the aim point would do.</p>
+  <div class="panel focusable" id="hdl" tabindex="0">
+    <div class="controls">
+      <span class="hint">Click here, then: <kbd>A</kbd><kbd>D</kbd> slide · <kbd>W</kbd><kbd>S</kbd> away / toward you · wheel roll · <kbd>Q</kbd> quarter turn · right-drag tilt · <kbd>Z</kbd><kbd>C</kbd> hammer angle · <kbd>X</kbd> level · <kbd>G</kbd> other end · mouse aims</span>
+    </div>
+    <div class="controls">
+      <label>Roll <input type="range" id="hRoll" min="-180" max="180" value="0"><output id="hRollO"></output></label>
+      <label>Bar tilt <input type="range" id="hTilt" min="-14" max="14" step=".5" value="0"><output id="hTiltO"></output></label>
+      <label>Hammer angle <input type="range" id="hHam" min="-30" max="30" value="0"><output id="hHamO"></output></label>
+      <span class="seg" id="hPresets">
+        <button data-p="flat">Level on face</button><button data-p="edge">Over near edge</button><button data-p="horn">On the horn</button><button data-p="hardy">Over hot-cut</button><button data-p="tilt">Tip down</button>
+      </span>
+      <button id="hHardy">Hot-cut in hardy: off</button>
+      <button id="hGrip">Holding: tang end</button>
+    </div>
+    <svg id="hTop" viewBox="-620 -120 960 240" style="width:100%;background:#181411;border-radius:8px"></svg>
+    <div class="grid2" style="margin-top:10px;grid-template-columns:2.2fr 1fr">
+      <div>
+        <div class="hint" style="margin-bottom:4px">Side view, looking from the smith (vertical scale ×2)</div>
+        <svg id="hSide" viewBox="-620 -110 960 190" style="width:100%;background:#181411;border-radius:8px"></svg>
+      </div>
+      <div>
+        <div class="hint" style="margin-bottom:4px">Cross-section at the aim point</div>
+        <svg id="hSec" viewBox="-60 -60 120 120" style="width:100%;max-width:260px;background:#181411;border-radius:8px"></svg>
+      </div>
+    </div>
+    <div class="readout" id="hRead" style="margin-top:10px"></div>
+    <div class="legend">
+      <span><i style="background:var(--ok)"></i>Resting on the anvil</span>
+      <span><i style="background:var(--warn)"></i>Within 4 mm, will touch under a blow</span>
+      <span><i style="background:#9a6a3a"></i>Lifted over a lower surface (tilt, step, horn)</span>
+      <span><i style="background:var(--bad)"></i>Nothing below, a blow bends it (M3)</span>
+      <span><i style="background:var(--blue)"></i>Over the hot-cut</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== STRIKE ============================== -->
+<section id="strike">
+  <h2>M2 · Local, angled blows</h2>
+  <p class="lede">Today a blow squashes the whole cross-section with a linear map, so parallel faces stay parallel and a bevel can never form. The plan treats a blow as a squeeze between two dies: the hammer face clips the section at the player's angle, the anvil holds the bottom, and the displaced area spreads sideways and lengthens the bar. Volume is conserved in both. Try <b>Forge a bevel</b>, or tilt the hammer and strike, flip, and strike again.</p>
+  <div class="panel">
+    <div class="controls">
+      <label>Bar roll <input type="range" id="sRoll" min="-90" max="90" value="0"><output id="sRollO"></output></label>
+      <label>Hammer angle <input type="range" id="sTilt" min="-35" max="35" value="0"><output id="sTiltO"></output></label>
+      <label>Blow <input type="range" id="sEnergy" min="15" max="90" value="60"><output id="sEnergyO"></output></label>
+      <span class="seg" id="sFace"><button data-f="face" class="on">Flat face</button><button data-f="peen">Cross-peen</button></span>
+    </div>
+    <div class="controls">
+      <button class="primary" id="sStrike">Strike</button>
+      <button id="sFlip">Flip 180°</button>
+      <button id="sQuarter">Quarter turn</button>
+      <button id="sBevel">Forge a bevel</button>
+      <button id="sPoint">Knock the corners</button>
+      <button id="sReset">Fresh 24 mm bar</button>
+      <span class="hint" id="sMsg"></span>
+    </div>
+    <div class="grid2">
+      <div>
+        <h3>Today <span class="tag">linear map · quarter turns</span></h3>
+        <canvas id="sToday" width="520" height="330"></canvas>
+        <div class="readout" id="sTodayR"></div>
+      </div>
+      <div>
+        <h3>Planned <span class="tag ember">die squeeze · any angle</span></h3>
+        <canvas id="sPlan" width="520" height="330"></canvas>
+        <div class="readout" id="sPlanR"></div>
+      </div>
+    </div>
+    <p class="hint" style="margin-top:10px">Both panels receive the same blows. Today's model ignores the hammer angle and snaps the roll to a quarter turn. In the planned model, a hammer that meets one corner first displaces the same volume over a smaller area, so it bites deeper there. That's the hammer-angle technique smiths use to set bevels and forge points. The game keeps 16 or 24 outline points with corners preserved; this demo keeps them all.</p>
+  </div>
+</section>
+
+<!-- ============================== BENDING ============================== -->
+<section id="bending">
+  <h2>M3 · Curl and straightening</h2>
+  <p class="lede">Forging bevels thins and lengthens the edge more than the spine, so a blade curls toward its spine. Smiths either pre-curve the blank toward the edge or straighten it afterwards, bow up on the face. A curved centreline lets the game reproduce both. This needs the bar's straight spine to become a chain of frames.</p>
+  <div class="panel">
+    <div class="controls">
+      <label>Bevel forging on the edge <input type="range" id="bBevel" min="0" max="100" value="60"><output id="bBevelO"></output></label>
+      <label>Pre-curve toward the edge <input type="range" id="bPre" min="0" max="100" value="0"><output id="bPreO"></output></label>
+      <span class="seg" id="bHeat"><button data-h="0">Black</button><button data-h="1">Dull red</button><button data-h="2" class="on">Orange</button></span>
+      <button id="bReset">Clear straightening</button>
+    </div>
+    <canvas id="bCv" width="1100" height="300" style="cursor:crosshair;width:100%"></canvas>
+    <div class="readout" id="bRead"></div>
+    <p class="hint">Click the blade to strike it bow-up on the face. A hot blade moves; a black one barely does and risks cracking. The dashed line is what the smith sees when sighting down the bar (<kbd>V</kbd> in M1).</p>
+  </div>
+</section>
+
+<!-- ============================== HEAT TREAT ============================== -->
+<section id="heat">
+  <h2>M5 · Steel and heat treatment</h2>
+  <p class="lede">The worker gains phases per station. Heat past the critical temperature, quench, and the cooling path decides between soft pearlite and hard martensite. Tempering trades hardness for toughness and shows oxide colours on bright metal. The curves here are simplified; the real worker uses the same shape of model.</p>
+  <div class="panel">
+    <div class="controls">
+      <span class="seg" id="tSteel"><button data-c="0.2">Mild · 0.2 % C</button><button data-c="0.8" class="on">High carbon · 0.8 % C</button></span>
+      <label>Heat to <input type="range" id="tHeat" min="900" max="1350" step="5" value="1090"><output id="tHeatO"></output></label>
+      <span class="seg" id="tMed"><button data-m="water">Water</button><button data-m="oil" class="on">Oil</button><button data-m="air">Air</button></span>
+      <span class="seg" id="tPart"><button data-p="edge" class="on">Edge · 2 mm</button><button data-p="spine">Spine · 6 mm</button></span>
+      <button class="primary" id="tRun">Quench</button>
+    </div>
+    <div class="readout" id="tMag" style="margin-bottom:8px"></div>
+    <div class="grid2" style="grid-template-columns:1.6fr 1fr">
+      <canvas id="tCv" width="640" height="340"></canvas>
+      <div>
+        <h3>Result</h3>
+        <div class="readout" id="tRes">Press <b>Quench</b>.</div>
+        <h3 style="margin-top:16px">Temper</h3>
+        <div class="controls" style="margin-top:4px">
+          <label>Temper plate <input type="range" id="tTemp" min="420" max="640" value="493"><output id="tTempO"></output></label>
+        </div>
+        <div style="display:flex;gap:12px;align-items:center">
+          <div id="tSwatch" style="width:86px;height:56px;border-radius:8px;border:1px solid var(--line2)"></div>
+          <div class="readout" id="tTempR"></div>
+        </div>
+        <p class="hint" style="margin-top:8px">Temper colours only show on bright metal, so a window is polished first (M6). Dip in water to stop the colour.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== PROCESS ============================== -->
+<section id="process">
+  <h2>From stock to finished piece</h2>
+  <p class="lede">Tools are generic. A guide shows a piece's outline and the steps it usually goes through. It never changes what a tool does, and every step stays optional. Pick a guide to see its route through the workshop. Hover a step to light up its station on the floor plan.</p>
+  <div class="panel">
+    <span class="seg" id="pPiece"></span>
+    <div class="steps" id="pSteps"></div>
+    <div class="legend" style="margin-top:12px">
+      <span class="tag ok">Works today</span><span class="tag ember">Hot</span><span class="tag blue">Cold</span><span>Faded steps are optional or skipped for this piece.</span>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:16px">
+    <h3>Surface finish ladder (M6)</h3>
+    <p class="hint">Each face of each station carries a finish level, shown in the billet shader. A bright finish is what makes temper colour and later a hamon readable.</p>
+    <div class="finish">
+      <div style="background:linear-gradient(135deg,#2b2522,#1b1715 40%,#332b26 70%,#1d1916)"><span>Mill scale</span></div>
+      <div style="background:radial-gradient(circle at 30% 40%,#4a4643 0 8%,transparent 9%),radial-gradient(circle at 70% 60%,#4a4643 0 10%,transparent 11%),linear-gradient(#3a3632,#2b2826)"><span>Forge finish</span></div>
+      <div style="background:repeating-linear-gradient(100deg,#77797a 0 2px,#5e6061 2px 4px)"><span>Filed</span></div>
+      <div style="background:repeating-linear-gradient(0deg,#9da2a6 0 1px,#878c90 1px 3px)"><span>Ground</span></div>
+      <div style="background:linear-gradient(120deg,#c9cfd4,#f4f7f9 40%,#b4bcc2 60%,#e6ebee)"><span>Polished</span></div>
+      <div style="background:linear-gradient(90deg,#eadca2,#d9b45c 30%,#a9743c 55%,#7a3f74 75%,#3f63ad)"><span>Tempered, polished</span></div>
+    </div>
+    <div style="height:22px"></div>
+  </div>
+</section>
+
+<!-- ============================== ARCHITECTURE ============================== -->
+<section id="arch">
+  <h2>Architecture</h2>
+  <p class="lede">Five refactors make the features fit instead of being bolted on. M0 does 1, 2, 3 (extraction only) and 5. M2 finishes 3 and M3 does 4.</p>
+  <div class="arch">
+    <div class="panel">
+      <h3>Today</h3>
+      <div class="box hot"><b>core/engine.ts</b> · 494 lines<small>Frame loop + anvil focus + cut preview + finish + grip + inspect + hearth pumping + HUD readout</small></div>
+      <div class="down">↓ direct calls</div>
+      <div class="row"><div class="box">forge</div><div class="box">sim worker</div><div class="box">world</div><div class="box">audio</div><div class="box">ui</div></div>
+      <p class="hint" style="margin-top:10px">Each new station would add another mode to the same loop.</p>
+    </div>
+    <div class="panel">
+      <h3>After M0</h3>
+      <div class="box"><b>core/engine.ts</b><small>Frame loop and routing only</small></div>
+      <div class="down">↓ input → intents</div>
+      <div class="row">
+        <div class="box new">anvil</div><div class="box new">hearth</div><div class="box new">quench</div>
+        <div class="box new">vise</div><div class="box new">grindstone</div><div class="box new">bench</div>
+      </div>
+      <div class="hint" style="margin:4px 0">game/stations/* · pure rules: (state, intent) → (state, effects)</div>
+      <div class="down">↓ effects (strike, remove, trim, heat, assemble…)</div>
+      <div class="row"><div class="box">forge<small>section.ts shared clipping</small></div><div class="box">sim worker<small>heat, phases</small></div><div class="box">world</div><div class="box">audio</div><div class="box">ui</div></div>
+    </div>
+  </div>
+  <div class="grid3" style="margin-top:16px" id="refactors"></div>
+  <div class="panel" style="margin-top:16px">
+    <h3>Delegation</h3>
+    <table>
+      <thead><tr><th>Work</th><th>Owner</th><th>Model</th></tr></thead>
+      <tbody>
+        <tr><td>Contracts, arbitration, reviews</td><td>Lead session</td><td>Lead</td></tr>
+        <tr><td>M0 controllers and save/load</td><td>Agent</td><td>Opus</td></tr>
+        <tr><td>M1–M3 pose, contact, die squeeze, centreline</td><td>Agent, Track A</td><td>Opus</td></tr>
+        <tr><td>M5 metallurgy in the worker</td><td>Agent, Track B</td><td>Opus</td></tr>
+        <tr><td>M6 tool rules, M7 assembly geometry</td><td>Agent, Track C</td><td>Opus</td></tr>
+        <tr><td>Props, HUD readouts, tool audio, docs</td><td>Agents</td><td>Sonnet</td></tr>
+      </tbody>
+    </table>
+    <p class="hint" style="margin-top:10px">QA gate per PR: typecheck, unit tests, production build, Chromium e2e with faked pointer lock. Every bug fix gets a regression test. Adversarial multi-agent review before merging M0, M2 and M3.</p>
+  </div>
+</section>
+
+<!-- ============================== DECISIONS ============================== -->
+<section id="decisions">
+  <h2>Decisions</h2>
+  <div class="panel">
+    <ol class="decisions">
+      <li><b>Foundation first.</b> The M0 refactors land before feature work.</li>
+      <li><b>Retire the magic cuts.</b> <kbd>C</kbd> goes once the hardy, chisel, saw, files and grindstone cover bevel, slope and trim.</li>
+      <li><b>No single reference piece.</b> Tools are generic. Guides cover the knife, short sword and other pieces; the knife and short sword are the test pieces.</li>
+      <li><b>Bending is in scope</b> as M3, after local blows.</li>
+    </ol>
+  </div>
+</section>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs = {}, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const deg = r => r * 180 / Math.PI, rad = d => d * Math.PI / 180;
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+function hidpi(cv) {
+  const w = cv.width, h = cv.height, d = window.devicePixelRatio || 1;
+  cv.width = w * d; cv.height = h * d; cv.style.aspectRatio = `${w} / ${h}`;
+  if (!cv.style.width) cv.style.width = w + 'px';
+  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+  return { g, w, h };
+}
+function segmented(root, onPick) {
+  root.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $$('button', root).forEach(x => x.classList.toggle('on', x === b));
+    onPick(b.dataset);
+  });
+}
+const tip = $('#tip');
+function showTip(html, e) { tip.innerHTML = html; tip.style.opacity = 1; moveTip(e); }
+function moveTip(e) { tip.style.left = Math.min(innerWidth - 320, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; }
+function hideTip() { tip.style.opacity = 0; }
+
+/* ======================= TODAY TABLE ======================= */
+[
+  ['Holding', 'Tongs grip station 0', 'No choice of grip end or position. Bar sits at a fixed spot, assumed supported from 20 % to the tip', 'M0 · M1'],
+  ['Moving', 'Roll animates smoothly', 'Strikes resolve in quarter turns. No tilt, sliding, edge, horn, step or hardy', 'M1'],
+  ['Striking', 'Energy, heat, hardening and flow stress set the strain', 'Aim along the length only. Vertical blow on the whole section, so no bevel can form', 'M2'],
+  ['Shape', '48 stations × 16 convex points, offsets', 'Straight spine: nothing bends, curls or warps. No fullers or holes', 'M3'],
+  ['Cutting', 'Retained heat and damage carry over', '<kbd>C</kbd> bevels, slopes and trims at any temperature with no tool', 'M4 · M6'],
+  ['Finishing', 'Player decides when it is done', '<kbd>F</kbd> is a label and <kbd>H</kbd> a decorative grip. Nothing is ground, polished or assembled', 'M6 · M7'],
+  ['Heat', 'Two-shell model, scale, burn, recrystallisation', 'Heating ×3.5, fixed depth in the coals, fixed anvil contact', 'M1 · M2 · M5'],
+  ['Steel', 'Carbon sets flow stress and burn point', 'Only 0.2 % C. No phase changes, so quenching only cools. Burn and cracks are visual', 'M5'],
+  ['Saving', '—', 'No saves; a long piece is lost on reload', 'M0'],
+].forEach(([a, r, x, m]) => {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td>${a}</td><td style="color:var(--ok)">${r}</td><td style="color:var(--muted)">${x}</td><td><span class="tag ember">${m}</span></td>`;
+  $('#todayRows').appendChild(tr);
+});
+
+/* ======================= ROADMAP ======================= */
+const MILESTONES = {
+  M0: { t: 'Foundation', s: 'Station controllers, Workpiece, section ops, saves', lane: 'All',
+    scope: ['Stations become controllers: pure rules turn intents into effects; core wires input and applies effects', '<code>Workpiece</code> contract: shape, steel grade, grip end and position, surface, empty assembly', '<code>AnvilGeometry</code> published by world: face, edge radii, step, horn, hardy, pritchel', '<code>forge/section.ts</code> extracted from cut.ts: clip by plane, spread, corner-preserving resample', '<code>Medium</code> gains oil and plate; minimal IndexedDB save of workpiece and sim state'],
+    exit: 'Existing unit and e2e suites pass unchanged. A save made mid-heat reloads with the same shape, temperatures and location.', who: 'Opus agent · lead owns contracts', visible: 'No visible change' },
+  M1: { t: 'Free handling', s: 'Slide, roll, tilt, grip, contact', lane: 'A',
+    scope: ['Pose resolved against the anvil: no penetration, within reach, last valid pose kept', 'Contact solver: support per station, surface type, overhang', 'HUD cross-section with support, contact patch and hammer footprint', 'Strikes use the visible pose; quarter-turn rounding goes', 'Grip either end; sight down the bar; local heating depth in the hearth'],
+    exit: 'Same gestures at 30, 60 and 144 Hz give the same pose. Diagram and 3D view agree for level, corner-down, tilted, over-edge and unsupported placements.', who: 'Opus agent', visible: 'Play with the demo below' },
+  M2: { t: 'Local blows', s: 'Die squeeze, angled hits, shoulders', lane: 'A',
+    scope: ['Blow = squeeze between hammer die and support; spread and elongation conserve volume', 'Footprint along and across the bar; edge hits thin that edge', 'Half-face blows over the edge set shoulders; unsupported spans shift down until M3', 'Outline resampling with corners preserved; measure 24 radial points', 'Contact patch drives anvil cooling, sparks, sound and scale loss; misses ring the anvil'],
+    exit: 'Centre and edge blows give distinct outlines. Tilted sequences produce a wedge. Volume drift < 0.1 % over 1,000 seeded blows.', who: 'Opus agent', visible: 'Bevels, points, shoulders' },
+  M3: { t: 'Bending', s: 'Curved centreline, curl, horn', lane: 'A',
+    scope: ['Stations carry frames along a curved centreline; heat stays per station', 'Overhang blows bend at the support edge above the hot yield moment', 'Bevel forging curls the blade toward the spine; straighten bow-up or pre-curve', 'Horn blows bend around the horn radius'],
+    exit: 'An overhang bends and a supported span compresses. Bevels curl and straightening removes it. Reheat and regrip keep the bend.', who: 'Opus agent', visible: 'Curl, straightening, hooks' },
+  M4: { t: 'Hot cutting', s: 'Hardy hot-cut, hot chisel', lane: 'A',
+    scope: ['Tool rack by the anvil; hot-cut sits in the hardy hole', 'Wedge clips from below while the hammer flattens the top; flip and finish over the edge', 'Hot chisel struck from above over the step', 'Cutting cold chips the tool and cracks the bar', 'Whichever of M4 and M6 lands second retires <kbd>C</kbd>'],
+    exit: 'An end cut on the hardy matches the volume removed. A cold attempt leaves cracks and a ringing miss.', who: 'Opus agent · props by Sonnet', visible: 'Cutting stock hot' },
+  M5: { t: 'Heat treatment', s: 'Phases, magnet, oil, temper', lane: 'B',
+    scope: ['Mild 0.2 % C and high-carbon 0.8 % C stock', 'Phases per station: austenite, pearlite by TTT additivity, martensite below Ms; hardness, grain, normalize count', 'Magnet on a chain stops pulling at 1043 K', 'Oil pot beside the tub; water cracks thin high-carbon edges; flat plunges warp', 'Temper plate with oxide colours; burn and cracks become real behind a setting; time-scale setting'],
+    exit: 'Seeded paths give the expected hardness for annealed, normalized, water, oil, straw and blue. Overheating coarsens grain and raises crack risk.', who: 'Opus agent in sim/', visible: 'Try the TTT demo below' },
+  M6: { t: 'Bench tools', s: 'Vise, files, saw, drill, grindstone, stones', lane: 'C',
+    scope: ['Workbench with leg vise; clamp at any station', 'Hacksaw stroke rhythm; skates on hardened steel', 'Files bite below ~45 HRC: the file test for free; draw-filing improves the surface', 'Brace drill for tang and pin holes before hardening', 'Treadle grindstone; friction heat through a new sim command; dry grinding burns the temper', 'Whetstones and strop; surface finish per face in the shader'],
+    exit: 'Filed and ground bevels match the planes predicted by the section tests. Dry grinding a hardened edge lowers its hardness and shows colour.', who: 'Opus agent · props and audio by Sonnet', visible: 'Shaping and polishing cold' },
+  M7: { t: 'Handle and assembly', s: 'Guard, tang, scales, pommel', lane: 'C',
+    scope: ['Hidden tang: drill block, burn in with a wet rag on the blade, brass guard, peen over washer', 'Full tang: scales, pin holes, pins, rasp shaping', 'Fit checked against the real tang geometry', 'Short sword: longer grip, cross guard, peened pommel', 'Replaces the decorative grip and <kbd>H</kbd>'],
+    exit: 'A knife and a short sword each assemble from a forged tang without overlaps. A tang that is too short or wide is refused with a physical reason.', who: 'Opus agent · props by Sonnet', visible: 'A usable object' },
+  M8: { t: 'Testing, record, saves', s: 'File, brass rod, chop, ring', lane: 'All',
+    scope: ['File bite, brass rod, oak chop and ring test from geometry and cracks', 'Per-piece record: stock, heats, peak temperature, quench, temper, damage', 'Display shelf; saves cover multiple pieces'],
+    exit: 'Each test distinguishes a good piece from a flawed one in a seeded scenario.', who: 'Sonnet and Opus agents', visible: 'Proving the work' },
+};
+(function buildRoad() {
+  const road = $('#road');
+  const lane = (label, ids, wide) => {
+    const l = document.createElement('div'); l.className = 'lane-label'; l.textContent = label; road.appendChild(l);
+    const row = document.createElement('div'); row.className = 'lane';
+    ids.forEach((id, i) => {
+      if (i) { const a = document.createElement('div'); a.className = 'arrow'; a.textContent = '→'; row.appendChild(a); }
+      const m = MILESTONES[id];
+      const c = document.createElement('div'); c.className = 'card' + (wide ? ' wide' : ''); c.dataset.id = id;
+      c.innerHTML = `<div class="mid">${id}</div><div class="t">${m.t}</div><div class="s">${m.s}</div>`;
+      c.onclick = () => pick(id);
+      row.appendChild(c);
+    });
+    road.appendChild(row);
+  };
+  lane('First', ['M0'], true);
+  lane('Track A · anvil', ['M1', 'M2', 'M3', 'M4']);
+  lane('Track B · metal', ['M5']);
+  lane('Track C · bench', ['M6', 'M7']);
+  lane('Then', ['M8'], true);
+  function pick(id) {
+    $$('.card', road).forEach(c => c.classList.toggle('sel', c.dataset.id === id));
+    const m = MILESTONES[id];
+    $('#roadDetail').innerHTML = `<h3>${id} · ${m.t} <span class="tag">${m.lane === 'All' ? 'All tracks' : 'Track ' + m.lane}</span> <span class="tag ember">${m.visible}</span></h3>
+      <ul>${m.scope.map(s => `<li>${s}</li>`).join('')}</ul>
+      <p><b style="color:var(--ok)">Exit check</b> · ${m.exit}</p><p class="hint">Owner: ${m.who}</p>`;
+  }
+  pick('M0');
+})();
+
+/* ======================= FLOOR PLAN ======================= */
+const STATIONS = [
+  // id, name, existing, milestone, shape, description
+  { id: 'hearth', n: 'Hearth', ex: 1, m: 'Today · M1 depth', shape: { r: [-1.7, -2.4, 1.4, 0.98] }, heat: { r: [-1.3, -2.12, 0.6, 0.56] }, d: 'Coal bed and bellows-driven fire. M1 lets the tongs hand push the bar deeper or draw it back, so only the working part heats.' },
+  { id: 'bellows', n: 'Bellows', ex: 1, m: 'Today', shape: { r: [-2.82, -2.22, 0.96, 0.54] }, d: 'Pump rhythm sets airflow and bed temperature.' },
+  { id: 'anvil', n: 'Anvil', ex: 1, m: 'M1–M4', shape: { anvil: true }, d: 'Face, edges, step, horn, hardy and pritchel become real contact surfaces (M1). Angled blows (M2), bending (M3), hot cuts (M4).' },
+  { id: 'tub', n: 'Water tub', ex: 1, m: 'Today · M5', shape: { c: [0.38, -1.78, 0.31] }, d: 'Slack tub. In M5, water hardens fast and risks cracks on thin high-carbon edges.' },
+  { id: 'rack', n: 'Stock rack', ex: 1, m: 'M5', shape: { r: [1.05, -2.38, 0.8, 0.44] }, d: 'M5 adds two stocks: mild 0.2 % C and high-carbon 0.8 % C.' },
+  { id: 'temper', n: 'Temper plate', ex: 0, m: 'M5', shape: { r: [-0.62, -1.86, 0.28, 0.3] }, lab: { x: -60, y: -128 }, d: 'A thick iron plate warming at the hearth edge. Lay the blade on it and watch oxide colours run toward the edge.' },
+  { id: 'magnet', n: 'Magnet', ex: 0, m: 'M5', shape: { c: [-0.12, -1.2, 0.045] }, lab: { x: -5, y: -116, anchor: 'start' }, d: 'Hangs on a chain by the hearth. Stops pulling above 1043 K, the cue for hardening.' },
+  { id: 'oilpot', n: 'Oil pot', ex: 0, m: 'M5', shape: { c: [0.9, -1.6, 0.17] }, d: 'Lidded quench oil. Slower and safer than water; flares on entry.' },
+  { id: 'tools', n: 'Anvil tool stand', label: 'Tool stand', ex: 0, m: 'M4', shape: { r: [0.0, -0.75, 0.28, 0.4] }, lab: { x: 14, y: -22 }, d: 'Hot-cut hardy, hot chisel, punches, ball-peen and spare tongs within reach of the anvil.' },
+  { id: 'vise', n: 'Workbench + leg vise', label: ['Workbench', '+ leg vise'], ex: 0, m: 'M6 · M7', shape: { r: [2.35, -1.5, 0.6, 1.9] }, d: 'Clamp the piece to saw, file, drill and fit the handle. The leg vise is on the bench end nearest the anvil.' },
+  { id: 'grind', n: 'Treadle grindstone', label: 'Grindstone', ex: 0, m: 'M6', shape: { r: [-2.9, 0.4, 0.6, 0.75] }, lab: { x: -260, y: 130 }, d: 'Wet sandstone wheel under the window light. Dry grinding overheats the edge and burns the temper.' },
+  { id: 'stones', n: 'Whetstones', ex: 0, m: 'M6', shape: { r: [2.35, 0.55, 0.6, 0.4] }, d: 'Coarse to fine stones and a strop for sharpening and polishing.' },
+  { id: 'wood', n: 'Handle stock', label: 'Handle wood', ex: 0, m: 'M7', shape: { r: [2.35, 1.1, 0.6, 0.45] }, d: 'Ash and oak blocks, brass for guards, pins.' },
+  { id: 'test', n: 'Test block', ex: 0, m: 'M8', shape: { c: [-2.3, 1.75, 0.22] }, lab: { x: -230, y: 211 }, d: 'Seasoned oak stump for chop tests, with a brass rod and a cord for the ring test.' },
+];
+(function buildPlan() {
+  const s = $('#plan'), K = 100;
+  const g = svgEl('g', {}, s);
+  // Walls
+  svgEl('rect', { x: -350, y: -290, width: 700, height: 580, fill: '#100d0b' }, g);
+  svgEl('rect', { x: -300, y: -240, width: 600, height: 480, fill: '#221d19', stroke: '#5a4e44', 'stroke-width': 6 }, g);
+  for (let x = -300; x < 300; x += 40) svgEl('line', { x1: x, y1: -240, x2: x, y2: 240, stroke: '#26201c', 'stroke-width': 1 }, g);
+  // Door (front wall z=+2.4) and window (x=-3 wall)
+  svgEl('rect', { x: 85, y: 233, width: 110, height: 14, fill: '#3b2a1a' }, g);
+  svgEl('text', { x: 140, y: 268, 'text-anchor': 'middle', class: 'small' }, g).textContent = 'door';
+  svgEl('rect', { x: -307, y: 35, width: 14, height: 80, fill: '#6f87a0', opacity: .55 }, g);
+  svgEl('text', { x: -318, y: 78, 'text-anchor': 'middle', class: 'small', transform: 'rotate(-90 -318 78)' }, g).textContent = 'window';
+  svgEl('text', { x: 0, y: -252, 'text-anchor': 'middle', class: 'small' }, g).textContent = 'back wall · −Z';
+  // Smith's triangle
+  svgEl('polygon', { points: `${-100},${-184} ${-50},${-50} ${38},${-178}`, fill: 'none', stroke: '#ff7a2f', 'stroke-width': 1, 'stroke-dasharray': '2 5', opacity: .6 }, g);
+  for (const st of STATIONS) {
+    const sg = svgEl('g', { class: 'st', 'data-id': st.id }, g);
+    const fill = st.ex ? '#3a312a' : 'rgba(201,163,90,.08)';
+    const stroke = st.ex ? '#6a5c50' : css('--brass');
+    const dash = st.ex ? '' : '6 4';
+    let cx, cy;
+    if (st.shape.r) {
+      const [x, z, w, d] = st.shape.r;
+      svgEl('rect', { class: 'shape', x: x * K, y: z * K, width: w * K, height: d * K, rx: 4, fill, stroke, 'stroke-width': 1.5, 'stroke-dasharray': dash }, sg);
+      cx = (x + w / 2) * K; cy = (z + d / 2) * K;
+    } else if (st.shape.c) {
+      const [x, z, r] = st.shape.c;
+      svgEl('circle', { class: 'shape', cx: x * K, cy: z * K, r: r * K, fill, stroke, 'stroke-width': 1.5, 'stroke-dasharray': dash }, sg);
+      cx = x * K; cy = z * K;
+    } else if (st.shape.anvil) {
+      // Stump and the anvil plan (local x: horn tip -0.56 .. heel 0.22, face 0.11 wide)
+      svgEl('circle', { cx: -50, cy: -50, r: 25, fill: '#2d241d', stroke: '#4a3c30' }, sg);
+      svgEl('path', { class: 'shape', d: `M ${-50 - 56} ${-50} L ${-50 - 28} ${-55} L ${-50 + 22} ${-55.5} L ${-50 + 22} ${-44.5} L ${-50 - 28} ${-45} Z`, fill: '#5a5c60', stroke: '#8d9196', 'stroke-width': 1.2 }, sg);
+      cx = -50; cy = -50;
+    }
+    if (st.heat) svgEl('rect', { x: st.heat.r[0] * K, y: st.heat.r[1] * K, width: st.heat.r[2] * K, height: st.heat.r[3] * K, rx: 6, fill: css('--ember'), opacity: .55 }, sg);
+    const lines = [].concat(st.label ?? st.n);
+    const lx = st.lab?.x ?? cx, ly = st.lab?.y ?? (st.id === 'anvil' ? cy + 26 : cy + 4 - (lines.length - 1) * 6.5);
+    lines.forEach((line, i) => {
+      const label = svgEl('text', { x: lx, y: ly + i * 13, 'text-anchor': st.lab?.anchor ?? 'middle' }, sg);
+      label.textContent = line;
+      if (!st.ex) { label.setAttribute('fill', css('--brass')); label.style.fontSize = '10px'; }
+    });
+    sg.addEventListener('mouseenter', e => showTip(`<b>${st.n}</b> · <span class="hint">${st.ex ? 'exists' : 'proposed'} · ${st.m}</span><br>${st.d}`, e));
+    sg.addEventListener('mousemove', moveTip);
+    sg.addEventListener('mouseleave', hideTip);
+  }
+  // Spawn
+  svgEl('circle', { cx: 140, cy: 155, r: 6, fill: 'none', stroke: '#8fbf7a', 'stroke-width': 1.5 }, g);
+  svgEl('text', { x: 152, y: 159, class: 'small' }, g).textContent = 'spawn';
+  // Scale bar
+  svgEl('line', { x1: 200, y1: 268, x2: 300, y2: 268, stroke: '#a8998a' }, g);
+  svgEl('text', { x: 250, y: 282, 'text-anchor': 'middle', class: 'small' }, g).textContent = '1 m';
+})();
+function highlightStation(id, on) {
+  const ids = Array.isArray(id) ? id : [id];
+  $$('#plan .st').forEach(s => s.classList.toggle('hl', on && ids.includes(s.dataset.id)));
+}
+
+/* ======================= M1 HANDLING ======================= */
+(function handling() {
+  // Anvil-local millimetres. x along the anvil (horn at -x, heel at +x), z across (+z toward the smith).
+  const FACE = { x0: -180, x1: 220, hw: 55 }, STEP = { x0: -280, x1: -180, hw: 50, top: -35 };
+  const HORN = { x0: -560, x1: -270 }, HARDY = { x: 175, h: 12 }, PRITCHEL = { x: 120, r: 8 };
+  const L = 300, T = 24, SEG = 30;
+  const st = { x: -235, z: 0, roll: 0, tilt: 0, ham: 0, grip: 'tang', hardy: false, aim: 0.85 };
+  const hornR = x => { const t = (HORN.x1 - x) / (HORN.x1 - HORN.x0); return 47 * Math.pow(1 - t, .85) + 5; };
+  const hornTop = x => { const t = (HORN.x1 - x) / (HORN.x1 - HORN.x0); return STEP.top - 47 + 35 * t * t + hornR(x); };
+  const halfW = () => T / 2 * (Math.abs(Math.cos(rad(st.roll))) + Math.abs(Math.sin(rad(st.roll))));
+  // Support height under a point (x, z) for a bar of half-width hw, or -Infinity.
+  function support(x, z, hw) {
+    let best = -Infinity, kind = 'none';
+    const lat = (half) => Math.abs(z) - hw < half; // footprint overlaps
+    if (st.hardy && Math.abs(x - HARDY.x) < 3 && lat(HARDY.h)) return { h: 30, kind: 'hotcut' };
+    if (x >= FACE.x0 && x <= FACE.x1 && lat(FACE.hw)) {
+      const edge = Math.abs(z) + hw > FACE.hw;
+      best = 0; kind = edge ? (z > 0 ? 'near edge' : 'far edge') : 'face';
+      if (Math.abs(x - HARDY.x) < HARDY.h && Math.abs(z) < HARDY.h && hw < HARDY.h) { best = -Infinity; kind = 'hardy hole'; }
+    } else if (x >= STEP.x0 && x < STEP.x1 && lat(STEP.hw)) { best = STEP.top; kind = 'step'; }
+    else if (x >= HORN.x0 && x < HORN.x1 && lat(hornR(x))) {
+      const r = hornR(x), off = Math.max(0, Math.abs(z) - hw);
+      best = hornTop(x) - r + Math.sqrt(Math.max(0, r * r - off * off)); kind = 'horn';
+    }
+    return { h: best, kind };
+  }
+  function solve() {
+    const hw = halfW(), hh = hw; // square bar: vertical half-extent equals horizontal
+    const tanT = Math.tan(rad(st.tilt));
+    const segs = [];
+    let y0 = -Infinity, contactS = null;
+    for (let i = 0; i < SEG; i++) {
+      const s = (i + .5) * L / SEG, x = st.x + s;
+      const sp = support(x, st.z, hw);
+      // Bottom of bar at s: y0 - s*tan - hh >= support
+      const need = sp.h + hh + s * tanT;
+      if (need > y0) { y0 = need; contactS = s; }
+      segs.push({ s, x, sp });
+    }
+    const floating = !Number.isFinite(y0);
+    if (floating) y0 = 40;
+    for (const g of segs) {
+      const bottom = y0 - g.s * tanT - hh;
+      g.gap = Number.isFinite(g.sp.h) ? bottom - g.sp.h : Infinity;
+      g.state = g.sp.kind === 'hotcut' && g.gap < 1 ? 'hotcut' : g.gap < 1 ? 'rest' : g.gap < 4 ? 'near'
+        : Number.isFinite(g.gap) ? 'lifted' : 'free';
+    }
+    return { segs, y0, contactS, floating, hh, tanT };
+  }
+  const top = $('#hTop'), side = $('#hSide'), sec = $('#hSec');
+  const colour = { rest: css('--ok'), near: css('--warn'), lifted: '#9a6a3a', free: css('--bad'), hotcut: css('--blue') };
+  function drawAnvilTop(g) {
+    const hp = []; for (let x = HORN.x0; x <= HORN.x1; x += 10) hp.push([x, -hornR(x)]);
+    for (let x = HORN.x1; x >= HORN.x0; x -= 10) hp.push([x, hornR(x)]);
+    svgEl('polygon', { points: hp.map(p => p.join(',')).join(' '), fill: '#4b4d51', stroke: '#6d7075' }, g);
+    svgEl('rect', { x: STEP.x0, y: -STEP.hw, width: STEP.x1 - STEP.x0, height: 2 * STEP.hw, fill: '#55575c', stroke: '#6d7075' }, g);
+    svgEl('rect', { x: FACE.x0, y: -FACE.hw, width: FACE.x1 - FACE.x0, height: 2 * FACE.hw, rx: 4, fill: '#6f7378', stroke: '#9aa0a6' }, g);
+    svgEl('rect', { x: HARDY.x - HARDY.h, y: -HARDY.h, width: 2 * HARDY.h, height: 2 * HARDY.h, fill: '#141210' }, g);
+    if (st.hardy) svgEl('rect', { x: HARDY.x - 2, y: -HARDY.h, width: 4, height: 2 * HARDY.h, fill: css('--blue') }, g);
+    svgEl('circle', { cx: PRITCHEL.x, cy: 0, r: PRITCHEL.r, fill: '#141210' }, g);
+    const lab = (x, y, t) => { const e = svgEl('text', { x, y, 'text-anchor': 'middle', fill: '#a8998a', 'font-size': 13 }, g); e.textContent = t; };
+    lab(-420, 78, 'horn'); lab(-230, 78, 'step'); lab(20, 78, 'face'); lab(HARDY.x, 78, 'hardy'); lab(PRITCHEL.x, -70, 'pritchel');
+    lab(260, -98, 'far edge ↑'); lab(260, 108, 'near edge · smith ↓');
+  }
+  function render() {
+    const r = solve(), hw = halfW();
+    // ---- top view
+    top.innerHTML = '';
+    const g = svgEl('g', {}, top);
+    drawAnvilTop(g);
+    // tongs at the held end (left)
+    svgEl('line', { x1: st.x - 170, y1: st.z - 9, x2: st.x + 12, y2: st.z - 4, stroke: '#2b2622', 'stroke-width': 6, 'stroke-linecap': 'round' }, g);
+    svgEl('line', { x1: st.x - 170, y1: st.z + 9, x2: st.x + 12, y2: st.z + 4, stroke: '#2b2622', 'stroke-width': 6, 'stroke-linecap': 'round' }, g);
+    for (const s of r.segs) {
+      svgEl('rect', { x: st.x + s.s - L / SEG / 2, y: st.z - hw, width: L / SEG + .6, height: 2 * hw, fill: colour[s.state], opacity: .85 }, g);
+    }
+    svgEl('rect', { x: st.x, y: st.z - hw, width: L, height: 2 * hw, fill: 'none', stroke: '#ffcf9a', 'stroke-width': 1.2 }, g);
+    const tangX = st.grip === 'tang' ? st.x : st.x + L;
+    svgEl('text', { x: tangX, y: st.z - hw - 6, 'text-anchor': 'middle', fill: css('--brass'), 'font-size': 12 }, g).textContent = 'tang';
+    // aim
+    const ax = st.x + st.aim * L;
+    svgEl('line', { x1: ax, y1: st.z - hw - 14, x2: ax, y2: st.z + hw + 14, stroke: '#fff', 'stroke-width': 1.5 }, g);
+    svgEl('circle', { cx: ax, cy: st.z, r: 6, fill: 'none', stroke: '#fff', 'stroke-width': 1.5 }, g);
+    // ---- side view (vertical ×2)
+    side.innerHTML = '';
+    const sg = svgEl('g', {}, side);
+    const Y = y => -2 * y;
+    const prof = []; for (let x = -600; x <= 330; x += 4) { const sp = support(x, st.z, hw); prof.push([x, Number.isFinite(sp.h) ? sp.h : -45]); }
+    svgEl('polyline', { points: prof.map(([x, y]) => `${x},${Y(y)}`).join(' ') + ` 330,${Y(-45)} -600,${Y(-45)}`, fill: '#4f5257', stroke: '#9aa0a6' }, sg);
+    const tipY = r.y0 - L * r.tanT;
+    const xs = st.x, xe = st.x + L;
+    svgEl('polygon', { points: `${xs},${Y(r.y0 + r.hh)} ${xe},${Y(tipY + r.hh)} ${xe},${Y(tipY - r.hh)} ${xs},${Y(r.y0 - r.hh)}`, fill: 'rgba(255,140,60,.75)', stroke: '#ffcf9a' }, sg);
+    svgEl('line', { x1: xs - 170, y1: Y(r.y0 + 170 * r.tanT), x2: xs, y2: Y(r.y0), stroke: '#2b2622', 'stroke-width': 5, 'stroke-linecap': 'round' }, sg);
+    if (r.contactS != null && !r.floating) {
+      const cx = st.x + r.contactS, cy = r.y0 - r.contactS * r.tanT - r.hh;
+      svgEl('circle', { cx, cy: Y(cy), r: 5, fill: css('--ok') }, sg);
+    }
+    // hammer above aim, tilted
+    const aimS = st.aim * L, aimTop = r.y0 - aimS * r.tanT + r.hh;
+    const hg = svgEl('g', { transform: `translate(${ax},${Y(aimTop) - 4})` }, sg);
+    svgEl('rect', { x: -22, y: -38, width: 44, height: 34, rx: 3, fill: '#3d4046', stroke: '#9aa0a6' }, hg);
+    svgEl('line', { x1: 0, y1: -38, x2: 0, y2: -100, stroke: '#7a5a3a', 'stroke-width': 7 }, hg);
+    // ---- cross-section at aim
+    sec.innerHTML = '';
+    const cg = svgEl('g', {}, sec);
+    const seg = r.segs[Math.min(SEG - 1, Math.floor(st.aim * SEG))];
+    const half = T / 2, ro = rad(st.roll);
+    const pts = [[-half, -half], [half, -half], [half, half], [-half, half]].map(([u, v]) => [u * Math.cos(ro) - v * Math.sin(ro), u * Math.sin(ro) + v * Math.cos(ro)]);
+    const minV = Math.min(...pts.map(p => p[1]));
+    const gap = Number.isFinite(seg.gap) ? seg.gap : 40;
+    const base = minV - Math.min(gap, 40); // anvil top in section coords (v up)
+    // support line in section: z offset relative to bar centre
+    const kind = seg.sp.kind;
+    const relZ = (zz) => zz - st.z;
+    const sx = z => relZ(z) * 1.2, sy = v => -v * 1.2 + 6;
+    if (kind === 'face' || kind === 'near edge' || kind === 'far edge' || kind === 'step' || kind === 'hardy hole') {
+      const hwSurf = kind === 'step' ? STEP.hw : FACE.hw;
+      svgEl('rect', { x: sx(-hwSurf), y: sy(base), width: 2 * hwSurf * 1.2, height: 60, fill: '#5d6066', stroke: '#9aa0a6' }, cg);
+      if (kind === 'hardy hole') svgEl('rect', { x: sx(-HARDY.h), y: sy(base), width: 2 * HARDY.h * 1.2, height: 60, fill: '#141210' }, cg);
+    } else if (kind === 'horn') {
+      const R = hornR(st.x + seg.s);
+      svgEl('circle', { cx: sx(0), cy: sy(base - R), r: R * 1.2, fill: '#5d6066', stroke: '#9aa0a6' }, cg);
+    } else if (kind === 'hotcut') {
+      svgEl('rect', { x: sx(-HARDY.h), y: sy(base) + 10, width: 2 * HARDY.h * 1.2, height: 60, fill: '#5d6066' }, cg);
+      svgEl('polygon', { points: `${sx(-10)},${sy(base) + 10} ${sx(10)},${sy(base) + 10} ${sx(0)},${sy(base)}`, fill: css('--blue') }, cg);
+    }
+    svgEl('polygon', { points: pts.map(([u, v]) => `${sx(u + st.z)},${sy(v)}`).join(' '), fill: 'rgba(255,140,60,.8)', stroke: '#ffcf9a' }, cg);
+    // hammer die line, tilted
+    const ht = rad(st.ham), maxV = Math.max(...pts.map(p => p[1]));
+    const len = 34;
+    svgEl('line', { x1: sx(-len * Math.cos(ht) + st.z), y1: sy(maxV + 2 - len * Math.sin(ht)), x2: sx(len * Math.cos(ht) + st.z), y2: sy(maxV + 2 + len * Math.sin(ht)), stroke: '#fff', 'stroke-width': 2.5 }, cg);
+    // ---- readout
+    const resting = r.segs.filter(s => s.state === 'rest' || s.state === 'hotcut');
+    const over = r.segs.filter(s => s.state === 'free').length * L / SEG;
+    const restOn = [...new Set(resting.map(s => s.sp.kind))].join(', ') || 'nothing';
+    let verdict;
+    if (seg.state === 'hotcut') verdict = '<b style="color:var(--blue)">Over the hot-cut:</b> the wedge notches the underside while the hammer flattens the top (M4).';
+    else if (seg.state === 'free') verdict = r.floating ? '<b style="color:var(--bad)">Nothing under the bar.</b> The tongs carry it; a blow just knocks it down.' : '<b style="color:var(--bad)">Unsupported here:</b> this blow bends the bar at the nearest support (M3).';
+    else if (seg.state === 'near') verdict = '<b style="color:var(--warn)">Small gap:</b> the bar rocks down onto the anvil first, so part of the blow is lost.';
+    else if (seg.state === 'lifted') verdict = `<b style="color:#c08a4a">Lifted ${seg.gap.toFixed(0)} mm off the ${seg.sp.kind}:</b> a light blow knocks the bar down onto it; a heavy one bends it over the contact point (M3).`;
+    else if (seg.sp.kind.includes('edge')) verdict = '<b style="color:var(--ok)">Half on the edge:</b> a blow here sets a shoulder or starts a tang (M2).';
+    else if (seg.sp.kind === 'horn') verdict = '<b style="color:var(--ok)">On the horn:</b> blows draw and bend around its radius (M3).';
+    else verdict = Math.abs(st.ham) > 4 ? '<b style="color:var(--ok)">Supported, angled blow:</b> one side thins faster, which forges a bevel (M2).' : '<b style="color:var(--ok)">Supported:</b> the blow compresses the section and draws the bar out.';
+    $('#hRead').innerHTML = `Resting on <b>${restOn}</b> · overhang <b>${(over / 10).toFixed(1)} cm</b> · roll <b>${st.roll.toFixed(0)}°</b> · bar tilt <b>${st.tilt.toFixed(1)}°</b> · hammer <b>${st.ham.toFixed(0)}°</b><br>Aim at ${(st.aim * 100).toFixed(0)} % of the length, over <b>${seg.sp.kind}</b>. ${verdict}`;
+    $('#hRoll').value = st.roll; $('#hRollO').textContent = st.roll.toFixed(0) + '°';
+    $('#hTilt').value = st.tilt; $('#hTiltO').textContent = st.tilt.toFixed(1) + '°';
+    $('#hHam').value = st.ham; $('#hHamO').textContent = st.ham.toFixed(0) + '°';
+    $('#hHardy').textContent = 'Hot-cut in hardy: ' + (st.hardy ? 'on' : 'off'); $('#hHardy').classList.toggle('on', st.hardy);
+    $('#hGrip').textContent = 'Holding: ' + (st.grip === 'tang' ? 'tang end' : 'tip end');
+  }
+  const wrapRoll = d => ((d + 180) % 360 + 360) % 360 - 180;
+  const box = $('#hdl');
+  const keys = {
+    KeyA: () => st.x = clamp(st.x - 6, -720, 140), KeyD: () => st.x = clamp(st.x + 6, -720, 140),
+    KeyW: () => st.z = clamp(st.z - 3, -90, 90), KeyS: () => st.z = clamp(st.z + 3, -90, 90),
+    KeyQ: () => st.roll = wrapRoll(Math.round(st.roll / 90) * 90 === Math.round(st.roll) ? st.roll + 90 : Math.round(st.roll / 90) * 90),
+    KeyZ: () => st.ham = clamp(st.ham - 3, -30, 30), KeyC: () => st.ham = clamp(st.ham + 3, -30, 30),
+    KeyX: () => { st.tilt = 0; st.ham = 0; st.roll = Math.round(st.roll / 90) * 90; },
+    KeyG: () => st.grip = st.grip === 'tang' ? 'tip' : 'tang',
+  };
+  box.addEventListener('keydown', e => { if (keys[e.code]) { keys[e.code](); e.preventDefault(); render(); } });
+  box.addEventListener('focus', () => box.classList.add('focused'));
+  box.addEventListener('blur', () => box.classList.remove('focused'));
+  top.addEventListener('wheel', e => { e.preventDefault(); st.roll = wrapRoll(st.roll + Math.sign(e.deltaY) * 5); render(); }, { passive: false });
+  let tilting = null;
+  top.addEventListener('contextmenu', e => e.preventDefault());
+  top.addEventListener('mousedown', e => { box.focus(); if (e.button === 2) tilting = { y: e.clientY, t: st.tilt }; });
+  addEventListener('mouseup', () => tilting = null);
+  top.addEventListener('mousemove', e => {
+    const p = top.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+    const q = p.matrixTransform(top.getScreenCTM().inverse());
+    if (tilting) st.tilt = clamp(tilting.t - (e.clientY - tilting.y) * .08, -14, 14);
+    else st.aim = clamp((q.x - st.x) / L, 0.02, 0.98);
+    render();
+  });
+  $('#hRoll').oninput = e => { st.roll = +e.target.value; render(); };
+  $('#hTilt').oninput = e => { st.tilt = +e.target.value; render(); };
+  $('#hHam').oninput = e => { st.ham = +e.target.value; render(); };
+  $('#hHardy').onclick = () => { st.hardy = !st.hardy; render(); };
+  $('#hGrip').onclick = () => { st.grip = st.grip === 'tang' ? 'tip' : 'tang'; render(); };
+  const presets = {
+    flat: { x: -235, z: 0, roll: 0, tilt: 0, aim: .7 },
+    edge: { x: -330, z: 0, roll: 0, tilt: -2.5, aim: .5 },
+    horn: { x: -560, z: 0, roll: 0, tilt: 3, aim: .45 },
+    hardy: { x: -30, z: 0, roll: 0, tilt: 0, aim: .68, hardy: true },
+    tilt: { x: -100, z: 20, roll: 0, tilt: 7, aim: .85 },
+  };
+  $('#hPresets').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; Object.assign(st, { hardy: false }, presets[b.dataset.p]); render(); });
+  render();
+})();
+
+/* ======================= M2 STRIKE ======================= */
+(function strikeDemo() {
+  // Polygons in mm, material frame, CCW, centred on the centroid.
+  const area = P => { let s = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
+  const centroid = P => {
+    let a2 = 0, cx = 0, cy = 0;
+    for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; const c = a[0] * b[1] - b[0] * a[1]; a2 += c; cx += (a[0] + b[0]) * c; cy += (a[1] + b[1]) * c; }
+    return [cx / (3 * a2), cy / (3 * a2)];
+  };
+  const rot = (P, r) => { const c = Math.cos(r), s = Math.sin(r); return P.map(([x, y]) => [x * c - y * s, x * s + y * c]); };
+  const shift = (P, dx, dy) => P.map(([x, y]) => [x + dx, y + dy]);
+  const recentre = P => { const [cx, cy] = centroid(P); return shift(P, -cx, -cy); };
+  const dot = (p, m) => p[0] * m[0] + p[1] * m[1];
+  function clip(P, m, c) {
+    const out = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length], da = dot(a, m) - c, db = dot(b, m) - c;
+      if (da <= 0) out.push(a);
+      if (da * db < 0) { const t = da / (da - db); out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]); }
+    }
+    return out;
+  }
+  function simplify(P) {
+    let Q = P.filter((p, i) => { const q = P[(i + 1) % P.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > .03; });
+    Q = Q.filter((p, i) => { const a = Q[(i + Q.length - 1) % Q.length], b = Q[(i + 1) % Q.length]; const cr = (p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0]); return Math.abs(cr) > 1e-4 * Math.hypot(p[0] - a[0], p[1] - a[1]) * Math.hypot(b[0] - p[0], b[1] - p[1]); });
+    return Q.length >= 4 ? Q : P;
+  }
+  function minWidth(P) {
+    let best = Infinity;
+    for (let j = 0; j < P.length; j++) {
+      const a = P[j], b = P[(j + 1) % P.length], eu = b[0] - a[0], ev = b[1] - a[1], len = Math.hypot(eu, ev);
+      if (len < 1e-9) continue;
+      let far = 0; for (const p of P) far = Math.max(far, (eu * (p[1] - a[1]) - ev * (p[0] - a[0])) / len);
+      best = Math.min(best, far);
+    }
+    return best;
+  }
+  const extent = (P, m) => { let lo = Infinity, hi = -Infinity; for (const p of P) { const d = dot(p, m); lo = Math.min(lo, d); hi = Math.max(hi, d); } return [lo, hi]; };
+  function stock(per = 4) {
+    const h = 12, C = [[-h, -h], [h, -h], [h, h], [-h, h]], P = [];
+    for (let s = 0; s < 4; s++) for (let k = 0; k < per; k++) { const a = C[s], b = C[(s + 1) % 4], t = k / per; P.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+    return P;
+  }
+  const A0 = 576;
+  const S = { roll: 0, tilt: 0, energy: 60, face: 'face', today: { P: stock(4), len: 1, die: null }, plan: { P: stock(4), len: 1, die: null }, busy: false };
+  const strainFor = E => Math.min(0.25, 0.0026 * E);
+  const share = () => S.face === 'peen' ? .8 : .5;
+  const snapped = () => Math.round(S.roll / 90) * 90;
+  function strikeToday() {
+    const st = S.today, r = rad(snapped());
+    let P = rot(st.P, r);
+    const e = strainFor(S.energy), a = share(), c = Math.exp(-e), s = Math.exp((1 - a) * e);
+    const [cx, cy] = centroid(P), bottom = Math.min(...P.map(p => p[1]));
+    let Q = P.map(([x, y]) => [cx + (x - cx) * s, cy + (y - cy) * c]);
+    if (minWidth(Q) < 3) return 'Today: thickness floor reached';
+    const b2 = Math.min(...Q.map(p => p[1])); Q = shift(Q, 0, bottom - b2);
+    st.len *= Math.exp(a * e);
+    st.die = { roll: snapped(), m: [0, 1], c: Math.max(...Q.map(p => p[1])) };
+    st.P = recentre(rot(Q, -r));
+  }
+  function strikePlan() {
+    const st = S.plan, r = rad(S.roll), tau = rad(S.tilt);
+    let P = rot(st.P, r);
+    P = shift(P, 0, -Math.min(...P.map(p => p[1])));     // rest on the anvil, y = 0
+    const m = [-Math.sin(tau), Math.cos(tau)];
+    const [lo, hi] = extent(P, m);
+    const Abefore = area(P), e = strainFor(S.energy);
+    const target = Abefore * Math.exp(-e);
+    let dlo = 0, dhi = hi - lo;
+    for (let k = 0; k < 40; k++) { const d = (dlo + dhi) / 2; if (area(clip(P, m, hi - d)) > target) dlo = d; else dhi = d; }
+    let Q = clip(P, m, hi - dlo);
+    if (Q.length < 3) return 'Planned: nothing left to clip';
+    // Displaced metal flows sideways along the anvil face; friction holds the underside flat.
+    const Ac = area(Q), a = share(), s = Math.pow(Abefore / Ac, 1 - a);
+    const [cx] = centroid(Q);
+    Q = Q.map(([x, y]) => [cx + (x - cx) * s, y]);
+    Q = shift(Q, 0, -Math.min(...Q.map(p => p[1])));
+    if (minWidth(Q) < 3) return 'Planned: thickness floor reached';
+    st.len *= Abefore / area(Q);
+    st.die = { roll: S.roll, m, c: Math.max(...Q.map(p => dot(p, m))) };
+    st.P = recentre(rot(simplify(Q), -r));
+  }
+  function strike() {
+    const msgs = [strikeToday(), strikePlan()].filter(Boolean);
+    $('#sMsg').textContent = msgs.join(' · ');
+    flash = performance.now();
+    draw();
+  }
+  let flash = 0;
+  const cvT = hidpi($('#sToday')), cvP = hidpi($('#sPlan'));
+  function panel({ g, w, h }, st, rollDeg, tiltDeg, label) {
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = '#181411'; g.fillRect(0, 0, w, h);
+    const K = 6.2, ox = w / 2, base = h - 70;
+    const r = rad(rollDeg);
+    let P = rot(st.P, r); const minY = Math.min(...P.map(p => p[1])); P = shift(P, 0, -minY);
+    const X = x => ox + x * K, Y = y => base - y * K;
+    // anvil
+    const ag = g.createLinearGradient(0, base, 0, h); ag.addColorStop(0, '#8b9096'); ag.addColorStop(.08, '#5c6066'); ag.addColorStop(1, '#3b3e42');
+    g.fillStyle = ag; g.fillRect(30, base, w - 60, h - base);
+    // ghost of fresh stock
+    g.setLineDash([4, 4]); g.strokeStyle = 'rgba(236,228,216,.25)'; g.strokeRect(X(-12), Y(24), 24 * K, 24 * K); g.setLineDash([]);
+    // bar
+    const grd = g.createLinearGradient(0, Y(30), 0, base); grd.addColorStop(0, '#ffd27a'); grd.addColorStop(1, '#ff6a1f');
+    g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.closePath();
+    g.fillStyle = grd; g.fill(); g.strokeStyle = '#fff0d8'; g.lineWidth = 1.2; g.stroke();
+    // hammer preview at the current pose
+    const tau = rad(tiltDeg), m = [-Math.sin(tau), Math.cos(tau)], t = [Math.cos(tau), Math.sin(tau)];
+    const hi = Math.max(...P.map(p => dot(p, m)));
+    const since = performance.now() - flash, drop = since < 180 ? 0 : Math.min(26, (since - 180) / 6);
+    const c0 = [m[0] * (hi + 1 + drop), m[1] * (hi + 1 + drop)];
+    const corners = [[-26, 0], [26, 0], [26, 22], [-26, 22]].map(([a, b]) => [c0[0] + a * t[0] + b * m[0], c0[1] + a * t[1] + b * m[1]]);
+    g.beginPath(); corners.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.closePath();
+    g.fillStyle = 'rgba(75,79,86,.85)'; g.fill(); g.strokeStyle = '#9aa0a6'; g.stroke();
+    if (S.face === 'peen') { g.fillStyle = '#9aa0a6'; g.font = '11px system-ui'; g.fillText('peen across the bar', X(c0[0]) + 70, Y(c0[1]) - 10); }
+    // last die line
+    if (st.die && st.die.roll === rollDeg && since < 1600) {
+      g.setLineDash([6, 4]); g.strokeStyle = css('--brass'); g.lineWidth = 1.5;
+      const p0 = [st.die.m[0] * st.die.c, st.die.m[1] * st.die.c], dt = [st.die.m[1], -st.die.m[0]];
+      g.beginPath(); g.moveTo(X(p0[0] - dt[0] * 30), Y(p0[1] - dt[1] * 30)); g.lineTo(X(p0[0] + dt[0] * 30), Y(p0[1] + dt[1] * 30)); g.stroke(); g.setLineDash([]);
+    }
+    g.fillStyle = '#a8998a'; g.font = '12px system-ui'; g.fillText(label, 14, 20);
+    const xs = P.map(p => p[0]), ys = P.map(p => p[1]);
+    return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), A: area(P), n: P.length, len: st.len, mw: minWidth(P) };
+  }
+  function readout(r) {
+    return `Width <b>${r.w.toFixed(1)}</b> mm · height <b>${r.h.toFixed(1)}</b> mm · section <b>${r.A.toFixed(0)}</b> mm² · length <b>+${((r.len - 1) * 100).toFixed(1)} %</b> · volume <b>${(r.A * r.len / A0 * 100).toFixed(2)} %</b> · ${r.n} points`;
+  }
+  function draw() {
+    const a = panel(cvT, S.today, snapped(), 0, S.roll !== snapped() ? `roll snaps to ${snapped()}°, hammer angle ignored` : 'vertical blow, whole section');
+    const b = panel(cvP, S.plan, S.roll, S.tilt, `roll ${S.roll}°, hammer ${S.tilt}°`);
+    $('#sTodayR').innerHTML = readout(a); $('#sPlanR').innerHTML = readout(b);
+    if (performance.now() - flash < 1700) requestAnimationFrame(draw);
+  }
+  const sync = () => { $('#sRoll').value = S.roll; $('#sRollO').textContent = S.roll + '°'; $('#sTilt').value = S.tilt; $('#sTiltO').textContent = S.tilt + '°'; $('#sEnergyO').textContent = S.energy + ' J'; };
+  const wrap = d => ((d + 180) % 360 + 360) % 360 - 180;
+  $('#sRoll').oninput = e => { S.roll = +e.target.value; sync(); draw(); };
+  $('#sTilt').oninput = e => { S.tilt = +e.target.value; sync(); draw(); };
+  $('#sEnergy').oninput = e => { S.energy = +e.target.value; sync(); };
+  segmented($('#sFace'), d => { S.face = d.f; draw(); });
+  $('#sStrike').onclick = strike;
+  const turn = deg => { S.roll = wrap(S.roll + deg); if (S.roll < -90 || S.roll > 90) { // keep the slider in range by turning the stored polygons instead
+      const k = S.roll > 90 ? 180 : -180; S.roll -= k; for (const st of [S.today, S.plan]) st.P = rot(st.P, rad(k)); }
+    sync(); draw(); };
+  $('#sFlip').onclick = () => turn(180);
+  $('#sQuarter').onclick = () => turn(90);
+  $('#sReset').onclick = () => { S.today = { P: stock(4), len: 1, die: null }; S.plan = { P: stock(4), len: 1, die: null }; S.roll = 0; S.tilt = 0; $('#sMsg').textContent = ''; sync(); draw(); };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function macro(steps) {
+    if (S.busy) return; S.busy = true;
+    for (const s of steps) { if (s.flip) turn(180); if (s.energy) setEnergy(s.energy); if (s.roll !== undefined) S.roll = s.roll; if (s.tilt !== undefined) S.tilt = s.tilt; sync(); draw(); await sleep(140); if (s.hit) { strike(); await sleep(260); } }
+    S.busy = false;
+  }
+  const setEnergy = j => { S.energy = j; $('#sEnergy').value = j; sync(); };
+  $('#sBevel').onclick = () => { if (S.busy) return; $('#sReset').onclick();
+    // Two heavy blows flatten the stock, then lighter angled blows work one edge from both faces.
+    // The edge starts on the left. A half turn swaps sides, so the hammer angle mirrors on every flip.
+    const side = (tilt) => [{ tilt }, { hit: true }, { hit: true }];
+    macro([{ roll: 0, energy: 60 }, { tilt: 0, hit: true }, { hit: true }, { energy: 30 }, ...side(20), { flip: true }, ...side(-20), { flip: true }, ...side(20), { flip: true }, ...side(-20), { flip: true }, { tilt: 0 }]); };
+  $('#sPoint').onclick = () => { if (S.busy) return; $('#sReset').onclick();
+    // Light blows on each corner in turn take a square toward an octagon, the first step to round.
+    macro([{ roll: 45, tilt: 0, energy: 18 }, { hit: true }, { flip: true }, { hit: true }, { roll: -45 }, { hit: true }, { flip: true }, { hit: true }, { roll: 0 }]); };
+  sync(); draw();
+})();
+
+/* ======================= M3 BENDING ======================= */
+(function bending() {
+  const cv = hidpi($('#bCv')), { g, w, h } = cv;
+  const K = 40, DS = 5, W = 30;                // 200 mm blade, 30 mm wide
+  const S = { bevel: .6, pre: 0, heat: 2, fix: new Float64Array(K) };
+  const scale = () => Math.min(3.6, (w - 220) / (K * DS));
+  function kappa() {
+    const curl = .06 * S.bevel / W;              // edge lengthens 6 % more than the spine at most
+    const pre = -.0022 * S.pre;                  // smith bends the tip toward the edge beforehand
+    return Array.from({ length: K }, (_, i) => curl * Math.min(1, (i + 1) / 6) + pre + S.fix[i]);
+  }
+  function centreline() {
+    const k = kappa(), sc = scale(); let x = 120, y = h / 2 + 10, th = 0; const pts = [[x, y, th]];
+    for (let i = 0; i < K; i++) { th -= k[i] * DS; x += DS * sc * Math.cos(th); y += DS * sc * Math.sin(th); pts.push([x, y, th]); }
+    return { pts, k, sc };
+  }
+  const heatCol = ['#2c2825', '#7a2d18', '#e06a22'];
+  function draw() {
+    g.clearRect(0, 0, w, h); g.fillStyle = '#181411'; g.fillRect(0, 0, w, h);
+    const { pts, sc } = centreline(), hw = W / 2 * sc;
+    // anvil face strip
+    g.fillStyle = '#3a3c40'; g.fillRect(60, h - 34, w - 120, 18);
+    // sight line
+    g.setLineDash([6, 6]); g.strokeStyle = 'rgba(236,228,216,.35)'; g.beginPath(); g.moveTo(40, pts[0][1]); g.lineTo(w - 30, pts[0][1]); g.stroke(); g.setLineDash([]);
+    // tang + tongs
+    g.fillStyle = '#3a332e'; g.fillRect(40, pts[0][1] - 6, 80, 12);
+    const spine = pts.map(([x, y, th]) => [x + Math.sin(th) * hw, y - Math.cos(th) * hw]);
+    const edge = pts.map(([x, y, th]) => [x - Math.sin(th) * hw, y + Math.cos(th) * hw]);
+    const bevelLine = pts.map(([x, y, th]) => [x - Math.sin(th) * hw * (1 - .9 * S.bevel), y + Math.cos(th) * hw * (1 - .9 * S.bevel)]);
+    // tip
+    const last = pts[pts.length - 1], tipPt = [last[0] + Math.cos(last[2]) * 26 * sc / 3.6 * 3, last[1] + Math.sin(last[2]) * 26 * sc / 3.6 * 3];
+    g.beginPath(); spine.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.lineTo(...tipPt);
+    [...edge].reverse().forEach(([x, y]) => g.lineTo(x, y)); g.closePath();
+    g.fillStyle = heatCol[S.heat]; g.fill();
+    // bevel band
+    if (S.bevel > .02) {
+      g.beginPath(); bevelLine.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.lineTo(...tipPt);
+      [...edge].reverse().forEach(([x, y]) => g.lineTo(x, y)); g.closePath();
+      g.fillStyle = S.heat === 2 ? '#ffb15e' : S.heat === 1 ? '#a8432a' : '#4a4440'; g.fill();
+    }
+    g.strokeStyle = '#d8cbb8'; g.lineWidth = 1; g.beginPath(); spine.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.lineTo(...tipPt); [...edge].reverse().forEach(([x, y]) => g.lineTo(x, y)); g.closePath(); g.stroke();
+    g.fillStyle = '#a8998a'; g.font = '12px system-ui';
+    g.fillText('spine', spine[3][0], spine[3][1] - 8); g.fillText('edge (bevelled)', edge[3][0], edge[3][1] + 18);
+    // readout
+    const defl = (pts[0][1] - last[1]) / sc, ang = -deg(last[2]);
+    const straight = Math.abs(defl) < 2;
+    $('#bRead').innerHTML = straight ? `Tip within <b>${Math.abs(defl).toFixed(1)} mm</b> of the sight line. <b style="color:var(--ok)">Straight.</b>`
+      : `Tip is <b>${Math.abs(defl).toFixed(1)} mm</b> ${defl > 0 ? 'toward the spine' : 'toward the edge'} (${Math.abs(ang).toFixed(1)}°). ${defl > 0 ? 'Bevel forging has curled it: strike the bow down, or pre-curve the next blank.' : 'Pre-curved past straight; more bevel work will bring it back.'}`;
+  }
+  $('#bCv').addEventListener('click', e => {
+    const rect = e.target.getBoundingClientRect(), x = (e.clientX - rect.left) * (w / rect.width);
+    const { pts, k } = centreline();
+    let j = 0, best = Infinity; pts.forEach((p, i) => { const d = Math.abs(p[0] - x); if (d < best) { best = d; j = i; } });
+    const eff = [0.03, 0.3, 0.6][S.heat];
+    for (let i = 0; i < K; i++) { const wgt = Math.exp(-((i - j) ** 2) / (2 * 3 * 3)); S.fix[i] -= eff * wgt * k[i]; }
+    if (S.heat === 0) $('#bRead').innerHTML = '<b style="color:var(--bad)">Dead clink.</b> Black steel barely moves and starts to crack. Back to the fire.';
+    else draw();
+  });
+  const sync = () => { $('#bBevelO').textContent = Math.round(S.bevel * 100) + ' %'; $('#bPreO').textContent = Math.round(S.pre * 100) + ' %'; };
+  $('#bBevel').oninput = e => { S.bevel = e.target.value / 100; sync(); draw(); };
+  $('#bPre').oninput = e => { S.pre = e.target.value / 100; sync(); draw(); };
+  segmented($('#bHeat'), d => { S.heat = +d.h; draw(); });
+  $('#bReset').onclick = () => { S.fix.fill(0); draw(); };
+  sync(); draw();
+})();
+
+/* ======================= M5 HEAT TREAT ======================= */
+(function heat() {
+  const cv = hidpi($('#tCv')), { g, w, h } = cv;
+  const S = { C: 0.8, T0: 1090, medium: 'oil', part: 'edge', curve: null, anim: 0, result: null };
+  const steel = C => C >= 0.5
+    ? { Ac1: 1000, Ac3: 1005, Ms: 500, tN: 1.0, soft: 22, label: 'high carbon' }
+    : { Ac1: 1000, Ac3: 1118, Ms: 700, tN: 0.15, soft: 8, label: 'mild' };
+  const tStart = (st, T) => st.tN * Math.exp(((T - 820) / 90) ** 2);
+  const TAU = { water: 0.8, oil: 2.5, air: 40 };
+  const X0 = 58, X1 = w - 16, Y0 = 16, Y1 = h - 36;
+  const tx = t => X0 + (Math.log10(t) + 1) / 4 * (X1 - X0);
+  const ty = T => Y0 + (1300 - T) / 1000 * (Y1 - Y0);
+  function simulate() {
+    const st = steel(S.C), tau = TAU[S.medium] * (S.part === 'spine' ? 2.5 : 1), Ta = 293;
+    const gamma = S.T0 >= st.Ac3 ? 1 : S.T0 <= st.Ac1 ? 0 : (S.T0 - st.Ac1) / (st.Ac3 - st.Ac1);
+    let t = 0.1, sS = 0, sF = 0, startT = null; const curve = [];
+    while (t < 1000) {
+      const T = Ta + (S.T0 - Ta) * Math.exp(-t / tau);
+      curve.push([t, T]);
+      const dt = Math.max(0.002, t * 0.02);
+      if (T < st.Ac1 && T > st.Ms) { sS += dt / tStart(st, T); sF += dt / (10 * tStart(st, T)); if (sS >= 1 && startT === null) startT = [t, T]; }
+      t += dt; if (T < Ta + 3) break;
+    }
+    const P = gamma * (sS >= 1 ? clamp(sF, 0, 1) : 0);
+    const M = (gamma - P) * (1 - Math.exp(-0.011 * (st.Ms - Ta)));
+    const hardM = Math.min(66, 20 + 60 * Math.sqrt(S.C));
+    const hrc = st.soft + (hardM - st.soft) * M;
+    const coarse = S.T0 > 1250;
+    const risk = (S.medium === 'water' ? 2 : S.medium === 'oil' ? .3 : 0) * (S.C >= .6 ? 1.5 : .4) * (coarse ? 1.8 : 1) * (S.part === 'edge' ? 1.3 : 1) * M;
+    return { curve, P, M, hrc, gamma, coarse, risk, startT, st };
+  }
+  function drawChart() {
+    const st = steel(S.C);
+    g.clearRect(0, 0, w, h); g.fillStyle = '#181411'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#3a322b'; g.lineWidth = 1; g.fillStyle = '#74685c'; g.font = '11px system-ui';
+    for (let e = -1; e <= 3; e++) { const x = tx(10 ** e); g.beginPath(); g.moveTo(x, Y0); g.lineTo(x, Y1); g.stroke(); g.fillText(e < 0 ? '0.1 s' : e === 0 ? '1 s' : `${10 ** e} s`, x - 12, Y1 + 16); }
+    for (let T = 300; T <= 1300; T += 200) { const y = ty(T); g.beginPath(); g.moveTo(X0, y); g.lineTo(X1, y); g.stroke(); g.fillText(`${T} K`, 8, y + 4); }
+    const hline = (T, col, label, dash, lx = X1 - 196) => { g.strokeStyle = col; g.setLineDash(dash || []); g.beginPath(); g.moveTo(X0, ty(T)); g.lineTo(X1, ty(T)); g.stroke(); g.setLineDash([]); g.fillStyle = col; g.fillText(label, lx, ty(T) + (T === st.Ac3 ? 14 : -4)); };
+    hline(st.Ac3, '#e0644a', `Ac3 · fully austenite ${st.Ac3} K`, [5, 4], X0 + 70);
+    hline(1043, '#6f9bd8', 'Curie · magnet stops pulling 1043 K', [2, 4]);
+    hline(st.Ms, '#c9a35a', `Ms · martensite starts ${st.Ms} K`, [5, 4]);
+    // C-curves
+    for (const [mult, col, label] of [[1, '#ffb15e', 'pearlite starts'], [10, '#a8743c', 'pearlite done']]) {
+      g.strokeStyle = col; g.lineWidth = 1.8; g.beginPath(); let first = true;
+      for (let T = st.Ms + 15; T < st.Ac1 - 4; T += 4) { const t = mult * tStart(st, T); if (t > 1000) { first = true; continue; } const x = tx(t), y = ty(T); first ? g.moveTo(x, y) : g.lineTo(x, y); first = false; }
+      g.stroke(); g.fillStyle = col; const tn = mult * st.tN; if (tn < 1000) g.fillText(label, tx(tn) + 6, ty(820) + (mult === 1 ? -6 : 14));
+    }
+    g.lineWidth = 1;
+    g.fillStyle = 'rgba(236,228,216,.5)'; g.fillText('austenite', X0 + 8, ty(1150)); g.fillText('martensite', X0 + 8, ty(st.Ms - 80));
+    // cooling curve
+    if (S.curve) {
+      const n = Math.floor(S.curve.curve.length * clamp(S.anim, 0, 1));
+      g.strokeStyle = '#ffffff'; g.lineWidth = 2.2; g.beginPath();
+      for (let i = 0; i < n; i++) { const [t, T] = S.curve.curve[i]; i ? g.lineTo(tx(t), ty(T)) : g.moveTo(tx(t), ty(T)); }
+      g.stroke(); g.lineWidth = 1;
+      if (n) { const [t, T] = S.curve.curve[n - 1]; g.fillStyle = T > 900 ? '#ffb15e' : T > 700 ? '#e0644a' : '#ece4d8'; g.beginPath(); g.arc(tx(t), ty(T), 5, 0, 7); g.fill(); }
+      if (S.curve.startT && S.anim >= 1) { const [t, T] = S.curve.startT; g.strokeStyle = '#ff7a2f'; g.beginPath(); g.arc(tx(t), ty(T), 8, 0, 7); g.stroke(); }
+    }
+  }
+  function showResult() {
+    const r = S.curve;
+    const riskTxt = r.risk < .6 ? '<b style="color:var(--ok)">low</b>' : r.risk < 1.6 ? '<b style="color:var(--warn)">moderate</b>' : '<b style="color:var(--bad)">high, likely to crack</b>';
+    const hrcTxt = r.hrc < 20 ? 'soft, below 20 HRC' : `${r.hrc.toFixed(0)} HRC`;
+    let note = '';
+    if (r.gamma === 0) note = 'Never reached austenite, so nothing hardened. Heat past the magnet point and a little beyond.';
+    else if (r.gamma < 1) note = 'Only partly austenitized: mild steel needs more heat than the magnet point.';
+    else if (r.P > .5) note = 'Cooled too slowly past the nose, so it turned to soft pearlite. A faster quench or thinner section would harden it.';
+    else if (r.coarse) note = 'Overheated: coarse grain makes the hardened steel brittle. Normalize three times before hardening.';
+    else if (r.risk >= 1.6) note = 'Hard, but water on a thin high-carbon edge often cracks it. Oil is the safer choice.';
+    else note = S.C < .5 ? 'Low carbon limits how hard martensite can get, so mild steel is a poor blade steel.' : 'Fully hardened and brittle as glass. Temper before use.';
+    $('#tRes').innerHTML = `Martensite <b>${Math.round(r.M * 100)} %</b> · pearlite <b>${Math.round(r.P * 100)} %</b><br>Hardness <b>${hrcTxt}</b><br>Crack risk ${riskTxt}<br><span class="hint">${note} A flat plunge would also warp it (shown once M3 lands).</span>`;
+    S.result = r; temper();
+  }
+  const TEMPER = [[450, 65, '#dcdfe2', 'Bright, untempered'], [473, 62, '#eadca2', 'Pale straw · razors, gravers'], [493, 60, '#d9b45c', 'Golden straw · knives, chisels'], [513, 58, '#a9743c', 'Bronze · axes, hunting knives'], [548, 55, '#7a3f74', 'Purple · swords, hot-cuts'], [578, 50, '#3f63ad', 'Blue · springs, sword spines'], [613, 44, '#6e8497', 'Grey-blue · over-tempered']];
+  function temper() {
+    const T = +$('#tTemp').value; $('#tTempO').textContent = T + ' K';
+    let band = TEMPER[0]; for (const b of TEMPER) if (T >= b[0] - 10) band = b;
+    let ref = TEMPER[0][1];
+    for (let i = 0; i < TEMPER.length - 1; i++) { const [a, ha] = TEMPER[i], [b, hb] = TEMPER[i + 1]; if (T >= a && T <= b) ref = ha + (hb - ha) * (T - a) / (b - a); }
+    if (T > 613) ref = 44 - (T - 613) * .25;
+    $('#tSwatch').style.background = `linear-gradient(135deg, ${band[2]}, ${band[2]}cc)`;
+    const r = S.result;
+    if (!r) { $('#tTempR').innerHTML = `<b>${band[3]}</b><br><span class="hint">Quench first.</span>`; return; }
+    const soft = r.st.soft, h0 = r.hrc;
+    const hrc = h0 <= soft + 1 ? h0 : soft + (h0 - soft) * clamp((ref - soft) / (65 - soft), 0, 1);
+    $('#tTempR').innerHTML = `<b>${band[3]}</b><br>Hardness after temper <b>${hrc < 20 ? 'soft' : hrc.toFixed(0) + ' HRC'}</b>${h0 > 40 ? ', much tougher' : ''}`;
+  }
+  function run() {
+    S.curve = simulate(); S.anim = 0; S.result = null; $('#tRes').innerHTML = 'Quenching…';
+    const t0 = performance.now();
+    const step = now => { S.anim = (now - t0) / 1400; drawChart(); if (S.anim < 1) requestAnimationFrame(step); else showResult(); };
+    requestAnimationFrame(step);
+  }
+  function magnet() {
+    const st = steel(S.C);
+    $('#tHeatO').textContent = S.T0 + ' K';
+    const pulls = S.T0 < 1043;
+    $('#tMag').innerHTML = `Magnet: <b style="color:${pulls ? 'var(--muted)' : 'var(--blue)'}">${pulls ? 'still pulls' : 'no longer pulls'}</b> · ${S.T0 >= st.Ac3 ? '<b style="color:var(--ok)">fully austenite</b>' : S.T0 > st.Ac1 ? '<b style="color:var(--warn)">partly austenite</b>' : '<b style="color:var(--bad)">below the critical point</b>'}${S.T0 > 1250 ? ' · <b style="color:var(--bad)">grain is coarsening</b>' : ''}`;
+  }
+  $('#tHeat').oninput = e => { S.T0 = +e.target.value; magnet(); };
+  segmented($('#tSteel'), d => { S.C = +d.c; S.curve = null; magnet(); drawChart(); });
+  segmented($('#tMed'), d => { S.medium = d.m; });
+  segmented($('#tPart'), d => { S.part = d.p; });
+  $('#tRun').onclick = run;
+  $('#tTemp').oninput = temper;
+  magnet(); drawChart(); temper();
+})();
+
+/* ======================= PROCESS ======================= */
+(function process() {
+  const STEPS = [
+    { id: 'stock', t: 'Choose stock', d: 'Mild for practice, spatulas and paddles; high carbon for edges.', st: 'rack', m: 'M5', hot: 0 },
+    { id: 'cut', t: 'Cut to length', d: 'Hacksaw cold at the vise, or hot-cut on the hardy.', st: ['vise', 'tools'], m: 'M4 · M6', hot: 2 },
+    { id: 'heat', t: 'Heat locally', d: 'Bury only the part you will work; pump a steady rhythm.', st: ['hearth', 'bellows'], m: 'Today · M1', hot: 1, today: 1 },
+    { id: 'draw', t: 'Draw out and spread', d: 'Flat face to spread, cross-peen to lengthen. Turn often.', st: 'anvil', m: 'Today · M2', hot: 1, today: 1 },
+    { id: 'point', t: 'Forge the point', d: 'Knock the corners at 45°, then flatten the tip.', st: 'anvil', m: 'M2', hot: 1 },
+    { id: 'bevel', t: 'Forge bevels', d: 'Tilt the hammer and work the edge thin, both sides.', st: 'anvil', m: 'M2', hot: 1 },
+    { id: 'shoulder', t: 'Shoulders and tang', d: 'Half-face blows over the near edge, then draw the tang.', st: 'anvil', m: 'M2', hot: 1 },
+    { id: 'straight', t: 'Straighten', d: 'Bow up on the face; sight down the bar.', st: 'anvil', m: 'M3', hot: 1 },
+    { id: 'bend', t: 'Bend or curve', d: 'Horn work for hooks, curved blades and handles.', st: 'anvil', m: 'M3', hot: 1 },
+    { id: 'normalize', t: 'Normalize ×3', d: 'Heat evenly, cool in still air, three falling heats.', st: 'hearth', m: 'M5', hot: 1 },
+    { id: 'drill', t: 'Drill holes', d: 'Tang and pin holes with the brace, before hardening.', st: 'vise', m: 'M6', hot: 0 },
+    { id: 'file', t: 'File and rough grind', d: 'Establish bevels and plunge lines while the steel is soft.', st: ['vise', 'grind'], m: 'M6', hot: 0 },
+    { id: 'harden', t: 'Harden', d: 'Heat past the magnet point, quench edge-first in oil or water.', st: ['hearth', 'magnet', 'oilpot', 'tub'], m: 'M5', hot: 1 },
+    { id: 'temper', t: 'Temper by colour', d: 'On the temper plate until the edge shows the target colour.', st: ['temper', 'tub'], m: 'M5', hot: 1 },
+    { id: 'grind', t: 'Final grind and polish', d: 'Wet wheel, then stones. Keep it cool or lose the temper.', st: ['grind', 'stones'], m: 'M6', hot: 0 },
+    { id: 'quench', t: 'Cool in the tub', d: 'Stop the work or cool it to handle.', st: 'tub', m: 'Today', hot: 1, today: 1 },
+    { id: 'handle', t: 'Guard and handle', d: 'Fit guard, burn in or pin scales, peen the pommel.', st: ['vise', 'wood', 'anvil'], m: 'M7', hot: 2 },
+    { id: 'finish', t: 'Wire brush and oil', d: 'Leave a forge finish and seal it against rust.', st: 'vise', m: 'M6', hot: 0 },
+    { id: 'sharpen', t: 'Sharpen', d: 'Coarse to fine stones and the strop.', st: 'stones', m: 'M6', hot: 0 },
+    { id: 'test', t: 'Test', d: 'File bite, brass rod, chop and ring test.', st: 'test', m: 'M8', hot: 0 },
+  ];
+  const PIECES = {
+    Knife: ['stock', 'cut', 'heat', 'draw', 'point', 'bevel', 'shoulder', 'straight', 'normalize', 'drill', 'file', 'harden', 'temper', 'grind', 'handle', 'sharpen', 'test'],
+    'Short sword': ['stock', 'cut', 'heat', 'draw', 'point', 'bevel', 'shoulder', 'straight', 'normalize', 'file', 'harden', 'temper', 'grind', 'handle', 'sharpen', 'test'],
+    Spatula: ['stock', 'cut', 'heat', 'draw', 'shoulder', 'bend', 'straight', 'file', 'finish', 'quench'],
+    Paddle: ['stock', 'cut', 'heat', 'draw', 'shoulder', 'straight', 'file', 'finish', 'quench'],
+    Hook: ['stock', 'cut', 'heat', 'draw', 'point', 'bend', 'finish', 'quench'],
+    Freehand: STEPS.map(s => s.id),
+  };
+  const seg = $('#pPiece');
+  Object.keys(PIECES).forEach((p, i) => { const b = document.createElement('button'); b.textContent = p; b.dataset.p = p; if (!i) b.classList.add('on'); seg.appendChild(b); });
+  function render(piece) {
+    const use = new Set(PIECES[piece]);
+    const order = piece === 'Freehand' ? STEPS : [...PIECES[piece].map(id => STEPS.find(s => s.id === id)), ...STEPS.filter(s => !use.has(s.id))];
+    const box = $('#pSteps'); box.innerHTML = '';
+    let n = 0;
+    for (const s of order) {
+      const on = use.has(s.id);
+      const d = document.createElement('div');
+      d.className = 'step' + (on ? '' : ' skip') + (s.today ? ' today' : '');
+      d.innerHTML = `<span class="n">${on ? ++n : ''}</span><div class="t">${s.t}</div><div class="d">${s.d}</div>
+        ${s.today ? '<span class="tag ok">today</span> ' : ''}<span class="tag ember" style="${s.hot === 1 ? '' : 'display:none'}">hot</span><span class="tag blue" style="${s.hot === 0 ? '' : 'display:none'}">cold</span><span class="tag" style="${s.hot === 2 ? '' : 'display:none'}">hot or cold</span> <span class="tag brass">${s.m}</span>`;
+      d.addEventListener('mouseenter', () => highlightStation(s.st, true));
+      d.addEventListener('mouseleave', () => highlightStation(s.st, false));
+      box.appendChild(d);
+    }
+  }
+  segmented(seg, d => render(d.p));
+  render('Knife');
+})();
+
+/* ======================= REFACTORS ======================= */
+[
+  ['1 · Station controllers', 'medium', 'Move every station mode out of engine.ts into pure rules plus thin wiring.', 'M0'],
+  ['2 · Grip end and position', 'small–medium', 'Coverage, aim limits and the rig stop assuming station 0 is held.', 'M0'],
+  ['3 · Shared section ops', 'large', 'Clip, spread and resample in forge/section.ts; hammer, cuts, files and wheel all use it.', 'M0 · M2'],
+  ['4 · Curved centreline', 'large', 'Per-station frames; material length tracked apart from projected length.', 'M3'],
+  ['5 · Workpiece contract', 'small', 'Shape + steel + grip + surface + assembly; serializable, so it unlocks saves.', 'M0'],
+].forEach(([t, size, d, m]) => {
+  const c = document.createElement('div'); c.className = 'panel';
+  c.innerHTML = `<h3>${t}</h3><p class="hint" style="color:var(--muted)">${d}</p><span class="tag ${size === 'large' ? 'warn' : 'ok'}">${size}</span> <span class="tag ember">${m}</span>`;
+  $('#refactors').appendChild(c);
+});
+</script>
+</body>
+</html>
