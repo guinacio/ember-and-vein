@@ -1,9 +1,9 @@
 /** Where the bar is, what `E` does about it, and what that means for the heat solver. */
-import { IMMERSION_FROM, STOCK } from '../contracts/constants';
+import { IMMERSION_FROM, OIL_REACH_M, PLATE_CONTACT_M, STOCK } from '../contracts/constants';
 import type { Placement } from '../contracts/sim';
 import type { InteractableId } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
-import { freeSpan, TANG_GRIP } from './grip';
+import { freeSpan, heldWindow, TANG_GRIP } from './grip';
 
 /** The piece's location (contracts/workpiece.ts). */
 export type BilletLocation = PieceLocation;
@@ -89,9 +89,14 @@ export function placementFor(
   const medium = MEDIUM[location];
   let held01: number = IMMERSION_FROM[medium];
   if (medium === 'hearth' || medium === 'water' || medium === 'oil') held01 *= STOCK.lengthM / lengthM;
+  // A long bar slides back out of the pot: only its last OIL_REACH_M fits under the oil.
+  if (medium === 'oil') held01 = Math.max(held01, 1 - OIL_REACH_M / lengthM);
   const placement: Placement = {
     medium,
-    ...freeSpan(grip, held01),
+    // The plate is a fixed size: it touches only the metal lying on it.
+    ...(medium === 'plate'
+      ? heldWindow(grip, PLATE_CONTACT_M.fromM, PLATE_CONTACT_M.toM, lengthM)
+      : freeSpan(grip, held01)),
     airSpeed: location === 'held' ? walkSpeed : 0,
   };
   // Only a flat quench carries the plunge (the worker's default is edge-first), so every other placement keeps

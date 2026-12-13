@@ -27,6 +27,19 @@ export const STEELS = { mild: { carbonPct: 0.2 }, highCarbon: { carbonPct: 0.8 }
 /** Fraction of bar length (from the tang) where each medium begins; it runs to the tip. */
 export const IMMERSION_FROM = { air: 0, hearth: 0.35, anvil: 0.2, water: 0.3, oil: 0.3, plate: 0.2 } as const;
 
+/**
+ * M5: the temper plate touches the bar from `fromM` to `toM` along it, measured from the held end (the anchor
+ * overhangs the plate's near edge by `fromM`; the plate is `toM − fromM` deep along the bar). The world's plate
+ * and its bar anchor must agree with this.
+ */
+export const PLATE_CONTACT_M = { fromM: 0.06, toM: 0.36 } as const;
+
+/**
+ * M5: the most bar, measured back from the tip, that fits under the oil. A longer bar slides back out of the pot
+ * so its tip stays off the floor; the world's oil anchor must agree with this.
+ */
+export const OIL_REACH_M = 0.4;
+
 /** Hammer blow energy range. */
 export const STRIKE_ENERGY_J = { light: 15, heavy: 90 } as const;
 

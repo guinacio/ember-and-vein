@@ -3,7 +3,7 @@
  * oil and plate places, crumbling burnt steel and the settings (docs/13 §4).
  */
 import { describe, expect, it } from 'vitest';
-import { BILLET, STOCK } from '../src/contracts/constants';
+import { BILLET, IMMERSION_FROM, OIL_REACH_M, PLATE_CONTACT_M, STOCK } from '../src/contracts/constants';
 import type { Hud } from '../src/contracts/presentation';
 import type { GameSettings } from '../src/contracts/settings';
 import type { SimCommand, SimSnapshot } from '../src/contracts/sim';
@@ -14,13 +14,14 @@ import type { StationController, StationFrame } from '../src/core/stations/stati
 import { createWorkpieceStore } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { crumble } from '../src/forge/crumble';
-import { narrate } from '../src/game/narration';
+import { narrate, resultLine } from '../src/game/narration';
 import { placementFor, promptFor, use } from '../src/game/session';
 import {
   freeEndPull, magnetRemark, stepRoam, type RoamFacts, type RoamIntents, type RoamState,
 } from '../src/game/stations/roam';
 import { TANG_GRIP } from '../src/game/grip';
 import { createSimCore } from '../src/sim/simCore';
+import { bladeSummary, lightFire, newBar, run, soak } from './helpers/heatTreat';
 
 const N = BILLET.stations;
 
@@ -86,10 +87,18 @@ describe('the flat plunge: rule → effect → store → placement', () => {
     expect(t.store.plunge()).toBe('edge');
   });
 
-  it('the worker records more warp for the flat placement', () => {
-    const flat = placementFor('tub', 0, TANG_GRIP, STOCK.lengthM, 'flat');
-    expect(flat.plunge).toBe('flat');
+  it('the worker records more warp for the flat placement it is given', () => {
+    // Harden the same blade twice, plunged as the game would place it: flat with Shift+E, tip-first with E.
+    const warpAfter = (plunge: 'edge' | 'flat') => {
+      const sim = newBar('highCarbon', bladeSummary());
+      lightFire(sim);
+      soak(sim, 1100, 10);
+      sim.handle({ type: 'placement', placement: placementFor('tub', 0, TANG_GRIP, STOCK.lengthM, plunge) });
+      run(sim, 30);
+      return Math.max(...sim.snapshot().phases.warp);
+    };
     expect(placementFor('hearth', 0, TANG_GRIP, STOCK.lengthM, 'flat').plunge).toBeUndefined();
+    expect(warpAfter('flat')).toBeGreaterThan(3 * warpAfter('edge'));
   });
 });
 
@@ -125,6 +134,34 @@ describe('oil pot, temper plate and magnet', () => {
   it('a worked piece quenched cold in the oil counts as finished, as in the tub', () => {
     const status = { worked: true, finished: false, decorativeGrip: true };
     expect(narrate({ burning: false, maxSurfaceK: 340 }, 'oil', status)).toContainEqual({ type: 'status', patch: { finished: true } });
+  });
+
+  it('a finished piece in the oil shows its result line, as in the tub (M5 review)', () => {
+    const status = { worked: true, finished: true, decorativeGrip: false };
+    expect(resultLine('oil', status, 0.3)).toBe(resultLine('tub', status, 0.3));
+    expect(resultLine('oil', status, 0.3)).not.toBeNull();
+    expect(resultLine('plate', status, 0.3)).toBeNull();
+  });
+});
+
+describe('where the plate and the oil touch a drawn-out bar (M5 review)', () => {
+  const L = STOCK.lengthM * 1.6;
+
+  it('the plate heats only the metal lying on it, measured from the held end, for either grip', () => {
+    const tang = placementFor('plate', 0, TANG_GRIP, L);
+    expect(tang.from01).toBeCloseTo(PLATE_CONTACT_M.fromM / L, 9);
+    expect(tang.to01).toBeCloseTo(PLATE_CONTACT_M.toM / L, 9);
+    const tip = placementFor('plate', 0, { end: 'tip', fromEndM: 0 }, L);
+    expect(tip.from01).toBeCloseTo(1 - PLATE_CONTACT_M.toM / L, 9);
+    expect(tip.to01).toBeCloseTo(1 - PLATE_CONTACT_M.fromM / L, 9);
+    // Stock shorter than the plate lies on it to the end.
+    expect(placementFor('plate', 0, TANG_GRIP, 0.3).to01).toBe(1);
+  });
+
+  it('only the last OIL_REACH_M of a long bar goes under the oil; stock goes in as before', () => {
+    expect(placementFor('oil', 0, TANG_GRIP, 2 * STOCK.lengthM).from01).toBeCloseTo(1 - OIL_REACH_M / (2 * STOCK.lengthM), 9);
+    expect(placementFor('oil', 0, { end: 'tip', fromEndM: 0 }, 2 * STOCK.lengthM).to01).toBeCloseTo(OIL_REACH_M / (2 * STOCK.lengthM), 9);
+    expect(placementFor('oil', 0, TANG_GRIP, STOCK.lengthM).from01).toBeCloseTo(IMMERSION_FROM.oil, 9);
   });
 });
 
