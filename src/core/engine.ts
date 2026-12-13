@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { IMMERSION_FROM, STOCK, STRIKE_ENERGY_J, TEMP_K } from '../contracts/constants';
 import type { SimSnapshot } from '../contracts/sim';
 import type { GraphicsQuality, InteractableId } from '../contracts/world';
-import { fit, guideBounds, guideEndScale, guideEndShift, patterns, sectionStatus } from '../forge/patterns';
+import { dimensions, fit, guideBounds, patterns, sectionStatus } from '../forge/patterns';
 import { planCut, type CutMode, type CutPlan } from '../forge/cut';
 import { crossSection, sectionScale } from '../forge/shape';
 import type { Pattern } from '../contracts/billet';
@@ -68,7 +68,6 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
   let fps = 60;
   let pattern: Pattern | undefined;
   let lastHit = 0;
-  let assisted = true;
   let worked = false;
   let finished = false;
   let grip = true;
@@ -91,7 +90,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
     hammer = newHammer(billet.lengthM());
     rollRad = 0;
     worked = finished = false;
-    assisted = grip = true;
+    grip = true;
     inspectRoll = null;
     hud.remark('');
     pattern = undefined;
@@ -113,16 +112,11 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
 
   const land = (energyJ: number, energy01: number, snapshot: SimSnapshot) => {
     lastHit = energyJ;
-    const station = billet.stationAt(hammer.aimM);
-    const ds = billet.shape().ds;
-    const start = ds.subarray(0, station).reduce((a, b) => a + b, 0);
-    const fraction = (hammer.aimM - start) / ds[station]!;
     const result = billet.strike(snapshot, {
       atM: hammer.aimM,
       rollRad: (hammer.quarterTurns * Math.PI) / 2,
       energyJ,
       hammer: hammer.kind,
-      pattern: assisted ? pattern : undefined,
     });
     sim.send({ type: 'strike', strain: result.strain, energyJ, geometry: billet.summary() });
     audio.strike({ tempK: result.tempAtHitK, energy01, cold: result.cold });
@@ -134,10 +128,6 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
     if (result.cold) remark('cold', 'A dead clink. Too cold to move — back to the coals.', 8);
 
     if (result.peakStrain > 0) worked = true;
-    if (pattern && assisted) {
-      // Follow the same piece of material as the die stretches or shortens it.
-      hammer.aimM = ds.subarray(0, station).reduce((a, b) => a + b, 0) + fraction * ds[station]!;
-    }
   };
 
   const rotateBar = () => {
@@ -226,12 +216,9 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
       const precision = input.held('ShiftLeft') || input.held('ShiftRight');
       if (hammer.phase !== 'down') {
         hammer = moveAim(hammer, along * AIM_M_PER_PX * (precision ? .25 : 1), billet.lengthM());
-        if (input.pressed('KeyP') || (pattern && input.pressed('KeyG'))) {
-          if (input.pressed('KeyP')) pattern = patterns[pattern ? patterns.indexOf(pattern) + 1 : 0];
-          else assisted = !assisted;
-          hud.remark(!pattern ? 'Freehand shaping.' : assisted
-            ? 'Centered assist. Press G for freehand hits with the outline.'
-            : 'Outline only. Freehand hits move the upper face. Press X to flip.');
+        if (input.pressed('KeyP')) {
+          pattern = patterns[pattern ? patterns.indexOf(pattern) + 1 : 0];
+          hud.remark(pattern ? 'Outline only. Press X to flip the work.' : 'Guide hidden.');
         }
         if (input.pressed('Digit1')) hammer.limit01 = .2;
         if (input.pressed('Digit2')) hammer.limit01 = .6;
@@ -261,8 +248,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
       player.x = moved.x;
       player.z = moved.z;
       walkSpeed = moved.speed;
-      if (input.leftPressed() && target === 'bellows') pumping = true;
-      if (!input.leftHeld()) pumping = false;
+      const canPump = target === 'bellows' || (target === 'hearth' && session.location === 'hearth');
+      pumping = canPump && input.leftHeld() && (pumping || input.leftPressed());
     }
 
     const swung = tickHammer(hammer, dtS, session.location === 'anvil');
@@ -304,7 +291,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
     const limit = energy(hammer.limit01);
     const current = hammer.phase === 'ready' ? Math.round(lastHit) : energy(hammer.charge01);
     const match = pattern && Math.floor(100 * fit(shape, pattern));
-    const mode = pattern ? `${pattern} · ${match}% fit   /   G · ${assisted ? 'Assist' : 'Outline only'}` : 'Freehand';
+    const mode = pattern ? `${pattern} · ${match}% fit   /   Outline only` : 'Freehand';
     const local = temp < TEMP_K.plasticFloor ? 'Too cold'
       : pattern ? sectionStatus(shape, pattern, i) : 'Workable';
     const status = !finished ? local : local === 'Too cold' ? 'Finished' : `Finished   ·   ${local}`;
@@ -344,8 +331,6 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
       } : undefined,
       aim: hammer.aimM / length, edges, top, bottom, guideTop, guideBottom, heat: snapshot.surfaceK,
       cap: shape.endScale === undefined ? undefined : billet.extent(shape.ds.length - 1, rollRad, shape.endScale),
-      guideEndScale: pattern ? guideEndScale(pattern) : 1,
-      guideEndShift: pattern ? guideEndShift(pattern, sin) : 0,
       power: hammer.phase === 'ready' ? 0 : hammer.charge01 / hammer.limit01,
     };
   };
@@ -396,7 +381,9 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
       sim.send({ type: 'placement', placement });
     }
 
-    cameraRig.update(dtS, player, session.location === 'anvil');
+    const watchHearth = active && session.location === 'hearth' && target === 'hearth'
+      && (input.held('ShiftLeft') || input.held('ShiftRight'));
+    cameraRig.update(dtS, player, session.location === 'anvil', watchHearth);
     rollRad += ((hammer.quarterTurns * Math.PI) / 2 - rollRad) * (1 - Math.exp(-dtS * 18));
     billet.place(session.location, camera, rollRad, finished, inspectRoll, grip);
     billet.previewCut(cut?.planes ?? null);
@@ -434,7 +421,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
       prompt = 'E — pick up finished piece';
     }
     hud.setResult(active && finished && (session.location === 'held' || session.location === 'tub')
-      ? `Finished  ·  ${(billet.lengthM() * 100).toFixed(1)} cm  ·  ${grip ? 'Wood and brass' : 'Satin metal'}` : null);
+      ? `Finished  ·  ${(billet.lengthM() * 100).toFixed(1)} cm  ·  ${grip ? 'Wood and brass' : 'Bare metal'}` : null);
     hud.setAnvil(active && session.location === 'anvil' && snapshot ? anvilReadout(snapshot) : null);
     hud.setPrompt(prompt);
     hud.setReticle(!active || session.location === 'anvil' || inspectRoll !== null ? 'hidden' : target && prompt ? 'active' : 'idle');
@@ -482,13 +469,16 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement) {
           volumeM3: billet.volumeM3(),
           tipAreaM2: billet.summary().area.at(-1)!,
           aimM: hammer.aimM,
+          aimSection: dimensions(billet.shape(), billet.stationAt(hammer.aimM)),
           quarterTurns: hammer.quarterTurns,
           kind: hammer.kind,
           swing: hammer.phase,
           charge01: hammer.charge01,
           pattern, lastHit, inspecting: inspectRoll !== null,
           cutMode: cut?.mode, cutVolumeM3: cut?.removed, cutBlocked: cut?.blocked,
-          worked, assisted: !!pattern && assisted, grip: finished && grip,
+          pose: { ...player },
+          fov: camera.fov,
+          worked, grip: finished && grip,
           finished,
           fps,
           drawCalls: pipeline.renderer.info.render.calls,

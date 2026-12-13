@@ -54,6 +54,7 @@ export function promptFor(state: SessionState, target: InteractableId | null, fi
   const action = actionFor(state, target);
   if (!action) return null;
   if (action.type === 'ignite') return 'E — strike flint into the kindling';
+  if (action.type === 'take' && target === 'hearth') return 'LMB — pump bellows   ·   Shift — look closer   ·   E — take the bar';
   if (action.type === 'take') return 'E — take the bar in the tongs';
   return PLACE_PROMPT[action.at as Station];
 }

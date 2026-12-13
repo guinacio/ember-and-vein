@@ -28,7 +28,6 @@ export interface BilletUniforms {
   uBlackbodyLUT: IUniform;
   uTime: IUniform<number>;
   uEmissiveGain: IUniform<number>;
-  uFinished: IUniform<number>;
 }
 
 export function createBilletMaterial(): { material: MeshStandardMaterial; uniforms: BilletUniforms } {
@@ -41,7 +40,6 @@ export function createBilletMaterial(): { material: MeshStandardMaterial; unifor
     uBlackbodyLUT: { value: createBlackbodyLUT() },
     uTime: { value: 0 },
     uEmissiveGain: { value: EMISSIVE_GAIN },
-    uFinished: { value: 0 },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -78,7 +76,6 @@ vBilletPos = position;`,
 uniform sampler2D uBlackbodyLUT;
 uniform float uTime;
 uniform float uEmissiveGain;
-uniform float uFinished;
 varying float vFresh;
 varying float vCut;
 varying float vTempK;
@@ -108,10 +105,10 @@ float grain = ev_vnoise(vBilletPos * 900.0);
 vec3 bareSteel = vec3(0.085, 0.092, 0.105) * mix(0.85, 1.1, flake);
 vec3 scaleCol = vec3(0.022, 0.022, 0.026) * mix(0.7, 1.3, cellA.z);
 diffuseColor.rgb = mix(bareSteel, scaleCol, scaleCover);
-// The reward finish follows the actual surface, including remaining dents.
+// Only player-cut faces expose fresh metal.
 float brushing = ev_vnoise(vBilletPos * vec3(29.,1540.,1540.));
 vec3 satin = vec3(.46,.51,.57) * (.78 + .13*flake + .22*brushing);
-float exposed = max(uFinished, vFresh * (1. - smoothstep(600.,950.,vTempK)));
+float exposed = vFresh * (1. - smoothstep(600.,950.,vTempK));
 diffuseColor.rgb = mix(diffuseColor.rgb, satin, exposed);
 diffuseColor.rgb *= 1.0 - 0.85 * fissure;
 diffuseColor.rgb *= 1.0 - 0.35 * vDamage * grain;
@@ -210,9 +207,6 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
           + planes[k+2]*position.getZ(i) + planes[k+3]);
       }
       cut.needsUpdate = true;
-    },
-    setFinished(finished) {
-      uniforms.uFinished.value = finished ? 1 : 0;
     },
     markGeometryChanged() {
       fresh.needsUpdate = true;

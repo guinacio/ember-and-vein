@@ -18,21 +18,27 @@ export interface CutPlan {
 
 type Point = { u: number; v: number; index: number };
 
-function clip(shape: BilletShape, i: number, a: number, b: number, limit: number): boolean {
+function clip(shape: BilletShape, i: number, a: number, b: number, limit: number, spanU: number, spanV: number): boolean {
   const { section } = shape;
   const points: Point[] = [];
   let removed = false;
+  // A Float32 vertex on the preview boundary can round just outside it.
+  // Classify it consistently on both edges so the corner cannot disappear.
+  const distance = (u: number, v: number) => {
+    const d = u*a + v*b - limit;
+    return Math.abs(d) < 1e-8 ? 0 : d;
+  };
   // Clip the polygon, retaining the fractional index of each new intersection.
   for (let j = 0; j < R; j++) {
     const k = at(i,j), next = at(i,(j+1)%R);
     const u = section[k], v = section[k+1];
     const du = section[next]-u, dv = section[next+1]-v;
-    const d = u*a + v*b - limit, e = d + du*a + dv*b;
+    const d = distance(u,v), e = distance(section[next],section[next+1]);
     if (d <= 0) points.push({ u, v, index: j });
     if (d > 1e-8) removed = true;
-    if ((d > 0) !== (e > 0)) {
+    if (d*e < 0) {
       const t = d/(d-e);
-      if (t > 1e-6 && t < 1-1e-6) points.push({ u: u+t*du, v: v+t*dv, index: j+t });
+      points.push({ u: u+t*du, v: v+t*dv, index: j+t });
     }
   }
   if (!removed) return true;
@@ -45,12 +51,12 @@ function clip(shape: BilletShape, i: number, a: number, b: number, limit: number
   if (corners.length < 3 || corners.length > R) return false;
   const exposed = shape.cutEdges ??= new Uint8Array(N*R);
   const previous = exposed.slice(i*R, (i+1)*R);
-  // Align corners by their outward directions, independent of how far
-  // the intersection moved. A moving cut must not twist a side into its neighbour.
+  // Assign slots in a unit box so a change in aspect ratio along the bar
+  // cannot twist a facet into its neighbour. Keep the actual points in metres.
   const ordered = corners.map((p,j) => {
     const prev = corners[(j+corners.length-1)%corners.length], next = corners[(j+1)%corners.length];
-    const from = Math.atan2(prev.u-p.u,p.v-prev.v);
-    const to = Math.atan2(p.u-next.u,next.v-p.v);
+    const from = Math.atan2((prev.u-p.u)/spanU, (p.v-prev.v)/spanV);
+    const to = Math.atan2((p.u-next.u)/spanU, (next.v-p.v)/spanV);
     const angle = Math.atan2(Math.sin(from)+Math.sin(to),Math.cos(from)+Math.cos(to));
     // Stock corner zero points to -135 degrees. Wrap between slots R-1 and 0.
     const order = ((angle/(2*Math.PI)+1.375)*R+.5)%R-.5;
@@ -160,7 +166,9 @@ export function planCut(original: BilletShape, mode: CutMode, aim: number, turns
       const limit = high + side*near - depth*amount*(high-low);
       const a = side*c-s, b = c+side*s;
       plan.planes.set([0,b,a,-limit-a*shape.offset[i*2]-b*shape.offset[i*2+1]],base);
-      if (!clip(shape,i,a,b,limit)) {
+      const spanU = c ? near-far : high-low;
+      const spanV = c ? high-low : near-far;
+      if (!clip(shape,i,a,b,limit,spanU,spanV)) {
         plan.blocked = 'Section too small · reduce depth';
         break;
       }

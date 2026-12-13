@@ -126,8 +126,8 @@ export const createHud: CreateHud = (root) => {
         for (const side of [data.guideTop, data.guideBottom]) {
           ctx.beginPath();
           ctx.moveTo(x(0), y(side[0]));
-          side.forEach((r, i) => ctx.lineTo(i === last && data.guideEndScale < 1 ? x(i) : middle(i), y(r)));
-          ctx.lineTo(x(data.top.length), y(side[last] * data.guideEndScale + data.guideEndShift));
+          side.forEach((r, i) => ctx.lineTo(middle(i), y(r)));
+          ctx.lineTo(x(data.top.length), y(side[last]));
           ctx.stroke();
         }
       }
