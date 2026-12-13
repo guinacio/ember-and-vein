@@ -7,19 +7,30 @@
  * iron, and draws damage as dark fissures with a burnt sparkle when white hot.
  */
 import {
+  BackSide,
   BufferAttribute,
   BufferGeometry,
+  CircleGeometry,
   Color,
+  CylinderGeometry,
   DynamicDrawUsage,
   Mesh,
   MeshStandardMaterial,
+  Vector3,
+  Vector4,
   type IUniform,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MAX_HOLES } from '../contracts/workpiece';
 import type { BilletMeshBuffers } from '../contracts/billet';
 import type { BilletView, CreateBilletView } from '../contracts/world';
-import { TEMP_K } from '../contracts/constants';
+import { BILLET, TEMP_K } from '../contracts/constants';
 import { blackbodyGlsl, createBlackbodyLUT } from './blackbody';
+import { FINISH_LOOK, finishLadderGlsl, ladderArgs } from './finishLook';
 import { bumpGlsl, noiseGlsl } from './glsl';
+
+/** `BilletMeshBuffers.vertexEdge` value of an end-cap vertex. */
+const CAP_EDGE = 255;
 
 /** Scales the blackbody curve; 1 keeps its calibration, so bare steel shows its true heat colour. */
 const EMISSIVE_GAIN = 1;
@@ -85,6 +96,10 @@ export interface BilletUniforms {
   uBlackbodyLUT: IUniform;
   uTime: IUniform<number>;
   uEmissiveGain: IUniform<number>;
+  /** M6: holes, billet-local. Entry xyz + radius; axis xyz + depth; how many are live. */
+  uHoleEntry: IUniform<Vector4[]>;
+  uHoleAxis: IUniform<Vector4[]>;
+  uHoleCount: IUniform<number>;
 }
 
 export function createBilletMaterial(): { material: MeshStandardMaterial; uniforms: BilletUniforms } {
@@ -97,6 +112,9 @@ export function createBilletMaterial(): { material: MeshStandardMaterial; unifor
     uBlackbodyLUT: { value: createBlackbodyLUT() },
     uTime: { value: 0 },
     uEmissiveGain: { value: EMISSIVE_GAIN },
+    uHoleEntry: { value: Array.from({ length: MAX_HOLES }, () => new Vector4()) },
+    uHoleAxis: { value: Array.from({ length: MAX_HOLES }, () => new Vector4()) },
+    uHoleCount: { value: 0 },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -110,7 +128,9 @@ attribute float aDamage;
 attribute float aOxide;
 attribute float aCut;
 attribute float aFresh;
+attribute float aFinish;
 varying float vFresh;
+varying float vFinish;
 varying float vCut;
 varying float vTempK;
 varying float vScale;
@@ -124,6 +144,7 @@ varying vec3 vBilletPos;`,
 vTempK = aTempK;
 vCut = aCut;
 vFresh = aFresh;
+vFinish = aFinish;
 vScale = aScale;
 vDamage = aDamage;
 vOxide = aOxide;
@@ -136,7 +157,11 @@ vBilletPos = position;`,
 uniform sampler2D uBlackbodyLUT;
 uniform float uTime;
 uniform float uEmissiveGain;
+uniform vec4 uHoleEntry[${MAX_HOLES}];
+uniform vec4 uHoleAxis[${MAX_HOLES}];
+uniform int uHoleCount;
 varying float vFresh;
+varying float vFinish;
 varying float vCut;
 varying float vTempK;
 varying float vScale;
@@ -146,7 +171,20 @@ varying vec3 vBilletPos;
 ${blackbodyGlsl}
 ${temperGlsl}
 ${noiseGlsl}
-${bumpGlsl}`,
+${bumpGlsl}
+${finishLadderGlsl}`,
+      )
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+// M6: drilled holes are cut out of the surface; a bore tube (a child mesh) lines them.
+for (int h = 0; h < ${MAX_HOLES}; h++) {
+  if (h >= uHoleCount) break;
+  vec3 hd = vBilletPos - uHoleEntry[h].xyz;
+  float ht = dot(hd, uHoleAxis[h].xyz);
+  vec3 hp = hd - uHoleAxis[h].xyz * ht;
+  if (ht > -0.0008 && ht < uHoleAxis[h].w + 0.0002 && dot(hp, hp) < uHoleEntry[h].w * uHoleEntry[h].w) discard;
+}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -167,10 +205,32 @@ float grain = ev_vnoise(vBilletPos * 900.0);
 vec3 bareSteel = vec3(0.085, 0.092, 0.105) * mix(0.85, 1.1, flake);
 vec3 scaleCol = vec3(0.022, 0.022, 0.026) * mix(0.7, 1.3, cellA.z);
 diffuseColor.rgb = mix(bareSteel, scaleCol, scaleCover);
-// Only player-cut faces expose fresh metal.
+// Bare metal: player-cut faces (vFresh) and filed/ground/polished faces (vFinish) expose steel.
+// vFinish is the stored finish level per face (0 scale, 1 forged, 2 filed, 3 ground, 4 polished; -1 on end caps).
+// evBright (0..1) is the brightness of the bare finish BEFORE the heat fade: the cut satin on cut faces, or
+// (finish - 1) / 3 on side faces. Other tracks (M5 temper colours) can gate on evBright / vFinish.
+bool evCap = vFinish < -0.5;
+float evBright = evCap ? vFresh : max(vFresh, clamp(vFinish - 1.0, 0.0, 3.0) / 3.0);
+// Finish level used for the look; level 1 (forged, caps, cut faces) is exactly the old satin look.
+float evF = evCap ? 1.0 : clamp(vFinish, 1.0, 4.0);
+float fl = clamp(evF - 1.0, 0.0, 1.0);  // toward filed
+float gl = clamp(evF - 2.0, 0.0, 1.0);  // toward ground
+float pl = clamp(evF - 3.0, 0.0, 1.0);  // toward polished
 float brushing = ev_vnoise(vBilletPos * vec3(29.,1540.,1540.));
-vec3 satin = vec3(.46,.51,.57) * (.78 + .13*flake + .22*brushing);
-float exposed = vFresh * (1. - smoothstep(600.,950.,vTempK));
+// Filed: cross-hatch, marks at about +-30 degrees to the bar axis (long along the mark, fine across it).
+float hw = vBilletPos.y + vBilletPos.z * 1.3;
+vec2 hA = vec2(dot(vec2(vBilletPos.x, hw), vec2(.866, .5)), dot(vec2(vBilletPos.x, hw), vec2(-.5, .866)));
+vec2 hB = vec2(dot(vec2(vBilletPos.x, hw), vec2(.866, -.5)), dot(vec2(vBilletPos.x, hw), vec2(.5, .866)));
+float hatch = .5 * (ev_vnoise(vec3(hA.x * 70., hA.y * 1300., 3.)) + ev_vnoise(vec3(hB.x * 70., hB.y * 1300., 7.)));
+// Ground: fine straight scratches across the bar (they vary quickly along its length).
+float scratch = ev_vnoise(vec3(vBilletPos.x * 1900., hw * 45., 5.));
+float brushF = mix(mix(mix(brushing, hatch, fl), scratch, gl), .5, pl);
+// Filed faces show their file marks strongly, ground faces fine scratches, a polish almost none.
+float brushAmp = mix(mix(mix(.22, .5, fl), .2, gl), .03, pl);
+// Brightness per finish from FINISH_LOOK (render/finishLook.ts), relative to level 1, M0's cut satin.
+float finLum = evLadder(evF, ${ladderArgs('albedo')}) / ${FINISH_LOOK[0]!.albedo.toFixed(3)};
+vec3 satin = vec3(.46,.51,.57) * (.78 + .13*flake + brushAmp*brushF) * finLum;
+float exposed = max(vFresh, fl) * (1. - smoothstep(600.,950.,vTempK));
 diffuseColor.rgb = mix(diffuseColor.rgb, satin, exposed);
 // Temper film: interference colour replaces most of the albedo on any surface (subtler over heavy scale),
 // and fades out where the bar is hot enough for emission to dominate.
@@ -178,19 +238,30 @@ float temperT = ev_temperStrength(vOxide) * mix(1.0, 0.6, scaleCover) * (1.0 - s
 diffuseColor.rgb = mix(diffuseColor.rgb, ev_temperColour(vOxide) * 0.85, temperT * 0.85);
 diffuseColor.rgb *= 1.0 - 0.85 * fissure;
 diffuseColor.rgb *= 1.0 - 0.35 * vDamage * grain;
-float evHeight = mix(scaleCover * 0.6 + flake * 0.15, .025*brushing + .035*flake, exposed) - fissure;`,
+float finBump = mix(mix(mix(1., 1.3, fl), 1., gl), .04, pl);
+float evHeight = mix(scaleCover * 0.6 + flake * 0.15, (.025*brushF+.035*flake) * finBump, exposed) - fissure;`,
       )
-      .replace(
+  .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 roughnessFactor = mix(0.54 + grain * 0.13, 0.78, scaleCover) + 0.15 * fissure + 0.1 * vDamage;
-roughnessFactor = mix(roughnessFactor, .32+.10*grain, exposed);
+float finRough = evLadder(evF, .32 + .10*grain, ${FINISH_LOOK[1]!.roughness.toFixed(3)} + .06*grain, ${FINISH_LOOK[2]!.roughness.toFixed(3)}, ${FINISH_LOOK[3]!.roughness.toFixed(3)});
+roughnessFactor = mix(roughnessFactor, finRough, exposed);
 roughnessFactor -= 0.15 * temperT * roughnessFactor;`,
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-metalnessFactor = mix(mix(0.86, 0.2, scaleCover), .64, exposed) * (1.0 - 0.5 * fissure);`,
+metalnessFactor = mix(mix(0.86, 0.2, scaleCover), evLadder(evF, ${ladderArgs('metalness')}), exposed) * (1.0 - 0.5 * fissure);
+// Ground and polished faces show the room in them.
+float evEnvBoost = mix(1., evLadder(evF, ${ladderArgs('envBoost')}), exposed);`,
+      )
+      .replace(
+        '#include <lights_fragment_maps>',
+        `#include <lights_fragment_maps>
+#if defined( RE_IndirectSpecular )
+radiance *= evEnvBoost;
+#endif`,
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -222,7 +293,7 @@ normal = ev_bump(-vViewPosition, normal, evHeight, 0.0004);`,
       outgoingLight += vec3(1.,.63,.18)*(1.-smoothstep(.0,edge*1.25,abs(vCut)));
       #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => 'ev-billet-v3';
+  material.customProgramCacheKey = () => 'ev-billet-v6';
   return { material, uniforms };
 }
 
@@ -245,6 +316,12 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
   geometry.setAttribute('aCut', cut);
   const fresh = new BufferAttribute(buffers.fresh, 1).setUsage(DynamicDrawUsage);
   geometry.setAttribute('aFresh', fresh);
+  // Surface finish per vertex: 0 (scale) on the sides until set, -1 on the end caps (they keep the cut-satin look).
+  const finishAttr = new BufferAttribute(new Float32Array(vertexCount), 1).setUsage(DynamicDrawUsage);
+  const finishArr = finishAttr.array as Float32Array;
+  const vertexEdge = buffers.vertexEdge;
+  for (let i = 0; i < vertexCount; i++) finishArr[i] = vertexEdge[i] === CAP_EDGE ? -1 : 0;
+  geometry.setAttribute('aFinish', finishAttr);
   geometry.setIndex(new BufferAttribute(buffers.indices, 1));
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
@@ -257,6 +334,30 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
   mesh.onBeforeRender = () => {
     uniforms.uTime.value = performance.now() / 1000;
   };
+
+  // Bore tubes, one per possible hole: the inside wall seen through the hole. A blind hole has a floor at its
+  // bottom (the tube's far end, +Y), facing out like the wall so the back-face material shows it from inside.
+  const boreGeometry = new CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, 0.5, 0);
+  boreGeometry.name = 'bore:open';
+  const floorGeometry = mergeGeometries([
+    boreGeometry,
+    new CircleGeometry(1, 20).rotateX(-Math.PI / 2).translate(0, 1, 0),
+  ])!;
+  floorGeometry.name = 'bore:floored';
+  const boreMaterial = new MeshStandardMaterial({ color: new Color(0.05, 0.05, 0.055), roughness: 0.55, metalness: 0.7, side: BackSide });
+  const bores = Array.from({ length: MAX_HOLES }, (_, h) => {
+    const bore = new Mesh<BufferGeometry, MeshStandardMaterial>(boreGeometry, boreMaterial);
+    bore.name = `billet:bore${h}`;
+    bore.visible = false;
+    // The bar's own surface decides what the reticle is on: a bore is never a raycast target (three's Raycaster
+    // does not skip invisible children, and targeting raycasts the billet recursively).
+    bore.raycast = () => {};
+    bore.scale.setScalar(1e-5);
+    mesh.add(bore);
+    return bore;
+  });
+  const UP = new Vector3(0, 1, 0);
+  const axisVec = new Vector3();
 
   const station = buffers.vertexStation;
   const tempArr = temp.array as Float32Array;
@@ -306,6 +407,31 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
         }
       }
       if (changed) oxide.needsUpdate = true;
+    },
+    setHoles(holes) {
+      const live = holes.slice(0, MAX_HOLES);
+      uniforms.uHoleCount.value = live.length;
+      bores.forEach((bore, h) => {
+        const hole = live[h];
+        bore.visible = !!hole && hole.depthM > 0;
+        if (!hole) {
+          bore.scale.setScalar(1e-5);
+          return;
+        }
+        uniforms.uHoleEntry.value[h]!.set(...hole.entry, hole.radiusM);
+        uniforms.uHoleAxis.value[h]!.set(...hole.axis, hole.depthM);
+        bore.geometry = hole.through ? boreGeometry : floorGeometry;
+        bore.position.set(...hole.entry);
+        bore.quaternion.setFromUnitVectors(UP, axisVec.set(...hole.axis).normalize());
+        bore.scale.set(hole.radiusM, Math.max(1e-5, hole.depthM), hole.radiusM);
+      });
+    },
+    setFinish(finish) {
+      for (let i = 0; i < vertexCount; i++) {
+        const e = vertexEdge[i]!;
+        if (e !== CAP_EDGE) finishArr[i] = finish[station[i]! * BILLET.radial + e] ?? 0;
+      }
+      finishAttr.needsUpdate = true;
     },
   };
 };

@@ -1,0 +1,132 @@
+/**
+ * Shared wiring for the bench stations (M6, vise and grindstone): bar-frame geometry in the world, tool poses,
+ * the side-view readout, and turning a tool pass into effects. Station rules live in `game/stations`.
+ */
+import * as THREE from 'three';
+import { BILLET } from '../../contracts/constants';
+import type { AnvilReadout } from '../../contracts/presentation';
+import type { SimSnapshot } from '../../contracts/sim';
+import type { StationEffect } from '../../contracts/station';
+import type { FinishLevel, Workpiece } from '../../contracts/workpiece';
+import { forge } from '../../forge';
+import { abrade, edgeWidth, stationsIn, supportOf, toolNormal, workedEdge } from '../../forge/bench';
+import { crossSection } from '../../forge/shape';
+import { edgeGrade, withToolFinish } from '../../game/finish';
+import { remapFinish } from '../workpiece';
+import type { createBilletRig } from '../billetRig';
+
+const R = BILLET.radial;
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+
+/** Pose of the bar: the tang end's world pose (before the roll) and the roll. */
+export interface BarPose {
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  rollRad: number;
+}
+
+/** World point of bar-frame point (x along the bar, section u, v incl. offset). Mesh local is (x, y = v, z = u). */
+export function barPoint(bar: BarPose, x: number, u: number, v: number, out: THREE.Vector3): THREE.Vector3 {
+  return out.set(x, v, u).applyAxisAngle(X_AXIS, bar.rollRad).applyQuaternion(bar.quaternion).add(bar.position);
+}
+
+/** World direction of section-plane direction (u, v). */
+export function barDirection(bar: BarPose, u: number, v: number, out: THREE.Vector3): THREE.Vector3 {
+  return out.set(0, v, u).applyAxisAngle(X_AXIS, bar.rollRad).applyQuaternion(bar.quaternion).normalize();
+}
+
+const basis = new THREE.Matrix4();
+const ax = new THREE.Vector3(), ay = new THREE.Vector3(), az = new THREE.Vector3();
+
+/**
+ * Pose of a tool at the high point of the band, its face normal along (nu, nv), stroking across the bar (or along
+ * it), advanced by its stroke travel and sunk by `sinkM` (a saw in its kerf).
+ */
+export function toolPose(bar: BarPose, piece: Readonly<Workpiece>, band: { fromM: number; toM: number }, nu: number, nv: number,
+  opts: { along: boolean; travel: number; sinkM: number; spinRad?: number; at?: { x: number; u: number; v: number } },
+): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
+  const { shape } = piece;
+  let position: THREE.Vector3;
+  if (opts.at) {
+    // A point given in the bar frame (the brace's bit, where its hole goes).
+    position = barPoint(bar, opts.at.x, opts.at.u, opts.at.v, new THREE.Vector3());
+  } else {
+    let high = -Infinity;
+    for (const { station } of stationsIn(shape, band.fromM, band.toM)) high = Math.max(high, supportOf(shape, station, nu, nv));
+    if (!Number.isFinite(high)) high = 0;
+    const reach = high - opts.sinkM;
+    position = barPoint(bar, (band.fromM + band.toM) / 2, nu * reach, nv * reach, new THREE.Vector3());
+  }
+  barDirection(bar, nu, nv, ay);
+  const along = ax.copy(X_AXIS).applyQuaternion(bar.quaternion);
+  if (opts.along) ax.copy(along);
+  else ax.crossVectors(ay, along).normalize();
+  if (opts.spinRad) ax.applyAxisAngle(ay, opts.spinRad);
+  position.addScaledVector(ax, opts.travel);
+  az.crossVectors(ax, ay).normalize();
+  basis.makeBasis(ax, ay, az);
+  return { position, quaternion: new THREE.Quaternion().setFromRotationMatrix(basis) };
+}
+
+/** The hardest steel under a band (HRC), or 0 without a snapshot. */
+export function hardestIn(piece: Readonly<Workpiece>, snapshot: SimSnapshot | null, fromM: number, toM: number): number {
+  if (!snapshot) return 0;
+  let hardest = 0;
+  for (const { station } of stationsIn(piece.shape, fromM, toM)) hardest = Math.max(hardest, snapshot.hardnessHRC[station] ?? 0);
+  return hardest;
+}
+
+/** A tool pass as effects: the new shape, then the tool's finish on the faces it made. Null if it took nothing. */
+export function passEffects(piece: Readonly<Workpiece>, pass: {
+  fromM: number; toM: number; depthM: number; rollRad: number; tiltRad: number; minEdgeM: number; finish: FinishLevel;
+}): { effects: StationEffect[]; removedM3: number; limited: boolean } {
+  const [nu, nv] = toolNormal(pass.rollRad, pass.tiltRad);
+  const result = abrade(piece.shape, {
+    fromM: pass.fromM, toM: pass.toM, nu, nv, depthM: pass.depthM, minEdgeM: pass.minEdgeM,
+    edgeDir: workedEdge(pass.rollRad, pass.tiltRad),
+  });
+  if (result.touched.length === 0) return { effects: [], removedM3: 0, limited: result.limited.length > 0 };
+  const finish = withToolFinish(remapFinish(piece.surface.finish, result.source, result.slots), result.slots, pass.finish);
+  return {
+    effects: [
+      { type: 'remove', shape: result.shape, source: result.source, slots: result.slots },
+      { type: 'surface', finish },
+    ],
+    removedM3: result.removedM3,
+    limited: result.limited.length > 0,
+  };
+}
+
+/** The edge at station `i`: its width just behind the apex, the finish there, and the grade. */
+export function edgeAt(piece: Readonly<Workpiece>, i: number) {
+  const { widthM, apex } = edgeWidth(piece.shape.section, i);
+  const finish = piece.surface.finish;
+  const apexFinish = Math.min(finish[i * R + apex]!, finish[i * R + ((apex + R - 1) % R)]!);
+  return { widthM, apexFinish, grade: edgeGrade(widthM, apexFinish) };
+}
+
+const FINISH_NAMES = ['scale', 'forged', 'filed', 'ground', 'polished'];
+export const finishName = (level: number) => FINISH_NAMES[level] ?? 'scale';
+
+/** The side view and section of the bar at the work point, in the anvil readout's form. */
+export function benchReadout(piece: Readonly<Workpiece>, billet: ReturnType<typeof createBilletRig>, snapshot: SimSnapshot,
+  view: { name: string; stats: string; aimM: number; rollRad: number; power: number }): AnvilReadout {
+  const { shape } = piece;
+  const length = forge.lengthM(shape);
+  const edges = [0], top: number[] = [], bottom: number[] = [];
+  for (let j = 0; j < shape.ds.length; j++) {
+    edges.push(edges[j]! + shape.ds[j]! / length);
+    const { min, max } = billet.extent(j, view.rollRad);
+    top.push(max);
+    bottom.push(min);
+  }
+  const i = billet.stationAt(view.aimM);
+  return {
+    name: view.name, stats: view.stats, aim: view.aimM / length, edges, top, bottom, guideTop: [], guideBottom: [],
+    heat: snapshot.surfaceK, power: Math.max(0, Math.min(1, view.power)),
+    section: crossSection(shape, i, view.rollRad),
+    cap: shape.endScale === undefined ? undefined : billet.extent(shape.ds.length - 1, view.rollRad, shape.endScale),
+  };
+}
+
+export const degrees = (rad: number) => `${Math.round((rad * 180) / Math.PI)}°`;

@@ -58,7 +58,8 @@ function applier(snapshot: SimSnapshot | null = createSimCore().snapshot(), real
     hud: () => ({ prompt: null, reticle: 'idle', charge01: null, anvil: null }),
     reset() {}, debugState: () => ({}),
   });
-  const effects = createEffects(ports, { roam: fake('roam'), anvil: fake('anvil'), inspect: fake('inspect') }, { station: 'roam', lit: true });
+  const stations = { roam: fake('roam'), anvil: fake('anvil'), inspect: fake('inspect'), vise: fake('vise'), grindstone: fake('grindstone') };
+  const effects = createEffects(ports, stations, { station: 'roam', lit: true });
   return { sent, remarks, store, apply: (list: StationEffect[]) => effects.apply(list, () => ({}) as StationFrame) };
 }
 

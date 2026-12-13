@@ -8,7 +8,7 @@ import type { FloorBox, InteractableId } from '../../contracts/world';
 import type { Grip, PieceLocation, SteelGrade } from '../../contracts/workpiece';
 import { stepPlayer } from '../movement';
 import { freeSpan } from '../grip';
-import { QUENCHES, use } from '../session';
+import { FOCUS_STATION, QUENCHES, use } from '../session';
 
 export const LOOK_RAD_PER_PX = 0.0022;
 export const MAX_PITCH = 1.45;
@@ -127,9 +127,10 @@ export function stepRoam(state: RoamState, intents: RoamIntents, facts: RoamFact
       effects.push(flat ? { type: 'move', to: location, plunge: 'flat' } : { type: 'move', to: location });
     }
   }
-  // Laying the bar on the anvil hands the smith to the anvil for the rest of this frame.
-  if (location === 'anvil') {
-    effects.push({ type: 'enter', station: 'anvil' });
+  // Laying the bar on the anvil (or in the vise, or at the grindstone) hands the smith to that station.
+  const focus = FOCUS_STATION[location];
+  if (focus) {
+    effects.push({ type: 'enter', station: focus });
     return still({ ...state, pumping: false }, effects, location);
   }
 

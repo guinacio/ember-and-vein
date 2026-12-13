@@ -15,6 +15,7 @@ import { forge } from '../forge';
 import { sectionCentre, sectionScale } from '../forge/shape';
 import { solveContact } from '../game/contact';
 import { fromHeld } from '../game/grip';
+import { holeView } from '../game/holes';
 import { ANVIL_HOME } from '../game/pose';
 import { createBilletView } from '../render';
 import type { WorkpieceStore } from './workpiece';
@@ -100,7 +101,15 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
     forge.writeMesh(shapeOf(), buffers);
     view.markGeometryChanged();
   };
+  // M6: every face shows its own finish, and drilled holes go through.
+  const showSurface = () => {
+    const { shape, surface, holes } = store.piece();
+    view.setFinish(surface.finish);
+    view.setHoles((holes ?? []).map((hole) => holeView(shape, hole)));
+  };
+  showSurface();
   store.subscribe((change) => {
+    if (change === 'shape' || change === 'surface' || change === 'holes' || change === 'replaced') showSurface();
     if (change === 'shape') changed();
     if (change !== 'replaced') return;
     world.patternTrim.visible = false;
@@ -236,6 +245,21 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
         const back = Math.max(0, length - piece.grip.fromEndM - OIL_ENTRY_M - OIL_REACH_M);
         root.position.addScaledVector(axis.set(1, 0, 0).applyQuaternion(anchor.quaternion), -back);
       }
+    },
+
+    /**
+     * M6: set the bar in the vise or at the grindstone. `position` and `quaternion` are the pose of the tang end
+     * (billet local frame before the roll), worked out by the station; no tongs, no decorative grip.
+     */
+    mount(position: THREE.Vector3, quaternion: THREE.Quaternion, rollRad: number) {
+      if (onAnvil) world.reflectBar(0, 0, 0);
+      onAnvil = false;
+      world.patternTrim.visible = false;
+      world.tongs.visible = false;
+      roll.rotation.x = rollRad;
+      root.scale.setScalar(1);
+      root.position.copy(position);
+      root.quaternion.copy(quaternion);
     },
 
     showHeat(snapshot: SimSnapshot) {

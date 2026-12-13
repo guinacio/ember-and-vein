@@ -68,8 +68,16 @@ export function createMeshBuffers(): BilletMeshBuffers {
   for (let r = 0; r < RINGS; r++) vertexStation.fill(ringStation(r), r * PER_RING, (r + 1) * PER_RING);
   vertexStation.fill(0, CAP0, CAP0 + CAP_VERTS);
   vertexStation.fill(N - 1, CAP1, CAP1 + CAP_VERTS);
+  // Side vertex s = 1 of outline point j borders face j; s = 0 borders face j - 1. Caps have no edge.
+  const vertexEdge = new Uint8Array(VERTEX_COUNT).fill(255);
+  for (let r = 0; r < RINGS; r++) {
+    for (let j = 0; j < R; j++) {
+      vertexEdge[sideVertex(r, j, 0)] = (j + R - 1) % R;
+      vertexEdge[sideVertex(r, j, 1)] = j;
+    }
+  }
 
-  return { positions, normals, indices, vertexStation, fresh: new Float32Array(VERTEX_COUNT) };
+  return { positions, normals, indices, vertexStation, vertexEdge, fresh: new Float32Array(VERTEX_COUNT) };
 }
 
 // Scratch, reused across calls.
@@ -92,6 +100,7 @@ export function writeMesh(shape: BilletShape, buffers: BilletMeshBuffers): void 
   const { positions, normals } = buffers;
   buffers.fresh.fill(0);
   if (shape.trimmed) buffers.fresh.fill(1, CAP1);
+  if (shape.trimmedTang) buffers.fresh.fill(1, CAP0, CAP1);
 
   let x = 0;
   for (let i = 0; i < N; i++) {

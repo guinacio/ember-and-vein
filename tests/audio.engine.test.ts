@@ -124,6 +124,7 @@ describe('audio engine', () => {
     audio.strike(blow);
     audio.setHearth({ fire01: 1, airflow01: 1 });
     audio.setQuench(1);
+    audio.setBench({ tool: 'saw', speed01: 1, bite01: 1, hardnessHRC: 20, wet: false });
     expect(contexts()).toBe(0);
   });
 
@@ -160,6 +161,7 @@ describe('audio engine', () => {
     for (let frame = 0; frame < 600; frame++) {
       audio.setHearth({ fire01: 0, airflow01: 0 });
       audio.setQuench(0);
+      audio.setBench(null);
       ctx.advance(1 / 60);
     }
     expect(ctx.nodes.length).toBe(count);
