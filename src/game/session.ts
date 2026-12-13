@@ -4,6 +4,7 @@ import type { Placement } from '../contracts/sim';
 import type { InteractableId } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
 import { freeSpan, heldWindow, TANG_GRIP } from './grip';
+import { HEARTH_HELD_M, hearthDrawFor } from './hands';
 
 /** The piece's location (contracts/workpiece.ts). */
 export type BilletLocation = PieceLocation;
@@ -60,14 +61,14 @@ const PLACE_PROMPT: Record<Station, string> = {
 export function promptFor(state: SessionState, target: InteractableId | null, finished = false): string | null {
   if (state.location === 'anvil') {
     const finish = finished ? 'H grip   ·   F remove finish' : 'F finish';
-    return `LMB strike   ·   RMB face   ·   Q turn   ·   X flip   ·   P guide   ·   C cut   ·   ${finish}   ·   E take`;
+    return `LMB strike   ·   WASD slide   ·   Wheel roll   ·   Q square   ·   RMB tilt   ·   Z angle   ·   X level   ·   R face   ·   G grip   ·   V sight   ·   P guide   ·   C cut   ·   ${finish}   ·   E take`;
   }
   if (target === 'bellows') return 'press and release LMB in a steady rhythm';
   const action = actionFor(state, target);
   if (!action) return null;
   if (action.type === 'ignite') return 'E — strike flint into the kindling';
   if (action.type === 'magnet') return 'E — touch the magnet to the steel';
-  if (action.type === 'take' && target === 'hearth') return 'LMB — pump bellows   ·   Shift — look closer   ·   E — take the bar';
+  if (action.type === 'take' && target === 'hearth') return 'LMB — pump bellows   ·   Wheel — deeper or back   ·   Shift — look closer   ·   E — take the bar';
   if (action.type === 'take') return 'E — take the bar in the tongs';
   const place = PLACE_PROMPT[action.at as Station];
   return QUENCHES.includes(action.at) ? `${place}   ·   Shift+E — lay it in flat` : place;
@@ -76,19 +77,25 @@ export function promptFor(state: SessionState, target: InteractableId | null, fi
 /**
  * What the heat solver sees. Coverage runs from the free end, so it follows the grip. In the hearth and the
  * tub the tongs stay a fixed distance from the rim as the bar grows, so the held part is a fixed length of
- * stock rather than a fixed fraction of the bar.
+ * stock rather than a fixed fraction of the bar. The hand can draw the bar back from that deepest point
+ * (`hearthDrawM`, M1), and the part behind the tongs' bite (`grip.fromEndM`) never counts as free.
  */
 export function placementFor(
   location: BilletLocation,
   walkSpeed: number,
   grip: Readonly<Grip> = TANG_GRIP,
   lengthM: number = STOCK.lengthM,
+  hearthDrawM = 0,
   /** M5: how the piece went into the tub or the oil. */
   plunge: 'edge' | 'flat' = 'edge',
 ): Placement {
   const medium = MEDIUM[location];
   let held01: number = IMMERSION_FROM[medium];
-  if (medium === 'hearth' || medium === 'water' || medium === 'oil') held01 *= STOCK.lengthM / lengthM;
+  if (medium === 'water' || medium === 'oil') held01 *= STOCK.lengthM / lengthM;
+  // M1: the bar behind the tongs' bite is never free, and in the hearth the hand may draw the bar back, exactly
+  // as the rig draws it (`hearthDrawFor`).
+  if (medium === 'hearth') held01 = (HEARTH_HELD_M + hearthDrawFor(hearthDrawM, lengthM, grip.fromEndM)) / lengthM;
+  if (medium !== 'air') held01 += grip.fromEndM / lengthM;
   // A long bar slides back out of the pot: only its last OIL_REACH_M fits under the oil.
   if (medium === 'oil') held01 = Math.max(held01, 1 - OIL_REACH_M / lengthM);
   const placement: Placement = {

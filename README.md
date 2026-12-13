@@ -23,7 +23,7 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 2. Take a bar from the rack with `E`. Return to the hearth and press `E` to put it in the coals.
 3. Face the bellows or keep looking at the bar in the hearth. Hold `Shift` at the hearth for a closer view. Press and release the left mouse button in a steady rhythm. Each downward stroke delivers a puff of air. Holding the button down leaves the handle at the bottom.
 4. When the bar glows orange, take it with `E` and set it on the anvil with `E`. The camera moves closer and the mouse now aims the hammer.
-5. Try a light hit, then a stronger one nearby. Watch the outline against the dashed centreline. Press `X` to flip the work. If the bar cools, take it back to the hearth. Reheating preserves the shape.
+5. Try a light hit, then a stronger one nearby. Watch the outline against the dashed centreline. Press `Q` twice to flip the work. If the bar cools, take it back to the hearth. Reheating preserves the shape.
 6. Press `F` at the anvil when you like the result. You can also let a worked piece finish by cooling it in the tub. Take it with `E`, inspect with `I`, and display it on the rack or keep shaping it.
 
 ## Controls
@@ -34,7 +34,8 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 | E | Use the targeted station, take the bar or set it down |
 | Left mouse at the bellows or with the bar in the hearth | Press and release to pump |
 | Hold Shift while looking at the bar in the hearth | Zoom in to watch the metal heat up |
-| R | Discard the current piece and put fresh stock on the rack |
+| Wheel with the bar in the hearth | Push it deeper or draw it back, a centimetre a notch |
+| Backspace twice within 3 s | Discard the current piece and put fresh stock on the rack |
 | I | Inspect any piece in hand. Move the mouse to rotate and press I or E to return |
 | F2 | Cycle Balanced, High and Performance graphics |
 | F3 | Toggle simulation and rendering diagnostics |
@@ -42,12 +43,19 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 
 | Input | At the anvil |
 | --- | --- |
-| Mouse / Shift + mouse | Aim along the bar / fine aim |
+| Mouse / Shift + mouse | Aim along and across the bar / fine aim |
 | Hold left mouse, then release | Build power and strike. A quick tap delivers 15 J in game |
 | 1 / 2 / 3 | Set the power limit to 30 / 60 / 90 J |
-| Q / wheel | Turn the bar a quarter turn / turn in either direction |
-| X | Flip the piece a half turn, including in cut preview |
-| Right mouse | Switch between the flat face and cross-peen |
+| W / S | Push the bar away / draw it toward you across the face |
+| A / D | Slide the bar toward the horn / the heel. Shift slows it |
+| Wheel | Roll the bar in the tongs, 10° a notch |
+| Q | Square the bar, then turn it a quarter at a time |
+| Hold right mouse + move up or down | Tilt the bar |
+| Hold Z + move left or right | Angle the hammer, up to 30° either way |
+| X | Level: bar flat, hammer square, roll squared |
+| G | Tap to take the other end in the tongs. Hold and move left or right to slide the tongs up the bar |
+| Hold V | Sight down the bar in the cross-section view |
+| R | Switch between the flat face and cross-peen |
 | P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand |
 | F | Mark any shape finished or reopen it while the hammer is idle |
 | H | Show or hide the decorative grip on a finished piece |
@@ -70,7 +78,7 @@ These edits are a game abstraction available at any temperature. They affect the
 
 ### Reading the work
 
-The coloured strip is a side view of the bar. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim. The inset labelled **AT AIM** shows the rotated cross-section there. The numbers show the current or last blow, selected power limit and surface temperature at the aim point.
+The coloured strip is a side view of the bar. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim; along the underside, green marks where the bar rests on the anvil and dashed brown where there is a gap. The inset labelled **AT AIM** shows the rotated cross-section there over the anvil's top, with the contact patch in green and the hammer's face in white, and the line below the strip says what is under the aim. The numbers show the current or last blow, selected power limit and surface temperature at the aim point.
 
 **Freehand** starts with plain stock. The selected hammer face changes how broadly a hit spreads and how much the bar lengthens. A hit on one face can move a section away from the dashed line, which marks the original axis of the bar.
 
@@ -78,7 +86,7 @@ The coloured strip is a side view of the bar. Its outline follows the displaced 
 
 **Fit** compares local width and thickness with the reference. “Matched here” means both spans closely follow the guide at your cursor. “Outside pattern” marks the unscored end. The percentage has no effect on completion and says nothing about the quality of your work.
 
-**Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when cooled in the tub. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `R` discards the piece and resets its settings. There is no undo: the save holds only the current piece, so a discarded piece is gone.
+**Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when cooled in the tub. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece and resets its settings. There is no undo: the save holds only the current piece, so a discarded piece is gone.
 
 ## Design direction
 
@@ -100,9 +108,9 @@ Press `F2` during play to cycle quality. Balanced starts with a 1600 × 900 pixe
 
 A 20 Hz worker tracks surface and core heat, conduction between sections, cooling, scale, work hardening and damage. The bar has 48 sections with 16 outline points each. Blows redistribute metal while conserving section volume. Each section can move away from the original axis, so compressing one face leaves the lower face at its previous height.
 
-The model uses accelerated heating and simplified support. The bar turns in quarter turns, aim follows its length and the solver assumes local support even across a gap. Quenching cools the work and produces steam. Phase transformations, quench hardening and tempering are outside the current build.
+The model uses accelerated heating and simplified support. The bar moves, tilts and rolls freely and rests on whatever part of the anvil is under it; the cross-section view shows the support, the contact patch and the hammer's footprint. A blow moves metal where the bar rests on the anvil, and also where a dented section hovers up to a centimetre over a hollow with the bar resting within about 4 cm of the blow, since a hot bar is driven down there. Elsewhere it knocks the bar down or springs it without shaping it, because local impacts and bending over a gap come later. Cuts work from the tang end: tap `G` to take it if you hold the tip. Quenching cools the work and produces steam. Phase transformations, quench hardening and tempering are outside the current build.
 
-**Next milestone** — [Continuous handling and anvil contact](./docs/08_freehand_forging_plan.md). The plan starts with continuous rotation, tilt, sliding and a cross-section display. Later steps cover localized impacts, contact-dependent cooling and bending over an unsupported span.
+**Next milestone** — [Continuous handling and anvil contact](./docs/08_freehand_forging_plan.md). Free handling and the contact display are in ([M1 plan](./docs/12_m1_handling_plan.md)). Later steps cover localized impacts, contact-dependent cooling and bending over an unsupported span.
 
 ## Development
 

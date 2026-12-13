@@ -1,0 +1,550 @@
+/** M1 handling: the pose resolver, the hands, the anvil rule's handling and the frame-rate replay (docs/12). */
+import { describe, expect, it } from 'vitest';
+import type { Pattern } from '../src/contracts/billet';
+import { BILLET, IMMERSION_FROM, STOCK, STRIKE_ENERGY_J } from '../src/contracts/constants';
+import { createKeys } from '../src/core/input';
+import { createHands } from '../src/core/stations/hands';
+import { createWorkpieceStore } from '../src/core/workpiece';
+import { planCut } from '../src/forge/cut';
+import type { BarPose } from '../src/contracts/handling';
+import type { Grip, PieceStatus } from '../src/contracts/workpiece';
+import { forge } from '../src/forge';
+import { BRIDGE_GAP_M, newContact, solveContact, STRIKE_CONTACT_M, strikeMovesMetal, strikeSupport } from '../src/game/contact';
+import { DISCARD_ASK, DISCARD_CONFIRM_S, stepDiscard } from '../src/game/discard';
+import { maxBiteM, TANG_GRIP } from '../src/game/grip';
+import { HAMMERING, newHammer } from '../src/game/hammering';
+import {
+  fitHearthDraw, HEARTH_HELD_M, HEARTH_MIN_DEPTH_M, hearthDrawFor, isSquare, maxHearthDrawM, quarterTurnsOf, restingHands, rollBy, settleRoll, slideInHearth, snapQuarter,
+} from '../src/game/hands';
+import { ANVIL_HOME, canHold, REACH, resolvePose, strain, type PoseContext } from '../src/game/pose';
+import { placementFor } from '../src/game/session';
+import { CUT_NEEDS_TANG, HANDLING, holdsRoll, newAnvil, stationAt, stepAnvil, type AnvilFacts, type AnvilIntents, type AnvilState } from '../src/game/stations/anvil';
+import { ANVIL_GEOMETRY, BAR_POSES } from '../src/world/layout';
+
+const stock = forge.createStock(STOCK);
+/** A drawn-out bar: half as long again. */
+const long = (() => {
+  const s = forge.createStock(STOCK);
+  for (let i = 0; i < BILLET.stations; i++) s.ds[i] = s.ds[i]! * 1.6;
+  return s;
+})();
+const ctx = (patch: Partial<PoseContext> = {}): PoseContext =>
+  ({ shape: stock, grip: TANG_GRIP, rollRad: 0, anvil: ANVIL_GEOMETRY, ...patch });
+const zero: BarPose = { x: 0, z: 0, tiltRad: 0 };
+
+describe('pose resolver', () => {
+  it('starts where the anvil anchor always put the bar', () => {
+    expect(ANVIL_HOME.x).toBeCloseTo(BAR_POSES.anvil.tang[0] - ANVIL_GEOMETRY.origin[0], 12);
+    expect(BAR_POSES.anvil.tang[2]).toBeCloseTo(ANVIL_GEOMETRY.origin[2], 12);
+    expect(canHold(ANVIL_HOME, ctx())).toBe(true);
+  });
+
+  it('clamps every axis to reach', () => {
+    const far = resolvePose(ANVIL_HOME, { x: 9, z: 9, tiltRad: 9 }, ctx());
+    expect(far.x).toBe(REACH.x[1]);
+    expect(far.z).toBe(REACH.z[1]);
+    expect(far.tiltRad).toBeLessThanOrEqual(REACH.tiltRad[1]);
+    const near = resolvePose(ANVIL_HOME, { x: -9, z: -9, tiltRad: -9 }, ctx());
+    expect(near).toMatchObject({ x: REACH.x[0], z: REACH.z[0] });
+  });
+
+  it('stops a tilt at the height the tong end can hold, and keeps the last holdable pose', () => {
+    const limited = resolvePose(ANVIL_HOME, { ...zero, tiltRad: REACH.tiltRad[1] }, ctx({ shape: long }));
+    expect(limited.tiltRad).toBeLessThan(REACH.tiltRad[1]);
+    expect(limited.tiltRad).toBeGreaterThan(.15);
+    const { heldY } = solveContact(long, TANG_GRIP, limited, 0, ANVIL_GEOMETRY);
+    expect(heldY).toBeLessThanOrEqual(REACH.heldY[1] + 1e-9);
+    expect(heldY).toBeGreaterThan(REACH.heldY[1] - 1e-4);
+    // Asking for more keeps it there.
+    const more = resolvePose(limited, { ...zero, tiltRad: .05 }, ctx({ shape: long }));
+    expect(more.tiltRad - limited.tiltRad).toBeGreaterThanOrEqual(0);
+    expect(more.tiltRad - limited.tiltRad).toBeLessThan(1e-5);
+    expect(canHold(more, ctx({ shape: long }))).toBe(true);
+    // The stock bar is short enough to reach the full tilt.
+    expect(resolvePose(ANVIL_HOME, { ...zero, tiltRad: REACH.tiltRad[1] }, ctx()).tiltRad).toBe(REACH.tiltRad[1]);
+  });
+
+  it('reaches the same boundary in one step or in many', () => {
+    const once = resolvePose(ANVIL_HOME, { ...zero, tiltRad: .25 }, ctx({ shape: long }));
+    let many = { ...ANVIL_HOME };
+    for (let n = 0; n < 250; n++) many = resolvePose(many, { ...zero, tiltRad: .001 }, ctx({ shape: long }));
+    expect(many.tiltRad).toBeCloseTo(once.tiltRad, 5);
+  });
+
+  it('lets a pose that can no longer be held move only toward being held', () => {
+    // A strike lengthened the bar under a steep tilt: now out of hold.
+    const steep = { ...ANVIL_HOME, tiltRad: .25 };
+    expect(strain(steep, ctx({ shape: long }))).toBeGreaterThan(0);
+    expect(resolvePose(steep, { ...zero, tiltRad: .01 }, ctx({ shape: long })).tiltRad).toBe(.25);
+    expect(resolvePose(steep, { ...zero, tiltRad: -.01 }, ctx({ shape: long })).tiltRad).toBeCloseTo(.24, 9);
+  });
+});
+
+describe('hands', () => {
+  it('rolls continuously; Q squares, then turns a quarter', () => {
+    const rolled = rollBy(restingHands, .3);
+    expect(isSquare(rolled)).toBe(false);
+    const squared = snapQuarter(rolled);
+    expect(squared.rollTargetRad).toBe(0);
+    expect(snapQuarter(squared).rollTargetRad).toBeCloseTo(Math.PI / 2, 12);
+    expect(quarterTurnsOf(rollBy(restingHands, Math.PI + .01))).toBe(2);
+  });
+
+  it('eases the shown roll the same way at any frame rate', () => {
+    const target = rollBy(restingHands, 1);
+    const ease = (hz: number) => {
+      let h = target;
+      for (let n = 0; n < hz / 2; n++) h = settleRoll(h, 1 / hz);
+      return h.rollRad;
+    };
+    expect(ease(30)).toBeCloseTo(ease(144), 9);
+    expect(ease(60)).toBeCloseTo(1 - Math.exp(-9), 9);
+  });
+
+  it('draws the bar back in the hearth within reach of the coals', () => {
+    const max = maxHearthDrawM(.3);
+    expect(max).toBeCloseTo(.3 - .105 - .03, 12);
+    expect(slideInHearth(restingHands, 1, .3).hearthDrawM).toBe(max);
+    expect(slideInHearth(restingHands, -1, .3).hearthDrawM).toBe(0);
+    expect(maxHearthDrawM(.3, .05)).toBeCloseTo(max - .05, 12);
+  });
+});
+
+describe('hearth and grip coverage', () => {
+  it('drawing the bar back shrinks the heated span from the free end, for either grip', () => {
+    const deep = placementFor('hearth', 0, TANG_GRIP, .3);
+    const back = placementFor('hearth', 0, TANG_GRIP, .3, .1);
+    expect(deep.from01).toBeCloseTo(.35, 12);
+    expect(back.from01).toBeCloseTo(.35 + .1 / .3, 12);
+    const tip = placementFor('hearth', 0, { end: 'tip', fromEndM: 0 }, .3, .1);
+    expect(tip).toMatchObject({ from01: 0 });
+    expect(tip.to01).toBeCloseTo(1 - back.from01, 12);
+    // Never less than 3 cm in the fire.
+    expect(placementFor('hearth', 0, TANG_GRIP, .3, 1).from01).toBeCloseTo(1 - .03 / .3, 12);
+  });
+
+  it('the part behind the bite never counts as free', () => {
+    const bite: Grip = { end: 'tang', fromEndM: .05 };
+    expect(placementFor('hearth', 0, bite, .3).from01).toBeCloseTo(.35 + .05 / .3, 12);
+    expect(placementFor('anvil', 0, bite, .3).from01).toBeCloseTo(.2 + .05 / .3, 12);
+    expect(placementFor('tub', 0, bite, .3).from01).toBeCloseTo(.3 + .05 / .3, 12);
+    expect(placementFor('held', 0, bite, .3)).toMatchObject({ medium: 'air', from01: 0, to01: 1 });
+  });
+});
+
+describe('hearth draw: one depth for the heat and the drawn bar (review #8)', () => {
+  it('rests where the hearth anchor always put the bar', () => {
+    expect(HEARTH_HELD_M).toBeCloseTo(IMMERSION_FROM.hearth * STOCK.lengthM, 12);
+  });
+
+  it('the heat uses exactly the draw the rig draws, including a short bar held far up', () => {
+    for (const [lengthM, biteM, drawM] of [[.3, 0, .05], [.3, .05, 1], [.16, .064, 0], [.16, .064, .02], [.2, 0, .04]]) {
+      const shown = hearthDrawFor(drawM!, lengthM!, biteM!);
+      const placed = placementFor('hearth', 0, { end: 'tang', fromEndM: biteM! }, lengthM!, drawM!);
+      // The heated span starts where the rig puts the hearth's mouth on the bar.
+      expect(placed.from01 * lengthM!).toBeCloseTo(HEARTH_HELD_M + biteM! + shown, 12);
+      // And always keeps at least 3 cm in the coals.
+      expect((1 - placed.from01) * lengthM!).toBeGreaterThanOrEqual(HEARTH_MIN_DEPTH_M - 1e-12);
+    }
+    // 16 cm held 6.4 cm up: the bar goes 1.9 cm deeper than its resting depth, in the rig as in the heat.
+    expect(hearthDrawFor(0, .16, .064)).toBeCloseTo(.16 - .105 - .064 - .03, 12);
+    expect(hearthDrawFor(0, .16, .064)).toBeLessThan(0);
+  });
+
+  it('a stored draw is brought back within reach when the bar shortens or the bite grows', () => {
+    const drawn = slideInHearth(restingHands, 1, .3);
+    expect(drawn.hearthDrawM).toBeCloseTo(.165, 12);
+    expect(fitHearthDraw(drawn, .2, 0).hearthDrawM).toBeCloseTo(.065, 12);
+    expect(fitHearthDraw(drawn, .3, .05).hearthDrawM).toBeCloseTo(.115, 12);
+    expect(fitHearthDraw(drawn, .3, 0)).toBe(drawn);
+    const hands = createHands();
+    hands.state = drawn;
+    hands.fit(.16, .064);
+    expect(hands.state.hearthDrawM).toBe(0);
+  });
+});
+
+describe('keys: a tap shorter than a frame still counts (review #10)', () => {
+  it('a key pressed and let go between two frames is down for the next frame, then up', () => {
+    const keys = createKeys();
+    keys.press('KeyG');
+    keys.lift('KeyG');
+    expect(keys.held('KeyG')).toBe(false);
+    expect(keys.down('KeyG')).toBe(true);
+    keys.endFrame();
+    expect(keys.down('KeyG')).toBe(false);
+    // Held across frames, it stays down.
+    keys.press('KeyG');
+    keys.endFrame();
+    expect(keys.down('KeyG')).toBe(true);
+  });
+
+  it('so a G tap at 20 Hz takes the other end', () => {
+    // The controller reads G as down for the one frame after the tap, then up.
+    const first = run(start(), { regrip: true }, { dtS: 1 / 20 });
+    const second = run(first.state, { regrip: false }, { dtS: 1 / 20 });
+    expect(second.effects[0]).toEqual({ type: 'grip', grip: { end: 'tip', fromEndM: 0 } });
+  });
+});
+
+describe('discard', () => {
+  it('asks once, then discards on a second press within the window', () => {
+    const first = stepDiscard(null, true, 10);
+    expect(first.effects).toEqual([{ type: 'remark', text: DISCARD_ASK }]);
+    expect(stepDiscard(first.state, false, 11).state).toBe(first.state);
+    expect(stepDiscard(first.state, true, 10 + DISCARD_CONFIRM_S - .01).effects).toEqual([{ type: 'freshStock' }]);
+    const late = stepDiscard(first.state, true, 10 + DISCARD_CONFIRM_S + .01);
+    expect(late.effects).toEqual([{ type: 'remark', text: DISCARD_ASK }]);
+    expect(stepDiscard(first.state, false, 20).state).toBeNull();
+  });
+});
+
+// ------------------------------------------------------------------ the anvil rule
+
+const status: PieceStatus = { worked: false, finished: false, decorativeGrip: true };
+const GUIDES: Pattern[] = ['Spatula', 'Paddle', 'Knife', 'Short sword'];
+const idle: AnvilIntents = {
+  take: false, cut: false, cancel: false, face: false, digit: null, fine: false, dx: 0, dy: 0, alongPx: 0, acrossPx: 0,
+  slideX: 0, slideZ: 0, tilting: false, angling: false, regrip: false, sight: false, rollNotches: 0, quarter: false,
+  turn: 0, level: false, finish: false, decorate: false, guide: false, press: false, release: false,
+};
+const facts = (patch: Partial<AnvilFacts> = {}): AnvilFacts => ({
+  dtS: 1 / 60, lengthM: .3, shape: stock, anvil: ANVIL_GEOMETRY, grip: TANG_GRIP, status, guide: null, guides: GUIDES,
+  aimHalfWidthM: .011, hasSnapshot: true, plan: null, ...patch,
+});
+const start = (): AnvilState => newAnvil(newHammer(.3), restingHands);
+const run = (state: AnvilState, intents: Partial<AnvilIntents>, f: Partial<AnvilFacts> = {}) =>
+  stepAnvil(state, { ...idle, ...intents }, facts(f));
+
+describe('anvil rule: handling', () => {
+  it('slides, pushes and tilts the bar; Shift is slower', () => {
+    const moved = run(start(), { slideX: -1, slideZ: 1 }, { dtS: .1 }).state.pose;
+    expect(moved.x).toBeCloseTo(ANVIL_HOME.x - HANDLING.slideXMps * .1, 12);
+    expect(moved.z).toBeCloseTo(HANDLING.slideZMps * .1, 12);
+    const fine = run(start(), { slideX: -1, fine: true }, { dtS: .1 }).state.pose;
+    expect(fine.x).toBeCloseTo(ANVIL_HOME.x - HANDLING.slideXMps * .1 * HANDLING.fine, 12);
+    const tilted = run(start(), { tilting: true, dy: -20 }).state;
+    expect(tilted.pose.tiltRad).toBeCloseTo(20 * HANDLING.tiltRadPerPx, 12);
+    // While RMB tilts, the mouse does not move the aim.
+    expect(tilted.hammer.aimM).toBe(start().hammer.aimM);
+  });
+
+  it('aims along and across; Z angles the hammer; X levels everything', () => {
+    const aimed = run(start(), { alongPx: 20, acrossPx: 10 }).state;
+    expect(aimed.hammer.aimM).toBeGreaterThan(start().hammer.aimM);
+    expect(aimed.hammer.acrossM).toBeCloseTo(10 * .0005, 12);
+    expect(run(start(), { acrossPx: 1e6 }).state.hammer.acrossM).toBe(.011);
+    const angled = run(start(), { angling: true, dx: 50 }).state;
+    expect(angled.hammer.tiltRad).toBeCloseTo(50 * HANDLING.hammerRadPerPx, 12);
+    expect(angled.hammer.aimM).toBe(start().hammer.aimM);
+    const askew = { ...angled, pose: { ...angled.pose, tiltRad: .1 }, hands: rollBy(angled.hands, .4) };
+    const level = run(askew, { level: true }).state;
+    expect(level.pose.tiltRad).toBe(0);
+    expect(level.hammer.tiltRad).toBe(0);
+    expect(level.hands.rollTargetRad).toBe(0);
+  });
+
+  it('the tip grip reverses the aim along the bar', () => {
+    const tip: Grip = { end: 'tip', fromEndM: 0 };
+    expect(run(start(), { alongPx: 20 }, { grip: tip }).state.hammer.aimM).toBeLessThan(start().hammer.aimM);
+  });
+
+  it('G tapped takes the other end; G held with the mouse slides the tongs up the bar', () => {
+    const holding = run(start(), { regrip: true }).state;
+    expect(holding.regrip).toEqual({ travelPx: 0, pendingAlongPx: 0 });
+    const swapped = run(holding, {});
+    expect(swapped.effects).toEqual([
+      { type: 'grip', grip: { end: 'tip', fromEndM: 0 } },
+      { type: 'remark', text: 'You take the tip end in the tongs.' },
+    ]);
+    expect(swapped.state.regrip).toBeNull();
+
+    let state = run(start(), { regrip: true, dx: 10, alongPx: 10 }).state;
+    const slid = run(state, { regrip: true, dx: 40, alongPx: 40 });
+    expect(slid.effects).toEqual([{ type: 'grip', grip: { end: 'tang', fromEndM: 40 * HANDLING.biteMPerPx } }]);
+    state = run(slid.state, {}, { grip: { end: 'tang', fromEndM: .02 } }).state;
+    expect(state.regrip).toBeNull();
+    // A slide is not a tap: no swap on release.
+    expect(run(slid.state, {}).effects).toEqual([]);
+    const far = run(run(start(), { regrip: true, dx: 10 }).state, { regrip: true, dx: 1e5, alongPx: 1e5 });
+    expect(far.effects).toEqual([{ type: 'grip', grip: { end: 'tang', fromEndM: maxBiteM(.3) } }]);
+  });
+
+  it('locks the pose, roll and aim from release to impact', () => {
+    const down = run(run(start(), { press: true }).state, { release: true }).state;
+    expect(down.hammer.phase).toBe('down');
+    const held = run(down, { slideX: 1, rollNotches: 3, alongPx: 50, tilting: true, dy: -40 }, { dtS: .01 }).state;
+    expect(held.pose).toEqual(down.pose);
+    expect(held.hands).toEqual(down.hands);
+    expect(held.hammer.aimM).toBe(down.hammer.aimM);
+  });
+
+  it('the shown roll holds still from release to impact, though it was still easing (review #12)', () => {
+    // Released mid-ease: the target is a notch on, the shown roll not yet there.
+    const easing = { ...start(), hands: { ...rollBy(restingHands, .3), rollRad: .1 } };
+    const down = run(run(easing, { press: true }).state, { release: true }).state;
+    expect(holdsRoll(down)).toBe(true);
+    const hands = createHands();
+    hands.state = down.hands;
+    hands.still = holdsRoll(down);
+    hands.settle(.05);
+    expect(hands.state.rollRad).toBe(.1);
+    // Once the hammer is back up the roll eases on.
+    expect(holdsRoll(easing)).toBe(false);
+    hands.still = false;
+    hands.settle(.05);
+    expect(hands.state.rollRad).toBeGreaterThan(.1);
+  });
+});
+
+describe('anvil rule: cuts and the grip', () => {
+  it('refuses to open the cut editor while the tongs hold the tip (review #6)', () => {
+    const out = run(start(), { cut: true }, { grip: { end: 'tip', fromEndM: 0 } });
+    expect(out.state.cut).toBeNull();
+    expect(out.cut).toBe('keep');
+    expect(out.effects).toEqual([{ type: 'remark', text: CUT_NEEDS_TANG }]);
+    // Held by the tang, C opens it as before.
+    expect(run(start(), { cut: true }).state.cut).not.toBeNull();
+  });
+
+  it('any removal slides the tongs back so the bite fits the shorter bar: the store keeps it (review #7)', () => {
+    const store = createWorkpieceStore();
+    store.setGrip({ end: 'tang', fromEndM: .12 });
+    const heard: string[] = [];
+    store.subscribe((change) => heard.push(`${change}:${store.piece().grip.fromEndM.toFixed(4)}`));
+    // A trim to 16.25 cm, as the anvil cut or a saw would leave it.
+    const plan = planCut(store.piece().shape, 'Trim', .1625, 0, .5);
+    expect(plan.blocked).toBeUndefined();
+    store.remove(plan.shape, plan.source, plan.slots);
+    const length = forge.lengthM(store.piece().shape);
+    expect(length).toBeLessThan(.3 * .6);
+    expect(store.piece().grip).toEqual({ end: 'tang', fromEndM: maxBiteM(length) });
+    // Clamped before the shape change is heard, and the grip change follows.
+    const bite = maxBiteM(length).toFixed(4);
+    expect(heard.slice(-2)).toEqual([`shape:${bite}`, `grip:${bite}`]);
+    // A bite that still fits is left alone, and no grip change is heard.
+    const fits = createWorkpieceStore();
+    fits.setGrip({ end: 'tip', fromEndM: .03 });
+    const quiet: string[] = [];
+    fits.subscribe((change) => quiet.push(change));
+    const cut = planCut(fits.piece().shape, 'Trim', .25, 0, .5);
+    fits.remove(cut.shape, cut.source, cut.slots);
+    expect(fits.piece().grip).toEqual({ end: 'tip', fromEndM: .03 });
+    expect(quiet).not.toContain('grip');
+  });
+});
+
+describe('anvil rule: blows use the pose as shown', () => {
+  const blow = (state: AnvilState, f: Partial<AnvilFacts> = {}) => {
+    let s = run(state, { press: true }, f).state;
+    for (let t = 0; t < HAMMERING.windUpS + .05; t += 1 / 60) s = run(s, {}, f).state;
+    s = run(s, { release: true }, f).state;
+    return run(s, {}, { ...f, dtS: HAMMERING.downswingS });
+  };
+
+  it('a supported blow carries the exact shown roll, not a quarter turn', () => {
+    const askew = { ...start(), hands: { ...rollBy(restingHands, .3), rollRad: .29 } };
+    const out = blow(askew);
+    expect(out.effects).toEqual([{
+      type: 'strike', energy01: 1,
+      blow: { atM: askew.hammer.aimM, rollRad: .29, energyJ: STRIKE_ENERGY_J.heavy, hammer: 'face' },
+    }]);
+  });
+
+  it('with the tip grip the roll is mirrored into the section frame', () => {
+    const askew = { ...start(), hands: { ...rollBy(restingHands, .3), rollRad: .3 } };
+    const out = blow(askew, { grip: { end: 'tip', fromEndM: 0 } });
+    expect(out.effects[0]).toMatchObject({ type: 'strike', blow: { rollRad: -.3 } });
+  });
+
+  it('a blow where the bar is lifted moves no metal and says so', () => {
+    const lifted = { ...start(), pose: { ...ANVIL_HOME, tiltRad: .1 } };
+    const out = blow(lifted);
+    expect(out.effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: 0 }, energy01: 1 });
+    expect(out.effects[1]).toMatchObject({ type: 'remark', key: 'unsupported', text: expect.stringContaining('knocks it down') });
+    expect(out.state.lastHit).toBe(0);
+  });
+
+  /** Stock with the section under the aim raised by `m`, as a dent on its underside leaves it when turned over. */
+  const hollowUnderAim = (m: number) => {
+    const s = forge.createStock(STOCK);
+    s.offset[2 * stationAt(s, start().hammer.aimM) + 1] += m;
+    return s;
+  };
+
+  it('a bar bridging a shallow hollow under the blow is driven down and forged, as before M1', () => {
+    const shape = hollowUnderAim(.004);
+    const contact = solveContact(shape, TANG_GRIP, ANVIL_HOME, 0, ANVIL_GEOMETRY);
+    const at = stationAt(shape, start().hammer.aimM);
+    expect(contact.clearanceM[at]).toBeCloseTo(.004, 6);
+    expect(strikeSupport(shape, TANG_GRIP, ANVIL_HOME, contact, at)).toBe('bridged');
+    const out = blow(start(), { shape });
+    expect(out.effects).toHaveLength(1);
+    expect(out.effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: STRIKE_ENERGY_J.heavy } });
+  });
+
+  it('a hollow deeper than a centimetre is not bridged', () => {
+    const shape = hollowUnderAim(BRIDGE_GAP_M + .002);
+    expect(strikeSupport(shape, TANG_GRIP, ANVIL_HOME, solveContact(shape, TANG_GRIP, ANVIL_HOME, 0, ANVIL_GEOMETRY), stationAt(shape, start().hammer.aimM))).toBe('lifted');
+    expect(blow(start(), { shape }).effects[0]).toMatchObject({ blow: { energyJ: 0 } });
+  });
+
+  it('a gap with support on one side only is not a bridge', () => {
+    // Tilted down to the free end: the aim is between the tongs and the only contact.
+    const tilted = { ...ANVIL_HOME, tiltRad: .04 };
+    const contact = solveContact(stock, TANG_GRIP, tilted, 0, ANVIL_GEOMETRY);
+    const at = stationAt(stock, start().hammer.aimM);
+    expect(contact.clearanceM[at]).toBeGreaterThan(STRIKE_CONTACT_M);
+    expect(contact.clearanceM[at]).toBeLessThan(BRIDGE_GAP_M);
+    expect(strikeSupport(stock, TANG_GRIP, tilted, contact, at)).toBe('lifted');
+  });
+
+  /** A contact with the bar resting at `rests` and the blow at `at` hovering `gapM` over the face. */
+  const resting = (rests: number[], at: number, gapM: number) => {
+    const c = newContact();
+    c.floating = false;
+    c.clearanceM.fill(.02);
+    for (const i of rests) {
+      c.clearanceM[i] = 0;
+      c.contact01[i] = 1;
+    }
+    c.clearanceM[at] = gapM;
+    return c;
+  };
+  // Stock stations are 6.25 mm long: 6 stations is 37.5 mm, 7 is 43.75 mm.
+  const level = ANVIL_HOME;
+
+  it('rests on both sides close by carry a shallow gap; far apart they span it and the blow only springs the bar (review #11)', () => {
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([20, 32], 26, .004), 26)).toBe('bridged');
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([19, 32], 26, .004), 26)).toBe('spanning');
+    // A horn-to-face span of 20 cm over a centimetre of air.
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([2, 34], 18, .009), 18)).toBe('spanning');
+    expect(strikeMovesMetal('spanning')).toBe(false);
+  });
+
+  it('past the last rest toward the free end, a dent hovering close by is forged; tilted up, it is not (review #2)', () => {
+    // Tang grip: the free end is at the high indices.
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([30, 41], 47, .006), 47)).toBe('overhung');
+    expect(strikeMovesMetal('overhung')).toBe(true);
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([30, 40], 47, .006), 47)).toBe('spanning');
+    // Tilted free end up, the tilt alone lifts it more than a millimetre over 37.5 mm.
+    expect(strikeSupport(stock, TANG_GRIP, { ...level, tiltRad: -.05 }, resting([30, 41], 47, .006), 47)).toBe('lifted');
+    // Tip grip: the free end is at the low indices, so the same rests leave the tongs side unsupported.
+    const tip: Grip = { end: 'tip', fromEndM: 0 };
+    expect(strikeSupport(stock, tip, level, resting([30, 41], 47, .006), 47)).toBe('lifted');
+    expect(strikeSupport(stock, tip, level, resting([6, 17], 0, .006), 0)).toBe('overhung');
+    // Resting only at the free end side: the tongs hold this part up.
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([44], 40, .003), 40)).toBe('lifted');
+  });
+
+  it('a station at no gap is touching even if the rest of the bar is not', () => {
+    const c = resting([], 47, 0);
+    c.floating = true;
+    expect(strikeSupport(stock, TANG_GRIP, level, c, 47)).toBe('touching');
+  });
+
+  it('hit and turn: every blow of the draw-out forges, dent down or not (review #2)', () => {
+    const shape = forge.createStock(STOCK);
+    const material = {
+      surfaceK: new Float32Array(BILLET.stations).fill(1200),
+      coreK: new Float32Array(BILLET.stations).fill(1200),
+      workHardening: new Float32Array(BILLET.stations),
+    };
+    // Aim at the free end, as the loop spec does.
+    let state = run(start(), { alongPx: 120 }).state;
+    const length0 = forge.lengthM(shape);
+    for (let n = 0; n < 14; n++) {
+      const f = { shape, lengthM: forge.lengthM(shape) };
+      state = { ...state, hands: { ...state.hands, rollRad: state.hands.rollTargetRad } };
+      const out = blow(state, f);
+      const strike = out.effects.find((e) => e.type === 'strike');
+      expect(strike, `blow ${n}`).toMatchObject({ blow: { energyJ: STRIKE_ENERGY_J.heavy } });
+      if (strike?.type === 'strike') forge.applyStrike(shape, material, strike.blow, STOCK.carbonPct);
+      state = run(out.state, { quarter: true }, f).state;
+    }
+    expect(forge.lengthM(shape) / length0).toBeGreaterThan(1.1);
+  });
+
+  it('a blow over nothing moves no metal and says the bar swings in the tongs', () => {
+    const out = blow({ ...start(), pose: { ...ANVIL_HOME, z: .1 } });
+    expect(out.effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: 0 } });
+    expect(out.effects[1]).toMatchObject({ text: expect.stringContaining('swings in the tongs') });
+  });
+});
+
+describe('exit check: the same gestures at 30, 60 and 144 Hz give the same final pose', () => {
+  /**
+   * A gesture script in sixths of a second, so every boundary falls on a frame at all three rates (as a key that
+   * is held for a whole number of frames does). Holds apply to frames starting inside the span; mouse and wheel
+   * travel is spread over the frames in proportion to their overlap; presses land on the frame containing them.
+   */
+  type Span = { from: number; to: number; hold?: Partial<AnvilIntents>; travel?: Partial<Record<'dx' | 'dy' | 'alongPx' | 'acrossPx' | 'rollNotches', number>> };
+  const S = 1 / 6;
+  const script: Span[] = [
+    { from: 0, to: 3 * S, hold: { slideX: -1 } },
+    { from: 3 * S, to: 5 * S, hold: { slideZ: 1 } },
+    { from: 5 * S, to: 6 * S, travel: { rollNotches: 4.5 } },
+    { from: 6 * S, to: 9 * S, hold: { tilting: true }, travel: { dy: -120 } },
+    { from: 9 * S, to: 10 * S, hold: { angling: true }, travel: { dx: 60 } },
+    { from: 10 * S, to: 12 * S, travel: { alongPx: 140, acrossPx: 12 } },
+    { from: 12 * S, to: 13 * S, hold: { regrip: true } },
+    // Push hard into the reach limit, and tilt hard into the hold limit on the long bar.
+    { from: 13 * S, to: 27 * S, hold: { slideX: 1, fine: false } },
+    { from: 27 * S, to: 30 * S, hold: { slideX: -1 } },
+    { from: 30 * S, to: 33 * S, hold: { tilting: true }, travel: { dy: -400 } },
+    { from: 33 * S, to: 34 * S, travel: { rollNotches: -2.25 } },
+  ];
+  // G held while the mouse moves 60 px over half a second: the tongs slide up the bar (review #9).
+  script.push({ from: 35 * S, to: 38 * S, hold: { regrip: true }, travel: { dx: 60, alongPx: 60 } });
+  const presses: { at: number; intent: Partial<AnvilIntents> }[] = [{ at: 34.5 * S, intent: { quarter: true } }];
+  const END = 43 * S;
+
+  function replay(hz: number) {
+    const dt = 1 / hz;
+    let state = start();
+    let grip: Grip = TANG_GRIP;
+    const frames = Math.round(END * hz);
+    for (let n = 0; n < frames; n++) {
+      const t0 = n * dt, t1 = (n + 1) * dt;
+      const intents: AnvilIntents = { ...idle };
+      for (const span of script) {
+        if (t0 >= span.from - 1e-9 && t0 < span.to - 1e-9) Object.assign(intents, span.hold);
+        const overlap = Math.max(0, Math.min(t1, span.to) - Math.max(t0, span.from)) / (span.to - span.from);
+        for (const [key, total] of Object.entries(span.travel ?? {})) {
+          (intents as unknown as Record<string, number>)[key] += total * overlap;
+        }
+      }
+      for (const p of presses) if (p.at >= t0 && p.at < t1) Object.assign(intents, p.intent);
+      const out = stepAnvil(state, intents, facts({ dtS: dt, shape: long, lengthM: forge.lengthM(long), grip }));
+      for (const e of out.effects) if (e.type === 'grip') grip = e.grip;
+      state = { ...out.state, hands: settleRoll(out.state.hands, dt) };
+    }
+    return { state, grip };
+  }
+
+  it('ends on the same pose, roll, aim, hammer angle and grip', () => {
+    const [a, b, c] = [30, 60, 144].map(replay);
+    for (const other of [b!, c!]) {
+      expect(other.grip.end).toBe(a!.grip.end);
+      expect(other.grip.fromEndM).toBeCloseTo(a!.grip.fromEndM, 9);
+      expect(other.state.pose.x).toBeCloseTo(a!.state.pose.x, 6);
+      expect(other.state.pose.z).toBeCloseTo(a!.state.pose.z, 6);
+      expect(other.state.pose.tiltRad).toBeCloseTo(a!.state.pose.tiltRad, 6);
+      expect(other.state.hands.rollTargetRad).toBeCloseTo(a!.state.hands.rollTargetRad, 9);
+      expect(other.state.hands.rollRad).toBeCloseTo(a!.state.hands.rollRad, 6);
+      expect(other.state.hammer.aimM).toBeCloseTo(a!.state.hammer.aimM, 9);
+      expect(other.state.hammer.acrossM).toBeCloseTo(a!.state.hammer.acrossM, 9);
+      expect(other.state.hammer.tiltRad).toBeCloseTo(a!.state.hammer.tiltRad, 9);
+    }
+    // The script really reached both limits and took the other end.
+    const end = a!.state;
+    expect(a!.grip.end).toBe('tip');
+    expect(a!.grip.fromEndM).toBeCloseTo(60 * HANDLING.biteMPerPx, 9);
+    expect(end.pose.x).toBeCloseTo(REACH.x[1] - HANDLING.slideXMps * .5, 9);
+    // The tilt stopped at the hold limit (it is checked at the roll of the moment; the roll changed after).
+    expect(end.pose.tiltRad).toBeGreaterThan(.1);
+    expect(end.pose.tiltRad).toBeLessThan(REACH.tiltRad[1]);
+    // Q after a part roll squares it rather than turning a quarter.
+    expect(end.hands.rollTargetRad).toBe(0);
+  });
+});

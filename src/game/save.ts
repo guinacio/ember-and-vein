@@ -8,6 +8,7 @@ import { BILLET, STEELS, TEMP_K } from '../contracts/constants';
 import { SAVE_VERSION, type SaveGame, type SavedSim } from '../contracts/save';
 import type { SimRestore, SimSnapshot, SteelPhases } from '../contracts/sim';
 import { FINISH, type PieceLocation, type Workpiece } from '../contracts/workpiece';
+import { maxBiteM } from './grip';
 import type { PlayerPose } from './stations/roam';
 
 const N = BILLET.stations;
@@ -133,9 +134,19 @@ function migrateV1(raw: Obj): SaveGame | null {
  */
 export function parseSave(raw: unknown): SaveGame | null {
   if (!isObj(raw)) return null;
-  if (raw.version === 1) return migrateV1(raw);
+  if (raw.version === 1) {
+    const migrated = migrateV1(raw);
+    return migrated && fitBite(migrated);
+  }
   if (raw.version !== SAVE_VERSION || typeof raw.savedAt !== 'string') return null;
   if (!validPiece(raw.piece) || !has(LOCATIONS, raw.location) || !validSim(raw.sim)) return null;
   if (!validPlayer(raw.player)) return null;
-  return raw as unknown as SaveGame;
+  return fitBite(raw as unknown as SaveGame);
+}
+
+/** M1: a bite longer than the bar allows is recoverable, not corrupt: the tongs slide back toward the end. */
+function fitBite(game: SaveGame): SaveGame {
+  const biteM = maxBiteM(game.piece.shape.ds.reduce((sum, d) => sum + d, 0));
+  if (game.piece.grip.fromEndM <= biteM) return game;
+  return { ...game, piece: { ...game.piece, grip: { ...game.piece.grip, fromEndM: biteM } } };
 }

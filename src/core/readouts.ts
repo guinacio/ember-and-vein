@@ -8,6 +8,7 @@ import { forge } from '../forge';
 import { dimensions } from '../forge/patterns';
 import type { BellowsState } from '../game/bellows';
 import type { PlayerPose } from '../game/stations/roam';
+import { quarterTurnsOf } from '../game/hands';
 import { promptFor } from '../game/session';
 import { freeEndPull } from '../game/stations/roam';
 import { freeSpan } from '../game/grip';
@@ -82,7 +83,9 @@ export function createReadouts(src: ReadoutSources) {
       tipAreaM2: forge.summarize(shape).area.at(-1)!,
       ...anvil,
       aimSection: dimensions(shape, billet.stationAt(anvil.aimM)),
-      quarterTurns: hands.state.quarterTurns,
+      quarterTurns: quarterTurnsOf(hands.state),
+      rollRad: hands.state.rollRad,
+      hearthDrawM: hands.state.hearthDrawM,
       ...stations.roam.debugState(),
       ...stations.inspect.debugState(),
       pattern: piece.guide ?? undefined,

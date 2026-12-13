@@ -12,6 +12,7 @@ import { createAudio } from '../audio';
 import { forge } from '../forge';
 import { restingBellows, stepBellows } from '../game/bellows';
 import { narrate, resultLine } from '../game/narration';
+import { stepDiscard, type DiscardState } from '../game/discard';
 import { toSave } from '../game/save';
 import { placementFor } from '../game/session';
 import { freeEndPull } from '../game/stations/roam';
@@ -66,9 +67,10 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     Object.assign(player, saved.player);
   }
 
+  const anvil = createAnvil({ world, billet, hammerRig, hands });
   const stations: Record<StationId, StationController> = {
     roam: createRoam({ world, player, billet, hands, findTarget }),
-    anvil: createAnvil({ world, billet, hammerRig, hands }),
+    anvil,
     inspect: createInspect({ billet, hands }),
   };
   for (const station of Object.values(stations)) station.reset(store.piece());
@@ -86,6 +88,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
   let fps = 60;
   let greeted = false;
   let magnetPull01 = 0;
+  let discard: DiscardState = null;
   const point = new THREE.Vector3();
 
   const effects = createEffects({
@@ -124,6 +127,10 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     },
   });
   store.subscribe(() => autosave.changed());
+  // M1: a trim or a new bite can leave the hearth draw out of reach.
+  store.subscribe((change) => {
+    if (change === 'shape' || change === 'grip') hands.fit(forge.lengthM(store.piece().shape), store.piece().grip.fromEndM);
+  });
 
   const globalKeys = () => {
     const out: StationEffect[] = [];
@@ -133,7 +140,10 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       out.push({ type: 'remark', text: `Graphics · ${quality}` });
     }
     if (input.pressed('F3')) showDebug = !showDebug;
-    if (input.pressed('KeyR')) out.push({ type: 'freshStock' });
+    // M1: Backspace, twice, scraps the piece (R is the hammer face at the anvil).
+    const scrap = stepDiscard(discard, input.pressed('Backspace'), timeS);
+    discard = scrap.state;
+    out.push(...scrap.effects);
     effects.apply(out, frameNow);
   };
 
@@ -177,7 +187,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     }
     const piece = store.piece();
     const placement = placementFor(
-      store.location(), Math.round(step.walkSpeed * 2) / 2, piece.grip, forge.lengthM(piece.shape), store.plunge(),
+      store.location(), Math.round(step.walkSpeed * 2) / 2, piece.grip, forge.lengthM(piece.shape),
+      hands.state.hearthDrawM, store.plunge(),
     );
     const placementKey = JSON.stringify(placement);
     if (placementKey !== sentPlacement) {
@@ -243,7 +254,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
   return {
     start: () => pipeline.renderer.setAnimationLoop(frame),
     /** For the dev tooling in debugHook.ts only. */
-    internals: { world, camera, input, player, cameraRig, findTarget, state, clearSave: () => saves.clear() },
+    internals: { world, camera, input, player, cameraRig, findTarget, state, clearSave: () => saves.clear(), probeBar: () => anvil.probe() },
   };
 }
 

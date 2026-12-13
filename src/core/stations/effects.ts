@@ -91,6 +91,9 @@ export function createEffects(
       case 'guide':
         store.setGuide(effect.guide);
         return null;
+      case 'grip':
+        store.setGrip(effect.grip);
+        return null;
       case 'freshStock': {
         store.fresh(effect.steel);
         ports.newPiece();
