@@ -38,7 +38,7 @@ describe('quench props', () => {
     // The plated part of the bar (from IMMERSION_FROM.plate = 0.06 m) lies over the plate, clear of the fire pot.
     const z = plate.position.z - 0.06 - 0.01;
     expect(z).toBeLessThan(PLATE.maxZ);
-    expect(plate.position.x).toBeGreaterThan(HEARTH.pot.maxX);
+    expect(plate.position.x < HEARTH.pot.minX || plate.position.x > HEARTH.pot.maxX).toBe(true);
   });
 
   it('keeps the oil-pot collider clear of the tub and the rack', () => {

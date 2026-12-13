@@ -30,6 +30,8 @@ import { TILES, type SmithyMaterials } from './materials';
 /** Plate temperature (K) where the glow starts and where it is a full dull red. */
 export const PLATE_GLOW_K = { from: 760, full: 1000 } as const;
 const PLATE_AMBIENT_K = 293;
+/** How far the magnet swings toward the smith at full pull. */
+const MAX_SWING = (28 * Math.PI) / 180;
 
 /** Footprints of the oil pot and the magnet's post (the plate sits on the hearth, which has its own). */
 export const QUENCH_COLLIDERS: readonly FloorBox[] = [
@@ -118,7 +120,7 @@ export function createQuenchProps(mats: SmithyMaterials, poseOf: (id: 'oil' | 'p
     interactables.push({ id, object: mesh });
   };
 
-  // ---- temper plate: ~25 mm wrought-iron slab on the hearth capstone, dull-red glow when hot.
+  // ---- temper plate: ~25 mm wrought-iron slab on the hearth capstone's left shoulder, dull-red glow when hot.
   const plateMat = new MeshStandardMaterial({ color: 0x2c2a29, roughness: 0.78, metalness: 0.55, emissive: new Color(0x8a1204), emissiveIntensity: 0 });
   const pw = PLATE.maxX - PLATE.minX;
   const pd = PLATE.maxZ - PLATE.minZ;
@@ -160,18 +162,20 @@ export function createQuenchProps(mats: SmithyMaterials, poseOf: (id: 'oil' | 'p
   const magnet = shadowed(new Mesh(merged(links, TILES.iron), mats.iron));
   magnet.name = 'magnet:body';
   pivot.add(magnet);
-  // Generous invisible target (12 cm) riding the pendulum.
-  const magProxy = proxy('magnet', 0.12, 0.12, 0.12, 0, my - 0.01, 0, proxyMat);
-  pivot.add(magProxy);
-  interactables.push({ id: 'magnet', object: magProxy });
+  // Generous invisible target (12 cm) that stays put: riding the pendulum, the pull would swing it out from under
+  // the reticle, drop the pull and swing it back. It reaches toward the smith to cover the fully swung magnet too.
+  const reach = -(my - 0.01);
+  const swungZ = reach * Math.sin(MAX_SWING);
+  const swungY = reach * (1 - Math.cos(MAX_SWING));
+  addProxy('magnet', proxy('magnet', 0.12, 0.12 + swungY, 0.12 + swungZ, m.x, pivot.position.y - reach + swungY / 2, m.z + swungZ / 2, proxyMat));
 
-  // ---- oil pot: squat iron pot, lid propped open on a back hinge, dark amber oil near the top.
+  // ---- oil pot: deep iron pot, lid propped open on a back hinge, dark amber oil near the top.
   const o = OIL_POT;
   const profile = [
     new Vector2(0.0, 0), new Vector2(o.radius - 0.02, 0), new Vector2(o.radius, 0.03),
     new Vector2(o.radius + 0.004, o.height * 0.5), new Vector2(o.radius, o.height - 0.012),
     new Vector2(o.radius + 0.012, o.height), new Vector2(o.radius - 0.012, o.height),
-    new Vector2(o.radius - 0.012, o.height - 0.02), new Vector2(o.radius - 0.016, 0.04), new Vector2(0.0, 0.04),
+    new Vector2(o.radius - 0.012, o.height - 0.02), new Vector2(o.radius - 0.016, o.floorY), new Vector2(0.0, o.floorY),
   ];
   const pot = new LatheGeometry(profile, 28);
   const hingeZ = o.z - o.radius - 0.006;
@@ -227,7 +231,6 @@ export function createQuenchProps(mats: SmithyMaterials, poseOf: (id: 'oil' | 'p
   let swing = 0;
   let swingV = 0;
   const OMEGA = 9; // critically damped spring toward the pull angle
-  const MAX_SWING = (28 * Math.PI) / 180;
 
   function update(dtS: number, s: WorldVisualState): void {
     const pull = s.magnetPull01 ?? 0;
