@@ -91,7 +91,24 @@ describe('forge/patterns: the comparison against the guide', () => {
     expect(g.width).toBeLessThan(STRIKE.minThicknessM);
     expect(c.targetWidthM * c.targetThicknessM).toBeCloseTo(144e-6, 9);
     expect(Math.min(c.targetWidthM, c.targetThicknessM)).toBeGreaterThanOrEqual(STRIKE.minThicknessM);
-    expect(c.targetWidthM / c.targetThicknessM).toBeCloseTo(g.width / g.height, 1);
+    // The floor is taken in width alone: the target is as thick as the guide the strip draws.
+    expect(c.targetThicknessM).toBeCloseTo(Math.max(g.height, STRIKE.minThicknessM), 12);
+  });
+
+  // Regression (review): the area floor scaled both axes, so the Knife tip's target was 7.3 by 19.8 mm under a guide
+  // drawn 8.2 mm thick, beside a station asking for 19.9 by 8.7 mm. A tip drawn to the blade's thickness, 16 by 9 mm at
+  // the 25 mm cap, read "9 mm too wide, 11 mm too thin here: Q, then strike the edge".
+  it('keeps the tip as thick as the blade beside it, so a tip drawn to the blade is not told it is too thin', () => {
+    const bar = forge.createStock(STOCK);
+    const tip = compareStation(bar, 'Knife', N - 1)!, blade = compareStation(bar, 'Knife', N - 2)!;
+    expect(tip.targetThicknessM).toBeLessThanOrEqual(blade.targetThicknessM);
+    expect(tip.targetWidthM).toBeLessThanOrEqual(blade.targetWidthM);
+    setStation(bar, N - 1, 0.016, 0.009);
+    expect(bar.ds[N - 1]).toBeCloseTo(STRIKE.maxStationM, 9);
+    const drawn = compareStation(bar, 'Knife', N - 1)!;
+    expect(drawn.thicknessErrM).toBeGreaterThan(0);
+    expect(markOf(drawn)).toBe('thick');
+    expect(adviceFor({ numbers: drawn, struck: 'thickness', hammer: 'face', heat: 'ok', tipwardWork: false })).not.toContain('too thin');
   });
 
   it('reads a station worked to its target as zero error', () => {
