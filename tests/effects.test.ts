@@ -36,7 +36,7 @@ function setup(snapshot: SimSnapshot | null = createSimCore().snapshot(), statio
     reset: () => log.push(`${id}:reset`),
     debugState: () => ({}),
   });
-  const stations = { roam: fake('roam'), anvil: fake('anvil'), inspect: fake('inspect') };
+  const stations = { roam: fake('roam'), anvil: fake('anvil'), inspect: fake('inspect'), vise: fake('vise'), grindstone: fake('grindstone') };
   const effects = createEffects(ports, stations, { station, lit: false });
   const frame = () => ({}) as StationFrame;
   return {
@@ -82,7 +82,7 @@ describe('effects applier', () => {
     t.log.length = 0;
     t.apply([{ type: 'freshStock' }]);
     expect(t.log).toEqual([
-      'store:replaced', 'hands:reset', 'roam:reset', 'anvil:reset', 'inspect:reset', 'remark:', 'sim:reset',
+      'store:replaced', 'hands:reset', 'roam:reset', 'anvil:reset', 'inspect:reset', 'vise:reset', 'grindstone:reset', 'remark:', 'sim:reset',
       'anvil:exit', 'roam:enter from anvil',
     ]);
     expect(t.effects.active().id).toBe('roam');

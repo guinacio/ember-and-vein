@@ -8,7 +8,7 @@
 import type { BilletShape, Pattern } from './billet';
 
 /** Where the piece is. `anvil` also means the smith is in station focus. */
-export type PieceLocation = 'rack' | 'held' | 'hearth' | 'anvil' | 'tub';
+export type PieceLocation = 'rack' | 'held' | 'hearth' | 'anvil' | 'tub' | 'vise' | 'grindstone';
 
 /** Stock on the rack. Carbon content per grade lives in `STEELS` (constants.ts). */
 export type SteelGrade = 'mild' | 'highCarbon';
@@ -45,7 +45,30 @@ export interface PieceStatus {
   decorativeGrip: boolean;
 }
 
+/** M6: the most holes a piece can carry. The drill, `parseHoles` and the billet shader all size from it. */
+export const MAX_HOLES = 8;
+
+/**
+ * M6: a hole drilled across the piece. Convex outlines cannot hold one, so it lives beside the shape.
+ * The position is relative to the station's centroid; when a `remove` moves the centroid, the store moves the hole
+ * the other way so it stays put in the material. Strikes leave it round (M2 may ovalise it later).
+ */
+export interface Hole {
+  /** The station holding the hole's centre, and where in that slab: 0 at its tang side, 1 at its tip side. */
+  station: number;
+  along01: number;
+  /** Drilling direction, from the entry face inward: angle from +u toward +v, in [0, 2π). */
+  axisRad: number;
+  /** Offset of the axis from the station's centroid, along (-sin axisRad, cos axisRad) in the section plane (m). */
+  acrossM: number;
+  diameterM: number;
+  /** Depth drilled so far from the entry face (m). Through once it reaches the section's extent along the axis. */
+  depthM: number;
+}
+
 export interface Workpiece {
+  /** M6: holes, at most `MAX_HOLES`. Optional, so saves from before M6 still load. */
+  holes?: Hole[];
   shape: BilletShape;
   steel: SteelGrade;
   grip: Grip;

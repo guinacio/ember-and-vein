@@ -17,9 +17,9 @@
  * session. Nothing here is renamed or removed while a track depends on it.
  */
 import type { BilletShape, Pattern, StrikeInput } from './billet';
-import type { PieceLocation, PieceStatus } from './workpiece';
+import type { Hole, PieceLocation, PieceStatus } from './workpiece';
 
-export type StationId = 'roam' | 'anvil' | 'inspect';
+export type StationId = 'roam' | 'anvil' | 'inspect' | 'vise' | 'grindstone';
 
 /** Marks a newly cut face in `remove.slots`: there was no edge there before. */
 export const FRESH_FACET = 255;
@@ -55,4 +55,13 @@ export type StationEffect =
   /** Choose or clear the guide for this piece. */
   | { type: 'guide'; guide: Pattern | null }
   /** Discard the piece and take fresh stock from the rack. Control returns to `roam`. */
-  | { type: 'freshStock' };
+  | { type: 'freshStock' }
+  /**
+   * M6: replace the per-edge surface finish (`SurfaceState.finish`, length N * R). A bench stroke sends it after
+   * its `remove`, to give the faces it made the tool's finish; heat sends it when a bright face scales over.
+   */
+  | { type: 'surface'; finish: Uint8Array }
+  /** M6: friction heat (J per station, length BILLET.stations) from the grindstone, for the worker's `friction`. */
+  | { type: 'friction'; heatJ: Float32Array }
+  /** M6: replace the piece's holes (a hole started or drilled deeper). At most `MAX_HOLES`. */
+  | { type: 'holes'; holes: Hole[] };

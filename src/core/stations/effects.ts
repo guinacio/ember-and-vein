@@ -85,6 +85,15 @@ export function createEffects(
       case 'guide':
         store.setGuide(effect.guide);
         return null;
+      case 'surface':
+        store.setFinish(effect.finish);
+        return null;
+      case 'friction':
+        sim.send({ type: 'friction', heatJ: effect.heatJ });
+        return null;
+      case 'holes':
+        store.setHoles(effect.holes);
+        return null;
       case 'freshStock': {
         store.fresh();
         ports.newPiece();

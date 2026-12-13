@@ -38,7 +38,11 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
     forge.writeMesh(shapeOf(), buffers);
     view.markGeometryChanged();
   };
+  // M6: every face shows its own finish.
+  const showFinish = () => view.setFinish(store.piece().surface.finish);
+  showFinish();
   store.subscribe((change) => {
+    if (change === 'shape' || change === 'surface' || change === 'replaced') showFinish();
     if (change === 'shape') changed();
     if (change !== 'replaced') return;
     world.patternTrim.visible = false;
@@ -134,6 +138,21 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
         for (let i = first; i < BILLET.stations; i++) lowest = Math.min(lowest, extent(i, rollRad).min);
         root.position.y -= lowest;
       }
+    },
+
+    /**
+     * M6: set the bar in the vise or at the grindstone. `position` and `quaternion` are the pose of the tang end
+     * (billet local frame before the roll), worked out by the station; no tongs, no decorative grip.
+     */
+    mount(position: THREE.Vector3, quaternion: THREE.Quaternion, rollRad: number) {
+      if (onAnvil) world.reflectBar(0, 0, 0);
+      onAnvil = false;
+      world.patternTrim.visible = false;
+      world.tongs.visible = false;
+      roll.rotation.x = rollRad;
+      root.scale.setScalar(1);
+      root.position.copy(position);
+      root.quaternion.copy(quaternion);
     },
 
     showHeat(snapshot: SimSnapshot) {

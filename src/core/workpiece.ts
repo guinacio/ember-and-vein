@@ -5,7 +5,8 @@
 import type { BilletMaterialState, BilletShape, Pattern, StrikeInput, StrikeResult } from '../contracts/billet';
 import { BILLET, STEELS, STOCK } from '../contracts/constants';
 import { FRESH_FACET } from '../contracts/station';
-import { FINISH, type PieceLocation, type PieceStatus, type Workpiece } from '../contracts/workpiece';
+import { FINISH, MAX_HOLES, type Hole, type PieceLocation, type PieceStatus, type Workpiece } from '../contracts/workpiece';
+import { remapHoles } from '../game/holes';
 import { forge } from '../forge';
 import { TANG_GRIP } from '../game/grip';
 
@@ -13,7 +14,7 @@ const N = BILLET.stations;
 const R = BILLET.radial;
 
 /** `shape`: the outline changed. `replaced`: a different piece (fresh stock or a loaded save). */
-export type PieceChange = 'shape' | 'replaced' | 'status' | 'guide' | 'location';
+export type PieceChange = 'shape' | 'replaced' | 'status' | 'guide' | 'location' | 'surface' | 'holes';
 
 /** A mild bar from the rack. */
 export function newPiece(): Workpiece {
@@ -51,6 +52,10 @@ export interface WorkpieceStore {
   remove(shape: BilletShape, source: Uint8Array, slots?: Uint8Array): void;
   setStatus(patch: Partial<PieceStatus>): void;
   setGuide(guide: Pattern | null): void;
+  /** M6: replace the per-edge finish (length N * R). */
+  setFinish(finish: Uint8Array): void;
+  /** M6: replace the holes; more than `MAX_HOLES` are ignored. */
+  setHoles(holes: readonly Hole[]): void;
   move(to: PieceLocation): void;
   /** Discard the piece for fresh stock on the rack. */
   fresh(): void;
@@ -81,6 +86,7 @@ export function createWorkpieceStore(): WorkpieceStore {
     },
     remove(shape, source, slots) {
       piece.surface = { finish: remapFinish(piece.surface.finish, source, slots) };
+      if (piece.holes?.length) piece.holes = remapHoles(piece.holes, piece.shape, shape, source);
       piece.shape = shape;
       setStatus({ worked: true });
       changed('shape');
@@ -92,6 +98,15 @@ export function createWorkpieceStore(): WorkpieceStore {
     setGuide(guide) {
       piece.guide = guide;
       changed('guide');
+    },
+    setFinish(finish) {
+      if (finish.length !== N * R) return;
+      piece.surface = { finish: finish.slice() };
+      changed('surface');
+    },
+    setHoles(holes) {
+      piece.holes = holes.slice(0, MAX_HOLES).map((hole) => ({ ...hole }));
+      changed('holes');
     },
     move(to) {
       location = to;

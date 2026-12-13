@@ -1,6 +1,7 @@
 /** Where the bar is, what `E` does about it, and what that means for the heat solver. */
 import { IMMERSION_FROM, STOCK } from '../contracts/constants';
 import type { Placement } from '../contracts/sim';
+import type { StationId } from '../contracts/station';
 import type { InteractableId } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
 import { freeSpan, TANG_GRIP } from './grip';
@@ -23,9 +24,13 @@ export type SessionAction =
 
 type Station = Exclude<InteractableId, 'bellows'>;
 
+/** Where the piece puts the smith in station focus, and which station that is. */
+export const FOCUS_STATION: Partial<Record<BilletLocation, StationId>> = { anvil: 'anvil', vise: 'vise', grindstone: 'grindstone' };
+
 function actionFor(state: SessionState, target: InteractableId | null): SessionAction | null {
   // In station focus the only thing to do with the bar is lift it off.
   if (state.location === 'anvil') return { type: 'take', from: 'anvil' };
+  if (state.location === 'vise' || state.location === 'grindstone') return { type: 'take', from: state.location };
   if (target === null || target === 'bellows') return null;
   if (target === 'hearth' && !state.lit) return { type: 'ignite' };
   const station: Station = target;
@@ -46,6 +51,8 @@ const PLACE_PROMPT: Record<Station, string> = {
   anvil: 'E — lay it on the anvil',
   tub: 'E — plunge it in the tub',
   rack: 'E — set it on the rack',
+  vise: 'E — clamp it in the vise',
+  grindstone: 'E — take it to the grindstone',
 };
 
 export function promptFor(state: SessionState, target: InteractableId | null, finished = false): string | null {
