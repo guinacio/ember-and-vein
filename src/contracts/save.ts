@@ -4,13 +4,16 @@
  * Frozen by docs/10 (M0). Bump `SAVE_VERSION` for any change to this shape.
  * Version 2 (M5) adds the steel's phases and the temper plate; `parseSave` migrates a version 1 save.
  */
-import type { SimRestore, SteelPhases } from './sim';
+import type { SimRestore } from './sim';
 import type { PieceLocation, Workpiece } from './workpiece';
 
 export const SAVE_VERSION = 2;
 
-/** What a save carries for the worker: a restore with every M5 field present. */
-export type SavedSim = SimRestore & { phases: SteelPhases; hearth: SimRestore['hearth'] & { plateK: number } };
+/**
+ * What a save carries for the worker. A version 2 save written by the game always has `phases`; a version 1 save
+ * migrated by `parseSave` has none, so the worker starts them as fresh annealed stock, which every v1 piece was.
+ */
+export type SavedSim = SimRestore & { hearth: SimRestore['hearth'] & { plateK: number } };
 
 export interface SaveGame {
   version: typeof SAVE_VERSION;
