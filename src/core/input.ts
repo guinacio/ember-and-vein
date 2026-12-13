@@ -7,6 +7,11 @@ export interface Input {
   forceActive(on: boolean): void;
   held(code: string): boolean;
   pressed(code: string): boolean;
+  /**
+   * M1: held now, or pressed since the last frame even if already let go, so a tap shorter than a frame still
+   * counts as one frame held (G's tap at a low frame rate).
+   */
+  down(code: string): boolean;
   leftHeld(): boolean;
   leftPressed(): boolean;
   leftReleased(): boolean;
@@ -21,9 +26,29 @@ export interface Input {
   endFrame(): void;
 }
 
-export function createInput(canvas: HTMLCanvasElement, onGesture: () => void): Input {
+/** Keys down now and keys pressed since the last frame: the DOM-free part of the keyboard. */
+export function createKeys() {
   const keys = new Set<string>();
   const justPressed = new Set<string>();
+  return {
+    press(code: string) {
+      keys.add(code);
+      justPressed.add(code);
+    },
+    lift: (code: string) => void keys.delete(code),
+    clear() {
+      keys.clear();
+      justPressed.clear();
+    },
+    held: (code: string) => keys.has(code),
+    pressed: (code: string) => justPressed.has(code),
+    down: (code: string) => keys.has(code) || justPressed.has(code),
+    endFrame: () => justPressed.clear(),
+  };
+}
+
+export function createInput(canvas: HTMLCanvasElement, onGesture: () => void): Input {
+  const keyboard = createKeys();
   let forced = false;
   let left = false;
   let leftDownEdge = false;
@@ -39,8 +64,7 @@ export function createInput(canvas: HTMLCanvasElement, onGesture: () => void): I
   const locked = () => document.pointerLockElement === canvas;
   const active = () => forced || locked();
   const clear = () => {
-    keys.clear();
-    justPressed.clear();
+    keyboard.clear();
     left = false;
     right = false;
   };
@@ -48,10 +72,9 @@ export function createInput(canvas: HTMLCanvasElement, onGesture: () => void): I
   window.addEventListener('keydown', (event) => {
     if (event.code === 'F2' || event.code === 'F3' || event.code === 'Space' || event.code === 'Backspace') event.preventDefault();
     if (event.repeat) return;
-    keys.add(event.code);
-    justPressed.add(event.code);
+    keyboard.press(event.code);
   });
-  window.addEventListener('keyup', (event) => keys.delete(event.code));
+  window.addEventListener('keyup', (event) => keyboard.lift(event.code));
   window.addEventListener('blur', clear);
   document.addEventListener('pointerlockchange', () => {
     if (!locked()) clear();
@@ -97,8 +120,9 @@ export function createInput(canvas: HTMLCanvasElement, onGesture: () => void): I
     forceActive: (on) => {
       forced = on;
     },
-    held: (code) => keys.has(code),
-    pressed: (code) => justPressed.has(code),
+    held: keyboard.held,
+    pressed: keyboard.pressed,
+    down: keyboard.down,
     leftHeld: () => left,
     leftPressed: () => leftDownEdge,
     leftReleased: () => leftUpEdge,
@@ -109,7 +133,7 @@ export function createInput(canvas: HTMLCanvasElement, onGesture: () => void): I
     // Some browsers report a huge jump on the first locked move.
     look: () => ({ dx: Math.max(-250, Math.min(250, dx)), dy: Math.max(-250, Math.min(250, dy)) }),
     endFrame: () => {
-      justPressed.clear();
+      keyboard.endFrame();
       leftDownEdge = leftUpEdge = rightEdge = false;
       wheelStep = dx = dy = wheelNotches = 0;
     },

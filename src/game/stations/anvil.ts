@@ -68,7 +68,8 @@ export interface AnvilState {
   /** Where the tongs hold the bar over the anvil. Its height comes from the contact solver. */
   pose: BarPose;
   /** G is held: mouse travel so far (px), to tell a tap from a slide. */
-  regrip: { travelPx: number } | null;
+  /** G held: mouse travel so far, and the travel along the bar not yet applied (until it is not a tap). */
+  regrip: { travelPx: number; pendingAlongPx: number } | null;
   /** V is held: sighting down the bar. */
   sighting: boolean;
   /** The cut being edited, or null. */
@@ -241,14 +242,19 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     // The tongs hand: grip, roll, slide, push, tilt.
     if (intents.regrip) {
       const travel = (regrip?.travelPx ?? 0) + Math.abs(intents.dx) + Math.abs(intents.dy);
-      if (travel >= HANDLING.tapPx && intents.alongPx !== 0) {
-        const fromEndM = clamp(grip.fromEndM + intents.alongPx * HANDLING.biteMPerPx * fine, 0, maxBiteM(facts.lengthM));
+      // Travel before the gesture stops being a tap is kept and applied when it does, so the same drag slides the
+      // bite the same distance however the frames split it.
+      const along = (regrip?.pendingAlongPx ?? 0) + intents.alongPx * fine;
+      let pending = along;
+      if (travel >= HANDLING.tapPx) {
+        pending = 0;
+        const fromEndM = clamp(grip.fromEndM + along * HANDLING.biteMPerPx, 0, maxBiteM(facts.lengthM));
         if (fromEndM !== grip.fromEndM) {
           grip = { ...grip, fromEndM };
           effects.push({ type: 'grip', grip });
         }
       }
-      regrip = { travelPx: travel };
+      regrip = { travelPx: travel, pendingAlongPx: pending };
     } else if (regrip) {
       if (regrip.travelPx < HANDLING.tapPx) {
         grip = otherEnd(grip);

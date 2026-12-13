@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Pattern } from '../src/contracts/billet';
 import { BILLET, IMMERSION_FROM, STOCK, STRIKE_ENERGY_J } from '../src/contracts/constants';
+import { createKeys } from '../src/core/input';
 import { createHands } from '../src/core/stations/hands';
 import type { BarPose } from '../src/contracts/handling';
 import type { Grip, PieceStatus } from '../src/contracts/workpiece';
@@ -161,6 +162,29 @@ describe('hearth draw: one depth for the heat and the drawn bar (review #8)', ()
   });
 });
 
+describe('keys: a tap shorter than a frame still counts (review #10)', () => {
+  it('a key pressed and let go between two frames is down for the next frame, then up', () => {
+    const keys = createKeys();
+    keys.press('KeyG');
+    keys.lift('KeyG');
+    expect(keys.held('KeyG')).toBe(false);
+    expect(keys.down('KeyG')).toBe(true);
+    keys.endFrame();
+    expect(keys.down('KeyG')).toBe(false);
+    // Held across frames, it stays down.
+    keys.press('KeyG');
+    keys.endFrame();
+    expect(keys.down('KeyG')).toBe(true);
+  });
+
+  it('so a G tap at 20 Hz takes the other end', () => {
+    // The controller reads G as down for the one frame after the tap, then up.
+    const first = run(start(), { regrip: true }, { dtS: 1 / 20 });
+    const second = run(first.state, { regrip: false }, { dtS: 1 / 20 });
+    expect(second.effects[0]).toEqual({ type: 'grip', grip: { end: 'tip', fromEndM: 0 } });
+  });
+});
+
 describe('discard', () => {
   it('asks once, then discards on a second press within the window', () => {
     const first = stepDiscard(null, true, 10);
@@ -225,7 +249,7 @@ describe('anvil rule: handling', () => {
 
   it('G tapped takes the other end; G held with the mouse slides the tongs up the bar', () => {
     const holding = run(start(), { regrip: true }).state;
-    expect(holding.regrip).toEqual({ travelPx: 0 });
+    expect(holding.regrip).toEqual({ travelPx: 0, pendingAlongPx: 0 });
     const swapped = run(holding, {});
     expect(swapped.effects).toEqual([
       { type: 'grip', grip: { end: 'tip', fromEndM: 0 } },
@@ -438,6 +462,8 @@ describe('exit check: the same gestures at 30, 60 and 144 Hz give the same final
     { from: 30 * S, to: 33 * S, hold: { tilting: true }, travel: { dy: -400 } },
     { from: 33 * S, to: 34 * S, travel: { rollNotches: -2.25 } },
   ];
+  // G held while the mouse moves 60 px over half a second: the tongs slide up the bar (review #9).
+  script.push({ from: 35 * S, to: 38 * S, hold: { regrip: true }, travel: { dx: 60, alongPx: 60 } });
   const presses: { at: number; intent: Partial<AnvilIntents> }[] = [{ at: 34.5 * S, intent: { quarter: true } }];
   const END = 43 * S;
 
@@ -467,7 +493,8 @@ describe('exit check: the same gestures at 30, 60 and 144 Hz give the same final
   it('ends on the same pose, roll, aim, hammer angle and grip', () => {
     const [a, b, c] = [30, 60, 144].map(replay);
     for (const other of [b!, c!]) {
-      expect(other.grip).toEqual(a!.grip);
+      expect(other.grip.end).toBe(a!.grip.end);
+      expect(other.grip.fromEndM).toBeCloseTo(a!.grip.fromEndM, 9);
       expect(other.state.pose.x).toBeCloseTo(a!.state.pose.x, 6);
       expect(other.state.pose.z).toBeCloseTo(a!.state.pose.z, 6);
       expect(other.state.pose.tiltRad).toBeCloseTo(a!.state.pose.tiltRad, 6);
@@ -480,6 +507,7 @@ describe('exit check: the same gestures at 30, 60 and 144 Hz give the same final
     // The script really reached both limits and took the other end.
     const end = a!.state;
     expect(a!.grip.end).toBe('tip');
+    expect(a!.grip.fromEndM).toBeCloseTo(60 * HANDLING.biteMPerPx, 9);
     expect(end.pose.x).toBeCloseTo(REACH.x[1] - HANDLING.slideXMps * .5, 9);
     // The tilt stopped at the hold limit (it is checked at the roll of the moment; the roll changed after).
     expect(end.pose.tiltRad).toBeGreaterThan(.1);
