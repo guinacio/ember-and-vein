@@ -66,12 +66,13 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     Object.assign(player, saved.player);
   }
 
+  const grindstone = createGrindstone({ world, billet, sound: (s) => audio.setBench(s) });
   const stations: Record<StationId, StationController> = {
     roam: createRoam({ world, player, billet, hands, findTarget }),
     anvil: createAnvil({ world, billet, hammerRig, hands }),
     inspect: createInspect({ billet, hands }),
     vise: createVise({ world, billet, sound: (s) => audio.setBench(s) }),
-    grindstone: createGrindstone({ world, billet, sound: (s) => audio.setBench(s) }),
+    grindstone,
   };
   const focusCameras: Partial<Record<StationId, { position: THREE.Vector3; target: THREE.Vector3 }>> = {
     vise: world.bench.viseCamera, grindstone: world.bench.grindCamera,
@@ -168,6 +169,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     if (active) globalKeys();
     const step = effects.active().step(frameNow());
     effects.apply(step.effects, frameNow);
+    // The grindstone wheel runs down in play time while the smith works elsewhere.
+    if (active && effects.active().id !== 'grindstone') grindstone.idle(dtS);
     presence.set(active);
     autosave.tick(active);
     // Read after the input: a fresh bar discards the old bar's snapshot.

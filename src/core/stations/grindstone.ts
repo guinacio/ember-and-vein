@@ -33,7 +33,16 @@ export function heatPerStation(shape: Parameters<typeof stationsIn>[0], fromM: n
   return heatJ;
 }
 
-export function createGrindstone({ world, billet, sound }: GrindDeps): StationController {
+/** The grindstone's controller, plus the wheel's life while the smith is elsewhere. */
+export interface GrindstoneController extends StationController {
+  /**
+   * One frame of play while another station has the input: the wheel runs down and throws water, on screen too.
+   * The engine calls it only while the game runs, so a paused game does not count as time away.
+   */
+  idle(dtS: number): void;
+}
+
+export function createGrindstone({ world, billet, sound }: GrindDeps): GrindstoneController {
   let state: GrindState = newGrind(0.3);
   let wheelRad = 0;
   let shownRoll = 0;
@@ -44,8 +53,6 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): StationCo
   const tiltQ = new THREE.Quaternion();
   const axis = new THREE.Vector3(), normal = new THREE.Vector3();
 
-  /** Game time the smith walked away from the wheel, so it can run down meanwhile. */
-  let leftAtS: number | null = null;
   const settle = () => {
     state = releaseGrind(state);
     sound(null);
@@ -66,17 +73,18 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): StationCo
   return {
     id: 'grindstone',
     enter(frame: StationFrame) {
-      if (leftAtS !== null) state = idleGrind(state, frame.timeS - leftAtS);
-      leftAtS = null;
       state = { ...state, aimM: Math.min(state.aimM, forge.lengthM(frame.piece.shape)) };
       shownRoll = grindRoll(state);
       shownTilt = state.tiltRad;
     },
-    exit(frame: StationFrame) {
-      settle();
-      leftAtS = frame.timeS;
-    },
+    exit: settle,
     release: settle,
+    idle(dtS) {
+      if (state.treadle.speed01 === 0 && state.treadle.pedal01 === 0) return;
+      state = idleGrind(state, dtS);
+      wheelRad += (state.treadle.speed01 * GRIND.rimMPerS / WHEEL_RADIUS_M) * dtS;
+      world.bench.setGrindstone({ angleRad: wheelRad, pedal01: 0, water01: state.water01 });
+    },
     step(frame) {
       if (!frame.active) {
         sound(null);
@@ -150,8 +158,8 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): StationCo
       };
     },
     reset(piece) {
-      // A new piece; the trough keeps its water.
-      state = { ...newGrind(forge.lengthM(piece.shape)), water01: state.water01 };
+      // A new piece; the wheel keeps turning and the trough keeps its water.
+      state = { ...newGrind(forge.lengthM(piece.shape)), water01: state.water01, treadle: state.treadle };
       heatSentJ = 0;
       // The prop shows the trough as the rule has it, even before the smith first comes to the wheel.
       world.bench.setGrindstone({ angleRad: wheelRad, pedal01: 0, water01: state.water01 });
