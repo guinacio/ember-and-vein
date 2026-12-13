@@ -256,9 +256,9 @@ describe('the vise readout', () => {
     const r = rig(createVise);
     expect(stats(r.press('Digit3').hud)).toContain('new 5 mm hole · 0 / 24.0 mm   ·   no holes');
     r.stroke();
-    expect(stats(r.tick().hud)).toContain('5 mm bit · 0.4 / 24.0 mm deep   ·   1 hole (0 through)');
+    expect(stats(r.tick().hud)).toContain('5 mm hole · 0.4 / 24.0 mm deep   ·   1 hole (0 through)');
     r.stroke();
-    expect(stats(r.tick().hud)).toContain('5 mm bit · 0.8 / 24.0 mm deep   ·   1 hole (0 through)');
+    expect(stats(r.tick().hud)).toContain('5 mm hole · 0.8 / 24.0 mm deep   ·   1 hole (0 through)');
   });
 
   it('keeps the strip up while the worker answers a file stroke, for half a second at most', () => {

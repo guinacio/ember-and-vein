@@ -42,7 +42,7 @@ All of these read state that already exists. Pure rules stay in `src/forge` and 
 
 **R6. Cooling band.** Export `surfaceAtM` from `src/forge/strike.ts` and use it for the anvil label, so the label and the blow read the same temperature. Between 850 K and 925 K the label reads *"Cooling, strike now"* (composed with the guide status); `Too cold` keeps its text for the e2e. The band is advice: a long pause still ends in a dead clink. A steel-dependent floor would need `sim/damage.ts` and is left out.
 
-**R7. Drill depth.** At the vise with the drill: `5 mm bit · 0.7 / 6.0 mm deep`, the blocked reason when blocked, and `2 holes (1 through)`. A pure `drillReadout` in `src/game/holes.ts`.
+**R7. Drill depth.** At the vise with the drill: `5 mm hole · 0.7 / 6.0 mm deep`, the blocked reason when blocked, and `2 holes (1 through)`. A pure `drillReadout` in `src/game/holes.ts`.
 
 **R8. A lamp at the bench.** A warm, always-on point light by the vise and one by the grindstone, in the bench group (a light that switches on and off would recompile shaders). Check frame time and the docs/09 budget, and a screenshot of a scaled bar in the jaws.
 
