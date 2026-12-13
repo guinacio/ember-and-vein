@@ -47,7 +47,12 @@ export function createIndexedDbSaves(factory: IDBFactory | undefined = globalThi
     }));
   return checked({
     read: () => run('readonly', (store) => store.get(SAVE_DB.key)),
-    write: (game) => run('readwrite', (store) => store.put(game, SAVE_DB.key)).then(() => {}),
+    write: (game) => {
+      // `put` clones only once the database is open. Copy now, so a blow or cut in the meantime is not saved
+      // with heat from before it (the SaveStore contract).
+      const copy = structuredClone(game);
+      return run('readwrite', (store) => store.put(copy, SAVE_DB.key)).then(() => {});
+    },
     clear: () => run('readwrite', (store) => store.delete(SAVE_DB.key)).then(() => {}),
   });
 }
@@ -65,12 +70,40 @@ export function createMemorySaves(initial?: unknown): SaveStore & { raw(): unkno
   };
 }
 
-/** The saved game, or null after `ms` or on any failure, so a broken store never blocks the game. */
-export async function loadWithin(saves: SaveStore, ms: number): Promise<SaveGame | null> {
-  const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
+export interface LoadResult {
+  /** The save to resume, or null to start fresh. */
+  game: SaveGame | null;
+  /**
+   * Whether the game may write saves. A load that failed, or gave up while still pending, may have left a save
+   * unread, and a fresh game must never write over it. After a timeout this turns true only if the late load
+   * finds the store empty.
+   */
+  writable(): boolean;
+}
+
+/**
+ * The saved game within `ms`, so a broken or slow store never blocks the game. Gives up with `game: null` on a
+ * timeout or any failure, and then keeps saving switched off unless the store turns out to be empty.
+ */
+export async function loadWithin(saves: SaveStore, ms: number): Promise<LoadResult> {
+  let outcome: 'pending' | 'empty' | 'found' | 'failed' = 'pending';
   // Even a store that throws synchronously must not reach the caller.
-  const loaded = Promise.resolve().then(() => saves.load()).catch(() => null);
-  return Promise.race([loaded, late]);
+  const loading = Promise.resolve().then(() => saves.load()).then(
+    (game) => {
+      outcome = game ? 'found' : 'empty';
+      return game;
+    },
+    () => {
+      outcome = 'failed';
+      return null;
+    },
+  );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<'late'>((resolve) => (timer = setTimeout(() => resolve('late'), ms)));
+  const first = await Promise.race([loading, late]);
+  clearTimeout(timer);
+  if (first === 'late') return { game: null, writable: () => outcome === 'empty' };
+  return { game: first, writable: () => outcome !== 'failed' };
 }
 
 export interface AutosaveOptions {
@@ -79,6 +112,8 @@ export interface AutosaveOptions {
   collect(): SaveGame | null;
   /** Seconds, monotonic. */
   now(): number;
+  /** False while saving is switched off (see `LoadResult.writable`). Pending saves wait for it. Default: always. */
+  writable?(): boolean;
   /** Delay after the first unsaved change to the piece. */
   afterChangeS?: number;
   /** Interval while the window is active. */
@@ -89,12 +124,13 @@ export interface AutosaveOptions {
  * Saves about a second after the piece changes, every ten seconds while the window is active, and at once when
  * focus is lost or the page is hidden. A save that cannot be collected yet waits for the next tick.
  */
-export function createAutosave({ saves, collect, now, afterChangeS = 1, everyS = 10 }: AutosaveOptions) {
+export function createAutosave({ saves, collect, now, writable = () => true, afterChangeS = 1, everyS = 10 }: AutosaveOptions) {
   let changedDue: number | null = null;
   let periodicDue = now() + everyS;
   let flushing = false;
 
   const attempt = (): boolean => {
+    if (!writable()) return false;
     const game = collect();
     if (!game) return false;
     saves.save(game).catch(() => {});

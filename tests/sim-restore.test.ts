@@ -70,3 +70,15 @@ describe('sim restore', () => {
     expect(sim.snapshot().fire01).toBeGreaterThan(0.5);
   });
 });
+
+describe('command count', () => {
+  it('counts every command the core handles, so the client can tell a snapshot has seen them all', () => {
+    const sim = createSimCore();
+    expect(sim.snapshot().handled).toBe(0);
+    sim.handle({ type: 'ignite' });
+    sim.handle({ type: 'airflow', flow01: 0.5 });
+    sim.handle({ type: 'restore', state: saved() });
+    sim.step();
+    expect(sim.snapshot().handled).toBe(3);
+  });
+});

@@ -38,9 +38,11 @@ export interface EngineOptions {
   saves: SaveStore;
   /** A save to resume, already checked by `parseSave`. */
   saved: SaveGame | null;
+  /** Whether autosave may write (`LoadResult.writable`): never over a save the game could not read. */
+  canSave(): boolean;
 }
 
-export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { saves, saved }: EngineOptions) {
+export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { saves, saved, canSave }: EngineOptions) {
   const pipeline = createRenderPipeline(canvas);
   const world = createSmithy();
   const hud = createHud(hudRoot);
@@ -106,13 +108,14 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
 
   const autosave = createAutosave({
     saves,
+    writable: canSave,
     now: () => performance.now() / 1000,
     collect() {
-      // Only a snapshot of the current generation: never a new shape with the old bar's heat.
-      const snapshot = sim.latest();
+      // Only a snapshot that has seen every command sent: never a new shape with the old bar's heat.
+      const snapshot = sim.settled();
       if (!snapshot) return null;
       const piece = store.piece();
-      return toSave(piece, store.location(), player, snapshot, effects.lit(), forge.summarize(piece.shape));
+      return toSave(piece, store.location(), player, snapshot, effects.lit(), forge.summarize(piece.shape), new Date().toISOString());
     },
   });
   store.subscribe(() => autosave.changed());

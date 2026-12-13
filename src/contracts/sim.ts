@@ -48,6 +48,11 @@ export interface SimSnapshot {
   tick: number;
   /** Resets and cuts applied so far. Old snapshots can have different station indices. */
   generation: number;
+  /**
+   * SimCommands handled so far (clock controls are not counted). The client compares it with the number it has
+   * sent, so a save never pairs a struck shape with heat from before the blow.
+   */
+  handled: number;
   surfaceK: Float32Array;
   coreK: Float32Array;
   /** Mill scale cover, 0..1. */

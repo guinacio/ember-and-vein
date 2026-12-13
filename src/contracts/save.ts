@@ -21,6 +21,7 @@ export interface SaveGame {
 /** Storage behind the save system. The game uses IndexedDB; tests use memory. */
 export interface SaveStore {
   load(): Promise<SaveGame | null>;
+  /** Copies `game` before returning: later changes to the objects passed in never reach the store. */
   save(game: SaveGame): Promise<void>;
   clear(): Promise<void>;
 }

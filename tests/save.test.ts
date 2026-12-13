@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { BilletMaterialState } from '../src/contracts/billet';
 import { BILLET, STOCK } from '../src/contracts/constants';
 import { SAVE_VERSION, type SaveGame, type SaveStore } from '../src/contracts/save';
-import { createAutosave, createMemorySaves, loadWithin } from '../src/core/save';
+import { createAutosave, createIndexedDbSaves, createMemorySaves, loadWithin } from '../src/core/save';
 import { createWorkpieceStore, newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { planCut } from '../src/forge/cut';
@@ -229,27 +229,119 @@ describe('saved-game stores', () => {
 
 describe('loadWithin', () => {
   const store = (load: SaveStore['load']): SaveStore => ({ load, save: async () => {}, clear: async () => {} });
+  const after = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  it('gives the game when the store answers', async () => {
+  it('gives the game when the store answers, and saving stays on', async () => {
     const game = freshGame();
-    expect(await loadWithin(store(async () => game), 50)).toBe(game);
+    const loaded = await loadWithin(store(async () => game), 50);
+    expect(loaded.game).toBe(game);
+    expect(loaded.writable()).toBe(true);
   });
 
-  it('gives null when load never resolves', async () => {
-    expect(await loadWithin(store(() => new Promise(() => {})), 20)).toBeNull();
+  it('gives null for an empty store, and saving stays on', async () => {
+    const loaded = await loadWithin(store(async () => null), 50);
+    expect(loaded.game).toBeNull();
+    expect(loaded.writable()).toBe(true);
   });
 
-  it('gives null when load rejects', async () => {
-    expect(await loadWithin(store(() => Promise.reject(new Error('disk gone'))), 20)).toBeNull();
+  it('gives null when load never resolves, and saving stays off', async () => {
+    const loaded = await loadWithin(store(() => new Promise(() => {})), 20);
+    expect(loaded.game).toBeNull();
+    expect(loaded.writable()).toBe(false);
   });
 
-  // Suspected bug: loadWithin calls saves.load() outside a promise, so a non-async load that throws escapes.
+  it('gives null when load rejects, and saving stays off', async () => {
+    const loaded = await loadWithin(store(() => Promise.reject(new Error('disk gone'))), 20);
+    expect(loaded.game).toBeNull();
+    expect(loaded.writable()).toBe(false);
+  });
+
   // Regression: a store whose load threw synchronously made loadWithin reject.
   it('gives null when load throws synchronously', async () => {
     const throwing = store(() => {
       throw new Error('no db');
     });
-    await expect(loadWithin(throwing, 20)).resolves.toBeNull();
+    const loaded = await loadWithin(throwing, 20);
+    expect(loaded.game).toBeNull();
+    expect(loaded.writable()).toBe(false);
+  });
+
+  it('turns saving on after a timeout only if the late load finds the store empty', async () => {
+    const empty = await loadWithin(store(() => after(40).then(() => null)), 10);
+    expect(empty.writable()).toBe(false);
+    await after(60);
+    expect(empty.writable()).toBe(true);
+
+    const found = await loadWithin(store(() => after(40).then(() => freshGame())), 10);
+    await after(60);
+    expect(found.game).toBeNull();
+    expect(found.writable()).toBe(false);
+  });
+
+  // Regression (M0 review): a load that took longer than a second started a fresh game, and its autosave wrote
+  // over the save the game had not managed to read.
+  it('a fresh game never writes over a save whose load timed out', async () => {
+    const old = workedGame();
+    const memory = createMemorySaves(old);
+    const slow: SaveStore = { ...memory, load: () => after(40).then(() => memory.load()) };
+    const loaded = await loadWithin(slow, 10);
+    expect(loaded.game).toBeNull();
+
+    const auto = createAutosave({ saves: slow, collect: () => freshGame(), now: () => 100, writable: loaded.writable });
+    auto.flush();
+    auto.changed();
+    auto.tick(true);
+    await after(60);
+    auto.tick(true);
+    expect((memory.raw() as SaveGame).savedAt).toBe(old.savedAt);
+    expect(parseSave(memory.raw())).toEqual(old);
+  });
+});
+
+/** An IndexedDB whose open waits for `open()`, as a cold browser profile can. Enough for createIndexedDbSaves. */
+function lateIndexedDb() {
+  let stored: unknown;
+  let finishOpen = () => {};
+  const complete = <T>(tx: Any, result: T) => {
+    queueMicrotask(() => tx.oncomplete?.());
+    return { result };
+  };
+  const database = {
+    transaction() {
+      const tx: Any = {};
+      tx.objectStore = () => ({
+        put: (value: unknown) => complete(tx, (stored = structuredClone(value), undefined)),
+        get: () => complete(tx, stored),
+        delete: () => complete(tx, (stored = undefined)),
+      });
+      return tx;
+    },
+  };
+  const factory = {
+    open() {
+      const request: Any = { result: database };
+      finishOpen = () => request.onsuccess?.();
+      return request;
+    },
+  };
+  return { factory: factory as unknown as IDBFactory, stored: () => stored, open: () => finishOpen() };
+}
+
+describe('IndexedDB saves', () => {
+  // Regression (M0 review): the save held the live piece and IndexedDB cloned it only once the database opened,
+  // so a blow or a cut made in between was stored with heat from before it.
+  it('copy the game when save is called, not when the database opens', async () => {
+    const idb = lateIndexedDb();
+    const saves = createIndexedDbSaves(idb.factory);
+    const game = workedGame();
+    const expected = structuredClone(game);
+    const done = saves.save(game);
+    game.piece.shape.ds[0] = 0.5; // a blow changes the live shape in place
+    game.piece.shape = forge.createStock(STOCK); // a cut replaces it
+    idb.open();
+    await done;
+    expect(idb.stored()).toEqual(expected);
+    expect(await saves.load()).toEqual(expected);
   });
 });
 
@@ -342,6 +434,19 @@ describe('autosave', () => {
     r.state.collect = () => freshGame();
     r.auto.tick(false);
     expect(r.saved).toHaveLength(1);
+  });
+
+  it('a pending save waits while saving is off and goes out once it is on', () => {
+    let on = false;
+    const saved: SaveGame[] = [];
+    const saves: SaveStore = { load: async () => null, save: async (game) => void saved.push(game), clear: async () => {} };
+    const auto = createAutosave({ saves, collect: () => freshGame(), now: () => 100, writable: () => on });
+    auto.flush();
+    auto.tick(true);
+    expect(saved).toHaveLength(0);
+    on = true;
+    auto.tick(false);
+    expect(saved).toHaveLength(1);
   });
 
   it('a rejected save does not throw', async () => {

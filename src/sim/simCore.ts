@@ -25,6 +25,7 @@ function sanitizePlacement(p: Placement): Placement {
 export class SimEngine implements SimCore {
   tick = 0;
   private generation = 0;
+  private handled = 0;
   bar: BarState = createBar();
   readonly hearth: HearthState = createHearth();
   boil01 = 0;
@@ -37,6 +38,7 @@ export class SimEngine implements SimCore {
   }
 
   handle(command: SimCommand): void {
+    this.handled++;
     switch (command.type) {
       case 'reset':
         this.bar = createBar(command.geometry, command.carbonPct);
@@ -125,6 +127,7 @@ export class SimEngine implements SimCore {
     return {
       tick: this.tick,
       generation: this.generation,
+      handled: this.handled,
       surfaceK: Float32Array.from(b.surfaceK),
       coreK: Float32Array.from(b.coreK),
       scale01: Float32Array.from(b.scale01),

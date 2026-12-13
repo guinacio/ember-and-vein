@@ -7,9 +7,11 @@ const hudRoot = document.querySelector<HTMLElement>('#hud')!;
 
 try {
   const saves = createIndexedDbSaves();
-  // A broken IndexedDB must not block the game: give up on the save after about a second.
-  const [, saved] = await Promise.all([prepareSurfaces(), loadWithin(saves, 1000)]);
-  const engine = createEngine(canvas, hudRoot, { saves, saved });
+  // A broken IndexedDB must not block the game: give up on the save after about a second. A save that could
+  // not be read is then left alone rather than overwritten by this session.
+  const [, loaded] = await Promise.all([prepareSurfaces(), loadWithin(saves, 1000)]);
+  if (!loaded.game && !loaded.writable()) console.warn('Ember & Vein: the save could not be read, so this session will not overwrite it.');
+  const engine = createEngine(canvas, hudRoot, { saves, saved: loaded.game, canSave: () => loaded.writable() });
   if (import.meta.env.DEV) {
     void import('./core/debugHook').then(({ installDebugHook }) => installDebugHook(engine));
   }

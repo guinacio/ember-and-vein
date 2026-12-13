@@ -24,7 +24,8 @@ export function toSave(
   snapshot: SimSnapshot,
   lit: boolean,
   geometry: BilletGeometrySummary,
-  savedAt: string = new Date().toISOString(),
+  /** ISO 8601 time of the save, from the caller: rules do not read the clock. */
+  savedAt: string,
 ): SaveGame {
   const { x, z, yaw, pitch } = player;
   return {

@@ -1,6 +1,6 @@
 # M0 · Foundation
 
-Status: contracts frozen on 2026-12-13, refactor in progress on `m0/foundation`.
+Status: implemented on `m0/foundation` on 2026-12-13, after an adversarial review whose confirmed findings are fixed.
 Parent plan: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md), milestone M0.
 
 M0 changes how the game is built, not how it plays. A player should not be able to tell the difference except for one feature: the game remembers the piece across a reload. Everything else is groundwork for the anvil, metallurgy and bench tracks that follow.
@@ -20,9 +20,9 @@ These were written by the lead session and are on the branch. The M0 agent does 
 | File | What it fixes |
 | --- | --- |
 | `src/contracts/workpiece.ts` | `Workpiece` (shape, steel grade, grip, surface finish, status, guide) and `PieceLocation` |
-| `src/contracts/station.ts` | `StationId` and the shared `StationEffect` union |
+| `src/contracts/station.ts` | `StationId` and the shared `StationEffect` union, whose `remove.slots` maps each new outline edge to the old edge it came from (`FRESH_FACET` for a new cut face) |
 | `src/contracts/save.ts` | `SaveGame` (version 1) and the `SaveStore` interface |
-| `src/contracts/sim.ts` | `restore` command and `SimRestore`, `SimSnapshot.lit`, and `Medium` gains `oil` and `plate` |
+| `src/contracts/sim.ts` | `restore` command and `SimRestore`, `SimSnapshot.lit` and `SimSnapshot.handled`, and `Medium` gains `oil` and `plate` |
 | `src/contracts/anvil.ts` | `AnvilGeometry`, the anvil's working surfaces in its own frame |
 | `src/contracts/world.ts` | `SmithyWorld.anvil` publishes that geometry |
 | `src/contracts/constants.ts` | `STEELS`, and `IMMERSION_FROM` for oil and plate |
@@ -81,8 +81,9 @@ The extraction is **behaviour-preserving to the bit**. `planCut` returns identic
   - `parseSave(raw: unknown): SaveGame | null` rejects anything that is not exactly version 1 with the right array lengths and finite numbers.
   - The shape is checked against `BILLET.stations` and `BILLET.radial`: `ds` is positive and `section` and `offset` are finite.
   - A rejected save is ignored and cleared, and the game starts fresh. It never throws into the frame loop.
-- **When it saves:** shortly after an effect changes the piece (debounced to about 1 s), every 10 s while the window is active, and when focus is lost or the page is hidden. A save waits for a snapshot of the current generation, so it never pairs a new shape with the old bar's heat.
+- **When it saves:** shortly after an effect changes the piece (debounced to about 1 s), every 10 s while the window is active, and when focus is lost or the page is hidden. A save waits for a snapshot that has seen every command sent (`SimSnapshot.handled`, `SimClient.settled()`), so it never pairs a struck or cut shape with heat from before the blow. The store copies the game the moment `save` is called.
 - **When it loads:** `main.ts` waits for `store.load()` before the first frame, giving up after about 1 s so a broken IndexedDB never blocks the game. A valid save restores the piece, location and player pose, and sends `{ type: 'restore' }` instead of the first `reset`. Each station's `reset(piece)` is called.
+- **A save it could not read is never overwritten.** If the load fails or gives up, saving stays off for the session. After a timeout it turns on only if the late load finds the store empty (`LoadResult.writable`).
 - `R` (fresh stock) keeps today's meaning. It does not clear the hearth. `__ev` gains `clearSave()` for tooling; `state()` does not change.
 
 ### 5. AnvilGeometry
