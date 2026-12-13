@@ -251,7 +251,12 @@ export function drillReadout(shape: BilletShape, holes: readonly Hole[], plan: D
   }
   const hole = holes[plan.index]!;
   const chord = throughDepthM(shape, hole);
-  return { work: `${sizeMm(hole.diameterM)} hole · ${mm(Math.min(hole.depthM, chord))} / ${mm(chord)} mm deep`, count };
+  const of = mm(chord);
+  let deep = mm(Math.min(hole.depthM, chord));
+  // Rounded to a tenth, a blind hole within 0.05 mm of breaking through would read as deep as the metal: it reads a
+  // tenth short of it until it is through.
+  if (deep === of && !isThrough(shape, hole)) deep = (Number(of) - 0.1).toFixed(1);
+  return { work: `${sizeMm(hole.diameterM)} hole · ${deep} / ${of} mm deep`, count };
 }
 
 /** A hole as the billet shader draws it (contracts/world.ts `HoleView`), in billet-local mesh space. */

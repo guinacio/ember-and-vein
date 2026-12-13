@@ -388,6 +388,17 @@ describe('drill readout', () => {
     expect(drillReadout(blade, holes, plan).work).toBe('5 mm hole · 0.7 / 6.0 mm deep');
   });
 
+  // Regression (review): both figures were rounded to a tenth while "through" is decided exactly, so a blind hole
+  // within 0.05 mm of breaking through read "24.0 / 24.0 mm deep" beside "(0 through)".
+  it('never prints a blind hole as deep as the metal', () => {
+    const stock = forge.createStock(STOCK);
+    const holes = [{ ...holeAt(0.1), depthM: STOCK.thicknessM - 0.00004 }];
+    expect(isThrough(stock, holes[0]!)).toBe(false);
+    const plan = planDrill(stock, holes, 0.1, DOWN, 0.005);
+    expect(plan).toEqual({ index: 0 });
+    expect(drillReadout(stock, holes, plan)).toEqual({ work: '5 mm hole · 23.9 / 24.0 mm deep', count: '1 hole (0 through)' });
+  });
+
   it('a hole that is through says so, and is counted as through', () => {
     const holes = [begun(0.1, 0.006), begun(0.2, 0.0012, 0.003)];
     expect(drillReadout(blade, holes, planDrill(blade, holes, 0.1, DOWN, 0.005))).toEqual({ work: 'That hole is through.', count: '2 holes (1 through)' });
