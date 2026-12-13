@@ -1,22 +1,52 @@
-/** Deterministic heat, hearth and damage simulation. Pure TypeScript: no DOM, no timers. */
+/** Deterministic heat, hearth, damage and steel-phase simulation. Pure TypeScript: no DOM, no timers. */
 import type { BilletGeometrySummary } from '../contracts/billet';
 import { SIM, TEMP_K } from '../contracts/constants';
-import type { Placement, SimCommand, SimCore, SimRestore, SimSnapshot } from '../contracts/sim';
+import type { Placement, SimCommand, SimCore, SimRestore, SimSettings, SimSnapshot, SteelPhases } from '../contracts/sim';
 import { createBar, type BarState } from './bar';
 import { anyBurning, applyStrikeDamage, stepDamage } from './damage';
 import { buildGeometry, coverage } from './geometry';
 import { createHearth, setAirflow, stepHearth, type HearthState } from './hearth';
-import { annealedHardnessHRC, clamp01, clampK } from './steel';
+import {
+  createPhases, hvCoarse, hvToHrc, magneticFraction, oxideFromP, PHASE_FIELDS, stationHV, stepPhases, type PhaseField,
+  type PhaseState,
+} from './phases';
+import { clamp01, clampK } from './steel';
 import { addSurfaceHeat, createScratch, stepThermal, type ThermalScratch } from './thermal';
-import { HEARTH, WATER } from './tuning';
+import { HEARTH, OIL, PLATE, WATER } from './tuning';
 
 const AT_REST: Placement = { medium: 'air', from01: 0, to01: 1, airSpeed: 0 };
+const MEDIA = new Set<Placement['medium']>(['air', 'hearth', 'anvil', 'water', 'oil', 'plate']);
 
 function sanitizePlacement(p: Placement): Placement {
-  const medium = p.medium === 'hearth' || p.medium === 'anvil' || p.medium === 'water' ? p.medium : 'air';
+  const medium = MEDIA.has(p.medium) ? p.medium : 'air';
   const airSpeed = Number.isFinite(p.airSpeed) && p.airSpeed > 0 ? Math.min(p.airSpeed, 50) : 0;
-  return { medium, from01: p.from01, to01: p.to01, airSpeed };
+  return { medium, from01: p.from01, to01: p.to01, airSpeed, plunge: p.plunge === 'flat' ? 'flat' : 'edge' };
 }
+
+/** First-order filter used for the boil and flare levels. */
+function follow(level: number, target: number, riseTauS: number, decayTauS: number, dt: number): number {
+  const tau = target > level ? riseTauS : decayTauS;
+  const next = target + (level - target) * Math.exp(-dt / tau);
+  return next < 1e-3 ? 0 : next;
+}
+
+const toFloat32 = (values: Float64Array) => Float32Array.from(values);
+
+const nonNegative = (x: number) => Math.max(0, x);
+/** How each restored phase value is brought back into range. */
+const RESTORE_CLAMP: Record<PhaseField, (x: number) => number> = {
+  austenite: clamp01,
+  martensite: clamp01,
+  softHV: nonNegative,
+  temperP: nonNegative,
+  filmP: nonNegative,
+  incubation: nonNegative,
+  msLowK: clampK,
+  peakAustenite: clamp01,
+  grain: (x) => Math.min(4.5, Math.max(0.8, x)),
+  normalized: (x) => Math.max(0, Math.round(x)),
+  warp: clamp01,
+};
 
 /**
  * The engine behind the SimCore contract. Exported for tests that need to inspect or seed state;
@@ -28,10 +58,15 @@ export class SimEngine implements SimCore {
   private handled = 0;
   bar: BarState = createBar();
   readonly hearth: HearthState = createHearth();
+  phases: PhaseState = createPhases(this.bar.n, this.bar.carbonPct);
   boil01 = 0;
+  flare01 = 0;
+  plateK: number = TEMP_K.ambient;
+  readonly settings: SimSettings = { heatGain: HEARTH.transferGain, realDamage: false };
   private placement: Placement = AT_REST;
   private readonly coverage = new Float64Array(this.bar.n);
   private readonly scratch: ThermalScratch = createScratch(this.bar.n);
+  private readonly prevSurfaceK = new Float64Array(this.bar.n);
 
   constructor() {
     this.refreshCoverage();
@@ -42,6 +77,7 @@ export class SimEngine implements SimCore {
     switch (command.type) {
       case 'reset':
         this.bar = createBar(command.geometry, command.carbonPct);
+        this.phases = createPhases(this.bar.n, this.bar.carbonPct);
         this.generation++;
         this.refreshCoverage();
         break;
@@ -64,6 +100,10 @@ export class SimEngine implements SimCore {
           const previous = this.bar[key];
           this.bar[key] = Float64Array.from(source, i => previous[i]);
         }
+        for (const key of PHASE_FIELDS) {
+          const previous = this.phases[key];
+          this.phases[key] = Float64Array.from(source, i => previous[i]);
+        }
         this.bar.geometry = geometry;
         this.generation++;
         this.refreshCoverage();
@@ -81,6 +121,12 @@ export class SimEngine implements SimCore {
       case 'restore':
         this.restore(command.state);
         break;
+      case 'settings': {
+        const gain = command.heatGain;
+        this.settings.heatGain = Number.isFinite(gain) ? Math.min(5, Math.max(0.5, gain)) : HEARTH.transferGain;
+        this.settings.realDamage = command.realDamage === true;
+        break;
+      }
     }
   }
 
@@ -99,11 +145,22 @@ export class SimEngine implements SimCore {
     fit(saved.crack, clamp01, bar.crack);
     fit(saved.burn, clamp01, bar.burn);
     this.bar = bar;
+    this.phases = createPhases(bar.n, bar.carbonPct);
+    const phases = state.phases ?? ({} as Partial<SteelPhases>);
+    for (const key of PHASE_FIELDS) fit(phases[key], RESTORE_CLAMP[key], this.phases[key]);
+    for (let i = 0; i < bar.n; i++) {
+      // Fractions must leave room for each other; anything odd falls back to the fresh value.
+      const p = this.phases;
+      p.martensite[i] = Math.min(p.martensite[i]!, 1 - p.austenite[i]!);
+      if (!(p.softHV[i]! > 0)) p.softHV[i] = hvCoarse(bar.carbonPct);
+    }
     const hearth = state.hearth;
     this.hearth.lit = hearth?.lit === true;
     this.hearth.fire01 = this.hearth.lit && Number.isFinite(hearth.fire01) ? clamp01(hearth.fire01) : 0;
     this.hearth.bedK = this.hearth.lit && Number.isFinite(hearth.bedK) ? clampK(hearth.bedK) : TEMP_K.ambient;
+    this.plateK = this.hearth.lit && Number.isFinite(hearth?.plateK) ? clampK(hearth.plateK!) : TEMP_K.ambient;
     this.boil01 = 0;
+    this.flare01 = 0;
     this.generation++;
     this.refreshCoverage();
   }
@@ -111,20 +168,32 @@ export class SimEngine implements SimCore {
   step(): void {
     const dt = SIM.dt;
     stepHearth(this.hearth, dt);
+    const plateTarget = TEMP_K.ambient + PLATE.gain * (this.hearth.bedK - TEMP_K.ambient);
+    this.plateK = plateTarget + (this.plateK - plateTarget) * Math.exp(-dt / PLATE.tauS);
     const env = {
       medium: this.placement.medium,
       coverage: this.coverage,
       airSpeed: this.placement.airSpeed,
       hearth: this.hearth,
+      heatGain: this.settings.heatGain,
+      plateK: this.plateK,
     };
+    this.prevSurfaceK.set(this.bar.surfaceK);
     const steamW = stepThermal(this.bar, env, this.scratch, dt);
     this.hearth.bedK -= this.scratch.bedW * dt / HEARTH.capacityJPerK;
     stepDamage(this.bar, this.placement.medium, this.coverage, this.hearth.flow01, dt);
+    const quenching = this.placement.medium === 'water' || this.placement.medium === 'oil';
+    stepPhases(this.phases, this.bar, this.prevSurfaceK, {
+      submerged: quenching ? this.coverage : null,
+      flatPlunge: quenching && this.placement.plunge === 'flat',
+      realDamage: this.settings.realDamage,
+    }, dt);
 
-    const target = steamW > 0 ? 1 - Math.exp(-steamW / WATER.boilRefW) : 0;
-    const tau = target > this.boil01 ? WATER.boilRiseTauS : WATER.boilDecayTauS;
-    this.boil01 = target + (this.boil01 - target) * Math.exp(-dt / tau);
-    if (this.boil01 < 1e-3) this.boil01 = 0;
+    const boil = steamW > 0 ? 1 - Math.exp(-steamW / WATER.boilRefW) : 0;
+    this.boil01 = follow(this.boil01, boil, WATER.boilRiseTauS, WATER.boilDecayTauS, dt);
+    const flareW = this.scratch.flareW;
+    const flare = flareW > 0 ? 1 - Math.exp(-flareW / OIL.flareRefW) : 0;
+    this.flare01 = follow(this.flare01, flare, OIL.flareRiseTauS, OIL.flareDecayTauS, dt);
     this.tick++;
   }
 
@@ -140,12 +209,33 @@ export class SimEngine implements SimCore {
       workHardening: Float32Array.from(b.workHardening),
       crack: Float32Array.from(b.crack),
       burn: Float32Array.from(b.burn),
-      hardnessHRC: new Float32Array(b.n).fill(annealedHardnessHRC(b.carbonPct)),
+      hardnessHRC: this.hardness(),
+      phases: this.phaseSnapshot(),
+      oxide01: Float32Array.from(this.phases.filmP, oxideFromP),
+      magnetic01: Float32Array.from(this.phases.austenite, (a, i) => magneticFraction(a, b.surfaceK[i]!)),
+      plateK: this.plateK,
+      flare01: this.flare01,
       bedK: this.hearth.bedK,
       lit: this.hearth.lit,
       fire01: this.hearth.fire01,
       boil01: this.boil01,
       burning: anyBurning(b),
+    };
+  }
+
+  private hardness(): Float32Array {
+    const out = new Float32Array(this.bar.n);
+    for (let i = 0; i < this.bar.n; i++) out[i] = hvToHrc(stationHV(this.phases, i, this.bar.carbonPct));
+    return out;
+  }
+
+  private phaseSnapshot(): SteelPhases {
+    const p = this.phases;
+    return {
+      austenite: toFloat32(p.austenite), martensite: toFloat32(p.martensite), softHV: toFloat32(p.softHV),
+      temperP: toFloat32(p.temperP), filmP: toFloat32(p.filmP), incubation: toFloat32(p.incubation), msLowK: toFloat32(p.msLowK),
+      peakAustenite: toFloat32(p.peakAustenite), grain: toFloat32(p.grain), normalized: toFloat32(p.normalized),
+      warp: toFloat32(p.warp),
     };
   }
 
