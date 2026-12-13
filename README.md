@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Click the game to capture the mouse and enable audio. Press `Esc` to pause and release the pointer. Click again to resume. There are no saved games yet.
+Open the local URL printed by Vite. Click the game to capture the mouse and enable audio. Press `Esc` to pause and release the pointer. Click again to resume. The game saves itself in the browser a second after each change and whenever you pause, so a reload brings back the piece, its heat, where it lies and where you stand.
 
 ## Your first session
 
@@ -117,7 +117,7 @@ The coloured strip is a side view of the bar. Its outline follows the displaced 
 
 **Fit** compares local width and thickness with the reference. “Matched here” means both spans closely follow the guide at your cursor. “Outside pattern” marks the unscored end. The percentage has no effect on completion and says nothing about the quality of your work.
 
-**Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when cooled in the tub. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece and resets its settings. There is no undo or persistent storage.
+**Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when cooled in the tub. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece and resets its settings. There is no undo: the save holds only the current piece, so a discarded piece is gone.
 
 ## Design direction
 
