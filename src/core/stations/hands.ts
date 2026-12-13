@@ -3,7 +3,9 @@ import { fitHearthDraw, restingHands, settleRoll, type HandsState } from '../../
 
 export interface Hands {
   state: HandsState;
-  /** Ease the shown roll toward the asked-for one. Once per frame, after the camera moves. */
+  /** M1: hold the shown roll where it is (a blow is on its way: it lands at the roll it was released at). */
+  still: boolean;
+  /** Ease the shown roll toward the asked-for one, unless held still. Once per frame, after the camera moves. */
   settle(dtS: number): void;
   /** A different piece is in the tongs. */
   reset(): void;
@@ -14,8 +16,14 @@ export interface Hands {
 export function createHands(): Hands {
   const hands: Hands = {
     state: restingHands,
-    settle: (dtS) => void (hands.state = settleRoll(hands.state, dtS)),
-    reset: () => void (hands.state = restingHands),
+    still: false,
+    settle: (dtS) => {
+      if (!hands.still) hands.state = settleRoll(hands.state, dtS);
+    },
+    reset: () => {
+      hands.state = restingHands;
+      hands.still = false;
+    },
     fit: (lengthM, biteM) => void (hands.state = fitHearthDraw(hands.state, lengthM, biteM)),
   };
   return hands;

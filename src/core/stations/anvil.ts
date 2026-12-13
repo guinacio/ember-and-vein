@@ -25,7 +25,7 @@ import { FACE_HALF_WIDTH_M, newHammer, swingAngle } from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
 import { promptFor } from '../../game/session';
 import {
-  materialRoll, newAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
+  holdsRoll, materialRoll, newAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
 } from '../../game/stations/anvil';
 import type { createBilletRig } from '../billetRig';
 import type { createHammerRig } from '../hammerRig';
@@ -102,6 +102,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
 
   const settle = () => {
     keep(releaseAnvil(full()));
+    hands.still = false;
     plan = null;
     billet.previewCut(null);
     hammerRig.hide();
@@ -302,6 +303,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
         plan: plan && { blocked: plan.blocked, removed: plan.removed, lengthAfterM: forge.lengthM(plan.shape) },
       });
       keep(out.state);
+      hands.still = holdsRoll(out.state);
       const effects: StationEffect[] = out.effects;
       if (out.cut === 'apply' && plan) {
         effects.unshift({ type: 'remove', shape: plan.shape, source: plan.source, slots: plan.slots });

@@ -341,6 +341,9 @@ function editCut(state: AnvilState, intents: AnvilIntents, facts: AnvilFacts): A
   return step({ ...edited, hammer: moveAim(hammer, 0, plan.lengthAfterM, facts.grip), cut: null, lastHit: 0 }, effects, 'apply');
 }
 
+/** From release to impact the shown roll holds still, so the blow lands at the roll the player released at. */
+export const holdsRoll = (state: Readonly<AnvilState>): boolean => state.hammer.phase === 'down';
+
 /** Leaving the anvil, losing focus or taking fresh stock: nothing half-done may fire later. */
 export const releaseAnvil = (state: AnvilState): AnvilState =>
   ({ ...state, hammer: lowerHammer(state.hammer), cut: null, regrip: null, sighting: false });

@@ -16,7 +16,7 @@ import {
 } from '../src/game/hands';
 import { ANVIL_HOME, canHold, REACH, resolvePose, strain, type PoseContext } from '../src/game/pose';
 import { placementFor } from '../src/game/session';
-import { CUT_NEEDS_TANG, HANDLING, newAnvil, stationAt, stepAnvil, type AnvilFacts, type AnvilIntents, type AnvilState } from '../src/game/stations/anvil';
+import { CUT_NEEDS_TANG, HANDLING, holdsRoll, newAnvil, stationAt, stepAnvil, type AnvilFacts, type AnvilIntents, type AnvilState } from '../src/game/stations/anvil';
 import { ANVIL_GEOMETRY, BAR_POSES } from '../src/world/layout';
 
 const stock = forge.createStock(STOCK);
@@ -275,6 +275,23 @@ describe('anvil rule: handling', () => {
     expect(held.pose).toEqual(down.pose);
     expect(held.hands).toEqual(down.hands);
     expect(held.hammer.aimM).toBe(down.hammer.aimM);
+  });
+
+  it('the shown roll holds still from release to impact, though it was still easing (review #12)', () => {
+    // Released mid-ease: the target is a notch on, the shown roll not yet there.
+    const easing = { ...start(), hands: { ...rollBy(restingHands, .3), rollRad: .1 } };
+    const down = run(run(easing, { press: true }).state, { release: true }).state;
+    expect(holdsRoll(down)).toBe(true);
+    const hands = createHands();
+    hands.state = down.hands;
+    hands.still = holdsRoll(down);
+    hands.settle(.05);
+    expect(hands.state.rollRad).toBe(.1);
+    // Once the hammer is back up the roll eases on.
+    expect(holdsRoll(easing)).toBe(false);
+    hands.still = false;
+    hands.settle(.05);
+    expect(hands.state.rollRad).toBeGreaterThan(.1);
   });
 });
 
