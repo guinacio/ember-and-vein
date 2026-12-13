@@ -1,0 +1,274 @@
+/** Station rules driven by intents alone: no DOM, no three.js (docs/10, M0). */
+import { describe, expect, it } from 'vitest';
+import type { Pattern } from '../src/contracts/billet';
+import { STRIKE_ENERGY_J } from '../src/contracts/constants';
+import type { PieceStatus } from '../src/contracts/workpiece';
+import { TANG_GRIP } from '../src/game/grip';
+import { HAMMERING, newHammer } from '../src/game/hammering';
+import { restingHands } from '../src/game/hands';
+import { narrate, resultLine } from '../src/game/narration';
+import { newAnvil, stepAnvil, releaseAnvil, type AnvilFacts, type AnvilIntents, type AnvilState } from '../src/game/stations/anvil';
+import { inspectStart, stepInspect } from '../src/game/stations/inspect';
+import { stepRoam, type RoamFacts, type RoamIntents, type RoamState } from '../src/game/stations/roam';
+
+const GUIDES: Pattern[] = ['Spatula', 'Paddle', 'Knife', 'Short sword'];
+const status = (patch: Partial<PieceStatus> = {}): PieceStatus => ({ worked: false, finished: false, decorativeGrip: true, ...patch });
+
+describe('anvil rule', () => {
+  const idle: AnvilIntents = {
+    take: false, cut: false, secondary: false, digit: null, fine: false, dx: 0, dy: 0, alongPx: 0,
+    turn: 0, finish: false, grip: false, guide: false, press: false, release: false,
+  };
+  const facts = (patch: Partial<AnvilFacts> = {}): AnvilFacts => ({
+    dtS: 1 / 60, lengthM: .3, grip: TANG_GRIP, status: status(), guide: null, guides: GUIDES,
+    hasSnapshot: true, plan: null, ...patch,
+  });
+  const start = (): AnvilState => newAnvil(newHammer(.3), restingHands);
+  const run = (state: AnvilState, intents: Partial<AnvilIntents>, f: Partial<AnvilFacts> = {}) =>
+    stepAnvil(state, { ...idle, ...intents }, facts(f));
+
+  it('winds up while LMB is held and lands one blow at the released charge', () => {
+    let state = run(start(), { press: true }).state;
+    expect(state.hammer.phase).toBe('windup');
+    for (let t = 0; t < HAMMERING.windUpS + .1; t += 1 / 60) state = run(state, {}).state;
+    expect(state.hammer.charge01).toBe(1);
+    state = run(state, { release: true }).state;
+    expect(state.hammer.phase).toBe('down');
+    const landed = run(state, {}, { dtS: HAMMERING.downswingS });
+    const blows = landed.effects.filter((e) => e.type === 'strike');
+    expect(blows).toEqual([{
+      type: 'strike', energy01: 1,
+      blow: { atM: state.hammer.aimM, rollRad: 0, energyJ: STRIKE_ENERGY_J.heavy, hammer: 'face' },
+    }]);
+    expect(landed.state.lastHit).toBe(STRIKE_ENERGY_J.heavy);
+    expect(run(landed.state, {}).effects).toEqual([]);
+  });
+
+  it('caps the charge at the chosen power limit', () => {
+    let state = run(start(), { digit: 1, press: true }).state;
+    expect(state.hammer.limit01).toBe(.2);
+    for (let i = 0; i < 120; i++) state = run(state, {}).state;
+    expect(state.hammer.charge01).toBe(.2);
+    expect(run(start(), { digit: 3 }).state.hammer.limit01).toBe(1);
+  });
+
+  it('holds a blow back until the worker has a snapshot of the bar', () => {
+    const down = run(run(start(), { press: true }).state, { release: true }).state;
+    const out = run(down, {}, { dtS: HAMMERING.downswingS, hasSnapshot: false });
+    expect(out.effects).toEqual([]);
+    expect(out.state.lastHit).toBe(0);
+    expect(out.state.hammer.phase).toBe('recoil');
+  });
+
+  it('turns the bar a quarter, or over, and the blow uses the turned roll', () => {
+    const quarter = run(start(), { turn: 1 }).state;
+    expect(quarter.hands.quarterTurns).toBe(1);
+    expect(run(quarter, { turn: 2 }).state.hands.quarterTurns).toBe(3);
+    expect(run(quarter, { turn: -1 }).state.hands.quarterTurns).toBe(0);
+  });
+
+  it('swaps the hammer face with RMB and says which', () => {
+    const out = run(start(), { secondary: true });
+    expect(out.state.hammer.kind).toBe('peen');
+    expect(out.effects).toEqual([{ type: 'remark', text: 'The cross-peen.' }]);
+  });
+
+  it('keeps the aim over the face, measured from the free end', () => {
+    expect(run(start(), { alongPx: 1e6 }).state.hammer.aimM).toBeCloseTo(.3);
+    expect(run(start(), { alongPx: -1e6 }).state.hammer.aimM).toBeCloseTo(.06);
+    // Shift aims at a quarter of the speed.
+    const fine = run(start(), { alongPx: 10, fine: true }).state.hammer.aimM - start().hammer.aimM;
+    const coarse = run(start(), { alongPx: 10 }).state.hammer.aimM - start().hammer.aimM;
+    expect(fine).toBeCloseTo(coarse / 4);
+  });
+
+  it('toggles the finish only with the hammer down, and the grip only when finished', () => {
+    const on = run(start(), { finish: true });
+    expect(on.effects).toEqual([
+      { type: 'status', patch: { finished: true } },
+      { type: 'remark', text: 'Finished. Keep shaping or press H to change the grip.' },
+    ]);
+    const off = run(start(), { finish: true }, { status: status({ finished: true }) });
+    expect(off.effects[0]).toEqual({ type: 'status', patch: { finished: false } });
+    const winding = run(start(), { press: true }).state;
+    expect(run(winding, { finish: true }).effects).toEqual([]);
+
+    expect(run(start(), { grip: true }).effects).toEqual([]);
+    expect(run(start(), { grip: true }, { status: status({ finished: true }) }).effects).toEqual([
+      { type: 'status', patch: { decorativeGrip: false } },
+      { type: 'remark', text: 'Bare metal.' },
+    ]);
+  });
+
+  it('cycles the guides in order and back to freehand', () => {
+    const seen: (Pattern | null)[] = [];
+    let guide: Pattern | null = null;
+    for (let i = 0; i < 5; i++) {
+      for (const effect of run(start(), { guide: true }, { guide }).effects) if (effect.type === 'guide') guide = effect.guide;
+      seen.push(guide);
+    }
+    expect(seen).toEqual([...GUIDES, null]);
+  });
+
+  it('lifts the bar off and hands control back to roam', () => {
+    const out = run({ ...start(), cut: { mode: 'Slope', depth: .4 } }, { take: true });
+    expect(out.effects).toEqual([{ type: 'move', to: 'held' }, { type: 'enter', station: 'roam' }]);
+    expect(out.state.cut).toBeNull();
+    expect(out.camera.anvilFocus).toBe(false);
+  });
+
+  it('lets go of a wind-up and a cut on release', () => {
+    const winding = run(start(), { press: true }).state;
+    const released = releaseAnvil({ ...winding, cut: { mode: 'Bevel', depth: .5 } });
+    expect(released.hammer).toMatchObject({ phase: 'ready', charge01: 0 });
+    expect(released.cut).toBeNull();
+  });
+
+  describe('cut editing', () => {
+    const plan = { removed: 2e-6, lengthAfterM: .3 };
+
+    it('C starts a Bevel at half depth and asks for a plan; C or RMB cancels it', () => {
+      const out = run(start(), { cut: true });
+      expect(out.state.cut).toEqual({ mode: 'Bevel', depth: .5 });
+      expect(out.cut).toBe('plan');
+      expect(out.effects).toEqual([{ type: 'remark', text: '' }]);
+      expect(run(out.state, { cut: true }).state.cut).toBeNull();
+      expect(run(out.state, { secondary: true }).state.cut).toBeNull();
+      // Not while the hammer is up.
+      expect(run(run(start(), { press: true }).state, { cut: true }).state.cut).toBeNull();
+    });
+
+    it('replans on a new mode, depth, aim or turn, and keeps the plan otherwise', () => {
+      const editing = run(start(), { cut: true }).state;
+      expect(run(editing, { digit: 2 })).toMatchObject({ cut: 'plan', state: { cut: { mode: 'Slope' } } });
+      expect(run(editing, { digit: 3 }).state.cut!.mode).toBe('Trim');
+      const deeper = run(editing, { dy: -10 });
+      expect(deeper.cut).toBe('plan');
+      expect(deeper.state.cut!.depth).toBeCloseTo(.53);
+      expect(run(editing, { dy: -10, fine: true }).state.cut!.depth).toBeCloseTo(.5075);
+      expect(run(editing, { dy: -1e6 }).state.cut!.depth).toBe(.975);
+      expect(run(editing, { dx: 5 }).cut).toBe('plan');
+      expect(run(editing, { turn: 1 })).toMatchObject({ cut: 'plan', state: { hands: { quarterTurns: 1 } } });
+      expect(run(editing, {}, { plan }).cut).toBe('keep');
+    });
+
+    it('applies only the plan on screen, with a snapshot and the roll settled', () => {
+      const editing = run(start(), { cut: true }).state;
+      expect(run(editing, { press: true }, { plan: null }).cut).toBe('keep');
+      expect(run(editing, { press: true }, { plan, hasSnapshot: false }).cut).toBe('keep');
+      const turning = { ...editing, hands: { quarterTurns: 1, rollRad: .5 } };
+      expect(run(turning, { press: true }, { plan }).cut).toBe('keep');
+      const blocked = run(editing, { press: true }, { plan: { ...plan, blocked: 'Keep at least 16 cm' } });
+      expect(blocked).toMatchObject({ cut: 'keep', effects: [{ type: 'remark', text: 'Keep at least 16 cm' }] });
+
+      const applied = run({ ...editing, lastHit: 40 }, { press: true }, { plan: { ...plan, lengthAfterM: .2 } });
+      expect(applied.cut).toBe('apply');
+      expect(applied.effects).toEqual([{ type: 'remark', text: 'Bevel · 2.00 cm³ removed' }]);
+      expect(applied.state).toMatchObject({ cut: null, lastHit: 0 });
+      // The aim follows the shortened bar.
+      expect(applied.state.hammer.aimM).toBeCloseTo(.2);
+    });
+
+    it('does not swing while a cut is being edited', () => {
+      const editing = run(start(), { cut: true }).state;
+      expect(run(editing, { press: true }).state.hammer.phase).toBe('ready');
+    });
+  });
+});
+
+describe('roam rule', () => {
+  const idle: RoamIntents = {
+    inspect: false, use: false, lookDx: 0, lookDy: 0, forward: 0, strafe: 0, pumpHeld: false, pumpPressed: false, lookCloser: false,
+  };
+  const bounds = { minX: -3, maxX: 3, minZ: -3, maxZ: 3 };
+  const facts = (patch: Partial<RoamFacts> = {}): RoamFacts => ({
+    dtS: 1 / 60, location: 'held', lit: true, target: null, colliders: [], walkBounds: bounds, ...patch,
+  });
+  const start: RoamState = { player: { x: 0, z: 0, yaw: 0, pitch: 0 }, pumping: false };
+  const run = (intents: Partial<RoamIntents>, f: Partial<RoamFacts> = {}, state = start) =>
+    stepRoam(state, { ...idle, ...intents }, facts(f));
+
+  it('looks with the mouse, clamps the pitch, and walks', () => {
+    const out = run({ lookDx: 100, lookDy: 1e4, forward: 1 });
+    expect(out.state.player.yaw).toBeCloseTo(-.22);
+    expect(out.state.player.pitch).toBe(-1.45);
+    expect(out.walkSpeed).toBeGreaterThan(1);
+  });
+
+  it('lights the hearth, then lays the bar in it', () => {
+    expect(run({ use: true }, { lit: false, target: 'hearth' }).effects).toEqual([
+      { type: 'ignite' }, { type: 'remark', key: 'lit', text: 'The kindling catches.' },
+    ]);
+    expect(run({ use: true }, { target: 'hearth' }).effects).toEqual([{ type: 'move', to: 'hearth' }]);
+    expect(run({ use: true }, { target: null }).effects).toEqual([]);
+  });
+
+  it('laying the bar on the anvil hands over to the anvil without walking that frame', () => {
+    const out = run({ use: true, forward: 1, lookDx: 50, pumpHeld: true, pumpPressed: true }, { target: 'anvil' });
+    expect(out.effects).toEqual([{ type: 'move', to: 'anvil' }, { type: 'enter', station: 'anvil' }]);
+    expect(out.state.player).toEqual(start.player);
+    expect(out).toMatchObject({ walkSpeed: 0, camera: { anvilFocus: true } });
+  });
+
+  it('I inspects a held piece only', () => {
+    expect(run({ inspect: true }).effects).toEqual([{ type: 'remark', text: '' }, { type: 'enter', station: 'inspect' }]);
+    expect(run({ inspect: true }, { location: 'rack' }).effects).toEqual([]);
+  });
+
+  it('latches the bellows on a press and holds while LMB stays down', () => {
+    expect(run({ pumpHeld: true }, { target: 'bellows' }).state.pumping).toBe(false);
+    const pumping = run({ pumpHeld: true, pumpPressed: true }, { target: 'bellows' }).state;
+    expect(pumping.pumping).toBe(true);
+    expect(run({ pumpHeld: true }, { target: 'bellows' }, pumping).state.pumping).toBe(true);
+    expect(run({}, { target: 'bellows' }, pumping).state.pumping).toBe(false);
+    // The hearth pumps only with the bar in it.
+    expect(run({ pumpHeld: true, pumpPressed: true }, { target: 'hearth', location: 'held' }).state.pumping).toBe(false);
+    expect(run({ pumpHeld: true, pumpPressed: true }, { target: 'hearth', location: 'hearth' }).state.pumping).toBe(true);
+  });
+
+  it('leans in to watch the coals only with the bar in them', () => {
+    expect(run({ lookCloser: true }, { target: 'hearth', location: 'hearth' }).camera.watchHearth).toBe(true);
+    expect(run({ lookCloser: true }, { target: 'hearth', location: 'held' }).camera.watchHearth).toBe(false);
+  });
+});
+
+describe('inspect rule', () => {
+  it('starts flat for a finished piece, from the tongs otherwise', () => {
+    expect(inspectStart(true, 2).roll).toBe(-1.32);
+    expect(inspectStart(false, 1).roll).toBeCloseTo(.36);
+  });
+
+  it('rotates with the mouse and returns with I or E', () => {
+    expect(stepInspect({ roll: 0 }, { leave: false, dx: 10, dy: 5 }).state.roll).toBeCloseTo(.135);
+    expect(stepInspect({ roll: 0 }, { leave: true, dx: 10, dy: 5 })).toEqual({
+      state: { roll: 0 }, effects: [{ type: 'enter', station: 'roam' }],
+    });
+  });
+});
+
+describe('narration', () => {
+  const hot = { burning: false, maxSurfaceK: 1200 };
+  it('finishes a worked piece quenched cold, once', () => {
+    const cold = { burning: false, maxSurfaceK: 400 };
+    expect(narrate(cold, 'tub', status({ worked: true }))).toEqual([
+      { type: 'status', patch: { finished: true } },
+      { type: 'remark', text: 'Finished. Press I to inspect the piece in hand.' },
+    ]);
+    expect(narrate(cold, 'tub', status())).toEqual([]);
+    expect(narrate(cold, 'tub', status({ worked: true, finished: true }))).toEqual([]);
+    expect(narrate(hot, 'tub', status({ worked: true }))).toEqual([]);
+  });
+
+  it('warns about burning on a cooldown', () => {
+    expect(narrate({ ...hot, burning: true }, 'hearth', status())).toEqual([
+      { type: 'remark', key: 'burning', everyS: 12, text: 'White sparks leap from the coals — the iron is burning!' },
+    ]);
+  });
+
+  it('shows the result line for a finished piece in hand or in the tub', () => {
+    expect(resultLine('held', status({ finished: true }), .3141)).toBe('Finished  ·  31.4 cm  ·  Wood and brass');
+    expect(resultLine('tub', status({ finished: true, decorativeGrip: false }), .3)).toBe('Finished  ·  30.0 cm  ·  Bare metal');
+    expect(resultLine('anvil', status({ finished: true }), .3)).toBeNull();
+    expect(resultLine('held', status(), .3)).toBeNull();
+  });
+});

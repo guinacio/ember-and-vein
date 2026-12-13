@@ -3,6 +3,7 @@
  * The back wall (hearth side) is at z = -2.4, the doorway is in the front wall at z = +2.4.
  * The smith works facing -Z: anvil in front, hearth beyond it, tub to the right, bellows to the left.
  */
+import type { AnvilGeometry } from '../contracts/anvil';
 import { WORLD } from '../contracts/constants';
 
 export const ROOM = { minX: -3, maxX: 3, minZ: -2.4, maxZ: 2.4, wallT: 0.5, eaveY: 2.5, ridgeY: 3.95 } as const;
@@ -38,6 +39,29 @@ export const BELLOWS = {
 export const ANVIL = { x: -0.5, z: -0.5, stumpRadius: 0.25, stumpTopY: WORLD.anvilFaceHeightM - 0.3 } as const;
 /** Anvil-local (relative to stump centre) extents along X: horn tip, step, face, heel. */
 export const ANVIL_X = { hornTip: -0.56, step0: -0.28, face0: -0.18, face1: 0.22 } as const;
+
+/** Working surfaces in the anvil-local frame of contracts/anvil.ts. The anvil mesh is built from this. */
+export const ANVIL_GEOMETRY: AnvilGeometry = (() => {
+  const stepTopY = -0.035;
+  const horn: { x: number; axisY: number; radius: number }[] = [];
+  const samples = 12;
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
+    horn.push({
+      x: ANVIL_X.step0 + 0.01 + (ANVIL_X.hornTip - ANVIL_X.step0 - 0.01) * t,
+      axisY: stepTopY - 0.047 + 0.035 * t * t,
+      radius: 0.047 * Math.pow(1 - t, 0.85) + 0.005,
+    });
+  }
+  return {
+    origin: [ANVIL.x, WORLD.anvilFaceHeightM, ANVIL.z],
+    face: { x0: ANVIL_X.face0, x1: ANVIL_X.face1, halfWidth: 0.055, edgeRadius: 0.007 },
+    step: { x0: ANVIL_X.step0, x1: ANVIL_X.face0, halfWidth: 0.05, topY: stepTopY },
+    horn,
+    hardy: { x: ANVIL_X.face1 - 0.045, halfSize: 0.012 },
+    pritchel: { x: ANVIL_X.face1 - 0.1, radius: 0.008 },
+  };
+})();
 
 export const TUB = { x: 0.38, z: -1.78, radius: 0.31, height: 0.6, waterY: 0.52 } as const;
 

@@ -1,0 +1,58 @@
+/**
+ * Stations: which controller has the smith's hands, and the changes their rules ask for.
+ *
+ * A station is a mode of play with its own controls. M0 has three: walking the smithy (`roam`), working at the
+ * anvil (`anvil`) and turning the piece over in hand (`inspect`). Later milestones add more (hearth tongs, vise,
+ * grindstone, bench). Each station has two halves:
+ *
+ * - A rule in `src/game/stations/<id>.ts`: a pure function from the station's state and this frame's intents to a
+ *   new state and a list of effects. Intent and state types are private to the station and live beside its rule.
+ * - A controller in `src/core/stations/<id>.ts`: it reads input into intents, runs the rule, adds effects that need
+ *   another layer (a cut plan from `forge`), and poses the piece and tools.
+ *
+ * `core/engine.ts` routes each frame to the active controller and applies every effect, in order, in one place.
+ * Effects are shared because all stations' effects go through that one applier.
+ *
+ * Frozen by docs/10 (M0). New stations append to `StationId` and new effects to `StationEffect` through the lead
+ * session. Nothing here is renamed or removed while a track depends on it.
+ */
+import type { BilletShape, Pattern, StrikeInput } from './billet';
+import type { PieceLocation, PieceStatus } from './workpiece';
+
+export type StationId = 'roam' | 'anvil' | 'inspect';
+
+/** Marks a newly cut face in `remove.slots`: there was no edge there before. */
+export const FRESH_FACET = 255;
+
+export type StationEffect =
+  /**
+   * Say something in the HUD. `''` clears the line. With `key`, the same remark is held back for `everyS`
+   * seconds (default 20) after it was last shown.
+   */
+  | { type: 'remark'; text: string; key?: string; everyS?: number }
+  /** Give control to another station once this frame's effects are applied. */
+  | { type: 'enter'; station: StationId }
+  /** Strike flint into the kindling. */
+  | { type: 'ignite' }
+  /** Take the piece in the tongs (`held`) or set it down somewhere. */
+  | { type: 'move'; to: PieceLocation }
+  /**
+   * A blow lands with this pose and energy. Applied to the shape against the latest snapshot, then sent to the
+   * worker, sound, camera shake and sparks. Dropped when there is no snapshot of the current bar yet.
+   */
+  | { type: 'strike'; blow: StrikeInput; energy01: number }
+  /**
+   * Material was removed: the shape is replaced. `source[i]` is the old station that new station `i` came from,
+   * as in the worker's `cut` command. Cuts use it in M0; hot cuts, files and the grindstone use it later.
+   *
+   * `slots[i * R + s]` is the old outline edge (of old station `source[i]`) that new edge `s` of station `i` came
+   * from, or `FRESH_FACET` for a newly cut face. Per-edge state such as `SurfaceState.finish` follows it.
+   * Omitted when every station keeps its edges as they were (a trim), so edge `s` stays edge `s`.
+   */
+  | { type: 'remove'; shape: BilletShape; source: Uint8Array; slots?: Uint8Array }
+  /** Change the piece's status flags. */
+  | { type: 'status'; patch: Partial<PieceStatus> }
+  /** Choose or clear the guide for this piece. */
+  | { type: 'guide'; guide: Pattern | null }
+  /** Discard the piece and take fresh stock from the rack. Control returns to `roam`. */
+  | { type: 'freshStock' };

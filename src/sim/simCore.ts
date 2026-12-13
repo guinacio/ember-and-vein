@@ -1,11 +1,12 @@
 /** Deterministic heat, hearth and damage simulation. Pure TypeScript: no DOM, no timers. */
 import type { BilletGeometrySummary } from '../contracts/billet';
-import { SIM } from '../contracts/constants';
-import type { Placement, SimCommand, SimCore, SimSnapshot } from '../contracts/sim';
+import { SIM, TEMP_K } from '../contracts/constants';
+import type { Placement, SimCommand, SimCore, SimRestore, SimSnapshot } from '../contracts/sim';
 import { createBar, type BarState } from './bar';
 import { anyBurning, applyStrikeDamage, stepDamage } from './damage';
 import { buildGeometry, coverage } from './geometry';
 import { createHearth, setAirflow, stepHearth, type HearthState } from './hearth';
+import { clamp01, clampK } from './steel';
 import { createScratch, stepThermal, type ThermalScratch } from './thermal';
 import { HEARTH, WATER } from './tuning';
 
@@ -24,6 +25,7 @@ function sanitizePlacement(p: Placement): Placement {
 export class SimEngine implements SimCore {
   tick = 0;
   private generation = 0;
+  private handled = 0;
   bar: BarState = createBar();
   readonly hearth: HearthState = createHearth();
   boil01 = 0;
@@ -36,6 +38,7 @@ export class SimEngine implements SimCore {
   }
 
   handle(command: SimCommand): void {
+    this.handled++;
     switch (command.type) {
       case 'reset':
         this.bar = createBar(command.geometry, command.carbonPct);
@@ -69,7 +72,34 @@ export class SimEngine implements SimCore {
       case 'strike':
         this.strike(command.strain, command.energyJ, command.geometry);
         break;
+      case 'restore':
+        this.restore(command.state);
+        break;
     }
+  }
+
+  /** Resume a saved bar and hearth. Bad arrays leave that field at a fresh bar's value. */
+  private restore(state: SimRestore): void {
+    const bar = createBar(state.geometry, state.carbonPct);
+    const fit = (values: Float32Array | undefined, clampTo: (x: number) => number, out: Float64Array) => {
+      if (!(values instanceof Float32Array) || values.length !== bar.n) return;
+      for (let i = 0; i < bar.n; i++) if (Number.isFinite(values[i]!)) out[i] = clampTo(values[i]!);
+    };
+    const saved = state.bar ?? ({} as Partial<SimRestore['bar']>);
+    fit(saved.surfaceK, clampK, bar.surfaceK);
+    fit(saved.coreK, clampK, bar.coreK);
+    fit(saved.scale01, clamp01, bar.scale01);
+    fit(saved.workHardening, clamp01, bar.workHardening);
+    fit(saved.crack, clamp01, bar.crack);
+    fit(saved.burn, clamp01, bar.burn);
+    this.bar = bar;
+    const hearth = state.hearth;
+    this.hearth.lit = hearth?.lit === true;
+    this.hearth.fire01 = this.hearth.lit && Number.isFinite(hearth.fire01) ? clamp01(hearth.fire01) : 0;
+    this.hearth.bedK = this.hearth.lit && Number.isFinite(hearth.bedK) ? clampK(hearth.bedK) : TEMP_K.ambient;
+    this.boil01 = 0;
+    this.generation++;
+    this.refreshCoverage();
   }
 
   step(): void {
@@ -97,6 +127,7 @@ export class SimEngine implements SimCore {
     return {
       tick: this.tick,
       generation: this.generation,
+      handled: this.handled,
       surfaceK: Float32Array.from(b.surfaceK),
       coreK: Float32Array.from(b.coreK),
       scale01: Float32Array.from(b.scale01),
@@ -104,6 +135,7 @@ export class SimEngine implements SimCore {
       crack: Float32Array.from(b.crack),
       burn: Float32Array.from(b.burn),
       bedK: this.hearth.bedK,
+      lit: this.hearth.lit,
       fire01: this.hearth.fire01,
       boil01: this.boil01,
       burning: anyBurning(b),

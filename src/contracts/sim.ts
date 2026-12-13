@@ -1,7 +1,8 @@
 /** Main thread <-> simulation worker protocol. */
 import type { BilletGeometrySummary } from './billet';
 
-export type Medium = 'air' | 'hearth' | 'anvil' | 'water';
+/** `oil` (quench pot) and `plate` (temper plate) are reserved for M5; until then the worker treats them as air. */
+export type Medium = 'air' | 'hearth' | 'anvil' | 'water' | 'oil' | 'plate';
 
 /** Where the billet is. Stations in [from01, to01] touch `medium`; the rest are in air. */
 export interface Placement {
@@ -20,7 +21,24 @@ export type SimCommand =
   | { type: 'airflow'; flow01: number }
   | { type: 'placement'; placement: Placement }
   | { type: 'cut'; geometry: BilletGeometrySummary; source: Uint8Array }
-  | { type: 'strike'; strain: Float32Array; energyJ: number; geometry: BilletGeometrySummary };
+  | { type: 'strike'; strain: Float32Array; energyJ: number; geometry: BilletGeometrySummary }
+  /** Replace the bar and hearth with saved state. Starts a new generation, like `reset`. */
+  | { type: 'restore'; state: SimRestore };
+
+/** Everything the worker needs to resume a saved session. Per-station arrays have length BILLET.stations. */
+export interface SimRestore {
+  geometry: BilletGeometrySummary;
+  carbonPct: number;
+  bar: {
+    surfaceK: Float32Array;
+    coreK: Float32Array;
+    scale01: Float32Array;
+    workHardening: Float32Array;
+    crack: Float32Array;
+    burn: Float32Array;
+  };
+  hearth: { lit: boolean; fire01: number; bedK: number };
+}
 
 /** What the worker accepts: a SimCommand, or a clock control that the SimCore never sees. */
 export type WorkerMessage = SimCommand | { type: 'pause'; paused: boolean };
@@ -30,6 +48,11 @@ export interface SimSnapshot {
   tick: number;
   /** Resets and cuts applied so far. Old snapshots can have different station indices. */
   generation: number;
+  /**
+   * SimCommands handled so far (clock controls are not counted). The client compares it with the number it has
+   * sent, so a save never pairs a struck shape with heat from before the blow.
+   */
+  handled: number;
   surfaceK: Float32Array;
   coreK: Float32Array;
   /** Mill scale cover, 0..1. */
@@ -41,6 +64,8 @@ export interface SimSnapshot {
   burn: Float32Array;
   /** Coal bed temperature. */
   bedK: number;
+  /** The kindling has been lit (the fire may still be building or dying). */
+  lit: boolean;
   /** Fire presence, 0 = cold ash, 1 = established fire. */
   fire01: number;
   /** Boiling intensity while quenching, 0..1. */

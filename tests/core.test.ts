@@ -70,4 +70,38 @@ describe('sim client', () => {
     arrive(2, 12);
     expect(sim.latest()?.tick).toBe(12);
   });
+
+  // Regression (M0 review): a save taken right after a blow paired the struck shape with a snapshot the worker
+  // posted before it had seen that blow.
+  it('settles only once the worker has handled every command sent', () => {
+    let worker: { onmessage: (event: { data: SimSnapshot }) => void };
+    vi.stubGlobal(
+      'Worker',
+      class {
+        onmessage = () => {};
+        onerror = null;
+        constructor() {
+          worker = this as unknown as typeof worker;
+        }
+        postMessage() {}
+      },
+    );
+    const sim = createSimClient();
+    const arrive = (tick: number, handled: number) => worker.onmessage({ data: { generation: 1, tick, handled } as SimSnapshot });
+    sim.send({ type: 'reset', geometry: {} as never, carbonPct: 0.2 });
+    arrive(1, 1);
+    expect(sim.settled()?.tick).toBe(1);
+
+    sim.send({ type: 'strike', strain: new Float32Array(), energyJ: 60, geometry: {} as never });
+    expect(sim.latest()?.tick).toBe(1);
+    expect(sim.settled()).toBeNull();
+    arrive(2, 1); // posted before the worker read the blow
+    expect(sim.latest()?.tick).toBe(2);
+    expect(sim.settled()).toBeNull();
+    arrive(3, 2);
+    expect(sim.settled()?.tick).toBe(3);
+
+    sim.setPaused(true); // clock controls are not commands
+    expect(sim.settled()?.tick).toBe(3);
+  });
 });

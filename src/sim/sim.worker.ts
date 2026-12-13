@@ -39,7 +39,7 @@ scope.onmessage = (event) => {
   if (message.type === 'pause') paused = message.paused;
   else core.handle(message);
   // No ticks run while paused, so publish what the command changed (e.g. a fresh bar).
-  if (paused || message.type === 'cut') post();
+  if (paused || message.type === 'cut' || message.type === 'restore') post();
 };
 
 function pump(): void {

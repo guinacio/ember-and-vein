@@ -25,7 +25,7 @@ import { quenchRipples } from './water';
 import { createEffects } from './effects';
 import { buildCoalBed, buildHearthMasonry, buildHood, createFireLights } from './hearth';
 import { boxUV, StaticBatch, trs } from './kit';
-import { ANVIL, BAR_POSES, BELLOWS, HEARTH, RACK, ROOM, SPAWN, TUB } from './layout';
+import { ANVIL, ANVIL_GEOMETRY, BAR_POSES, BELLOWS, HEARTH, RACK, ROOM, SPAWN, TUB } from './layout';
 import { createDuskLights, createEnvironment, SUN_DIR } from './lighting';
 import { createMaterials, TILES, type SmithyMaterials } from './materials';
 import { addBlob, buildAnvil, buildDressing, buildRack, buildTub, createBlobMaterial, hammerParts, tongsParts, type ToolParts } from './props';
@@ -196,6 +196,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
     spawn: { x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw },
     billetAnchors,
     anvilCamera,
+    anvil: ANVIL_GEOMETRY,
     hammer,
     tongs,
     patternTrim: createPatternTrim(mats.oak),

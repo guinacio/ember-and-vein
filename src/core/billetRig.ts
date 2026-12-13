@@ -1,13 +1,13 @@
-/** The bar in the world: its shape, its mesh, the tongs, and where they sit. */
+/** The bar in the world: its mesh, the tongs, and where they sit. The shape itself lives in the workpiece store. */
 import * as THREE from 'three';
 import { BILLET, IMMERSION_FROM, STOCK, TEMP_K } from '../contracts/constants';
-import type { BilletMaterialState, BilletShape, StrikeInput, StrikeResult } from '../contracts/billet';
 import type { SimSnapshot } from '../contracts/sim';
 import type { SmithyWorld } from '../contracts/world';
-import type { BilletLocation } from '../game/session';
+import type { PieceLocation } from '../contracts/workpiece';
 import { forge } from '../forge';
 import { sectionCentre, sectionScale } from '../forge/shape';
 import { createBilletView } from '../render';
+import type { WorkpieceStore } from './workpiece';
 
 /** Camera-space pose of a bar carried in the left hand. */
 const HELD_POSITION = new THREE.Vector3(-0.24, -0.25, -0.46);
@@ -16,10 +16,10 @@ const HELD_ROTATION = new THREE.Quaternion().setFromUnitVectors(
   new THREE.Vector3(0.5, 0.14, -0.855).normalize(),
 );
 
-export function createBilletRig(world: SmithyWorld) {
+export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
   const buffers = forge.createMeshBuffers();
-  let shape: BilletShape = forge.createStock(STOCK);
-  forge.writeMesh(shape, buffers);
+  const shapeOf = () => store.piece().shape;
+  forge.writeMesh(shapeOf(), buffers);
 
   const view = createBilletView(buffers);
   const root = new THREE.Group();
@@ -35,12 +35,23 @@ export function createBilletRig(world: SmithyWorld) {
   let onAnvil = false;
   const inspectTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), .14);
   const changed = () => {
-    forge.writeMesh(shape, buffers);
+    forge.writeMesh(shapeOf(), buffers);
     view.markGeometryChanged();
   };
+  store.subscribe((change) => {
+    if (change === 'shape') changed();
+    if (change !== 'replaced') return;
+    world.patternTrim.visible = false;
+    spill.intensity = 0;
+    world.reflectBar(0, 0, 0);
+    changed();
+    // The old bar's glow must not carry over while the worker catches up.
+    const none = new Float32Array(BILLET.stations);
+    view.setHeat(new Float32Array(BILLET.stations).fill(TEMP_K.ambient), none, none);
+  });
 
-  /** Extent of one station along the rolled "up" axis: y = v cos(roll) - u sin(roll). */
   const extent = (station: number, rollRad: number, scale = 1) => {
+    const shape = shapeOf();
     const u = sectionCentre(shape, station, 0, scale);
     const v = sectionCentre(shape, station, 1, scale);
     const cos = Math.cos(rollRad);
@@ -57,6 +68,7 @@ export function createBilletRig(world: SmithyWorld) {
   };
 
   const stationAt = (atM: number) => {
+    const shape = shapeOf();
     let end = 0;
     for (let i = 0; i < BILLET.stations; i++) {
       end += shape.ds[i]!;
@@ -70,41 +82,17 @@ export function createBilletRig(world: SmithyWorld) {
     extent,
     mesh: view.mesh,
     previewCut: view.previewCut,
-    replaceShape(next: BilletShape) {
-      shape = next;
-      changed();
-    },
-    shape: () => shape,
-    summary: () => forge.summarize(shape),
-    lengthM: () => forge.lengthM(shape),
-    volumeM3: () => forge.volumeM3(shape),
-
-    reset() {
-      world.patternTrim.visible = false;
-      spill.intensity = 0;
-      world.reflectBar(0, 0, 0);
-      shape = forge.createStock(STOCK);
-      changed();
-      // The old bar's glow must not carry over while the worker catches up.
-      const none = new Float32Array(BILLET.stations);
-      view.setHeat(new Float32Array(BILLET.stations).fill(TEMP_K.ambient), none, none);
-    },
-
-    strike(state: BilletMaterialState, input: StrikeInput): StrikeResult {
-      const result = forge.applyStrike(shape, state, input, STOCK.carbonPct);
-      changed();
-      return result;
-    },
-
     /** World point on top of the bar, for the hammer to land on. Assumes it is on the anvil. */
     surfacePoint(atM: number, rollRad: number, target: THREE.Vector3): THREE.Vector3 {
+      const shape = shapeOf();
       root.updateMatrixWorld();
       const { max, lateral } = extent(stationAt(atM), rollRad, sectionScale(shape, forge.lengthM(shape) - atM));
       return root.localToWorld(target.set(atM, max, lateral));
     },
 
-    place(location: BilletLocation, camera: THREE.PerspectiveCamera, rollRad: number,
+    place(location: PieceLocation, camera: THREE.PerspectiveCamera, rollRad: number,
       completed = false, inspectRoll: number | null = null, grip = true) {
+      const shape = shapeOf();
       if (onAnvil && location !== 'anvil') world.reflectBar(0, 0, 0);
       onAnvil = location === 'anvil';
       const display = completed && (location === 'held' || location === 'rack' || onAnvil);
@@ -149,6 +137,7 @@ export function createBilletRig(world: SmithyWorld) {
     },
 
     showHeat(snapshot: SimSnapshot) {
+      const shape = shapeOf();
       let x = 0, flux = 0, moment = 0, secondMoment = 0, temperature = 0;
       for (let i = 0; i < BILLET.stations; i++) {
         const ds = shape.ds[i]!;
