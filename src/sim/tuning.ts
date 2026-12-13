@@ -57,9 +57,9 @@ export const HEARTH = {
   capacityJPerK: 6500,
   /** Fire takes this long to go from kindling to established (s). */
   fireGrowS: 3.5,
-  /** Bed relaxation: it rises faster than it falls. */
+  /** Bed relaxation: it rises faster than it falls. A banked bed keeps its heat between heats (docs/15 F5). */
   riseTauS: 6,
-  fallTauS: 25,
+  fallTauS: 120,
   /** Bed target with no air: smouldering embers. */
   embersK: 950,
   /** Bed target at flow = peakFlow (hard pumping, past the burn point of mild steel). */
@@ -87,8 +87,11 @@ export const HEARTH = {
 
 export const ANVIL = {
   faceK: 293,
-  /** Contact conductance across the underside (doc 07 §4.1). */
-  hContact: 1400,
+  /**
+   * Contact conductance across the underside (doc 07 §4.1). Halved from 1400 (docs/15 F4): the anvil was 78 % of the
+   * heat a held bar lost, which left 14 s above cherry for fresh stock and 5 s for a 4 mm tip. The plate keeps 1400.
+   */
+  hContact: 700,
   /** Fraction of the side surface resting on the face; the rest sees air. */
   contactFraction: 0.25,
 } as const;

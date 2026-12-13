@@ -35,7 +35,12 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 | Left mouse at the bellows or with the bar in the hearth | Press and release to pump |
 | Hold Shift while looking at the bar in the hearth | Zoom in to watch the metal heat up |
 | Wheel with the bar in the hearth | Push it deeper or draw it back, a centimetre a notch |
-| Backspace twice within 3 s | Discard the current piece and put fresh stock on the rack |
+| Backspace twice within 3 s | Discard the current piece and put fresh stock of the same steel on the rack |
+| Q at the rack, before the piece there is worked | Swap it for the other steel: mild or high-carbon |
+| E at the magnet with the bar in hand | Touch the magnet to the steel. It stops pulling once the steel turns non-magnetic, around 770 °C, the sign that it is ready to quench |
+| E at the oil pot / temper plate | Quench the piece in oil / lay it on the plate to temper |
+| Shift + E at the tub or the oil pot | Lay the piece in flat instead of tip-first |
+| E at the vise / grindstone | Clamp the piece in the vise / take it to the grindstone |
 | I | Inspect any piece in hand. Move the mouse to rotate and press I or E to return |
 | F2 | Cycle Balanced, High and Performance graphics |
 | F3 | Toggle simulation and rendering diagnostics |
@@ -62,6 +67,32 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 | C | Enter or cancel the cut preview |
 | E | Lift the bar and leave the anvil view |
 
+| Input | At the vise |
+| --- | --- |
+| Mouse left or right | Move the tool along the bar. It stays out of the jaws |
+| A / D | Loosen the jaws and slide the piece through them |
+| Q / X | Turn the piece a quarter turn / over in the jaws |
+| Wheel / Shift + wheel | Tilt the tool about the bar, 5° / 1° a notch. Tilted, the readout gives the width of the bevel under the tool and the thickness left at that edge |
+| 1 | Hacksaw |
+| 2 | File. Press again to switch between cross-filing and draw-filing |
+| 3 | Brace drill. Press again to change the bit (5 mm or 3 mm). The readout gives the hole's depth against the metal it has to go through |
+| 4 | Whetstones. Press again for coarse, fine and the strop. They take a hundredth of a millimetre a stroke at most: cut a bevel with the file or at the wheel first |
+| Hold left mouse, then release | One stroke: the tool cuts on the push and returns on release. Files, saw and drill skate on hardened steel |
+| Shift + left mouse | Bear down for more bite |
+| E | Loosen the vise and take the piece |
+
+| Input | At the grindstone |
+| --- | --- |
+| Space, pressed and released in a rhythm | Tread the pedal. The wheel runs down by itself and under load |
+| Hold left mouse / Shift + left mouse | Press the piece to the wheel / bear down |
+| Mouse left or right | Move the piece across the wheel. The strip is drawn as you see the bar, tip on the left, and its marker follows the mouse; the readout says where the wheel touches |
+| Wheel | Tilt the piece against the wheel. Tilted, the readout gives the bevel's width and the thickness left at the edge |
+| Q / X | Turn the piece a quarter turn / over in the hands |
+| T | Fill the trough. A wet wheel carries away most of the heat; dry grinding can draw a hardened blade's temper |
+| E | Take the piece away from the wheel |
+
+Settings are on the title (pause) screen: **Heating pace** (Workshop, the default, heats the coals 3.5× faster; Realistic uses true forge times) and **Real damage** (off by default; burnt steel crumbles and cracks grow in the quench).
+
 ### Editing the shape
 
 Press `C` at the anvil while the hammer is idle. The red overlay shows material that would come off. The small end view shows the retained cross-section in grey. The number keys temporarily select an edit instead of a power limit.
@@ -84,9 +115,31 @@ The coloured strip is a side view of the bar. Its outline follows the displaced 
 
 **Optional guides** draw two brass lines around the original axis. Press `P` to cycle through the outlines and back to Freehand. A guide never changes a hit, moves your aim or removes material. The same inputs under the same conditions give you the same metal with any guide.
 
-**Fit** compares local width and thickness with the reference. “Matched here” means both spans closely follow the guide at your cursor. “Outside pattern” marks the unscored end. The percentage has no effect on completion and says nothing about the quality of your work.
+**Fit** compares local width and thickness with the reference. With a guide active the percentage has one decimal and, in brackets, how far the last blow moved it. “Matched here” means both spans are within 3 % of the guide (never less than half a millimetre) at your cursor; “Outside pattern” marks the unscored end. The percentage has no effect on completion and says nothing about the quality of your work.
+
+**The guide band** is a row of colour under the strip, one block per part of the bar, and a line of advice sits under it for the part at your aim. Green is on the guide. Orange is too thick, blue too wide, violet both. Red is too thin or too narrow: the work has gone past the guide, and a blow can give some of it back only by costing the other dimension. Hatched grey is the part a hammer cannot draw that fine (a bar keeps its volume and a part can only be drawn out to 25 mm of length, so its area cannot fall below a quarter of the stock's, and no side below 3 mm): hammer it as far as it goes, then cut or grind the rest at the bench. Fit counts only what a hammer can reach, so a bar worked to the reachable section reads 100 %. The advice yields to the heat: in the cooling band or below it the line tells you to strike now or reheat, and nothing else.
+
+### Drawing a taper
+
+A blow squeezes the side you strike and sends half of that squeeze into the other side and half into length; the cross-peen sends four fifths into length. That is why a flat bar struck only on its flat face grows into a spatula. The advice line follows this method:
+
+1. Work from the tip back, so each blow draws metal along toward a part you have not worked yet.
+2. Strike, `Q`, strike: a few blows on the flat, a quarter turn, then blows on the edge. The flat blows thin the bar and widen it; the edge blows bring the width back and thicken it a little. Alternating draws a taper without spreading it.
+3. Knock the width back on the edge when it spreads. A part that is too wide is struck on the edge; a part that is too thick is struck flat.
+4. Press `R` for the cross-peen to draw faster while the part is far from the guide, then switch back to the flat face to dress it.
+5. Stop at “leave it”: past the guide, nothing a blow does takes the metal back without taking something else.
 
 **Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when cooled in the tub. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece and resets its settings. There is no undo: the save holds only the current piece, so a discarded piece is gone.
+
+### Hardening and tempering
+
+Work in the order a smith would, because hardened steel refuses the soft-steel tools:
+
+1. **Shape it, then saw, file and drill while it is soft.** The saw, the files and the drill skate on hardened steel.
+2. **Harden.** Heat the working end until the magnet lets go at its tip (it reads the outer 3 cm; if only the tip lets go and further up still snaps, heat the rest), then quench: water hardest, oil gentler and less likely to crack. Only high-carbon steel gets truly hard; mild steel barely changes.
+3. **Brighten a strip.** Temper colours show only on bright metal, never through scale or forge black. Stone or grind a strip bright before tempering.
+4. **Temper** on the plate and watch the strip (the prompt names the colour and the plate's heat; a scaled-over bar shows none, so stone or grind a strip bright first): straw for a hard edge, purple to blue for a tougher one. Lift the piece off when the colour you want reaches the edge.
+5. **Grind and stone the edge.** Rough the bevels on the grindstone, wet so the edge stays cool; dry grinding heats it and can draw the temper. The stones and the strop are for the last fraction of a millimetre, not for cutting a bevel.
 
 ## Design direction
 
@@ -108,7 +161,7 @@ Press `F2` during play to cycle quality. Balanced starts with a 1600 × 900 pixe
 
 A 20 Hz worker tracks surface and core heat, conduction between sections, cooling, scale, work hardening and damage. The bar has 48 sections with 16 outline points each. Blows redistribute metal while conserving section volume. Each section can move away from the original axis, so compressing one face leaves the lower face at its previous height.
 
-The model uses accelerated heating and simplified support. The bar moves, tilts and rolls freely and rests on whatever part of the anvil is under it; the cross-section view shows the support, the contact patch and the hammer's footprint. A blow moves metal where the bar rests on the anvil, and also where a dented section hovers up to a centimetre over a hollow with the bar resting within about 4 cm of the blow, since a hot bar is driven down there. Elsewhere it knocks the bar down or springs it without shaping it, because local impacts and bending over a gap come later. Cuts work from the tang end: tap `G` to take it if you hold the tip. Quenching cools the work and produces steam. Phase transformations, quench hardening and tempering are outside the current build.
+The model uses accelerated heating and simplified support. The bar moves, tilts and rolls freely and rests on whatever part of the anvil is under it; the cross-section view shows the support, the contact patch and the hammer's footprint. A blow moves metal where the bar rests on the anvil, and also where a dented section hovers up to a centimetre over a hollow with the bar resting within about 4 cm of the blow, since a hot bar is driven down there. Elsewhere it knocks the bar down or springs it without shaping it, because local impacts and bending over a gap come later. Cuts work from the tang end: tap `G` to take it if you hold the tip. Quenching cools the work with steam in water and flame in oil. The worker also tracks the steel's structure: heating past the transformation turns it to austenite, a fast enough quench turns that to hard martensite, and tempering draws the hardness back over time (docs/13).
 
 **Next milestone** — [Continuous handling and anvil contact](./docs/08_freehand_forging_plan.md). Free handling and the contact display are in ([M1 plan](./docs/12_m1_handling_plan.md)). Later steps cover localized impacts, contact-dependent cooling and bending over an unsupported span.
 

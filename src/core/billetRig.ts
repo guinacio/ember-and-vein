@@ -96,6 +96,8 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
   const axis = new THREE.Vector3();
   /** How far the bar was raised above the solver's rest so a finished piece sits on its wooden grip (m). */
   let anvilLift = 0;
+  /** The mesh is drawn turned end for end (the tongs hold the tip): set by `place`, cleared by `mount`. */
+  let flipped = false;
   const inspectTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), .14);
   const changed = () => {
     forge.writeMesh(shapeOf(), buffers);
@@ -157,7 +159,7 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
   };
 
   /** Metres along `root`'s x of a point `atM` from the tang. */
-  const alongRoot = (atM: number) => roll.position.x + fromHeld(store.piece().grip, forge.lengthM(shapeOf()), atM);
+  const alongRoot = (atM: number) => roll.position.x + (flipped ? forge.lengthM(shapeOf()) - atM : atM);
 
   return {
     stationAt,
@@ -193,6 +195,7 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       roll.position.set(keepTongs && inspectRoll === null ? -piece.grip.fromEndM : 0, 0, 0);
       bar.position.set(tip ? length : 0, 0, 0);
       bar.rotation.set(0, tip ? Math.PI : 0, 0);
+      flipped = tip;
       root.scale.setScalar(1);
       if (location === 'held') {
         camera.updateMatrixWorld();
@@ -256,7 +259,14 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       onAnvil = false;
       world.patternTrim.visible = false;
       world.tongs.visible = false;
-      roll.rotation.x = rollRad;
+      anvilLift = 0;
+      // The station poses the tang end, whatever the tongs last held: undo the hand's bite offset and the end-for-end
+      // turn that `place` gives a bar held by the tip (M1).
+      roll.position.set(0, 0, 0);
+      roll.rotation.set(rollRad, 0, 0);
+      bar.position.set(0, 0, 0);
+      bar.rotation.set(0, 0, 0);
+      flipped = false;
       root.scale.setScalar(1);
       root.position.copy(position);
       root.quaternion.copy(quaternion);

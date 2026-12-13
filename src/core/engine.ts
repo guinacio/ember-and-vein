@@ -92,6 +92,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
   let lastMs: number | null = null;
   let sentAirflow = 0;
   let sentPlacement = '';
+  /** Playtest F6: where the bar touches the anvil (fractions from the tang), null when nowhere; undefined off the anvil. */
+  let anvilSpan: { from01: number; to01: number } | null | undefined;
   let quality: GraphicsQuality = 'Balanced';
   let showDebug = false;
   let fps = 60;
@@ -172,6 +174,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
   const { state, debugText } = createReadouts({
     store, sim, stations, hands, billet, player, camera, renderer: pipeline.renderer,
     lit: () => effects.lit(), target: () => target, station: () => effects.active().id, bellows: () => bellows, fps: () => fps, quality: () => quality,
+    anvilSpan: () => anvilSpan,
   });
 
   const frame = (nowMs: number) => {
@@ -197,9 +200,17 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       sim.send({ type: 'airflow', flow01: sentAirflow });
     }
     const piece = store.piece();
+
+    cameraRig.update(dtS, player, step.camera.anvilFocus, active && step.camera.watchHearth,
+      focusCameras[effects.active().id] ?? world.anvilCamera);
+    hands.settle(dtS);
+    target = effects.active().pose(frameNow());
+
+    // After `pose`, which rests the bar on the anvil: the anvil draws heat only from the span that touches (F6).
+    anvilSpan = store.location() === 'anvil' && effects.active().id === 'anvil' ? anvil.restSpan() : undefined;
     const placement = placementFor(
       store.location(), Math.round(step.walkSpeed * 2) / 2, piece.grip, forge.lengthM(piece.shape),
-      hands.state.hearthDrawM, store.plunge(),
+      hands.state.hearthDrawM, store.plunge(), anvilSpan,
     );
     const placementKey = JSON.stringify(placement);
     if (placementKey !== sentPlacement) {
@@ -207,14 +218,9 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       sim.send({ type: 'placement', placement });
     }
 
-    cameraRig.update(dtS, player, step.camera.anvilFocus, active && step.camera.watchHearth,
-      focusCameras[effects.active().id] ?? world.anvilCamera);
-    hands.settle(dtS);
-    target = effects.active().pose(frameNow());
-
     // The magnet swings to a held bar the reticle rests on, and clicks as it snaps on.
     const pull = active && store.location() === 'held' && target === 'magnet' && snapshot
-      ? freeEndPull(snapshot.magnetic01, piece.grip) : 0;
+      ? freeEndPull(snapshot.magnetic01, piece.shape.ds, piece.grip).tip01 : 0;
     if (pull >= 0.6 && magnetPull01 < 0.6) audio.magnet();
     magnetPull01 = pull;
     if (snapshot) {

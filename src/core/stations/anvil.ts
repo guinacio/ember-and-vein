@@ -13,16 +13,18 @@ import type { SmithyWorld } from '../../contracts/world';
 import type { Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { planCut, type CutPlan } from '../../forge/cut';
-import { fit, guideBounds, patterns, sectionStatus } from '../../forge/patterns';
+import { surfaceAtM } from '../../forge/strike';
+import { compareStation, fit, guideBounds, patterns } from '../../forge/patterns';
 import { sectionCentre, sectionScale } from '../../forge/shape';
 import type { BilletShape } from '../../contracts/billet';
 import {
   boundaryAt, newContact, newRolledSection, patchAcross, pointOnBar, rollStation, solveContact,
-  strikeSupport, supportKind, type StrikeSupport, surfaceAcross, surfaceUnder, type RolledSection,
+  strikeSupport, supportKind, type StrikeSupport, surfaceAcross, surfaceUnder, touchSpan, type RolledSection,
 } from '../../game/contact';
 import { fromHeld } from '../../game/grip';
 import { FACE_HALF_WIDTH_M, newHammer, swingAngle } from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
+import { adviceFor, fitText, markIndex, markOf, stationStatus, type HeatTier } from '../../game/guidance';
 import { promptFor } from '../../game/session';
 import {
   holdsRoll, materialRoll, newAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
@@ -61,6 +63,25 @@ const SURFACE_NAME: Record<string, string> = {
   face: 'face', nearEdge: 'near edge', farEdge: 'far edge', step: 'step', horn: 'horn',
 };
 
+/** Advice only: the steel is still workable down to TEMP_K.plasticFloor, but it is about to stop being so. */
+export const COOLING_BAND_K = 925;
+
+/**
+ * The anvil label for steel at `tempK` under the aim point. Below the plastic floor it is exactly "Too cold"
+ * (the e2e reads it); in the band above it the guide status stays and "Cooling, strike now" leads it.
+ */
+export function workability(tempK: number, guideStatus: string | null): string {
+  if (tempK < TEMP_K.plasticFloor) return 'Too cold';
+  const status = guideStatus ?? 'Workable';
+  if (tempK >= COOLING_BAND_K) return status;
+  return guideStatus && guideStatus !== 'Workable' ? `Cooling, strike now   ·   ${status}` : 'Cooling, strike now';
+}
+
+/** The tier of heat the advice line yields to: the same two thresholds `workability` reads. */
+export function heatTier(tempK: number): HeatTier {
+  return tempK < TEMP_K.plasticFloor ? 'cold' : tempK < COOLING_BAND_K ? 'cooling' : 'ok';
+}
+
 /** Words for the cross-section caption. */
 export function supportLabel(kind: string, clearanceM: number, support: StrikeSupport): string {
   if (support === 'none') return 'Nothing under the bar';
@@ -71,7 +92,10 @@ export function supportLabel(kind: string, clearanceM: number, support: StrikeSu
   if (support === 'touching') return `On the ${name}`;
   const mm = Math.round(clearanceM * 1000);
   if (support === 'bridged') return `Bridging ${mm} mm over the ${name}`;
-  if (support === 'overhung') return `Hanging ${mm} mm over the ${name}`;
+  if (support === 'overhung' || support === 'hung') return `Hanging ${mm} mm over the ${name}`;
+  // S1: the blow bends these down onto the anvil before it forges them, so the caption must not say "lifted",
+  // which is the word for a blow that moves nothing.
+  if (support === 'proud' || support === 'spanning') return `${mm} mm above the ${name}: a blow sets it down`;
   return `Lifted ${mm} mm off the ${name}`;
 }
 
@@ -82,7 +106,11 @@ function fromHeldMid(piece: Readonly<Workpiece>, n: number): number {
   return fromHeld(piece.grip, forge.lengthM(piece.shape), s + piece.shape.ds[n]! / 2);
 }
 
-export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): StationController & { probe(): BarProbe | null } {
+export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): StationController & {
+  probe(): BarProbe | null;
+  /** Playtest F6: the span of the bar touching the anvil as `pose` last rested it (fractions from the tang), or null. */
+  restSpan(): { from01: number; to01: number } | null;
+} {
   // `reset(piece)` runs before the first frame and sizes the hammer's aim to the bar.
   let state: Omit<AnvilState, 'hands'> = newAnvil(newHammer(0), hands.state);
   let plan: CutPlan | null = null;
@@ -91,6 +119,9 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
   let drawn: AnvilReadout | null = null;
   let solvedFor: Readonly<Workpiece> | null = null;
   const rolled: RolledSection = newRolledSection();
+  /** The fit last shown (percent, one decimal) and how it moved the last time it changed; null before the first look. */
+  let fitSeen: { pattern: string; value: number } | null = null;
+  let fitChange: number | null = null;
   const point = new THREE.Vector3();
   const origin = new THREE.Vector3(...world.anvil.origin);
   /** The rule sees the shared roll as part of its state; it goes back to the hand afterwards. */
@@ -208,15 +239,25 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const cut = plan;
     const length = forge.lengthM(shape);
     const i = billet.stationAt(hammer.aimM);
-    const temp = snapshot.surfaceK[i]!;
+    // The temperature a blow here would meet (same interpolation as `applyStrike`), not the nearest station's.
+    const temp = surfaceAtM(shape, snapshot.surfaceK, hammer.aimM);
     const energy = (fraction: number) => Math.round(STRIKE_ENERGY_J.light +
       fraction * (STRIKE_ENERGY_J.heavy - STRIKE_ENERGY_J.light));
     const limit = energy(hammer.limit01);
     const current = hammer.phase === 'ready' ? Math.round(lastHit) : energy(hammer.charge01);
-    const match = pattern && Math.floor(100 * fit(shape, pattern));
-    const mode = pattern ? `${pattern} · ${match}% fit   /   Outline only` : 'Freehand';
-    const local = temp < TEMP_K.plasticFloor ? 'Too cold'
-      : pattern ? sectionStatus(shape, pattern, i) : 'Workable';
+    // Floored to a tenth, so a station short of the guide never reads as 100.0.
+    const percent = (f: number) => Math.floor(1000 * f) / 10;
+    const match = pattern ? percent(fit(shape, pattern)) : null;
+    if (pattern && match !== null) {
+      if (fitSeen?.pattern !== pattern) fitChange = null;
+      else if (match !== fitSeen.value) fitChange = match - fitSeen.value;
+      fitSeen = { pattern, value: match };
+    } else fitSeen = fitChange = null;
+    const mode = pattern && match !== null ? `${pattern} · ${fitText(match, fitChange)}   /   Outline only` : 'Freehand';
+    // Per station: how it stands against the guide (F1). `none` for the handle and without a guide.
+    const compares = pattern ? Array.from(shape.ds, (_, j) => compareStation(shape, pattern, j)) : [];
+    const marks = compares.map((c) => markOf(c));
+    const local = workability(temp, pattern ? stationStatus(marks[i] ?? 'none') : null);
     const status = !finished ? local : local === 'Too cold' ? 'Finished' : `Finished   ·   ${local}`;
     const edges = [0];
     const top: number[] = [];
@@ -240,9 +281,20 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const sample = cut && !trim ? shape.ds.length - 1 : i;
     const scale = sectionScale(shape, cut && !trim ? 0 : length - hammer.aimM);
     const forecast = cut && !cut.blocked && pattern
-      ? `   ·   fit ${match}% → ${Math.floor(100 * fit(cut.shape, pattern))}%` : '';
+      ? `   ·   fit ${match!.toFixed(1)}% → ${percent(fit(cut.shape, pattern)).toFixed(1)}%` : '';
     const cutStats = cut && (cut.blocked ??
       `${trim ? (cut.start*100).toFixed(1)+' cm left' : Math.round(cut.depth*100)+'% depth'}   ·   ${(cut.removed*1e6).toFixed(2)} cm³ removed${forecast}`);
+    // F1/F2: the line for the station at the aim; the handle, a cut preview and a finished piece have none.
+    const here = compares[i];
+    const advice = pattern && here && !cut && !finished
+      ? adviceFor({
+        numbers: here,
+        struck: Math.abs(cos) >= Math.abs(sin) ? 'thickness' : 'width',
+        hammer: hammer.kind,
+        heat: heatTier(temp),
+        tipwardWork: marks.slice(i + 1).some((m) => m === 'thick' || m === 'wide' || m === 'thickWide'),
+      }) ?? undefined
+      : undefined;
     const tip = piece.grip.end === 'tip';
     const order = piece.grip.end === 'tang' ? (n: number) => n : (n: number) => shape.ds.length - 1 - n;
     return {
@@ -262,6 +314,8 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       contact: Array.from(contact.contact01),
       support: cut ? undefined : sectionSupport(piece, i),
       sight: state.sighting && !cut ? Array.from({ length: shape.ds.length }, (_, n) => outline(shape, tip, order(n))) : undefined,
+      guideMarks: pattern ? marks.map(markIndex) : undefined,
+      advice,
     };
   };
 
@@ -356,6 +410,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       keep(newAnvil(newHammer(forge.lengthM(piece.shape)), hands.state));
       plan = null;
       solvedFor = null;
+      fitSeen = fitChange = null;
     },
     debugState: () => ({
       aimM: state.hammer.aimM,
@@ -377,6 +432,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       contact: solvedFor ? debugContact(solvedFor) : null,
       sighting: state.sighting,
     }),
+    restSpan: () => (solvedFor ? touchSpan(solvedFor.shape, contact) : null),
     probe(): BarProbe | null {
       if (!solvedFor) return null;
       const piece = solvedFor;

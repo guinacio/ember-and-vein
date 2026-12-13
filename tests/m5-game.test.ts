@@ -122,14 +122,67 @@ describe('oil pot, temper plate and magnet', () => {
     expect(magnetRemark(1)).toMatch(/snaps/);
     expect(magnetRemark(0.3)).toMatch(/weak/);
     expect(magnetRemark(0)).toMatch(/slack/);
+    expect(magnetRemark(0, 1)).toBe('The tip lets go; further up the magnet still snaps. Heat the rest.');
+    expect(magnetRemark(0, 0.3)).toMatch(/slack/);
+    expect(magnetRemark(1, 0)).toMatch(/snaps/);
+    expect(roam({ use: true }, { target: 'magnet', magnetPull01: 0, magnetBodyPull01: 1 }).effects)
+      .toEqual([{ type: 'remark', text: magnetRemark(0, 1) }]);
     expect(roam({ use: true }, { target: 'magnet', location: 'tub' }).effects).toEqual([]);
   });
 
   it('the magnet reads the free end of the piece, whichever end is held', () => {
     const magnetic = new Float32Array(N).fill(1);
     magnetic.fill(0, Math.floor(N * 0.7)); // the tip third is austenite
-    expect(freeEndPull(magnetic, TANG_GRIP)).toBe(0);
-    expect(freeEndPull(magnetic, { end: 'tip', fromEndM: 0 })).toBe(1);
+    const ds = forge.createStock(STOCK).ds;
+    expect(freeEndPull(magnetic, ds, TANG_GRIP)).toEqual({ tip01: 0, body01: 0 });
+    expect(freeEndPull(magnetic, ds, { end: 'tip', fromEndM: 0 })).toEqual({ tip01: 1, body01: 1 });
+  });
+
+  /** A bar `lengthM` long whose outer `hotM` at the tip is hot (non-magnetic); the rest pulls. */
+  const hotTip = (lengthM: number, hotM: number) => {
+    const ds = new Float32Array(N).fill(lengthM / N);
+    const magnetic = new Float32Array(N).fill(1);
+    magnetic.fill(0, N - Math.round(hotM / (lengthM / N)));
+    return freeEndPull(magnetic, ds, TANG_GRIP);
+  };
+
+  it('a short hot tip on a long bar reads slack at the tip while the body still pulls (docs/15 R5)', () => {
+    const long = hotTip(0.5, 0.05); // 5 cm of a 50 cm bar: the old 30 % mean read 0.67 and said "snaps"
+    expect(long.tip01).toBeLessThan(0.15);
+    expect(long.body01).toBeGreaterThanOrEqual(0.6);
+    expect(magnetRemark(long.tip01, long.body01)).toMatch(/tip lets go/);
+    const short = hotTip(0.3, 0.03); // 3 cm of a 30 cm bar
+    expect(short.tip01).toBeLessThan(0.15);
+    expect(magnetRemark(short.tip01, short.body01)).toMatch(/tip lets go/);
+  });
+
+  it('the tip reading spans 3 cm by length and at least three stations', () => {
+    const ds = new Float32Array(N).fill(0.5 / N); // about 1 cm a station
+    const magnetic = new Float32Array(N).fill(1);
+    magnetic.fill(0, N - 3); // the outer three stations are slack
+    expect(freeEndPull(magnetic, ds, TANG_GRIP).tip01).toBe(0);
+    magnetic.fill(1);
+    magnetic[N - 4] = 0; // the fourth from the tip lies outside 3 stations of 1 cm
+    expect(freeEndPull(magnetic, ds, TANG_GRIP).tip01).toBe(1);
+    const fine = new Float32Array(N).fill(0.1 / N); // 2 mm stations: 3 cm is 15 of them
+    const m2 = new Float32Array(N).fill(1);
+    m2[N - 10] = 0;
+    expect(freeEndPull(m2, fine, TANG_GRIP).tip01).toBeCloseTo(14 / 15, 5);
+  });
+
+  it('a fully magnetic bar snaps, at the tip and in the body', () => {
+    const r = hotTip(0.3, 0);
+    expect(r).toEqual({ tip01: 1, body01: 1 });
+    expect(magnetRemark(r.tip01, r.body01)).toMatch(/snaps/);
+  });
+
+  it('a magnetic tip snaps even with a hot body behind it (the body-lag line is for the opposite case)', () => {
+    const ds = new Float32Array(N).fill(0.3 / N);
+    const magnetic = new Float32Array(N).fill(0);
+    magnetic.fill(1, N - 5); // 3 cm of 6.25 mm stations
+    const r = freeEndPull(magnetic, ds, TANG_GRIP);
+    expect(r.tip01).toBe(1);
+    expect(magnetRemark(r.tip01, r.body01)).toMatch(/snaps/);
   });
 
   it('a worked piece quenched cold in the oil counts as finished, as in the tub', () => {

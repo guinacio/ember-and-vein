@@ -1,0 +1,144 @@
+/**
+ * Playtest F1 and F2: what a station still needs against the guide, in marks and words. Pure: it takes the plain
+ * numbers `forge/patterns.compareStation` measures (metres, current minus target) and the state of the hand, and
+ * returns an index into `GUIDE_MARKS` and a line of advice. The words promise only what the strike model does:
+ * a blow squeezes one axis and sends half of that strain into the other axis and into length (the peen four
+ * fifths into length), a quarter turn (Q) hands the next blow to the other axis, and a section that has gone
+ * thinner or narrower than the guide can be given some back only at the other dimension's cost.
+ */
+import { GUIDE_MARKS, type GuideMark } from '../contracts/presentation';
+
+/** The numbers for one station; mirrors `StationCompare` in the forge. */
+export interface GuideNumbers {
+  /** Metres, current minus target: positive is too thick. */
+  thicknessErrM: number;
+  /** Metres, current minus target: positive is too wide. */
+  widthErrM: number;
+  /** The section a hammer is asked to reach here (the guide, or the nearest reachable section). */
+  targetThicknessM: number;
+  targetWidthM: number;
+  /** The guide is finer here than a hammer can draw. */
+  unreachable: boolean;
+}
+
+/**
+ * How near counts as "done": 3 % of the target dimension, and never less than half a millimetre. The floor is the
+ * blow's resolution: the lightest blow (15 J) at working heat moves a thin section by a few tenths of a millimetre,
+ * and a block of stations shares each blow, so a tolerance finer than that could not be reached by hammering
+ * (`tests/guidance.test.ts` measures it). The old test, 1 % of the log, asked 0.06 mm of a 6 mm blade.
+ */
+export const DONE = { relative: 0.03, floorM: 0.0005 } as const;
+
+export const toleranceM = (targetM: number): number => Math.max(DONE.relative * targetM, DONE.floorM);
+
+/** The mark for a station; `none` when it lies outside the guide (`numbers` is null). */
+export function markOf(numbers: GuideNumbers | null): GuideMark {
+  if (!numbers) return 'none';
+  const tT = numbers.targetThicknessM, tW = numbers.targetWidthM;
+  const tolT = toleranceM(tT), tolW = toleranceM(tW);
+  // A blow only ever shrinks a section (some of the metal goes into length), so a section already smaller than the
+  // smallest that reads done is over-worked for good. Otherwise a station over on one axis and under on the other is
+  // work still to do, not over-work: a flat blow thins and widens, an edge blow narrows and thickens. (Fresh stock
+  // under a blade guide is too thick and too narrow, and striking flat is exactly the job.)
+  if ((tT + numbers.thicknessErrM) * (tW + numbers.widthErrM) < (tT - tolT) * (tW - tolW)) return 'thin';
+  const thick = numbers.thicknessErrM > tolT, wide = numbers.widthErrM > tolW;
+  if (thick && wide) return 'thickWide';
+  if (thick) return 'thick';
+  if (wide) return 'wide';
+  if (numbers.thicknessErrM < -tolT || numbers.widthErrM < -tolW) return 'thin';
+  return numbers.unreachable ? 'cut' : 'done';
+}
+
+/** The index of a mark in `GUIDE_MARKS`, as `AnvilReadout.guideMarks` carries it. */
+export const markIndex = (mark: GuideMark): number => GUIDE_MARKS.indexOf(mark);
+
+/** The mark an `AnvilReadout.guideMarks` entry stands for; `none` for anything out of range. */
+export const markAt = (index: number): GuideMark => GUIDE_MARKS[index] ?? 'none';
+
+/** What the heat at the aim allows: a blow now, one that will soon not move the steel, or none. */
+export type HeatTier = 'ok' | 'cooling' | 'cold';
+
+/** Which dimension the next blow squeezes: the thickness (bar flat on the anvil) or the width (turned on edge). */
+export type StruckAxis = 'thickness' | 'width';
+
+export interface AdviceFacts {
+  numbers: GuideNumbers;
+  struck: StruckAxis;
+  hammer: 'face' | 'peen';
+  heat: HeatTier;
+  /** A station nearer the tip than the aim still needs hammering (F2: work from the tip back). */
+  tipwardWork: boolean;
+}
+
+/** Whole millimetres; never below 1, since the tolerance is half a millimetre at least and a smaller error reads done. */
+const mmOf = (m: number): string => `${Math.max(1, Math.round(Math.abs(m) * 1000))} mm`;
+
+/** Error above which the cross-peen's faster draw is worth a mention, and below which the face dresses (m). */
+const DRAW_FASTER_M = 0.004;
+const DRESS_M = 0.0015;
+
+/** Words for the heat; they take the advice line's place, since striking steel that will not move teaches nothing. */
+export const HEAT_ADVICE: Record<Exclude<HeatTier, 'ok'>, string> = {
+  cooling: 'Cooling: strike now, then reheat',
+  cold: 'Too cold to move here: reheat before striking',
+};
+
+/**
+ * The line for the station at the aim, or null when there is nothing to say (the handle, which lies outside the
+ * guide: `facts` is null). The heat comes first: in the cooling band or below it the line says that and nothing else.
+ */
+export function adviceFor(facts: AdviceFacts | null): string | null {
+  if (!facts) return null;
+  if (facts.heat !== 'ok') return HEAT_ADVICE[facts.heat];
+  const { numbers: n, struck, hammer } = facts;
+  const mark = markOf(n);
+  const flat = struck === 'thickness';
+  const rest = n.unreachable ? '; the rest is cut or ground at the bench' : '';
+
+  if (mark === 'cut') return 'Cut or grind this part at the bench: a hammer cannot draw it this fine';
+  if (mark === 'done') return 'On the guide here: leave it';
+  if (mark === 'thin') {
+    // Neither shortfall is lost for good, but a blow only trades one for the other: a flat blow widens a bar by
+    // thinning it, an edge blow thickens it by narrowing it. The words say that and no more.
+    const t = n.thicknessErrM < -toleranceM(n.targetThicknessM), w = n.widthErrM < -toleranceM(n.targetWidthM);
+    if (t && w) return `${mmOf(Math.max(-n.thicknessErrM, -n.widthErrM))} too thin and narrow here: no blow gives both back`;
+    return t ? `${mmOf(n.thicknessErrM)} too thin here: an edge blow thickens it, but only by narrowing it`
+      : `${mmOf(n.widthErrM)} too narrow here: a flat blow widens it, but only by thinning it`;
+  }
+
+  const worst = Math.max(n.thicknessErrM, n.widthErrM);
+  const tip = facts.tipwardWork ? '; start nearer the tip' : '';
+  // Short on the other axis, the blow's sideways spread is wanted: the face gives half of it, the peen a fifth.
+  const short = n.thicknessErrM < -toleranceM(n.targetThicknessM) || n.widthErrM < -toleranceM(n.targetWidthM);
+  const peen = hammer === 'face' && worst >= DRAW_FASTER_M && !short ? '; R, the cross-peen, draws faster'
+    : hammer === 'peen' && (worst <= DRESS_M || short) ? '; R, then dress it with the face' : '';
+  if (mark === 'thick') {
+    if (n.widthErrM < -toleranceM(n.targetWidthM)) {
+      const how = flat ? 'strike flat: it widens as it thins' : 'Q, then strike flat: it widens as it thins';
+      return `${mmOf(n.thicknessErrM)} too thick, ${mmOf(n.widthErrM)} too narrow here: ${how}${peen}${tip}${rest}`;
+    }
+    const how = flat ? 'strike flat, then Q and knock the width back on the edge' : 'Q, then strike flat';
+    return `${mmOf(n.thicknessErrM)} too thick here: ${how}${peen}${tip}${rest}`;
+  }
+  if (mark === 'wide') {
+    if (n.thicknessErrM < -toleranceM(n.targetThicknessM)) {
+      const how = flat ? 'Q, then strike the edge: it thickens as it narrows' : 'strike the edge: it thickens as it narrows';
+      return `${mmOf(n.widthErrM)} too wide, ${mmOf(n.thicknessErrM)} too thin here: ${how}${peen}${tip}${rest}`;
+    }
+    const how = flat ? 'Q, then strike the edge' : 'strike the edge';
+    return `${mmOf(n.widthErrM)} too wide here: ${how}${peen}${tip}${rest}`;
+  }
+  const both = flat ? 'strike flat, Q, strike the edge, in turn' : 'strike the edge, Q, strike flat, in turn';
+  return `${mmOf(n.thicknessErrM)} too thick, ${mmOf(n.widthErrM)} too wide here: ${both}${peen}${tip}${rest}`;
+}
+
+/** The status word a mark gives the heat line, so the mark and the label cannot drift apart. */
+export function stationStatus(mark: GuideMark): string {
+  return mark === 'none' ? 'Outside pattern' : mark === 'done' ? 'Matched here' : 'Workable';
+}
+
+/** The fit as the panel prints it: one decimal, and the change since the last blow when there is one. */
+export function fitText(percent: number, change: number | null): string {
+  const tail = change === null || Math.abs(change) < 0.05 ? '' : ` (${change > 0 ? '+' : '-'}${Math.abs(change).toFixed(1)})`;
+  return `${percent.toFixed(1)}% fit${tail}`;
+}

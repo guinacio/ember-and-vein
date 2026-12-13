@@ -341,14 +341,42 @@ describe('anvil rule: blows use the pose as shown', () => {
     s = run(s, { release: true }, f).state;
     return run(s, {}, { ...f, dtS: HAMMERING.downswingS });
   };
+  const hot = (k: number) => ({
+    surfaceK: new Float32Array(BILLET.stations).fill(k),
+    coreK: new Float32Array(BILLET.stations).fill(k),
+    workHardening: new Float32Array(BILLET.stations),
+  });
 
   it('a supported blow carries the exact shown roll, not a quarter turn', () => {
     const askew = { ...start(), hands: { ...rollBy(restingHands, .3), rollRad: .29 } };
     const out = blow(askew);
     expect(out.effects).toEqual([{
       type: 'strike', energy01: 1,
-      blow: { atM: askew.hammer.aimM, rollRad: .29, energyJ: STRIKE_ENERGY_J.heavy, hammer: 'face' },
+      blow: { atM: askew.hammer.aimM, rollRad: .29, energyJ: STRIKE_ENERGY_J.heavy, hammer: 'face', rest: expect.anything() },
     }]);
+  });
+
+  it('a blow that reaches the forge carries what the bar rests on, as copies of the contact (playtest S1, F7)', () => {
+    const tip: Grip = { end: 'tip', fromEndM: 0 };
+    for (const grip of [TANG_GRIP, tip]) {
+      // Aim where the bar lies on the face for either grip: 20 cm from the held end.
+      const aimed = { ...start(), hammer: { ...start().hammer, aimM: grip.end === 'tang' ? .2 : .1 } };
+      const out = blow(aimed, { grip });
+      const strike = out.effects[0]!;
+      if (strike.type !== 'strike') throw new Error('expected a strike');
+      const rest = strike.blow.rest!;
+      const contact = solveContact(stock, grip, ANVIL_HOME, 0, ANVIL_GEOMETRY);
+      expect(rest.held).toBe(grip.end);
+      expect(rest.clearanceM).toEqual(contact.clearanceM);
+      expect(rest.contact01).toEqual(contact.contact01);
+      expect(rest.support).toEqual(contact.support);
+      // The solver reuses its buffers: the forge must get arrays nothing else writes to.
+      const again = blow(aimed, { grip }).effects[0]!;
+      if (again.type !== 'strike') throw new Error('expected a strike');
+      expect(again.blow.rest!.clearanceM).not.toBe(rest.clearanceM);
+      expect(again.blow.rest!.contact01).not.toBe(rest.contact01);
+      expect(again.blow.rest!.support).not.toBe(rest.support);
+    }
   });
 
   it('with the tip grip the roll is mirrored into the section frame', () => {
@@ -357,12 +385,26 @@ describe('anvil rule: blows use the pose as shown', () => {
     expect(out.effects[0]).toMatchObject({ type: 'strike', blow: { rollRad: -.3 } });
   });
 
-  it('a blow where the bar is lifted moves no metal and says so', () => {
+  it('a blow where the tongs hold the bar off the anvil moves no metal, and now says to lower them (S1: the old words claimed a knock-down the code never did)', () => {
+    // Tong end raised: the bar touches at the tip only, and the aim is between the tongs and that rest.
     const lifted = { ...start(), pose: { ...ANVIL_HOME, tiltRad: .1 } };
     const out = blow(lifted);
     expect(out.effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: 0 }, energy01: 1 });
-    expect(out.effects[1]).toMatchObject({ type: 'remark', key: 'unsupported', text: expect.stringContaining('knocks it down') });
+    // No energy, so no lower die either: nothing for the forge to do.
+    expect(out.effects[0]).not.toHaveProperty('blow.rest');
+    expect(out.effects[1]).toMatchObject({ type: 'remark', key: 'unsupported', text: expect.stringMatching(/tongs hold the bar off.*lower them.*right mouse/i) });
+    expect(out.effects[1]).not.toMatchObject({ text: expect.stringContaining('knocks') });
     expect(out.state.lastHit).toBe(0);
+  });
+
+  it('a free end the tilt holds up moves no metal either, and says to raise the tongs or level (S1 keeps the tilt out of the bend)', () => {
+    // Tong end lowered: the bar rests by the step and the free end stands up off the face.
+    const tilted = { ...start(), pose: { ...ANVIL_HOME, tiltRad: -.06 } };
+    const contact = solveContact(stock, TANG_GRIP, tilted.pose, 0, ANVIL_GEOMETRY);
+    expect(strikeSupport(stock, TANG_GRIP, tilted.pose, contact, stationAt(stock, tilted.hammer.aimM))).toBe('tilted');
+    const out = blow(tilted);
+    expect(out.effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: 0 } });
+    expect(out.effects[1]).toMatchObject({ key: 'unsupported', text: expect.stringMatching(/tilt holds.*raise the tongs.*X to level/i) });
   });
 
   /** Stock with the section under the aim raised by `m`, as a dent on its underside leaves it when turned over. */
@@ -383,10 +425,20 @@ describe('anvil rule: blows use the pose as shown', () => {
     expect(out.effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: STRIKE_ENERGY_J.heavy } });
   });
 
-  it('a hollow deeper than a centimetre is not bridged', () => {
+  it('a hollow deeper than a centimetre is not bridged: the blow now bends the bar down into it (S1 set-down; M1 left it lifted and moved nothing)', () => {
     const shape = hollowUnderAim(BRIDGE_GAP_M + .002);
-    expect(strikeSupport(shape, TANG_GRIP, ANVIL_HOME, solveContact(shape, TANG_GRIP, ANVIL_HOME, 0, ANVIL_GEOMETRY), stationAt(shape, start().hammer.aimM))).toBe('lifted');
-    expect(blow(start(), { shape }).effects[0]).toMatchObject({ blow: { energyJ: 0 } });
+    const at = stationAt(shape, start().hammer.aimM);
+    expect(strikeSupport(shape, TANG_GRIP, ANVIL_HOME, solveContact(shape, TANG_GRIP, ANVIL_HOME, 0, ANVIL_GEOMETRY), at)).toBe('spanning');
+    const out = blow(start(), { shape });
+    expect(out.effects).toHaveLength(1);
+    expect(out.effects[0]).toMatchObject({ blow: { energyJ: STRIKE_ENERGY_J.heavy, rest: { held: 'tang' } } });
+    // Through the forge: the raised section comes down toward the face.
+    const strike = out.effects[0]!;
+    if (strike.type !== 'strike') throw new Error('expected a strike');
+    const before = shape.offset[2 * at + 1]!;
+    const result = forge.applyStrike(shape, hot(1350), strike.blow, STOCK.carbonPct);
+    expect(result.setDownM).toBeGreaterThan(.001);
+    expect(shape.offset[2 * at + 1]!).toBeLessThan(before - .001);
   });
 
   it('a gap with support on one side only is not a bridge', () => {
@@ -414,27 +466,62 @@ describe('anvil rule: blows use the pose as shown', () => {
   // Stock stations are 6.25 mm long: 6 stations is 37.5 mm, 7 is 43.75 mm.
   const level = ANVIL_HOME;
 
-  it('rests on both sides close by carry a shallow gap; far apart they span it and the blow only springs the bar (review #11)', () => {
+  it('rests on both sides close by carry a shallow gap; far apart they span it, and the blow now bends the bar down between them (S1; in M1 it only sprang)', () => {
     expect(strikeSupport(stock, TANG_GRIP, level, resting([20, 32], 26, .004), 26)).toBe('bridged');
     expect(strikeSupport(stock, TANG_GRIP, level, resting([19, 32], 26, .004), 26)).toBe('spanning');
     // A horn-to-face span of 20 cm over a centimetre of air.
     expect(strikeSupport(stock, TANG_GRIP, level, resting([2, 34], 18, .009), 18)).toBe('spanning');
-    expect(strikeMovesMetal('spanning')).toBe(false);
+    // Deeper than a centimetre is spanned too, however close the rests.
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([20, 32], 26, .015), 26)).toBe('spanning');
+    expect(strikeMovesMetal('spanning')).toBe(true);
+    expect(strikeMovesMetal('bridged')).toBe(true);
   });
 
-  it('past the last rest toward the free end, a dent hovering close by is forged; tilted up, it is not (review #2)', () => {
+  it('past the last rest toward the free end, a dent hovering close by is forged; farther or higher the blow bends it down (S1; M1: spanning or lifted); tilted up, it is not struck (review #2)', () => {
     // Tang grip: the free end is at the high indices.
     expect(strikeSupport(stock, TANG_GRIP, level, resting([30, 41], 47, .006), 47)).toBe('overhung');
     expect(strikeMovesMetal('overhung')).toBe(true);
-    expect(strikeSupport(stock, TANG_GRIP, level, resting([30, 40], 47, .006), 47)).toBe('spanning');
-    // Tilted free end up, the tilt alone lifts it more than a millimetre over 37.5 mm.
-    expect(strikeSupport(stock, TANG_GRIP, { ...level, tiltRad: -.05 }, resting([30, 41], 47, .006), 47)).toBe('lifted');
-    // Tip grip: the free end is at the low indices, so the same rests leave the tongs side unsupported.
+    // Too far from the rest for the hammer's face to bear on it, or too high: a cantilever the blow sets down.
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([30, 40], 47, .006), 47)).toBe('proud');
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([30, 41], 47, .021), 47)).toBe('proud');
+    expect(strikeMovesMetal('proud')).toBe(true);
+    // Tilted free end up, the tilt alone lifts it more than a millimetre over 37.5 mm: the tilt is not bent out.
+    expect(strikeSupport(stock, TANG_GRIP, { ...level, tiltRad: -.05 }, resting([30, 41], 47, .006), 47)).toBe('tilted');
+    expect(strikeSupport(stock, TANG_GRIP, { ...level, tiltRad: -.05 }, resting([30, 41], 47, .021), 47)).toBe('tilted');
+    expect(strikeMovesMetal('tilted')).toBe(false);
+    // Tip grip: the free end is at the low indices.
     const tip: Grip = { end: 'tip', fromEndM: 0 };
-    expect(strikeSupport(stock, tip, level, resting([30, 41], 47, .006), 47)).toBe('lifted');
     expect(strikeSupport(stock, tip, level, resting([6, 17], 0, .006), 0)).toBe('overhung');
-    // Resting only at the free end side: the tongs hold this part up.
-    expect(strikeSupport(stock, TANG_GRIP, level, resting([44], 40, .003), 40)).toBe('lifted');
+    expect(strikeSupport(stock, tip, level, resting([7, 17], 0, .006), 0)).toBe('proud');
+  });
+
+  it('short of its only rest, which is toward the free end: close beside it and shallow the blow is carried (S1, the mirror of overhung; M1 called every such gap lifted)', () => {
+    // Edge-up beside the widest point of a tongue: 3 mm up, the rest four stations (25 mm) toward the free end.
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([44], 40, .003), 40)).toBe('hung');
+    expect(strikeMovesMetal('hung')).toBe(true);
+    // The same rests seen from the tip grip: station 47 is by the tongs, its rests toward the free end.
+    const tip: Grip = { end: 'tip', fromEndM: 0 };
+    expect(strikeSupport(stock, tip, level, resting([30, 41], 47, .006), 47)).toBe('hung');
+    // Still lifted: the rest farther than a face width, the gap deeper than a centimetre, or the tong end tilted up
+    // (25 mm × sin 0.05 is more than a millimetre). The tongs hold it there and no blow bends a bar against a hand.
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([47], 40, .003), 40)).toBe('lifted');
+    expect(strikeSupport(stock, TANG_GRIP, level, resting([44], 40, .012), 40)).toBe('lifted');
+    expect(strikeSupport(stock, TANG_GRIP, { ...level, tiltRad: .05 }, resting([44], 40, .003), 40)).toBe('lifted');
+    expect(strikeMovesMetal('lifted')).toBe(false);
+  });
+
+  it('a station with nothing under it is not struck: there is nothing to set it down onto (S1 bends only toward a finite gap)', () => {
+    // Slid toward the heel, the free end hangs past the end of the face.
+    const pose = { ...ANVIL_HOME, x: -.05 };
+    const state = run({ ...start(), pose }, { alongPx: 200 }).state;
+    const at = stationAt(stock, state.hammer.aimM);
+    const contact = solveContact(stock, TANG_GRIP, pose, 0, ANVIL_GEOMETRY);
+    expect(contact.clearanceM[at]).toBe(Infinity);
+    expect(strikeSupport(stock, TANG_GRIP, pose, contact, at)).toBe('air');
+    expect(strikeMovesMetal('air')).toBe(false);
+    const out = blow(state);
+    expect(out.effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: 0 } });
+    expect(out.effects[1]).toMatchObject({ key: 'unsupported', text: expect.stringContaining('no anvil to work against') });
   });
 
   it('a station at no gap is touching even if the rest of the bar is not', () => {
@@ -463,6 +550,42 @@ describe('anvil rule: blows use the pose as shown', () => {
       state = run(out.state, { quarter: true }, f).state;
     }
     expect(forge.lengthM(shape) / length0).toBeGreaterThan(1.1);
+  });
+
+  it('the playtest dead end: a tip flattened on one face and turned over is set down by the first blow, and the blows after it land (S1)', () => {
+    // 45 heavy blows over the last 6 cm leave a 3 mm tip, its centre 10.5 mm toward the face it was struck on.
+    const shape = forge.createStock(STOCK);
+    for (let n = 0; n < 45; n++) {
+      forge.applyStrike(shape, hot(1350), { atM: forge.lengthM(shape) - .06 * ((n % 5) + .5) / 5, rollRad: 0, energyJ: 90, hammer: 'face' }, STOCK.carbonPct);
+    }
+    // Q Q: turned over, the tip stands 21 mm off the face (the playtest's "18 mm" on a thicker tip).
+    const turned = { ...start(), hands: { ...restingHands, rollTargetRad: Math.PI, rollRad: Math.PI } };
+    const f = () => ({ shape, lengthM: forge.lengthM(shape) });
+    let state = run(turned, { alongPx: 1e4 }, f()).state;
+    const at = stationAt(shape, state.hammer.aimM);
+    expect(at).toBe(BILLET.stations - 1);
+    const supportNow = () => {
+      const contact = solveContact(shape, TANG_GRIP, state.pose, Math.PI, ANVIL_GEOMETRY);
+      return { support: strikeSupport(shape, TANG_GRIP, state.pose, contact, at), gap: contact.clearanceM[at]! };
+    };
+    expect(supportNow().support).toBe('proud');
+    expect(supportNow().gap).toBeCloseTo(.021, 3);
+    const results = [];
+    for (let n = 0; n < 3; n++) {
+      const out = blow(state, f());
+      const strike = out.effects.find((e) => e.type === 'strike');
+      if (strike?.type !== 'strike') throw new Error('expected a strike');
+      // Every blow carries its energy and none is turned away as unsupported: in M1 all thirty did nothing.
+      expect(strike.blow.energyJ, `blow ${n}`).toBe(STRIKE_ENERGY_J.heavy);
+      expect(out.effects.some((e) => e.type === 'remark' && e.key === 'unsupported'), `blow ${n}`).toBe(false);
+      results.push(forge.applyStrike(shape, hot(1350), strike.blow, STOCK.carbonPct));
+      state = out.state;
+    }
+    expect(results[0]!.setDownM).toBeCloseTo(.021, 3);
+    expect(results[0]!.bendJ).toBeLessThan(3);
+    expect(supportNow()).toMatchObject({ support: 'touching' });
+    expect(results[1]!.setDownM ?? 0).toBe(0);
+    expect(results[2]!.setDownM ?? 0).toBe(0);
   });
 
   it('a blow over nothing moves no metal and says the bar swings in the tongs', () => {

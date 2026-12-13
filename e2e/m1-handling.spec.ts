@@ -16,6 +16,9 @@ interface State {
   rollRad: number;
   quarterTurns: number;
   hearthDrawM: number;
+  bedK: number;
+  tipK: number;
+  aimM: number;
   bar: { x: number; z: number; tiltRad: number; heldY: number; rollRad: number; grip: string; gripFromEndM: number };
   contact: { kind: string; clearanceM: number | null; contact01: number; floating: boolean; restingOn: string[] } | null;
 }
@@ -224,6 +227,93 @@ test('a blow where the bar does not touch moves no metal', async ({ page }) => {
   expect(after.lengthM).toBe(before.lengthM);
   expect(after.lastHit).toBe(0);
   await expect(page.locator('.ev-remark')).toContainText(/tongs|knock/i);
+  expect(errors).toEqual([]);
+});
+
+/** A full-strength blow. The wind-up advances per frame, so wait for it rather than for a time. */
+async function strike(page: Page) {
+  await page.mouse.down();
+  await expect.poll(async () => (await state(page)).charge01, { intervals: [50] }).toBe(1);
+  await page.mouse.up();
+  await expect.poll(async () => (await state(page)).swing, { intervals: [50] }).toBe('ready');
+}
+
+async function pumpUntil(page: Page, done: (s: State) => boolean, limitS: number) {
+  await face(page, 'bellows');
+  const end = Date.now() + limitS * 1000;
+  while (Date.now() < end) {
+    if (done(await state(page))) return;
+    await page.mouse.down();
+    await page.waitForTimeout(600);
+    await page.mouse.up();
+    await page.waitForTimeout(450);
+  }
+  throw new Error(`bellows: condition not met in ${limitS}s: ${JSON.stringify(await state(page))}`);
+}
+
+/**
+ * Playtest S1 (docs/15): the dead end. A tip drawn from one side and turned over stands off the face, and in M1
+ * every blow on it did nothing. Now the first blow sets it down and the blows after it forge.
+ */
+test('a tip turned over is knocked down onto the face, then forged', async ({ page }, info) => {
+  const errors = watch(page);
+  await page.goto('/');
+  await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
+  await page.mouse.click(800, 450);
+  await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());
+  await use(page, 'hearth', { lit: true });
+  await pumpUntil(page, (s) => s.bedK > 1400, 60);
+  await use(page, 'rack', { location: 'held' });
+  await use(page, 'hearth', { location: 'hearth' });
+  await pumpUntil(page, (s) => s.tipK > 1350, 90);
+  await use(page, 'hearth', { location: 'held' });
+  await use(page, 'anvil', { location: 'anvil' });
+  await page.waitForTimeout(600);
+
+  // Aim at the tip (moving right walks the aim toward it) and draw it from one side only.
+  for (let step = 1; step <= 40; step++) await page.mouse.move(800 + step * 15, 450);
+  const stock = await state(page);
+  expect(stock.aimM, 'the aim is out at the tip').toBeGreaterThan(stock.lengthM * 0.9);
+  for (let blow = 0; blow < 10; blow++) await strike(page);
+  expect((await probe(page))!.aim!.clearanceM, 'drawn from above, the tip still lies on the face').toBeLessThan(0.001);
+
+  // Turn it over: the flat side is up and the thinned tip stands off the face.
+  await page.keyboard.press('q', { delay: 40 });
+  await page.waitForTimeout(150);
+  await page.keyboard.press('q', { delay: 40 });
+  await expect.poll(async () => (await state(page)).quarterTurns).toBe(2);
+  await page.waitForTimeout(700);
+  const lifted = (await probe(page))!;
+  expect(lifted.aim!.clearanceM, 'the turned-over tip stands off the face').toBeGreaterThan(0.004);
+  // A blow sets this down (S1), so the caption says so rather than "lifted", the word for a blow that moves nothing.
+  expect(lifted.hud!.support!.label).toMatch(/^\d+ mm above the face: a blow sets it down$/);
+  await page.screenshot({ path: info.outputPath('turned-over.png') });
+
+  // The first blow bends it down (it did nothing in M1) and says so; a blow or two more and it lies on the face.
+  const before = await state(page);
+  await strike(page);
+  expect((await state(page)).lastHit, 'the blow lands').toBeGreaterThan(0);
+  await expect(page.locator('.ev-remark')).toContainText(/the blow (sets|bends) the tip down/i);
+  let gap = (await probe(page))!.aim!.clearanceM;
+  expect(gap, 'the tip has come down').toBeLessThan(lifted.aim!.clearanceM - 0.002);
+  let blows = 1;
+  for (; gap >= 0.001 && blows < 4; blows++) {
+    await strike(page);
+    await page.waitForTimeout(200);
+    gap = (await probe(page))!.aim!.clearanceM;
+  }
+  console.log(`turned-over tip: ${(lifted.aim!.clearanceM * 1000).toFixed(1)} mm off the face, down in ${blows} blow(s)`);
+  expect(gap, 'the tip lies on the face').toBeLessThan(0.001);
+  await page.waitForTimeout(300);
+  expect((await probe(page))!.hud!.support!.label).toMatch(/^On the face$/);
+
+  // Lying on the face it is forged like any other part of the bar, and no iron went anywhere on the way down.
+  await strike(page);
+  const after = await state(page);
+  expect(after.lastHit).toBeGreaterThan(0);
+  expect((await probe(page))!.aim!.clearanceM, 'it stays down').toBeLessThan(0.001);
+  expect(Math.abs(after.volumeM3 / before.volumeM3 - 1), 'iron is conserved').toBeLessThan(1e-3);
+  await page.screenshot({ path: info.outputPath('set-down.png') });
   expect(errors).toEqual([]);
 });
 

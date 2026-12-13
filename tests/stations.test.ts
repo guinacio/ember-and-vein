@@ -42,7 +42,8 @@ describe('anvil rule', () => {
     const blows = landed.effects.filter((e) => e.type === 'strike');
     expect(blows).toEqual([{
       type: 'strike', energy01: 1,
-      blow: { atM: state.hammer.aimM, rollRad: 0, energyJ: STRIKE_ENERGY_J.heavy, hammer: 'face' },
+      // Playtest S1: a blow that reaches the forge carries what the bar rests on.
+      blow: { atM: state.hammer.aimM, rollRad: 0, energyJ: STRIKE_ENERGY_J.heavy, hammer: 'face', rest: expect.objectContaining({ held: 'tang' }) },
     }]);
     expect(landed.state.lastHit).toBe(STRIKE_ENERGY_J.heavy);
     expect(run(landed.state, {}).effects).toEqual([]);

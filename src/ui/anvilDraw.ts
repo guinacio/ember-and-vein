@@ -1,4 +1,5 @@
 /** DOM-free helpers for the anvil panel's drawing (M1): scales, runs, labels. Testable in node. */
+import { GUIDE_MARKS, type GuideMark } from '../contracts/presentation';
 
 /** Cross-section canvas, in pixels. */
 export const SLICE_W = 148;
@@ -120,4 +121,58 @@ export function centroid(packed: ArrayLike<number>): [number, number] {
 /** Opacity of the sight outline at `index` of `count`: the tong end faint, the free end brightest. */
 export function sightAlpha(index: number, count: number): number {
   return count <= 1 ? 1 : 0.22 + 0.78 * (index / (count - 1));
+}
+
+/** The strip canvas, in pixels: the profile, the power bar under it, then the guide band on its own row. */
+export const STRIP_W = 800;
+export const STRIP_H = 122;
+export const BAND_Y = 110;
+export const BAND_H = 10;
+
+/**
+ * Playtest F1: the colour of each guide mark in the band; null draws nothing (the handle, or no guide). The hues
+ * differ in lightness as well, and the legend names them, so the band does not depend on telling colours apart.
+ */
+export const MARK_COLOURS: Record<GuideMark, string | null> = {
+  none: null,
+  done: '#6fcf7a',
+  thick: '#f0a03c',
+  wide: '#4fa8e0',
+  thickWide: '#c77be0',
+  thin: '#e5534b',
+  cut: '#d8dce0',
+};
+
+/** The legend beside the advice line: every mark that is drawn, in the words the advice uses. */
+export const MARK_LEGEND: readonly { mark: GuideMark; label: string }[] = [
+  { mark: 'done', label: 'on guide' },
+  { mark: 'thick', label: 'too thick' },
+  { mark: 'wide', label: 'too wide' },
+  { mark: 'thickWide', label: 'both' },
+  { mark: 'thin', label: 'too thin' },
+  { mark: 'cut', label: 'cut or grind' },
+];
+
+export interface MarkRun { from: number; to: number; mark: GuideMark }
+
+/**
+ * Adjacent stations with the same mark joined into runs, `to` exclusive, so the band is a few rectangles and not
+ * 48 hairline seams. `none` stations are skipped; an index outside `GUIDE_MARKS` reads as `none`.
+ */
+export function markRuns(marks: ArrayLike<number>): MarkRun[] {
+  const runs: MarkRun[] = [];
+  for (let i = 0; i < marks.length; i++) {
+    const mark = GUIDE_MARKS[marks[i]] ?? 'none';
+    if (mark === 'none') continue;
+    const last = runs[runs.length - 1];
+    if (last && last.to === i && last.mark === mark) last.to = i + 1;
+    else runs.push({ from: i, to: i + 1, mark });
+  }
+  return runs;
+}
+
+/** The station the aim (0..1 along the bar) is over, given the station edges (0..1, one more than stations). */
+export function stationAtAim(edges: ArrayLike<number>, aim01: number): number {
+  for (let i = 0; i + 1 < edges.length; i++) if (aim01 < edges[i + 1]) return i;
+  return Math.max(0, edges.length - 2);
 }

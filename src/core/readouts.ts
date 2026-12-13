@@ -33,6 +33,11 @@ export interface ReadoutSources {
   station?(): StationId;
   target(): InteractableId | null;
   bellows(): BellowsState;
+  /**
+   * Playtest F6: the span of the bar the anvil draws heat from, as fractions from the tang: where it touches. Null
+   * while it touches nowhere, undefined while the bar is not on the anvil.
+   */
+  anvilSpan?(): { from01: number; to01: number } | null | undefined;
   fps(): number;
   quality(): string;
 }
@@ -46,6 +51,7 @@ function steelReadout(snapshot: SimSnapshot | null, piece: ReturnType<WorkpieceS
   const { from01, to01 } = freeSpan(piece.grip, 0.7);
   const span = (values: Float32Array) => Array.from(values.subarray(Math.floor(from01 * n), Math.ceil(to01 * n)));
   const mean = (values: Float32Array) => { const v = span(values); return v.reduce((a, b) => a + b, 0) / v.length; };
+  const magnet = snapshot ? freeEndPull(snapshot.magnetic01, piece.shape.ds, piece.grip) : null;
   return {
     steel: piece.steel,
     surfaceHRC: snapshot ? Math.max(...span(snapshot.hardnessHRC)) : 0,
@@ -53,7 +59,8 @@ function steelReadout(snapshot: SimSnapshot | null, piece: ReturnType<WorkpieceS
     martensite01: snapshot ? mean(snapshot.phases.martensite) : 0,
     grain: snapshot ? Math.max(...snapshot.phases.grain) : 1,
     oxide01: snapshot ? mean(snapshot.oxide01) : 0,
-    magnetPull01: snapshot ? freeEndPull(snapshot.magnetic01, piece.grip) : 1,
+    magnetPull01: magnet?.tip01 ?? 1,
+    magnetBodyPull01: magnet?.body01 ?? 1,
     plateK: snapshot?.plateK ?? 0,
     flare01: snapshot?.flare01 ?? 0,
     maxCrack: snapshot ? Math.max(...snapshot.crack) : 0,
@@ -72,6 +79,7 @@ export function createReadouts(src: ReadoutSources) {
     const lit = src.lit();
     const target = src.target();
     const anvil = stations.anvil.debugState() as { aimM: number; kind: string };
+    const anvilSpan = src.anvilSpan?.();
     return {
       location, lit, target,
       prompt: promptFor({ location, lit }, target, status.finished),
@@ -100,7 +108,10 @@ export function createReadouts(src: ReadoutSources) {
       drawCalls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       maxEnergyJ: STRIKE_ENERGY_J.heavy,
-      anvilFrom01: IMMERSION_FROM.anvil,
+      // Where the anvil's contact starts and ends along the bar, from the tang. On the anvil it is the span that
+      // touches (F6; both 0 when nothing touches); elsewhere the span a bar laid flat at home would have.
+      anvilFrom01: anvilSpan === undefined ? IMMERSION_FROM.anvil : anvilSpan?.from01 ?? 0,
+      anvilTo01: anvilSpan === undefined ? 1 : anvilSpan?.to01 ?? 0,
       ...steelReadout(snapshot, piece),
       // M6: bench work.
       station: src.station?.(),

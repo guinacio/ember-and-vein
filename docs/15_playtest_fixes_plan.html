@@ -1,0 +1,1114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember &amp; Vein · Playtest fixes</title>
+<style>
+:root {
+  --bg: #13100e; --panel: #1c1815; --panel2: #241f1b; --line: #3a322b; --line2: #4c4239;
+  --text: #ece4d8; --muted: #a8998a; --faint: #74685c;
+  --ember: #ff7a2f; --ember2: #ffb15e; --brass: #c9a35a; --steel: #9aa6b0; --wood: #9b6b3e;
+  --ok: #8fbf7a; --warn: #e0b04a; --bad: #e0644a; --blue: #6f9bd8;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+body {
+  margin: 0; color: var(--text);
+  background: radial-gradient(1200px 700px at 15% -10%, #2c1a0f 0%, transparent 60%), var(--bg);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+h1, h2, h3 { font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif; font-weight: 600; letter-spacing: .01em; }
+h1 { font-size: 34px; margin: 0 0 6px; }
+h2 { font-size: 24px; margin: 0 0 4px; }
+h3 { font-size: 17px; margin: 0 0 6px; }
+p { margin: 0 0 10px; }
+a { color: var(--ember2); }
+code, kbd { font: 12.5px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+kbd { background: var(--panel2); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--text); }
+nav {
+  position: sticky; top: 0; z-index: 10; display: flex; gap: 4px; flex-wrap: wrap; align-items: center;
+  padding: 10px 24px; background: rgba(19,16,14,.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line);
+}
+nav .brand { font-family: Georgia, serif; color: var(--ember2); margin-right: 12px; font-size: 15px; }
+nav a { color: var(--muted); text-decoration: none; padding: 4px 10px; border-radius: 99px; font-size: 13px; }
+nav a:hover { color: var(--text); background: var(--panel2); }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 80px; }
+section { margin: 44px 0; }
+.lede { color: var(--muted); max-width: 820px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+.panel + .panel { margin-top: 16px; }
+.panel { overflow-x: auto; }
+svg.mid { max-width: 760px; margin: 0 auto; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+@media (max-width: 900px) { .grid2, .grid3 { grid-template-columns: 1fr; } .grid5 { grid-template-columns: 1fr 1fr; } }
+.tag { display: inline-block; font-size: 11.5px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line2); color: var(--muted); white-space: nowrap; font-family: system-ui, sans-serif; font-weight: 400; letter-spacing: 0; vertical-align: 2px; }
+a.tag { text-decoration: none; }
+a.tag:hover { border-color: var(--ember); }
+.tag.ok { color: var(--ok); border-color: #4c6b40; } .tag.warn { color: var(--warn); border-color: #6e5626; }
+.tag.bad { color: var(--bad); border-color: #6e3326; } .tag.ember { color: var(--ember2); border-color: #7a4320; }
+.tag.brass { color: var(--brass); border-color: #6b5730; } .tag.blue { color: var(--blue); border-color: #34507a; }
+.hint { color: var(--faint); font-size: 13px; }
+.note { color: var(--faint); font-size: 12px; border-left: 2px solid var(--line2); padding-left: 8px; margin: 10px 0 0; max-width: 900px; }
+.status { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 500; font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; }
+td:first-child { font-weight: 600; }
+tr.rec td:first-child { box-shadow: inset 3px 0 0 var(--ok); }
+tr.later td:first-child { box-shadow: inset 3px 0 0 var(--line2); }
+tr.dim td { color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 10px 0; }
+.controls label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.controls output { color: var(--text); min-width: 48px; font-variant-numeric: tabular-nums; }
+input[type=range] { accent-color: var(--ember); width: 220px; }
+button {
+  font: inherit; font-size: 13px; color: var(--text); background: var(--panel2); border: 1px solid var(--line2);
+  border-radius: 8px; padding: 6px 12px; cursor: pointer;
+}
+button:hover { border-color: var(--ember); }
+button.primary { background: #5a2b12; border-color: var(--ember); }
+button.on { border-color: var(--brass); color: var(--brass); }
+.seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
+.seg button { border: 0; border-radius: 0; border-right: 1px solid var(--line2); }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: #3b2a17; color: var(--ember2); }
+.readout { font-variant-numeric: tabular-nums; font-size: 13.5px; color: var(--muted); }
+.readout b { color: var(--text); font-weight: 600; }
+canvas, svg { display: block; max-width: 100%; }
+svg { width: 100%; height: auto; }
+svg.stage { background: #181411; border-radius: 8px; }
+svg text { font: 11px system-ui, sans-serif; fill: var(--muted); }
+svg text.lbl { fill: var(--text); }
+svg text.sm { font-size: 10px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.tip { position: fixed; pointer-events: none; z-index: 20; max-width: 300px; background: #0f0d0b; border: 1px solid var(--line2);
+  border-radius: 8px; padding: 8px 10px; font-size: 13px; opacity: 0; transition: opacity .1s; }
+.tip b { color: var(--ember2); }
+
+/* In-game text mock-ups */
+.hud { font: 13px ui-monospace, "Cascadia Mono", Consolas, monospace; background: #0f0d0b; border: 1px solid var(--line2);
+  border-radius: 8px; padding: 8px 10px; color: var(--text); margin-top: 8px; min-height: 38px; font-variant-numeric: tabular-nums; }
+.hud .k { color: var(--faint); margin-right: 8px; }
+.hud.stuck { border-color: #6e3326; }
+.hud.good { border-color: #4c6b40; }
+.remark { font-family: Georgia, serif; font-style: italic; color: var(--ember2); margin-top: 8px; min-height: 22px; }
+.biglabel { font: 600 22px Georgia, serif; margin: 6px 0 2px; }
+.sub { margin: 26px 0 8px; }
+.sub h3 { margin: 0; }
+.decide { border: 1px solid var(--ember); background: #2a1810; border-radius: 10px; padding: 12px 14px; margin-top: 14px; }
+.decide h3 { color: var(--ember2); }
+.decide ul { margin: 6px 0 0; padding-left: 20px; } .decide li { margin: 4px 0; }
+
+/* Players */
+.player { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.player .who { font-weight: 600; }
+.player .what { color: var(--ember2); font-size: 13px; margin: 2px 0 6px; }
+.player .s { color: var(--muted); font-size: 12.5px; }
+.dots { white-space: nowrap; }
+.dots i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 3px; border: 1px solid var(--line2); }
+.dots i.f { background: var(--ember); border-color: var(--ember); }
+
+/* Meters and bars */
+.meter { position: relative; height: 14px; background: #0f0d0b; border: 1px solid var(--line2); border-radius: 7px; margin: 8px 0 18px; }
+.meter .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: var(--steel); }
+.meter .th { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--brass); }
+.meter .th span { position: absolute; top: 18px; left: -30px; width: 60px; text-align: center; font-size: 10.5px; color: var(--faint); white-space: nowrap; }
+.hbar { display: grid; grid-template-columns: 150px 1fr 70px; gap: 8px; align-items: center; font-size: 13px; margin: 5px 0; }
+.hbar .track { height: 14px; background: #0f0d0b; border: 1px solid var(--line); border-radius: 4px; position: relative; overflow: hidden; }
+.hbar .track i { position: absolute; left: 0; top: 0; bottom: 0; }
+.hbar .v { font-variant-numeric: tabular-nums; color: var(--text); text-align: right; }
+.fitrow { cursor: pointer; border-radius: 6px; padding: 2px 4px; }
+.fitrow:hover, .fitrow.sel { background: var(--panel2); }
+.fitrow .track { height: 18px; }
+.hatch, .hbar .track.hatch, .legend i.hatch { background: repeating-linear-gradient(135deg, #2c2622 0 4px, #1a1613 4px 8px); }
+ul.tight { margin: 6px 0 0; padding-left: 20px; } ul.tight li { margin: 4px 0; }
+.steps4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+@media (max-width: 900px) { .steps4 { grid-template-columns: 1fr 1fr; } }
+.stepc { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; color: var(--muted); }
+.stepc b { display: block; color: var(--text); font-size: 13px; }
+.stepc.cur { border-color: var(--ember); color: var(--text); }
+</style>
+</head>
+<body>
+<nav>
+  <span class="brand">Ember &amp; Vein · Playtest fixes</span>
+  <a href="#playtest">Playtest</a><a href="#edge">Edge readout</a><a href="#grind">Grindstone strip</a>
+  <a href="#magnet">Magnet</a><a href="#heatlabel">Heat label</a><a href="#forging">Forging feel</a>
+  <a href="#straight">Straightening</a><a href="#done">Done &amp; QA</a>
+</nav>
+<main>
+
+<header>
+  <h1>Playtest fixes</h1>
+  <p class="lede">A visual companion to <a href="./15_playtest_fixes_plan.md">docs/15</a>, the follow-up to the <a href="./09_end_to_end_smithing_plan.html">end-to-end smithing roadmap</a>. Five automated players stalled in the same places. Each demo below puts today's behaviour next to the proposed one, drawn from the numbers measured during the investigation. Part 1 is approved. Parts 2 and 3 are options that need a decision.</p>
+  <div class="status">
+    <span class="tag">Planned 2026-12-13</span>
+    <span class="tag">Branch playtest/fixes</span>
+    <span class="tag ok">Part 1 · Readability: approved</span>
+    <span class="tag ember">Part 2 · Forging feel: decide</span>
+    <span class="tag ember">Part 3 · Straightening: decide</span>
+  </div>
+</header>
+
+<!-- ============================== PLAYTEST ============================== -->
+<section id="playtest">
+  <h2>The playtest at a glance</h2>
+  <p class="lede">Five Sonnet agents drove the real game through a headless browser on the GPU for about 18 minutes each. None finished a piece, and every one rated it 3 of 5. They liked the smithy, the fire, the magnet, the oil flare and the steam, and saving survived a reload mid-heat.</p>
+  <div class="panel">
+    <div class="grid5" id="players"></div>
+    <p class="hint" style="margin-top:10px">The plan counts players per stall and names them in two rows only, so the cards name a stall only where the plan or its reports do.</p>
+  </div>
+  <div class="panel">
+    <div class="controls" style="margin-top:0">
+      <span class="seg" id="stallFilter">
+        <button data-p="all" class="on">All stalls</button><button data-p="1">Part 1 · Readability</button><button data-p="2">Part 2 · Forging feel</button><button data-p="3">Part 3 · Straightening</button>
+      </span>
+      <span class="hint" id="stallCount"></span>
+    </div>
+    <table>
+      <thead><tr><th>Where players stalled</th><th>Players</th><th>Cause, verified</th><th>Answer</th></tr></thead>
+      <tbody id="stallRows"></tbody>
+    </table>
+    <p class="hint" style="margin-top:10px">Each claim was checked against the code, a measurement or a screenshot before it was kept. Harness artefacts are left out (fast travel then <kbd>E</kbd> acting on the old station, a faded remark read as text, "the bar is invisible in the vise").</p>
+  </div>
+</section>
+
+<!-- ============================== EDGE ============================== -->
+<section id="edge">
+  <h2>R1 · An edge readout that moves <span class="tag ok">Part 1 · approved</span></h2>
+  <p class="lede">Today the readout takes the narrowest chord over every direction, so any square corner left on the bar holds it at 1.00 mm until the bevels meet. The proposal reads two things a smith judges by: the width of the bevel facet and the thickness left at the worked edge. Drag the strokes and watch both panels.</p>
+  <div class="panel">
+    <div class="controls">
+      <label>Stroke pairs on a coarse stone at 15° <input type="range" id="eK" min="0" max="300" step="1" value="100" style="width:320px"><output id="eKO"></output></label>
+      <span class="hint" id="eTime"></span>
+    </div>
+    <div class="grid2">
+      <div>
+        <h3>Today <span class="tag">narrowest chord, all directions</span></h3>
+        <svg class="stage" id="eToday" viewBox="0 0 540 170"></svg>
+        <div class="hud stuck" id="eTodayHud"></div>
+      </div>
+      <div>
+        <h3>Proposed <span class="tag ember">bevel facet · worked-edge thickness</span></h3>
+        <svg class="stage" id="ePlan" viewBox="0 0 540 170"></svg>
+        <div class="hud good" id="ePlanHud"></div>
+      </div>
+    </div>
+    <div class="remark" id="eRemark"></div>
+    <svg id="eChart" style="margin-top:6px"></svg>
+    <div class="legend">
+      <span><i style="background:var(--bad)"></i>Today's readout</span>
+      <span><i style="background:var(--blue)"></i>Proposed: edge thickness</span>
+      <span><i style="background:var(--ember)"></i>Proposed: bevel facet width</span>
+      <span>Dots are measured points.</span>
+    </div>
+    <p class="note">Measured on a 30 × 6 mm bar, 15° bevel on both faces, coarse stone at 10 µm per stroke. Edge thickness was measured at 1, 10, 50, 100, 150, 200, 250 and 300 pairs; facet width at 1, 10, 50, 100, 200 and 250 pairs, with 11.5 mm as the end of the measured range. Values between those points are interpolated in a straight line, and the cross-section is drawn from the facet width by geometry. Today's readout was 1.000 mm at 250 pairs and 0.305 mm at 300; where it drops in between was not measured, so that stretch is dashed.</p>
+    <p class="hint" style="margin-top:10px">A stroke cycle is about one second, so 250 to 300 strokes per face is roughly ten minutes with a readout that never moved. The stones are for the last fraction of a millimetre (coarse stone 10 µm per stroke, file 60 µm), so the stones' prompt will also point to the file and the wheel for cutting a bevel. <code>edgeWidth</code>, <code>edgeGrade</code> and the tools' limits stay as they are.</p>
+  </div>
+</section>
+
+<!-- ============================== GRINDSTONE ============================== -->
+<section id="grind">
+  <h2>R2 · R3 · A grindstone strip that matches the view <span class="tag ok">Part 1 · approved</span></h2>
+  <p class="lede">At the wheel the camera shows the tip on the left, but the strip draws the tang on the left. Moving the mouse right slides the contact toward the tang, so on today's strip the marker runs the other way. One player ground the middle of the bar while trying to sharpen the tip. Move the mouse slider.</p>
+  <div class="panel">
+    <div class="controls">
+      <label>Mouse ← → <input type="range" id="gM" min="0" max="260" step="1" value="167" style="width:320px"></label>
+      <button id="gHold">Grinding: off</button>
+      <span class="hint">Mouse right moves the contact toward the tang, 0.4 mm per pixel.</span>
+    </div>
+    <div class="hint" style="margin-bottom:4px">What the camera shows at the wheel (schematic)</div>
+    <svg class="stage mid" id="gView" viewBox="0 0 700 170"></svg>
+    <div class="grid2" style="margin-top:12px">
+      <div>
+        <h3>Today <span class="tag">tang on the left</span></h3>
+        <svg class="stage" id="gToday" viewBox="0 0 520 86"></svg>
+        <div class="hud stuck" id="gTodayHud"></div>
+      </div>
+      <div>
+        <h3>Proposed <span class="tag ember">mirrored · contact in words</span></h3>
+        <svg class="stage" id="gPlan" viewBox="0 0 520 86"></svg>
+        <div class="hud good" id="gPlanHud"></div>
+      </div>
+    </div>
+    <p class="hint" style="margin-top:10px"><b style="color:var(--text)">R3.</b> Press <b>Grinding</b>: every stroke that removes metal nulls the snapshot until the worker answers, and today the strip disappears with it. The grinder lands a removal every 0.5 s of contact. The proposal keeps the last snapshot for the readout only, for up to 0.5 s, and drops it on a reset or a sever. Strokes stay gated on the real snapshot.</p>
+    <p class="note">The mirror is derived from the camera and anchor arithmetic, not yet seen on screen; the plan confirms it with one screenshot at the wheel. How long the strip stays hidden in a real browser was not measured, so the length of the blink here is illustrative. The bar is 300 mm long in this demo so the plan's example text (133 mm from the tang, 167 mm to the tip) appears at the start.</p>
+  </div>
+</section>
+
+<!-- ============================== MAGNET ============================== -->
+<section id="magnet">
+  <h2>R5 · The magnet reads the spot it touches <span class="tag ok">Part 1 · approved</span></h2>
+  <p class="lede">A smith holds the magnet to the end being hardened. Today the game averages the free 30 % of the bar, which is 15 cm on a 50 cm bar, so a blade whose tip is ready still "snaps". The proposal reads the outer 3 cm and says so when the body behind it lags.</p>
+  <div class="panel">
+    <div class="controls">
+      <label>Hot, non-magnetic tip on a 50 cm bar <input type="range" id="mL" min="0" max="15" step="0.5" value="5" style="width:320px"><output id="mLO"></output></label>
+    </div>
+    <svg class="stage mid" id="mBar" viewBox="0 0 620 150"></svg>
+    <div class="grid2" style="margin-top:12px">
+      <div>
+        <h3>Today <span class="tag">mean of the free 30 %</span></h3>
+        <div class="readout" id="mTodayV"></div>
+        <div class="meter" id="mTodayM"></div>
+        <div class="hud" id="mTodayHud"></div>
+      </div>
+      <div>
+        <h3>Proposed <span class="tag ember">outer 3 cm, at least three stations</span></h3>
+        <div class="readout" id="mPlanV"></div>
+        <div class="meter" id="mPlanM"></div>
+        <div class="hud good" id="mPlanHud"></div>
+      </div>
+    </div>
+    <p class="note">Today's reading is measured at 5, 8, 10 and 15 cm (0.67, 0.47, 0.33, 0.07) and interpolated in a straight line between them; 0 cm is taken as 1.00, a fully magnetic bar. The proposed tip reading is the rule applied to a sharp hot and cold boundary (the share of the outer 3 cm still magnetic), not a measurement. The remark thresholds are the game's: snaps at 0.6 or more, weak pull at 0.15 or more, slack below. The body-lag line is shown here while the old 30 % mean is still at the weak threshold or above; the exact cut-off is for the implementation.</p>
+  </div>
+</section>
+
+<!-- ============================== HEAT LABEL ============================== -->
+<section id="heatlabel">
+  <h2>R6 · An anvil label that warns before the dead clink <span class="tag ok">Part 1 · approved</span></h2>
+  <p class="lede">Today the label says Workable down to 850 K, then Too cold. The metal stops moving usefully long before that: a blow at 1000 K moves 38 % of one at 1200 K. The proposal adds a band between 850 K and 925 K, and reads the same interpolated surface temperature the blow does.</p>
+  <div class="panel">
+    <div class="controls">
+      <label>Surface temperature at the aim <input type="range" id="hT" min="800" max="1200" step="5" value="1000" style="width:320px"><output id="hTO" style="min-width:150px"></output></label>
+    </div>
+    <div class="grid2">
+      <div>
+        <h3>Today</h3>
+        <div class="biglabel" id="hToday"></div>
+        <p class="hint">Reads the nearest station of the last snapshot. The blow reads the interpolated surface after the wind-up.</p>
+      </div>
+      <div>
+        <h3>Proposed</h3>
+        <div class="biglabel" id="hPlan"></div>
+        <p class="hint">Label and blow read the same temperature (<code>surfaceAtM</code>). The band is advice: a long pause still ends in a dead clink.</p>
+      </div>
+    </div>
+    <div class="readout" id="hStrength" style="margin:6px 0 4px"></div>
+    <svg id="hChart"></svg>
+    <div class="legend">
+      <span><i style="background:var(--ember)"></i>Strength of a blow against one at 1200 K</span>
+      <span>Filled dots: measured blows. Hollow dots: from the game's flow stress.</span>
+    </div>
+    <div class="status" style="margin-top:12px">
+      <span class="hint">How long the Cooling band lasts on the anvil (650 °C down to the floor):</span>
+      <span class="tag warn">24 × 24 mm · 9.4 s</span><span class="tag warn">20 × 10 mm · 5.3 s</span><span class="tag warn">30 × 6 mm · 4.0 s</span>
+    </div>
+    <p class="note">The game's flow stress is 25 MPa at 1200 K, 32 at 1150, 41 at 1100, 67 at 1000 and 141 at 850 (180 at 800). A 60 J face blow was measured at 1.75 mm of thinning at 1200 K, 0.67 mm at 1000 K (38 %) and 0.41 mm at 900 K (23 %). At 800, 850, 1100 and 1150 K the strength is taken as 25 MPa over the flow stress. The curve between all the points, and the flow stress shown between table values, are interpolated on a log scale. Cooling times were measured from 923 K to 850 K on the anvil.</p>
+  </div>
+</section>
+
+<!-- ============================== FORGING FEEL ============================== -->
+<section id="forging">
+  <h2>Part 2 · Forging feel <span class="tag ember">options · a decision is needed</span></h2>
+  <p class="lede">Four of five players sat at 17 to 20 % fit with no idea where to strike, and four found the heats short. The measurements say the stalls are geometric and the heat is drawn by the anvil, so the plan does not recommend more metal per blow: at 0.75 efficiency each blow moves 47 % more and the plateaus do not move.</p>
+
+  <div class="panel">
+    <h3>(a) The heat window · F4</h3>
+    <p class="hint">The anvil takes 78 % of the heat loss: a contact conductance of 1400 W/m²K over a fixed 80 % of the bar, whatever the pose. Heating pace does not change it. F4 halves the conductance. Drag the time to see where each bar is.</p>
+    <div class="controls">
+      <label>Seconds on the anvil after a 1250 K soak <input type="range" id="fT" min="0" max="70" step="0.5" value="10" style="width:320px"><output id="fTO"></output></label>
+    </div>
+    <svg id="fHeat" viewBox="0 0 900 230"></svg>
+    <div class="legend">
+      <span><i style="background:var(--ember)"></i>Above cherry, 1073 K</span>
+      <span><i style="background:#8a4a22"></i>Below cherry: blows already under half strength</span>
+      <span><i style="background:#2c2622"></i>Under 850 K: too cold</span>
+    </div>
+    <p class="note">All eight times are measured (cooling from a uniform 1250 K soak; the thin tip used synthetic geometry). Nothing is interpolated: the bars change colour only at the measured crossings of 1073 K and 850 K. Unit tests do not pin anvil cooling.</p>
+  </div>
+
+  <div class="panel">
+    <h3>(b) Blows per heat depend on how fast you strike</h3>
+    <p class="hint">Fresh stock pulled at 1232 K, a 3 s carry, 60 J face blows walked over the last 8 cm. The controls allow a 60 J blow about every 0.7 s.</p>
+    <div class="controls">
+      <span class="hint">Seconds per blow</span>
+      <span class="seg" id="fCad"><button data-i="0">0.7 s</button><button data-i="1">1 s</button><button data-i="2">1.5 s</button><button data-i="3" class="on">2.5 s</button></span>
+      <span class="readout" id="fCadR"></span>
+    </div>
+    <svg id="fBlows" viewBox="0 0 960 150"></svg>
+    <div class="legend">
+      <span><i style="background:var(--ember)"></i>Blow at half strength or better</span>
+      <span><i style="background:#8a4a22"></i>Weaker blow before Too cold</span>
+    </div>
+    <p class="note">The four cadences are the measured ones; there is no curve between them. The players reported 7 to 15 blows per heat, which matches the 2.5 s cadence. They also pulled at about 1232 K, some 200 K below a real working heat; pulling at 1350 K adds only about 5 blows. The investigation expects roughly 1.8× the blows per heat with F4 at any cadence; that follows from the cooling times and was not run in the coupled loop.</p>
+  </div>
+
+  <div class="panel">
+    <h3>(c) The drawing-out ceiling · F3 · F8</h3>
+    <div class="grid2">
+      <div>
+        <p class="hint">No station may grow past 25 mm, four times its 6.25 mm start, so a section can keep no less than 25 % of its area. The Knife guide's tip asks for 4.1 %. Sections drawn to scale.</p>
+        <svg class="stage" id="fCeil" viewBox="0 0 520 190"></svg>
+      </div>
+      <div>
+        <p class="hint">Best fit a hammer can reach per guide. Click a guide.</p>
+        <div id="fFit"></div>
+        <div class="readout" id="fFitD" style="margin-top:8px;min-height:60px"></div>
+      </div>
+    </div>
+    <p class="note">The ceilings come from a greedy search with one blow of lookahead at a constant 1200 K (quarter-turn rolls, three energies). They are strong estimates, not proven maxima. Optimal play reaches 50 % in about 20 blows; the players reached 17 to 20 % in 30 to 100.</p>
+  </div>
+
+  <div class="panel">
+    <h3>(d) Option F1 · a strip that says where the work is off <span class="tag">mock</span></h3>
+    <p class="hint">Today the guide is two 2.5 px lines in one projection and the status never says too thick, too wide or turn it. F1 adds a band under the strip, one colour per station, and one line of advice at the aim. Hover either strip to move the aim.</p>
+    <div class="grid2">
+      <div>
+        <h3>Today</h3>
+        <svg class="stage" id="f1Today" viewBox="0 0 520 120"></svg>
+        <div class="hud" id="f1TodayHud"></div>
+      </div>
+      <div>
+        <h3>With F1</h3>
+        <svg class="stage" id="f1Plan" viewBox="0 0 520 120"></svg>
+        <div class="hud good" id="f1PlanHud"></div>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--ember)"></i>Too thick</span>
+      <span><i style="background:var(--blue)"></i>Too wide</span>
+      <span><i style="background:var(--ok)"></i>Done</span>
+      <span><i class="hatch" style="border:1px solid var(--steel)"></i>Needs cutting</span>
+      <span><i style="background:#2c2622"></i>Not scored (the guide scores stations 22 to 47 of 48)</span>
+    </div>
+    <p class="note">A mock of the proposed layout. The bar outline, the per-station pattern and the fit figure are illustrative, not from a save. The advice lines are the plan's wording, and the today statuses are the game's (Matched here, Workable, Outside pattern). The strip shows one projection, so a section that is too thick looks matched from above: that is the case the band is for.</p>
+  </div>
+
+  <div class="panel">
+    <h3>(e) The options</h3>
+    <table>
+      <thead><tr><th>Option</th><th>What</th><th>Size</th><th>Contract</th><th>Recommendation</th></tr></thead>
+      <tbody id="fOpts"></tbody>
+    </table>
+    <div class="decide">
+      <h3>Decision for Gui</h3>
+      <ul>
+        <li><b>Now:</b> F1 + F2 + F3 + F4. The only contract change is one additive optional field on <code>AnvilReadout</code>.</li>
+        <li><b>After a measurement:</b> F5. A hotter idle bed makes burning easier, so it is measured before it is tuned.</li>
+        <li><b>Roadmap:</b> take M2 next with F6 and F7 as its first slice, and F8 with M3. The bladesmith's and the chisel maker's core complaints (no point, no wedge from an angled blow, the horn and the edges do nothing) are the pre-M2 strike, and patching them now would be replaced by M2.</li>
+        <li><b>Not recommended:</b> more metal per blow. At 1200 K the game already moves several times more metal per joule than a real hand hammer.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== STRAIGHTENING ============================== -->
+<section id="straight">
+  <h2>Part 3 · Straightening <span class="tag ember">options · needs a contract decision</span></h2>
+  <p class="lede">Flatten a tip on one face, turn the bar over, and the tip hangs 21 mm above the anvil. Today a blow on a lifted station changes nothing, so the player repeats it until the heat is gone, and no technique gets it down. With S1 the blow bends the bar down about a plastic hinge, and the energy left once it lands forges it. Press Strike.</p>
+  <div class="panel">
+    <div class="controls">
+      <button class="primary" id="sStrike">Strike</button>
+      <button id="sReset">Turn it over again</button>
+      <span class="hint">Side view, vertical scale ×1.5. Lengths are schematic; the labelled numbers are the prototype's.</span>
+    </div>
+    <div class="grid2">
+      <div>
+        <h3>Today <span class="tag">a lifted blow does nothing</span></h3>
+        <svg class="stage" id="sToday" viewBox="0 0 560 230"></svg>
+        <div class="hud stuck" id="sTodayHud"></div>
+      </div>
+      <div>
+        <h3>With S1 <span class="tag ember">set-down bend</span></h3>
+        <svg class="stage" id="sPlan" viewBox="0 0 560 230"></svg>
+        <div class="hud good" id="sPlanHud"></div>
+      </div>
+    </div>
+    <div class="steps4" id="sSteps"></div>
+    <p class="note">Measured in a scratch prototype of S1 (tang grip, level bar, flat face): 45 heavy blows at 1350 K take the last 6 cm to 3.0 mm thick; turned over, the tip stations sit 21.0 mm up. Today 30 heavy blows on it moved no metal. In the prototype the tip stations all touch from blow 3; the largest gap left is 8.9 mm at the shoulder ramp. The bar outline here is a schematic drawn through those numbers. The set-down changes offsets only: sections and station lengths are untouched and the volume is exact.</p>
+  </div>
+
+  <div class="panel">
+    <h3>The work it takes, against the hammer</h3>
+    <div class="grid2" style="grid-template-columns:1.5fr 1fr">
+      <div>
+        <div class="controls" style="margin-top:0">
+          <span class="hint">Bar temperature</span>
+          <span class="seg" id="sTemp"><button data-i="0" class="on">1350 K</button><button data-i="1">1150 K</button><button data-i="2">1000 K</button><button data-i="3">800 K</button><button data-i="4">293 K</button></span>
+        </div>
+        <svg id="sWork" viewBox="0 0 640 280"></svg>
+        <div class="legend">
+          <span><i style="background:var(--ember)"></i>Blow 1 · cantilever</span>
+          <span><i style="background:var(--brass)"></i>Blow 2 · three-point</span>
+          <span><i style="background:rgba(143,191,122,.25);border:1px solid var(--ok)"></i>What a hammer blow carries, 15 to 90 J</span>
+        </div>
+        <div class="readout" id="sWorkR" style="margin-top:8px"></div>
+      </div>
+      <div>
+        <h3>Cold stock resists</h3>
+        <p class="hint">Plastic moment, blow on the flat (log scale). Hot thin metal drops with about 0.5 J; 24 mm stock cold will not move.</p>
+        <div id="sMoment"></div>
+      </div>
+    </div>
+    <p class="note">All ten work figures and all six plastic moments are measured in the prototype; nothing is interpolated. Both charts use a log scale because the values span three orders of magnitude.</p>
+  </div>
+
+  <div class="panel">
+    <h3>The options</h3>
+    <table>
+      <thead><tr><th>Option</th><th>What</th><th>Size</th><th>Contract</th><th>Recommendation</th></tr></thead>
+      <tbody id="sOpts"></tbody>
+    </table>
+    <div class="decide">
+      <h3>Decisions S1 needs</h3>
+      <ul>
+        <li><b>An additive contract change:</b> optional <code>StrikeInput.rest</code>, and optional <code>StrikeResult.setDownM</code> and <code>bendJ</code>, recorded in docs/11's contract log. Shape, saves and the worker protocol are untouched.</li>
+        <li><b>Three M1 behaviours pinned by tests change</b> (<code>tests/handling.test.ts</code>): a deep hollow is lifted, a bar spanning a gap moves no metal, and a bar resting only toward the free end is lifted. These were deliberate review outcomes.</li>
+        <li><b>The kink:</b> a single blow can kink a hot thin tip by 0.3 to 0.4 rad, drawn as a shear. A per-blow cap of about 0.15 rad would hide it at the cost of an extra blow.</li>
+        <li><b>Fallback without a contract change:</b> S3 + S2. It fixes the quarter-turn case and makes the turned-over case honest, but does not fix it.</li>
+      </ul>
+    </div>
+    <p class="hint" style="margin-top:10px">M3 replaces only the last step, writing the hinge angle to a station frame instead of an offset ramp. The yield rule, the hinge choice and its tests carry over.</p>
+  </div>
+</section>
+
+<!-- ============================== DONE / QA ============================== -->
+<section id="done">
+  <h2>What is done, and the QA gate</h2>
+  <div class="grid2">
+    <div class="panel">
+      <h3>Done already <span class="tag ok">e15afa8</span></h3>
+      <ul class="tight">
+        <li>The README teaches the order of heat treatment. The old station order put every piece on the plate under scale.</li>
+        <li>The stale "hardening and tempering are outside the build" line is gone.</li>
+        <li>The anvil's <kbd>W</kbd> / <kbd>S</kbd> label no longer uses the hearth's "push or draw" wording.</li>
+      </ul>
+    </div>
+    <div class="panel" style="margin-top:0">
+      <h3>QA gate</h3>
+      <ul class="tight">
+        <li><code>npm run typecheck</code>, <code>npx vitest run</code>, <code>npx vite build</code>, <code>npx playwright test</code>.</li>
+        <li>Screenshots through the GPU playtest harness at the vise, the grindstone and the plate.</li>
+        <li>An adversarial review workflow on the branch before the PR.</li>
+        <li>Replay the five playtesters on the finished branch and compare their reports with this one.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:16px">
+    <h3>Part 1 in full <span class="tag ok">approved · no contract change</span></h3>
+    <table>
+      <thead><tr><th>Item</th><th>What changes</th><th>Agent</th><th>Demo</th></tr></thead>
+      <tbody id="rRows"></tbody>
+    </table>
+    <p class="hint" style="margin-top:10px">Two agents in separate worktrees with disjoint file scopes. The lead reviews both diffs, runs the gate and merges them into <code>playtest/fixes</code>. It ships as one follow-up PR once #6 to #9 are merged.</p>
+  </div>
+</section>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs = {}, parent, text) => {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const rad = d => d * Math.PI / 180;
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const C = { ember: css('--ember'), ember2: css('--ember2'), brass: css('--brass'), steel: css('--steel'), ok: css('--ok'),
+  warn: css('--warn'), bad: css('--bad'), blue: css('--blue'), text: css('--text'), muted: css('--muted'), faint: css('--faint'),
+  line: css('--line'), line2: css('--line2') };
+/** Straight-line interpolation through [x, y] points, clamped at both ends. */
+function interp(pts, x) {
+  if (x <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    if (x <= pts[i][0]) { const [a, b] = pts[i - 1], [c, d] = pts[i]; return b + (d - b) * (x - a) / (c - a); }
+  }
+  return pts[pts.length - 1][1];
+}
+const isMeasured = (pts, x) => pts.some(p => p[0] === x);
+const f2 = v => (Math.round(v * 100 + 1e-6) / 100).toFixed(2);
+function segmented(root, onPick) {
+  root.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $$('button', root).forEach(x => x.classList.toggle('on', x === b));
+    onPick(b.dataset);
+  });
+}
+const tip = $('#tip');
+function showTip(html, e) { tip.innerHTML = html; tip.style.opacity = 1; moveTip(e); }
+function moveTip(e) { tip.style.left = Math.min(innerWidth - 320, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; }
+function hideTip() { tip.style.opacity = 0; }
+/** Axes for a small chart. Returns the x and y mappings. */
+function plot(svg, o) {
+  svg.innerHTML = ''; svg.setAttribute('viewBox', `0 0 ${o.w} ${o.h}`);
+  const m = Object.assign({ l: 48, r: 16, t: 12, b: 36 }, o.m);
+  const ly = v => o.logY ? Math.log10(v) : v;
+  const X = v => m.l + (v - o.x[0]) / (o.x[1] - o.x[0]) * (o.w - m.l - m.r);
+  const Y = v => o.h - m.b - (ly(v) - ly(o.y[0])) / (ly(o.y[1]) - ly(o.y[0])) * (o.h - m.t - m.b);
+  for (const t of o.yt) {
+    svgEl('line', { x1: m.l, x2: o.w - m.r, y1: Y(t), y2: Y(t), stroke: C.line, 'stroke-width': 1 }, svg);
+    svgEl('text', { x: m.l - 6, y: Y(t) + 4, 'text-anchor': 'end' }, svg, (o.yf || String)(t));
+  }
+  for (const t of o.xt || []) {
+    svgEl('line', { x1: X(t), x2: X(t), y1: o.h - m.b, y2: o.h - m.b + 4, stroke: C.line2 }, svg);
+    svgEl('text', { x: X(t), y: o.h - m.b + 16, 'text-anchor': 'middle' }, svg, (o.xf || String)(t));
+  }
+  svgEl('line', { x1: m.l, x2: o.w - m.r, y1: o.h - m.b, y2: o.h - m.b, stroke: C.line2 }, svg);
+  if (o.xl) svgEl('text', { x: (m.l + o.w - m.r) / 2, y: o.h - 4, 'text-anchor': 'middle' }, svg, o.xl);
+  if (o.yl) svgEl('text', { x: 12, y: (m.t + o.h - m.b) / 2, 'text-anchor': 'middle', transform: `rotate(-90 12 ${(m.t + o.h - m.b) / 2})` }, svg, o.yl);
+  return { X, Y, m };
+}
+const pathOf = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+
+/* ======================= 1 · PLAYTEST ======================= */
+[
+  ['Bladesmith', 'Knife guide', 'The Knife tip cannot be forged, so the tip was cut instead.'],
+  ['Gamer', 'Short sword guide', ''],
+  ['First-timer', 'Spatula guide, without the manual', ''],
+  ['Hobbyist', 'Cold chisel, freehand', 'Flat blows made a spatula, not a wedge.'],
+  ['QA prober', 'Probing the stations', ''],
+].forEach(([who, what, stall]) => {
+  const d = document.createElement('div'); d.className = 'player';
+  d.innerHTML = `<div class="who">${who}</div><div class="what">${what}</div>
+    <div class="s">${stall ? stall + '<br>' : ''}About 18 min · no finished piece · rated 3 of 5</div>`;
+  $('#players').appendChild(d);
+});
+const STALLS = [
+  [1, 'Edge stays "1.00 mm blunt" while stoning or grinding', 3, '<code>edgeWidth</code> takes the narrowest chord over all directions; any square corner reads 1.000 mm until the bevels meet. Measured: 400 strokes, a 12 mm facet, readout unchanged.', [['R1', '#edge']]],
+  [1, 'Grinding the middle of the bar instead of the tip', 1, 'The grindstone strip is drawn tang-left while the camera shows the tip on the left, so the marker moves against the mouse. The strip also blinks off whenever a stroke removes metal.', [['R2 · R3', '#grind']]],
+  [1, 'No temper colours', 3, 'Colours show only on bright metal (realistic), the plate has no HUD at all, and the README\'s station order put every piece on the plate under scale.', [['R4', '#done'], ['README, done', '#done']]],
+  [1, 'The magnet "snaps" on a blade whose tip is ready', 1, '<code>freeEndPull</code> averages the free 30 % of the bar: a 50 cm bar with a 5 cm hot tip reads 0.67.', [['R5', '#magnet']]],
+  [1, '"Workable" at 620 to 650 °C, then a dead clink', 2, 'The label reads the nearest station of the last snapshot; the blow reads the interpolated surface after the wind-up. A blow at 1000 K moves 38 % of one at 1200 K, with no warning.', [['R6', '#heatlabel']]],
+  [1, 'A drilled dimple counts as a hole', 1, 'The vise HUD prints <code>N holes</code> with no depth.', [['R7', '#done']]],
+  [2, 'Fit stuck at 17 to 20 %, no idea where to strike', 4, 'The guide is two 2.5 px lines in one projection and the status never says too thick, too wide or turn it. Optimal play reaches 50 % in about 20 blows; the players reached 17 to 20 % in 30 to 100.', [['F1', '#forging']]],
+  [2, 'The Knife tip cannot be forged; the bladesmith cut it instead', 1, 'No station may grow past 25 mm, so a section cannot lose more than 75 % of its area. The Knife guide\'s tip needs 4 % of the stock area.', [['F3', '#forging'], ['F8 with M3', '#forging']]],
+  [2, 'Flat blows made a spatula, not a wedge', 1, 'Every face blow sends half the strain into width. A wedge needs strike, quarter turn, strike the edge, which nothing teaches. It works: a 24 mm chisel wedge in 47 blows.', [['F2', '#forging']]],
+  [3, 'A bar curled off the face could not be straightened', 2, 'A blow on a lifted station does nothing. Turning over a tip flattened on one face leaves it 18 to 21 mm up; no technique gets it down.', [['S1', '#straight']]],
+  [2, 'Short heats, many pumps', 4, 'The anvil takes 78 % of the heat loss, and Heating pace does not change it. Players also pulled at about 1232 K and struck slowly. A reheat is 21 to 23 pumps in Workshop pace.', [['F4', '#forging'], ['F5', '#forging']]],
+];
+function drawStalls(part) {
+  const body = $('#stallRows'); body.innerHTML = '';
+  const rows = STALLS.filter(s => part === 'all' || String(s[0]) === part);
+  for (const [p, what, n, cause, fixes] of rows) {
+    const tr = document.createElement('tr');
+    const dots = Array.from({ length: 5 }, (_, i) => `<i class="${i < n ? 'f' : ''}"></i>`).join('');
+    tr.innerHTML = `<td style="max-width:260px">${what}</td><td><span class="dots" title="${n} of 5 players">${dots}</span><div class="hint">${n} of 5</div></td>
+      <td style="color:var(--muted)">${cause}</td>
+      <td>${fixes.map(([t, h]) => `<a class="tag ${p === 1 ? 'ok' : 'ember'}" href="${h}">${t}</a>`).join(' ')}</td>`;
+    body.appendChild(tr);
+  }
+  $('#stallCount').textContent = `${rows.length} of ${STALLS.length} stalls`;
+}
+segmented($('#stallFilter'), d => drawStalls(d.p));
+drawStalls('all');
+
+/* ======================= 2 · EDGE READOUT ======================= */
+const EDGE_T = [[0, 6], [1, 6], [10, 6], [50, 5.233], [100, 4.197], [150, 3.162], [200, 2.127], [250, 1.092], [300, 0.305]];
+const FACET = [[0, 0], [1, 0.04], [10, 0.40], [50, 2.0], [100, 4.0], [200, 8.0], [250, 10.0], [300, 11.5]];
+(function edge() {
+  const S = 16, X0 = 30, YC = 78, W = 30, T = 6, A = rad(15);
+  function section(svg, k, mode) {
+    svg.innerHTML = '';
+    const f = interp(FACET, k), t = interp(EDGE_T, k);
+    const dx = f * Math.cos(A), dy = Math.min(T / 2, f * Math.sin(A));
+    const xr = X0 + W * S, yt = YC - T / 2 * S, yb = YC + T / 2 * S;
+    const bx = xr - dx * S, hy = (T / 2 - dy) * S;
+    const pts = [[X0, yt], [bx, yt], [xr, YC - hy], [xr, YC + hy], [bx, yb], [X0, yb]];
+    svgEl('polygon', { points: pts.map(p => p.join(',')).join(' '), fill: '#5c6268', stroke: C.steel, 'stroke-width': 1.2 }, svg);
+    svgEl('text', { x: X0, y: yb + 34, class: 'sm' }, svg, 'spine');
+    svgEl('text', { x: xr, y: yb + 34, 'text-anchor': 'end', class: 'sm' }, svg, 'worked edge');
+    svgEl('text', { x: X0 + W * S / 2, y: yb + 34, 'text-anchor': 'middle', class: 'sm' }, svg, 'cross-section, 30 × 6 mm');
+    if (mode === 'today') {
+      // The chord 0.5 mm deep across a square corner is 1.000 mm long; that corner decides the readout.
+      if (k < 300) {
+        const c = 0.7071 * S;
+        svgEl('line', { x1: X0 + c, y1: yt, x2: X0, y2: yt + c, stroke: C.bad, 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
+        svgEl('line', { x1: X0 + c, y1: yb, x2: X0, y2: yb - c, stroke: C.bad, 'stroke-width': 3, 'stroke-linecap': 'round', opacity: .5 }, svg);
+        svgEl('text', { x: X0 + 18, y: yt - 10, class: 'lbl' }, svg, 'narrowest chord: 1.00 mm, at an untouched corner');
+      } else {
+        svgEl('line', { x1: xr - 0.5 * S, y1: YC - 4, x2: xr - 0.5 * S, y2: YC + 4, stroke: C.bad, 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
+        svgEl('text', { x: xr - 10, y: yt - 10, 'text-anchor': 'end', class: 'lbl' }, svg, 'the bevels have met: the edge is now the narrowest chord');
+      }
+    } else {
+      if (f > 0) {
+        svgEl('line', { x1: bx, y1: yt, x2: xr, y2: YC - hy, stroke: C.ember, 'stroke-width': 3.5, 'stroke-linecap': 'round' }, svg);
+        svgEl('line', { x1: bx, y1: yb, x2: xr, y2: YC + hy, stroke: C.ember, 'stroke-width': 3.5, 'stroke-linecap': 'round' }, svg);
+      }
+      svgEl('text', { x: Math.min(bx, xr - 170), y: yt - 10, fill: C.ember2 }, svg, `bevel facet ${f < 1 ? f2(f) : f.toFixed(1)} mm`)
+        .setAttribute('style', `fill:${C.ember2}`);
+      const mx = xr - 0.5 * S, half = t / 2 * S;
+      svgEl('line', { x1: mx, y1: YC - half, x2: mx, y2: YC + half, stroke: C.blue, 'stroke-width': 3 }, svg);
+      svgEl('text', { x: xr - 14, y: YC + 4, 'text-anchor': 'end' }, svg, `edge ${f2(t)} mm`).setAttribute('style', `fill:${C.blue};font-weight:600`);
+      svgEl('text', { x: xr - 14, y: yb + 18, 'text-anchor': 'end', class: 'sm' }, svg, 'measured 0.5 mm behind the edge');
+    }
+  }
+  function chart(k) {
+    const svg = $('#eChart');
+    const { X, Y } = plot(svg, { w: 1100, h: 230, x: [0, 300], y: [0, 12], xt: [0, 50, 100, 150, 200, 250, 300], yt: [0, 2, 4, 6, 8, 10, 12],
+      xl: 'stroke pairs', yl: 'mm' });
+    const line = (pts, col, dash) => svgEl('path', { d: pathOf(pts.map(([a, b]) => [X(a), Y(b)])), fill: 'none', stroke: col, 'stroke-width': 2, 'stroke-dasharray': dash || '' }, svg);
+    line(FACET, C.ember); line(EDGE_T, C.blue);
+    line([[0, 1], [250, 1]], C.bad); line([[250, 1], [300, 0.305]], C.bad, '4 4');
+    const dots = (pts, col) => pts.filter(p => p[0] > 0).forEach(([a, b]) => svgEl('circle', { cx: X(a), cy: Y(b), r: 3.2, fill: col }, svg));
+    dots(FACET, C.ember); dots(EDGE_T, C.blue); dots([[250, 1], [300, 0.305]], C.bad);
+    svgEl('line', { x1: X(k), x2: X(k), y1: Y(12), y2: Y(0), stroke: C.text, 'stroke-width': 1, opacity: .6 }, svg);
+    svgEl('text', { x: X(120), y: Y(1) - 6, class: 'sm' }, svg, 'today: 1.00 mm').setAttribute('style', `fill:${C.bad}`);
+  }
+  function draw() {
+    const k = +$('#eK').value;
+    $('#eKO').textContent = k;
+    $('#eTime').textContent = `${2 * k} strokes, about ${Math.round(2 * k / 60)} min at one stroke a second`;
+    section($('#eToday'), k, 'today'); section($('#ePlan'), k, 'plan');
+    const f = interp(FACET, k), t = interp(EDGE_T, k);
+    const exact = isMeasured(EDGE_T, k) && isMeasured(FACET, k);
+    $('#eTodayHud').innerHTML = `<span class="k">vise</span>` + (k <= 250 ? 'edge 1.00 mm blunt' : k === 300 ? 'edge 0.31 mm' : 'edge 1.00 → 0.31 mm <span class="k">&nbsp;drop not measured in between</span>');
+    $('#ePlanHud').innerHTML = `<span class="k">vise</span>` + (k === 0 ? 'bevel 0.0 mm @15° · edge 6.00 mm'
+      : `bevel ${f < 1 ? f2(f) : f.toFixed(1)} mm @15° · edge ${f2(t)} mm`) + (exact || k === 0 ? '' : ' <span class="k">&nbsp;interpolated</span>');
+    $('#eRemark').textContent = k === 300 ? 'A remark marks the moment the bevels meet.' : '';
+    chart(k);
+  }
+  $('#eK').addEventListener('input', draw); draw();
+})();
+
+/* ======================= 3 · GRINDSTONE STRIP ======================= */
+(function grind() {
+  const LEN = 300; let last = 0, prevM = null, holding = false, blink = false, timer = null;
+  const aimOf = m => LEN - m;                       // mouse right, contact toward the tang
+  function view(aim) {
+    const svg = $('#gView'); svg.innerHTML = '';
+    const K = 0.8, cx = 300, by = 62;
+    svgEl('circle', { cx, cy: by + 12 + 120, r: 120, fill: '#4a443e', stroke: '#6a5c50', 'stroke-width': 2 }, svg);
+    svgEl('circle', { cx, cy: by + 12 + 120, r: 8, fill: '#221d19' }, svg);
+    const tipX = cx - (LEN - aim) * K, tangX = cx + aim * K;
+    svgEl('polygon', { points: `${tipX},${by + 4} ${tipX + 26},${by} ${tangX},${by} ${tangX},${by + 12} ${tipX + 26},${by + 12} ${tipX},${by + 8}`, fill: '#6b7178', stroke: C.steel }, svg);
+    svgEl('path', { d: `M${tangX - 6} ${by - 4} L${tangX + 60} ${by - 10} M${tangX - 6} ${by + 16} L${tangX + 60} ${by + 22}`, stroke: '#2f2925', 'stroke-width': 5, 'stroke-linecap': 'round' }, svg);
+    svgEl('text', { x: tipX, y: by - 10, class: 'lbl' }, svg, 'tip');
+    svgEl('text', { x: tangX + 68, y: by + 10, class: 'lbl' }, svg, 'tang, in the tongs');
+    svgEl('line', { x1: cx, x2: cx, y1: by - 26, y2: by + 12, stroke: '#fff', 'stroke-width': 2 }, svg);
+    svgEl('text', { x: cx, y: by - 32, 'text-anchor': 'middle' }, svg, 'wheel contact').setAttribute('style', `fill:${C.text}`);
+    svgEl('text', { x: 14, y: 158, class: 'sm' }, svg, 'screen left');
+    svgEl('text', { x: 686, y: 158, 'text-anchor': 'end', class: 'sm' }, svg, 'screen right');
+  }
+  function strip(svg, aim, mirror, hidden) {
+    svg.innerHTML = '';
+    if (hidden) { svgEl('text', { x: 260, y: 48, 'text-anchor': 'middle' }, svg, 'strip hidden until the worker answers'); return; }
+    const x0 = 20, w = 480, y = 26, h = 22;
+    const u = a => x0 + (mirror ? 1 - a : a) * w;      // a = position from the tang, 0..1
+    const tipA = 1, nearTip = 1 - 26 / LEN;
+    const pts = [[u(0), y], [u(nearTip), y], [u(tipA), y + h / 2 - 3], [u(tipA), y + h / 2 + 3], [u(nearTip), y + h], [u(0), y + h]];
+    svgEl('polygon', { points: pts.map(p => p.join(',')).join(' '), fill: '#5c6268', stroke: C.steel }, svg);
+    const mx = u(aim / LEN);
+    svgEl('rect', { x: mx - 2, y: y - 10, width: 4, height: h + 20, fill: '#fff' }, svg);
+    svgEl('text', { x: u(0), y: 76, 'text-anchor': mirror ? 'end' : 'start', class: 'lbl' }, svg, 'tang');
+    svgEl('text', { x: u(1), y: 76, 'text-anchor': mirror ? 'start' : 'end', class: 'lbl' }, svg, 'tip');
+  }
+  const arrow = d => d > 0 ? '→' : d < 0 ? '←' : '·';
+  function draw() {
+    const m = +$('#gM').value, aim = aimOf(m);
+    if (prevM != null && m !== prevM) last = Math.sign(m - prevM);
+    prevM = m;
+    view(aim);
+    strip($('#gToday'), aim, false, holding && blink);
+    strip($('#gPlan'), aim, true, false);
+    const t = last === 0 ? 'Move the mouse slider.' : `mouse ${arrow(last)} &nbsp; marker ${arrow(-last)} &nbsp; <span style="color:var(--bad)">against the mouse</span>`;
+    const p = last === 0 ? '' : ` &nbsp;<span class="k">mouse ${arrow(last)} marker ${arrow(last)}</span>`;
+    $('#gTodayHud').innerHTML = holding && blink ? '<span class="k">panel hidden</span>' : t;
+    $('#gPlanHud').innerHTML = `contact ${Math.round(aim)} mm from tang · ${Math.round(LEN - aim)} mm to tip${p}`;
+  }
+  $('#gM').addEventListener('input', draw);
+  $('#gHold').addEventListener('click', () => {
+    holding = !holding; $('#gHold').textContent = 'Grinding: ' + (holding ? 'on' : 'off'); $('#gHold').classList.toggle('on', holding);
+    clearInterval(timer); blink = false;
+    if (holding) {
+      const pulse = () => { blink = true; draw(); setTimeout(() => { blink = false; draw(); }, 160); };
+      pulse(); timer = setInterval(pulse, 500);
+    }
+    draw();
+  });
+  draw();
+})();
+
+/* ======================= 4 · MAGNET ======================= */
+const PULL_TODAY = [[0, 1], [5, 0.67], [8, 0.47], [10, 0.33], [15, 0.07]];
+(function magnet() {
+  const word = v => v >= 0.6 ? 'snaps' : v >= 0.15 ? 'weak pull' : 'slack';
+  const colour = v => v >= 0.6 ? C.text : v >= 0.15 ? C.warn : C.muted;
+  function meter(el, v, good) {
+    el.innerHTML = `<div class="fill" style="width:${(v * 100).toFixed(1)}%;background:${good}"></div>
+      <div class="th" style="left:15%"><span>weak 0.15</span></div><div class="th" style="left:60%"><span>snaps 0.6</span></div>`;
+  }
+  function draw() {
+    const L = +$('#mL').value;
+    $('#mLO').textContent = L.toFixed(1) + ' cm';
+    const svg = $('#mBar'); svg.innerHTML = '';
+    const x0 = 70, K = 10, y = 58, h = 16, x1 = x0 + 50 * K;
+    const g = svgEl('linearGradient', { id: 'mHot', x1: 0, x2: 1, y1: 0, y2: 0 }, svgEl('defs', {}, svg));
+    svgEl('stop', { offset: 0, 'stop-color': '#b8431c' }, g); svgEl('stop', { offset: 1, 'stop-color': '#ffb15e' }, g);
+    svgEl('rect', { x: x0, y, width: 50 * K, height: h, fill: '#5c6268', stroke: C.steel }, svg);
+    if (L > 0) svgEl('rect', { x: x1 - L * K, y, width: L * K, height: h, fill: 'url(#mHot)' }, svg);
+    svgEl('path', { d: `M${x0 + 8} ${y - 4} L${x0 - 56} ${y - 12} M${x0 + 8} ${y + h + 4} L${x0 - 56} ${y + h + 12}`, stroke: '#2f2925', 'stroke-width': 5, 'stroke-linecap': 'round' }, svg);
+    svgEl('text', { x: x0 - 4, y: y - 18, 'text-anchor': 'end', class: 'sm' }, svg, 'tongs');
+    if (L > 0) svgEl('text', { x: x1 - L * K / 2, y: y - 8, 'text-anchor': 'middle' }, svg, `hot · ${L.toFixed(1)} cm`).setAttribute('style', `fill:${C.ember2}`);
+    const bracket = (from, col, yy, label) => {
+      svgEl('path', { d: `M${from} ${yy - 5} V${yy} H${x1} V${yy - 5}`, fill: 'none', stroke: col, 'stroke-width': 1.5 }, svg);
+      svgEl('text', { x: from - 6, y: yy + 4, 'text-anchor': 'end' }, svg, label).setAttribute('style', `fill:${col}`);
+    };
+    bracket(x1 - 15 * K, C.muted, y + h + 22, 'today: averages these 15 cm');
+    bracket(x1 - 3 * K, C.ember2, y + h + 46, 'proposed: reads these 3 cm');
+    // magnet on its chain, held at the free end
+    const tipPull = clamp((3 - L) / 3, 0, 1);
+    svgEl('line', { x1: x1 + 22, y1: 0, x2: x1 + 22 - tipPull * 6, y2: y - 22 + tipPull * 10, stroke: C.faint, 'stroke-dasharray': '3 3' }, svg);
+    svgEl('rect', { x: x1 + 12 - tipPull * 8, y: y - 22 + tipPull * 10, width: 14, height: 20, rx: 2, fill: '#7a2f24', stroke: C.bad }, svg);
+
+    const body = interp(PULL_TODAY, L), approx = isMeasured(PULL_TODAY, L) ? '' : '≈ ';
+    $('#mTodayV').innerHTML = `Pull <b>${approx}${body.toFixed(2)}</b>` + (isMeasured(PULL_TODAY, L) && L > 0 ? ' <span class="tag">measured</span>' : L > 0 ? ' <span class="tag">interpolated</span>' : '');
+    meter($('#mTodayM'), body, C.steel);
+    $('#mTodayHud').className = 'hud' + (L >= 3 && body >= 0.15 ? ' stuck' : '');
+    $('#mTodayHud').innerHTML = `<span class="k">magnet</span><b style="color:${colour(body)}">${word(body)}</b>` +
+      (L >= 3 && body >= 0.15 ? ' <span class="k">&nbsp;though the tip is past the Curie point</span>' : '');
+    $('#mPlanV').innerHTML = `Tip pull <b>${tipPull.toFixed(2)}</b> · body pull ${approx}${body.toFixed(2)}`;
+    meter($('#mPlanM'), tipPull, C.steel);
+    let line;
+    if (tipPull >= 0.15) line = `<b style="color:${colour(tipPull)}">${word(tipPull)}</b>`;
+    else if (body >= 0.15) line = `<b>slack</b> · <i style="color:var(--ember2);font-family:Georgia,serif">"The tip lets go; further up the magnet still snaps. Heat the rest."</i>`;
+    else line = `<b>slack</b> · no pull at all`;
+    $('#mPlanHud').innerHTML = `<span class="k">magnet</span>${line}`;
+  }
+  $('#mL').addEventListener('input', draw); draw();
+})();
+
+/* ======================= 5 · HEAT LABEL ======================= */
+const FLOW = [[800, 180], [850, 141], [1000, 67], [1100, 41], [1150, 32], [1200, 25]];
+(function heatLabel() {
+  const flowAt = T => Math.pow(10, interp(FLOW.map(([t, s]) => [t, Math.log10(s)]), T));
+  // Measured blows at 900, 1000 and 1200 K; the other points are 25 MPa over the game's flow stress.
+  const STRENGTH = [[800, 25 / 180], [850, 25 / 141], [900, 0.23], [1000, 0.38], [1100, 25 / 41], [1150, 25 / 32], [1200, 1]];
+  const BLOWS = [900, 1000, 1200];
+  const strength = T => Math.pow(10, interp(STRENGTH.map(([t, v]) => [t, Math.log10(v)]), T));
+  const lab = (T, proposed) => T < 850 ? ['Too cold', C.bad] : proposed && T < 925 ? ['Cooling, strike now', C.warn] : ['Workable', C.ok];
+  function draw() {
+    const T = +$('#hT').value;
+    $('#hTO').textContent = `${T} K · ${Math.round(T - 273.15)} °C`;
+    const [a, ac] = lab(T, false), [b, bc] = lab(T, true);
+    $('#hToday').textContent = a; $('#hToday').style.color = ac;
+    $('#hPlan').textContent = b; $('#hPlan').style.color = bc;
+    const s = strength(T), exact = isMeasured(FLOW, T), sExact = isMeasured(STRENGTH, T);
+    $('#hStrength').innerHTML = `A blow here moves <b>${sExact ? '' : '≈ '}${Math.round(s * 100)} %</b> of a blow at 1200 K · flow stress ${exact ? '' : '≈ '}<b>${Math.round(flowAt(T))} MPa</b>` +
+      (BLOWS.includes(T) ? ' <span class="tag">measured blow</span>' : sExact ? ' <span class="tag">from the game\'s flow stress</span>' : ' <span class="tag">interpolated</span>');
+    const svg = $('#hChart');
+    const { X, Y, m } = plot(svg, { w: 1100, h: 250, m: { t: 50 }, x: [800, 1200], y: [0, 100], xt: [800, 850, 900, 925, 1000, 1100, 1200], yt: [0, 25, 50, 75, 100],
+      xl: 'surface temperature, K', yl: '% of a 1200 K blow', yf: v => v + ' %' });
+    const band = (x0, x1, y, col, label) => {
+      svgEl('rect', { x: X(x0), y, width: X(x1) - X(x0), height: 15, fill: col, opacity: .28, stroke: col }, svg);
+      svgEl('text', { x: (X(x0) + X(x1)) / 2, y: y + 11, 'text-anchor': 'middle', class: 'sm' }, svg, label).setAttribute('style', `fill:${C.text}`);
+    };
+    svgEl('text', { x: m.l - 6, y: 16, 'text-anchor': 'end', class: 'sm' }, svg, 'today');
+    band(800, 850, 5, C.bad, 'Too cold'); band(850, 1200, 5, C.ok, 'Workable');
+    svgEl('text', { x: m.l - 6, y: 36, 'text-anchor': 'end', class: 'sm' }, svg, 'proposed');
+    band(800, 850, 25, C.bad, 'Too cold'); band(850, 925, 25, C.warn, 'Cooling, strike now'); band(925, 1200, 25, C.ok, 'Workable');
+    svgEl('rect', { x: X(850), y: Y(100), width: X(925) - X(850), height: Y(0) - Y(100), fill: C.warn, opacity: .07 }, svg);
+    const pts = []; for (let t = 800; t <= 1200; t += 10) pts.push([X(t), Y(strength(t) * 100)]);
+    svgEl('path', { d: pathOf(pts), fill: 'none', stroke: C.ember, 'stroke-width': 2 }, svg);
+    for (const [t] of STRENGTH) if (!BLOWS.includes(t)) svgEl('circle', { cx: X(t), cy: Y(strength(t) * 100), r: 3.5, fill: '#181411', stroke: C.ember, 'stroke-width': 1.5 }, svg);
+    for (const [t, p] of [[1200, 100], [1000, 38], [900, 23]]) {
+      svgEl('circle', { cx: X(t), cy: Y(p), r: 4, fill: C.ember }, svg);
+      svgEl('text', { x: X(t) - 8, y: Y(p) - 8, 'text-anchor': 'end', class: 'lbl' }, svg, p + ' %');
+    }
+    svgEl('line', { x1: X(T), x2: X(T), y1: 4, y2: Y(0), stroke: C.text, opacity: .6 }, svg);
+    svgEl('circle', { cx: X(T), cy: Y(s * 100), r: 5, fill: 'none', stroke: C.text, 'stroke-width': 1.5 }, svg);
+  }
+  $('#hT').addEventListener('input', draw); draw();
+})();
+
+/* ======================= 6a · HEAT WINDOW ======================= */
+(function heatWindow() {
+  const ROWS = [
+    ['24 × 24 stock', 'today · h = 1400', 13.6, 38.2],
+    ['24 × 24 stock', 'F4 · h = 700', 24.2, 66.5],
+    ['4 × 30 mm tip', 'today · h = 1400', 4.6, 12.6],
+    ['4 × 30 mm tip', 'F4 · h = 700', 8.1, 22.4],
+  ];
+  function draw() {
+    const t = +$('#fT').value; $('#fTO').textContent = t.toFixed(1) + ' s';
+    const svg = $('#fHeat'); svg.innerHTML = '';
+    const L = 210, R = 880, X = v => L + v / 70 * (R - L - 130), top = 14, rh = 30, gap = 14;
+    for (let s = 0; s <= 70; s += 10) {
+      svgEl('line', { x1: X(s), x2: X(s), y1: top, y2: 196, stroke: C.line }, svg);
+      svgEl('text', { x: X(s), y: 212, 'text-anchor': 'middle' }, svg, s + ' s');
+    }
+    ROWS.forEach(([what, how, a, b], i) => {
+      const y = top + i * (rh + gap) + (i > 1 ? 8 : 0), f4 = i % 2 === 1;
+      svgEl('text', { x: 8, y: y + 13, class: 'lbl' }, svg, what);
+      svgEl('text', { x: 8, y: y + 27, class: 'sm' }, svg, how).setAttribute('style', `fill:${f4 ? C.ember2 : C.muted}`);
+      svgEl('rect', { x: X(0), y, width: X(70) - X(0), height: rh, fill: '#2c2622' }, svg);
+      svgEl('rect', { x: X(0), y, width: X(b) - X(0), height: rh, fill: '#8a4a22' }, svg);
+      svgEl('rect', { x: X(0), y, width: X(a) - X(0), height: rh, fill: C.ember }, svg);
+      svgEl('text', { x: X(a) - 5, y: y + 19, 'text-anchor': 'end', class: 'sm' }, svg, a + ' s').setAttribute('style', 'fill:#1a0e06;font-weight:600');
+      svgEl('text', { x: X(b) - 5, y: y + 19, 'text-anchor': 'end', class: 'sm' }, svg, b + ' s').setAttribute('style', `fill:${C.text}`);
+      const zone = t < a ? ['above cherry', C.ember2] : t < b ? ['under half strength', C.warn] : ['too cold', C.bad];
+      svgEl('text', { x: X(70) + 10, y: y + 19 }, svg, zone[0]).setAttribute('style', `fill:${zone[1]}`);
+    });
+    svgEl('line', { x1: X(t), x2: X(t), y1: top - 6, y2: 198, stroke: C.text, 'stroke-width': 1.5 }, svg);
+  }
+  $('#fT').addEventListener('input', draw); draw();
+})();
+
+/* ======================= 6b · BLOWS PER HEAT ======================= */
+(function blows() {
+  const CAD = [[0.7, 45, 27], [1, 33, 18], [1.5, 22, 12], [2.5, 14, 7]];
+  function draw(sel) {
+    const svg = $('#fBlows'); svg.innerHTML = '';
+    CAD.forEach(([s, n, good], i) => {
+      const y = 14 + i * 33, on = i === sel;
+      svgEl('text', { x: 8, y: y + 14, class: on ? 'lbl' : '' }, svg, `${s} s per blow`);
+      for (let k = 0; k < n; k++) {
+        svgEl('rect', { x: 110 + k * 13, y, width: 10, height: 20, rx: 2, fill: k < good ? C.ember : '#8a4a22', opacity: on ? 1 : .35 }, svg);
+      }
+      svgEl('text', { x: 110 + n * 13 + 8, y: y + 14, class: on ? 'lbl' : '' }, svg, `${n} blows · ${good} at half strength or better`);
+    });
+    const [s, n, good] = CAD[sel];
+    $('#fCadR').innerHTML = `<b>${n}</b> blows before Too cold, <b>${good}</b> of them at half strength or better`;
+  }
+  segmented($('#fCad'), d => draw(+d.i)); draw(3);
+})();
+
+/* ======================= 6c · CEILING ======================= */
+(function ceiling() {
+  const svg = $('#fCeil'), K = 4, base = 140;
+  const box = (x, w, h, fill, stroke, l1, l2, dash) => {
+    svgEl('rect', { x, y: base - h * K, width: w * K, height: h * K, fill, stroke, 'stroke-width': 1.5, 'stroke-dasharray': dash || '' }, svg);
+    svgEl('text', { x: x + w * K / 2, y: base + 16, 'text-anchor': 'middle', class: 'lbl' }, svg, l1);
+    svgEl('text', { x: x + w * K / 2, y: base + 31, 'text-anchor': 'middle', class: 'sm' }, svg, l2);
+  };
+  box(24, 24, 24, '#5c6268', C.steel, '24 × 24 mm', 'stock · 100 %');
+  box(160, 12, 12, '#8a4a22', C.ember, '12 × 12', 'floor · 25 %');
+  box(250, 24, 6, '#8a4a22', C.ember, '24 × 6', 'floor · 25 %');
+  box(400, 8.2, 2.9, 'rgba(201,163,90,.15)', C.brass, '8.2 × 2.9', 'Knife tip · 4.1 %', '4 3');
+  svgEl('text', { x: 232, y: 26, 'text-anchor': 'middle' }, svg, 'the least a hammer can leave').setAttribute('style', `fill:${C.ember2}`);
+  svgEl('text', { x: 416, y: 108, 'text-anchor': 'middle' }, svg, 'what the guide asks for').setAttribute('style', `fill:${C.brass}`);
+
+  const GUIDES = [
+    ['Spatula', 79, 'Worst station: the bar reaches 44.7 × 6.9 mm, the guide wants 63.6 × 6.5 mm. The face spreads only half the strain sideways, so the width is out of reach. F9 (the peen turned along the bar) would lift the plateau, measured by proxy at 75 → 86 %.'],
+    ['Paddle', 85, 'Plateau at 85 %. The report gives no worst-station detail for this guide.'],
+    ['Knife', 68, 'The tip stalls at 16.0 × 9.0 mm; the guide wants 2.9 × 8.2 mm, an area ratio of 0.041 against the 0.25 floor. This is why the bladesmith cut it. F3 marks the point <i>cut or grind</i>; F8 would let a taper reach a point.'],
+    ['Short sword', 95, 'Plateau at 95 %, the only guide close to reachable by hammer alone.'],
+  ];
+  const host = $('#fFit');
+  GUIDES.forEach(([name, pct], i) => {
+    const d = document.createElement('div'); d.className = 'hbar fitrow'; d.dataset.i = i;
+    d.innerHTML = `<span>${name}</span><span class="track hatch"><i style="width:${pct}%;background:${pct < 75 ? C.bad : pct < 90 ? C.warn : C.ok}"></i></span><span class="v">${pct} %</span>`;
+    d.onclick = () => pick(i); host.appendChild(d);
+  });
+  function pick(i) {
+    $$('.fitrow', host).forEach(r => r.classList.toggle('sel', +r.dataset.i === i));
+    $('#fFitD').innerHTML = `<b>${GUIDES[i][0]} · ${GUIDES[i][1]} % at best.</b> ${GUIDES[i][2]} <span class="hint">The hatched remainder cannot be forged today.</span>`;
+  }
+  pick(2);
+})();
+
+/* ======================= 6d · F1 MOCK ======================= */
+(function f1() {
+  const N = 48, x0 = 16, w = 488, cw = w / N;
+  // Illustrative per-station states for a Knife guide; not from a save.
+  const state = i => i < 22 ? 'none' : i < 28 ? 'done' : i < 34 ? 'wide' : i < 42 ? 'thick' : 'cut';
+  const COL = { none: '#2c2622', done: C.ok, wide: C.blue, thick: C.ember, cut: C.steel };
+  const ADVICE = { none: 'Outside pattern', done: 'thin enough; leave it', wide: '9 mm too wide: Q, strike the edge', thick: '6 mm too thick here: strike flat', cut: 'the point is cut or ground, not forged' };
+  const TODAY = { none: 'Outside pattern', done: 'Matched here', wide: 'Workable', thick: 'Workable', cut: 'Workable' };
+  const bar = i => i < 22 ? 12 : i < 28 ? 11 : i < 34 ? 16 - (i - 28) * 0.4 : i < 42 ? 11 - (i - 34) * 0.5 : 7;   // half-width, px-ish
+  const guide = i => i < 22 ? null : i < 28 ? 11.5 : i < 42 ? 11.5 - (i - 28) * 0.35 : Math.max(0.4, 6.6 - (i - 42) * 1.25);
+  let aim = 37;
+  function strip(svg, withBand) {
+    svg.innerHTML = '';
+    const yc = 44, S = 2;
+    const top = [], bot = [];
+    for (let i = 0; i < N; i++) { const x = x0 + (i + .5) * cw; top.push([x, yc - bar(i) * S]); bot.unshift([x, yc + bar(i) * S]); }
+    svgEl('polygon', { points: [[x0, yc - 24], ...top, [x0 + w, yc - 14], [x0 + w, yc + 14], ...bot, [x0, yc + 24]].map(p => p.join(',')).join(' '), fill: '#6b3a22', stroke: '#a05a30' }, svg);
+    const g1 = [], g2 = [];
+    for (let i = 22; i < N; i++) { const x = x0 + (i + .5) * cw; g1.push([x, yc - guide(i) * S]); g2.push([x, yc + guide(i) * S]); }
+    svgEl('path', { d: pathOf(g1), fill: 'none', stroke: C.brass, 'stroke-width': 2.5 }, svg);
+    svgEl('path', { d: pathOf(g2), fill: 'none', stroke: C.brass, 'stroke-width': 2.5 }, svg);
+    if (withBand) {
+      for (let i = 0; i < N; i++) {
+        const s = state(i);
+        svgEl('rect', { x: x0 + i * cw + .5, y: 86, width: cw - 1, height: 14, fill: COL[s], opacity: s === 'cut' ? .55 : 1 }, svg);
+        if (s === 'cut') svgEl('path', { d: `M${x0 + i * cw + 1} ${100} L${x0 + (i + 1) * cw - 1} ${86}`, stroke: '#181411', 'stroke-width': 1.5 }, svg);
+      }
+      svgEl('rect', { x: x0 + aim * cw - 1, y: 84, width: cw + 2, height: 18, fill: 'none', stroke: '#fff', 'stroke-width': 1.5 }, svg);
+    } else {
+      svgEl('text', { x: x0, y: 98, class: 'sm' }, svg, 'no per-station information');
+    }
+    svgEl('rect', { x: x0 + (aim + .5) * cw - 2, y: 8, width: 4, height: 72, fill: '#fff' }, svg);
+    svgEl('text', { x: x0, y: 116, class: 'sm' }, svg, 'tongs');
+    svgEl('text', { x: x0 + w, y: 116, 'text-anchor': 'end', class: 'sm' }, svg, 'tip');
+  }
+  function draw() {
+    strip($('#f1Today'), false); strip($('#f1Plan'), true);
+    const s = state(aim);
+    $('#f1TodayHud').innerHTML = `<span class="k">station ${aim}</span>${TODAY[s]} · fit 18 %`;
+    $('#f1PlanHud').innerHTML = `<span class="k">station ${aim}</span><b style="color:${s === 'none' ? C.muted : COL[s]}">${ADVICE[s]}</b>` +
+      (s === 'none' ? '' : ' · fit 18.4 % <span style="color:var(--ok)">+1.4</span>');
+  }
+  for (const id of ['#f1Today', '#f1Plan']) {
+    $(id).addEventListener('mousemove', e => {
+      const r = e.currentTarget.getBoundingClientRect();
+      const i = clamp(Math.floor(((e.clientX - r.left) / r.width * 520 - x0) / cw), 0, N - 1);
+      if (i !== aim) { aim = i; draw(); }
+    });
+  }
+  draw();
+})();
+
+/* ======================= 6e · FORGING OPTIONS ======================= */
+[
+  ['F1. Guidance', 'A per-station comparison against the guide, shown as a band under the strip (too thick, too wide, done, needs cutting) and one line of advice at the aim. Fit with one decimal and the change from the last blow.', 'M', 'Additive optional field on <code>AnvilReadout</code>', 'now'],
+  ['F2. Teach the taper', 'First-use remarks and guide hints: work from the tip; strike, <kbd>Q</kbd>, strike; knock the width back; <kbd>R</kbd> for the cross-peen to draw. Delivered through F1\'s advice line.', 'S', 'None', 'now'],
+  ['F3. Honest guides', 'Score only what a hammer can reach and mark the rest <i>cut or grind</i> in the guide, or change the outlines so each is reachable.', 'S', 'None', 'now'],
+  ['F4. Longer heats', 'Anvil contact conductance 1400 → 700 W/m²K: about 1.8× the time above cherry (fresh stock 13.6 → 24.2 s; a 4 mm tip 4.6 → 8.1 s).', 'S', 'None', 'now'],
+  ['F5. Fewer pumps', 'A slow stroke blows longer and the bed holds its heat between heats (bellows smoothing, bed fall time). A hotter idle bed makes burning easier.', 'S', 'None', 'measure'],
+  ['F6. Cool only where it touches', 'Feed the M1 contact span into the anvil placement, so lifting the bar off the face stops the anvil drawing heat. The M2 item, pulled forward.', 'M', 'None on the wire; shared engine files', 'm2'],
+  ['F7. Draw over the horn or the heel', 'A blow over a narrow support becomes a fuller (short footprint, more length). The first slice of M2\'s dies.', 'M', '<code>StrikeInput</code> support field', 'm2'],
+  ['F8. Forge a point', 'Replace the 25 mm station cap with resampling the spine, so a taper can reach a point. Every per-station consumer (guides, finish, holes, heat) remaps.', 'L', '<code>BilletShape</code> semantics', 'm3'],
+  ['F9. Spread with the peen', 'The peen turned along the bar, to widen without lengthening (Spatula plateau 75 → 86 %).', 'S', '<code>HammerKind</code> member', 'no'],
+].forEach(r => optionRow($('#fOpts'), r));
+function optionRow(body, [name, what, size, contract, rec]) {
+  const TAGS = { now: ['ok', 'Recommended now'], measure: ['warn', 'After a measurement'], m2: ['blue', 'With M2, next'], m3: ['blue', 'With M3'],
+    no: ['', 'Not in the recommendation'], fallback: ['warn', 'Fallback, with its pair'], rec: ['ok', 'Recommended'] };
+  const tr = document.createElement('tr');
+  tr.className = rec === 'now' || rec === 'rec' ? 'rec' : rec === 'no' ? 'dim later' : 'later';
+  tr.innerHTML = `<td style="white-space:nowrap">${name}</td><td>${what}</td><td>${size}</td><td style="color:var(--muted)">${contract}</td>
+    <td><span class="tag ${TAGS[rec][0]}">${TAGS[rec][1]}</span></td>`;
+  body.appendChild(tr);
+}
+
+/* ======================= 7 · STRAIGHTENING ======================= */
+(function straighten() {
+  const SX = [0, 215, 240, 250, 275, 300], TH = [24, 24, 3, 3, 3, 3];
+  const KEY = [[0, 0, 21, 21, 21, 21], [0, 0, 21, 21, 10.5, 0], [0, 0, 16.6, 14.9, 0, 0]];
+  const FACE = 176, px = x => 26 + x * 1.6, py = y => FACE - y * 2.4;
+  let stage = 0, blows = 0, anim = null;
+  function scene(svg, under, o) {
+    svg.innerHTML = '';
+    svgEl('rect', { x: px(150), y: FACE, width: 548 - px(150), height: 40, fill: '#3a312a', stroke: '#6a5c50' }, svg);
+    svgEl('text', { x: px(160), y: FACE + 24, class: 'sm' }, svg, 'anvil face');
+    const top = SX.map((x, i) => [px(x), py(under[i] + TH[i])]);
+    const bot = SX.map((x, i) => [px(x), py(under[i])]).reverse();
+    svgEl('polygon', { points: [...top, ...bot].map(p => p.map(v => v.toFixed(1)).join(',')).join(' '), fill: '#b8521f', stroke: C.ember2, 'stroke-width': 1.2 }, svg);
+    svgEl('path', { d: `M${px(18)} ${py(28)} L${px(-22)} ${py(34)} M${px(18)} ${py(-4)} L${px(-22)} ${py(-10)}`, stroke: '#2f2925', 'stroke-width': 5, 'stroke-linecap': 'round' }, svg);
+    const gap = under[5], gx = px(300) + 12;
+    if (gap > 0.5) {
+      svgEl('line', { x1: gx, x2: gx, y1: py(gap), y2: FACE, stroke: C.text, 'stroke-dasharray': '3 3' }, svg);
+      svgEl('text', { x: gx + 5, y: (py(gap) + FACE) / 2 + 4, class: 'lbl' }, svg, gap.toFixed(gap % 1 ? 1 : 0) + ' mm');
+    }
+    if (o.hinge != null) {
+      const i = o.hinge;
+      svgEl('circle', { cx: px(SX[i]), cy: py(under[i] + TH[i] / 2), r: 6, fill: 'none', stroke: '#fff', 'stroke-width': 1.5 }, svg);
+      svgEl('text', { x: 16, y: 40 }, svg, o.hingeLabel).setAttribute('style', `fill:${C.ember2}`);
+    }
+    const hx = px(o.hammerX), hyTop = py(under[o.hammerI] + TH[o.hammerI]) - 24 - (1 - o.swing) * 46;
+    svgEl('line', { x1: hx, y1: hyTop + 11, x2: hx + 64, y2: hyTop - 8, stroke: '#9b6b3e', 'stroke-width': 5, 'stroke-linecap': 'round' }, svg);
+    svgEl('rect', { x: hx - 17, y: hyTop, width: 34, height: 24, rx: 3, fill: '#7a8088', stroke: C.steel }, svg);
+    if (o.flash) svgEl('circle', { cx: hx, cy: hyTop + 26, r: 16 * o.flash, fill: 'none', stroke: C.ember2, 'stroke-width': 2, opacity: o.flash }, svg);
+    if (o.caption) svgEl('text', { x: 16, y: 22, class: 'lbl' }, svg, o.caption);
+  }
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  function render(t = 1, swing = 0) {
+    // Today: the same blow, the same state, every time.
+    scene($('#sToday'), KEY[0], { hammerX: 285, hammerI: 5, swing, caption: 'Lifted 21 mm', flash: 0 });
+    const from = KEY[Math.max(0, Math.min(stage, 3) - 1)], to = KEY[Math.min(stage, 2)];
+    const under = stage === 0 ? KEY[0] : stage >= 3 ? KEY[2] : mix(from, to, t);
+    const o = { hammerX: stage <= 1 ? 285 : 275, hammerI: stage <= 1 ? 5 : 4, swing, flash: stage >= 3 && swing > 0 ? swing : 0 };
+    if (stage === 1) { o.hinge = 3; o.hingeLabel = 'Cantilever: plastic hinge at station 43, 0.297 rad'; }
+    if (stage === 2) { o.hinge = 4; o.hingeLabel = 'Three-point: hinge under the hammer at station 45, 0.405 rad'; }
+    o.caption = ['Lifted 21 mm', 'The tip end is down', 'The tip lies flat', 'On the face: the blow forges'][Math.min(stage, 3)];
+    scene($('#sPlan'), under, o);
+  }
+  function text() {
+    $('#sTodayHud').innerHTML = blows === 0 ? '<span class="k">anvil</span>Lifted 21 mm'
+      : `<span class="k">blow ${blows}</span>"only knocks it down" · nothing changes · 0 of ${blows} moved`;
+    const P = ['<span class="k">anvil</span>Lifted 21 mm',
+      '<span class="k">blow 1</span><i style="color:var(--ember2);font-family:Georgia,serif">"The blow sets the tip down onto the face"</i> · tip end drops 21.0 mm',
+      '<span class="k">blow 2</span>three-point · drops 10.5 mm · the tip lies flat',
+      `<span class="k">blow ${blows}</span>touching · the blow forges`];
+    $('#sPlanHud').innerHTML = P[Math.min(stage, 3)];
+    $$('.stepc', $('#sSteps')).forEach((c, i) => c.classList.toggle('cur', i === Math.min(stage, 3)));
+  }
+  function strike() {
+    if (anim) return;
+    blows++; if (stage < 3) stage++;
+    const t0 = performance.now(), D = 520;
+    const tick = now => {
+      const u = clamp((now - t0) / D, 0, 1);
+      const swing = u < .35 ? u / .35 : 1 - (u - .35) / .65;       // hammer down, then back
+      render(clamp((u - .3) / .5, 0, 1), swing);
+      if (u < 1) anim = requestAnimationFrame(tick); else { anim = null; render(1, 0); }
+    };
+    text(); anim = requestAnimationFrame(tick);
+  }
+  [['Turned over', 'The flattened tip sits 21 mm above the face.'],
+   ['Blow 1 · cantilever', 'The bar rests only toward the tongs. A plastic hinge forms and the tip end drops 21.0 mm.'],
+   ['Blow 2 · three-point', 'It now rests on both sides. The hinge is under the hammer and the tip lies flat.'],
+   ['Blow 3 onward', 'The station is on the face, so every blow forges.']].forEach(([a, b]) => {
+    const d = document.createElement('div'); d.className = 'stepc'; d.innerHTML = `<b>${a}</b>${b}`; $('#sSteps').appendChild(d);
+  });
+  $('#sStrike').addEventListener('click', strike);
+  $('#sReset').addEventListener('click', () => { if (anim) cancelAnimationFrame(anim); anim = null; stage = 0; blows = 0; render(); text(); });
+  render(); text();
+
+  /* Work against temperature */
+  const WORK = [[1350, 0.54, 0.74], [1150, 1.45, 1.98], [1000, '3.0', 4.2], [800, 8.2, 11.1], [293, 17.1, 23.4]];
+  const NOTE = ['A light tap is many times more than enough; the rest of the blow forges.', 'Still a small part of even the lightest blow.',
+    'A light blow covers both bends.', 'With 15 J blows the first runs out of energy at 19.3 of 21.0 mm, and it takes 3 blows.',
+    'A cold 3 mm strip can still be knocked flat with a firm blow. Full 24 mm stock cold will not move.'];
+  function work(sel) {
+    const svg = $('#sWork');
+    const { X, Y, m } = plot(svg, { w: 640, h: 280, x: [0, 5], y: [0.3, 120], logY: true, yt: [0.3, 1, 3, 10, 30, 100], yl: 'work, J (log)', yf: v => v + ' J' });
+    svgEl('rect', { x: m.l, y: Y(90), width: 640 - m.l - m.r, height: Y(15) - Y(90), fill: C.ok, opacity: .13 }, svg);
+    for (const v of [15, 90]) svgEl('line', { x1: m.l, x2: 640 - m.r, y1: Y(v), y2: Y(v), stroke: C.ok, 'stroke-dasharray': '5 4' }, svg);
+    svgEl('text', { x: 640 - m.r - 6, y: Y(90) + 14, 'text-anchor': 'end' }, svg, 'hammer blow, 15 to 90 J').setAttribute('style', `fill:${C.ok}`);
+    WORK.forEach(([T, a, b], i) => {
+      const cx = X(i + .5), on = i === sel, bw = 30;
+      const barAt = (x, v, col) => {
+        svgEl('rect', { x, y: Y(v), width: bw, height: Y(0.3) - Y(v), fill: col, opacity: on ? 1 : .45 }, svg);
+        svgEl('text', { x: x + bw / 2, y: Y(v) - 5, 'text-anchor': 'middle', class: on ? 'lbl' : 'sm' }, svg, v);
+      };
+      barAt(cx - bw - 2, a, C.ember); barAt(cx + 2, b, C.brass);
+      svgEl('text', { x: cx, y: 280 - 18, 'text-anchor': 'middle', class: on ? 'lbl' : '' }, svg, T + ' K');
+    });
+    const [T, a, b] = WORK[sel];
+    $('#sWorkR').innerHTML = `At <b>${T} K</b> blow 1 needs <b>${a} J</b> and blow 2 <b>${b} J</b>. ${NOTE[sel]}`;
+  }
+  segmented($('#sTemp'), d => work(+d.i)); work(0);
+
+  /* Plastic moment, log bars */
+  const MOM = [['24 mm stock · 293 K', 1305, C.steel], ['24 mm stock · 1000 K', 232, '#8a4a22'], ['24 mm stock · 1350 K', 41, C.ember],
+    ['3 × 68 tip · 293 K', 57.7, C.steel], ['3 × 68 tip · 1000 K', 10.2, '#8a4a22'], ['3 × 68 tip · 1350 K', 1.8, C.ember]];
+  const lw = v => (Math.log10(v) - Math.log10(1)) / (Math.log10(2000) - Math.log10(1)) * 100;
+  $('#sMoment').innerHTML = MOM.map(([l, v, c], i) => `${i === 3 ? '<div style="height:8px"></div>' : ''}<div class="hbar"><span>${l}</span><span class="track"><i style="width:${lw(v).toFixed(1)}%;background:${c}"></i></span><span class="v">${v} N m</span></div>`).join('');
+})();
+[
+  ['S1. Set-down bend', 'A blow on a station off the anvil bends the bar down instead of doing nothing. A new <code>src/forge/bend.ts</code> finds the plastic hinge (cantilever or three-point), with the plastic moment from the flow stress at that heat and section, and writes the drop to the station offsets. Energy left once the station lands forges it. Plus the mirror of M1\'s <code>overhung</code> rule, and remarks that say what happened.', 'M', 'Additive: optional <code>StrikeInput.rest</code>, optional <code>StrikeResult.setDownM</code> / <code>bendJ</code>', 'rec'],
+  ['S2. Words only', 'Name the cause and the way out (lower the tongs with right mouse).', 'S', 'None', 'fallback'],
+  ['S3. Hang toward the tongs only', 'Only the shallow-gap rule; fixes the quarter-turn case, not the turned-over tip.', 'S', 'None', 'fallback'],
+  ['S4. Pull M3 forward', 'Station frames on a curved centreline, true bending.', 'L', '<code>BilletShape</code>, save version', 'no'],
+].forEach(r => optionRow($('#sOpts'), r));
+
+/* ======================= 8 · PART 1 IN FULL ======================= */
+[
+  ['R1. Bevel readout', '<code>bevel 4.0 mm @15° · edge 4.20 mm</code> at the vise and the grindstone, falling continuously to the apex. Untilted tools keep today\'s text.', 'Bench', '#edge'],
+  ['R2. Grindstone strip', 'A <code>mirror</code> option reverses edges, profile, heat and aim; the stats add the contact position in words.', 'Bench', '#grind'],
+  ['R3. Keep the strip up', 'The last snapshot is kept for the readout only, for up to 0.5 s; dropped on a reset or a sever.', 'Bench', '#grind'],
+  ['R4. Temper cue and colour name', 'At a warm plate, once per interval: <i>"The working end is scaled over: no colour will show. Stone or grind a strip bright first."</i> When bright, the prompt ends with <code>golden straw · plate 240 °C</code>.', 'Heat', ''],
+  ['R5. Magnet at the spot it touches', 'Reads the outer 3 cm of the free end, with a line for a body that still pulls.', 'Heat', '#magnet'],
+  ['R6. Cooling band', '<i>"Cooling, strike now"</i> between 850 K and 925 K; label and blow read the same temperature.', 'Heat', '#heatlabel'],
+  ['R7. Drill depth', '<code>5 mm bit · 0.7 / 6.0 mm deep</code>, the blocked reason when blocked, and <code>2 holes (1 through)</code>.', 'Bench', ''],
+  ['R8. A lamp at the bench', 'A warm, always-on point light by the vise and one by the grindstone. Frame time and the docs/09 budget are checked.', 'Bench', ''],
+].forEach(([a, b, who, href]) => {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td style="white-space:nowrap">${a}</td><td>${b}</td><td><span class="tag ${who === 'Bench' ? 'brass' : 'ember'}">${who}</span></td>
+    <td>${href ? `<a class="tag" href="${href}">see the demo</a>` : '<span class="hint">text only</span>'}</td>`;
+  $('#rRows').appendChild(tr);
+});
+</script>
+</body>
+</html>

@@ -86,6 +86,10 @@ export function promptFor(state: SessionState, target: InteractableId | null, fi
  * tub the tongs stay a fixed distance from the rim as the bar grows, so the held part is a fixed length of
  * stock rather than a fixed fraction of the bar. The hand can draw the bar back from that deepest point
  * (`hearthDrawM`, M1), and the part behind the tongs' bite (`grip.fromEndM`) never counts as free.
+ *
+ * On the anvil (playtest F6) the anvil draws heat only where the bar touches it: `anvilSpan` is that span
+ * (`touchSpan` in `game/contact.ts`), or null when nothing touches. Left out, the anvil covers the bar from
+ * IMMERSION_FROM.anvil to the free end, as it did before the contact was known.
  */
 export function placementFor(
   location: BilletLocation,
@@ -95,6 +99,8 @@ export function placementFor(
   hearthDrawM = 0,
   /** M5: how the piece went into the tub or the oil. */
   plunge: 'edge' | 'flat' = 'edge',
+  /** F6: where the bar touches the anvil, as fractions from the tang; null when it touches nowhere. */
+  anvilSpan?: { from01: number; to01: number } | null,
 ): Placement {
   const medium = MEDIUM[location];
   let held01: number = IMMERSION_FROM[medium];
@@ -110,7 +116,10 @@ export function placementFor(
     // The plate is a fixed size: it touches only the metal lying on it.
     ...(medium === 'plate'
       ? heldWindow(grip, PLATE_CONTACT_M.fromM, PLATE_CONTACT_M.toM, lengthM)
-      : freeSpan(grip, held01)),
+      : medium === 'anvil' && anvilSpan !== undefined
+        // An empty span is no contact: the whole bar cools in the air.
+        ? { from01: anvilSpan?.from01 ?? 0, to01: anvilSpan?.to01 ?? 0 }
+        : freeSpan(grip, held01)),
     airSpeed: location === 'held' ? walkSpeed : 0,
   };
   // Only a flat quench carries the plunge (the worker's default is edge-first), so every other placement keeps

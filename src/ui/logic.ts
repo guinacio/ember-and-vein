@@ -54,7 +54,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
     heading: 'At the anvil',
     controls: [
       ['Mouse', 'aim along and across · hold Shift for precision'],
-      ['W / S · A / D', 'push or draw the bar · slide it toward the horn or heel'],
+      ['W / S · A / D', 'move the bar across the face, away or toward you · slide it along, toward the horn or heel'],
       ['Scroll / Q', 'roll the bar / square it, then a quarter turn'],
       ['Hold right mouse', 'raise or lower the tong end'],
       ['Hold Z', 'angle the hammer face with the mouse'],

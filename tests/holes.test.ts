@@ -9,7 +9,7 @@ import { abrade, sever, toolNormal } from '../src/forge/bench';
 import { planCut } from '../src/forge/cut';
 import {
   acrossOf, DRILL_M_PER_TURN, HOLE_WALL_M, holeAtM, holeBlocked, holeTip, holeView, isThrough, locate, normalAngle,
-  parseHoles, planDrill, remapHoles, throughDepthM,
+  drillReadout, parseHoles, planDrill, remapHoles, throughDepthM,
 } from '../src/game/holes';
 
 const N = BILLET.stations;
@@ -354,5 +354,40 @@ describe('hole depth follows the metal', () => {
     expect(tip.u).toBeCloseTo(shape.offset[2 * i]!, 9);
     expect(tip.v).toBeCloseTo(shape.offset[2 * i + 1]! + STOCK.thicknessM / 2, 6);
     expect(tip.x).toBeCloseTo(0.15, 9);
+  });
+});
+
+// Playtest fix R7: a 0.7 mm dimple read as "1 holes".
+describe('drill readout', () => {
+  const blade = forge.createStock({ ...STOCK, widthM: 0.03, thicknessM: 0.006 });
+  const begun = (atM: number, depthM: number, diameterM = 0.005): Hole => ({ ...locate(blade, atM), axisRad: DOWN, acrossM: 0, diameterM, depthM });
+
+  it('a new hole says what it has to go through', () => {
+    const plan = planDrill(blade, [], 0.1, DOWN, 0.005);
+    expect(drillReadout(blade, [], plan)).toEqual({ work: 'new 5 mm hole · 0 / 6.0 mm', count: 'no holes' });
+    expect(drillReadout(blade, [], planDrill(blade, [], 0.1, DOWN, 0.003)).work).toBe('new 3 mm hole · 0 / 6.0 mm');
+  });
+
+  it('the hole under the bit shows its depth against the metal along its axis', () => {
+    const holes = [begun(0.1, 0.0007)];
+    const plan = planDrill(blade, holes, 0.1, DOWN, 0.005);
+    expect(plan).toEqual({ index: 0 });
+    expect(drillReadout(blade, holes, plan)).toEqual({ work: '5 mm bit · 0.7 / 6.0 mm deep', count: '1 hole (0 through)' });
+    // One full turn of the brace in stock: 0.4 of 24 mm.
+    const stock = forge.createStock(STOCK);
+    const one = [{ ...holeAt(0.1), depthM: DRILL_M_PER_TURN }];
+    expect(drillReadout(stock, one, planDrill(stock, one, 0.1, DOWN, 0.005)).work).toBe('5 mm bit · 0.4 / 24.0 mm deep');
+  });
+
+  it('a hole that is through says so, and is counted as through', () => {
+    const holes = [begun(0.1, 0.006), begun(0.2, 0.0012, 0.003)];
+    expect(drillReadout(blade, holes, planDrill(blade, holes, 0.1, DOWN, 0.005))).toEqual({ work: 'That hole is through.', count: '2 holes (1 through)' });
+    expect(drillReadout(blade, holes, planDrill(blade, holes, 0.2, DOWN, 0.003)).work).toBe('3 mm bit · 1.2 / 6.0 mm deep');
+  });
+
+  it('shows why the bit cannot go here', () => {
+    const holes = [begun(0.1, 0.002)];
+    expect(drillReadout(blade, holes, planDrill(blade, holes, 0.105, DOWN, 0.005))).toEqual({ work: 'Too near another hole.', count: '1 hole (0 through)' });
+    expect(drillReadout(blade, [], planDrill(blade, [], 0.001, DOWN, 0.005)).work).toBe('Too near the end of the bar');
   });
 });

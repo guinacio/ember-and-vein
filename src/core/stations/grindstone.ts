@@ -9,7 +9,7 @@ import { stationsIn, supportOf, toolNormal } from '../../forge/bench';
 import { GRIND, grindRoll, idleGrind, isWet, newGrind, releaseGrind, stepGrind, type GrindIntents, type GrindState } from '../../game/stations/grindstone';
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
-import { benchReadout, degrees, edgeAt, finishName, hardestIn, passEffects, type BarPose } from './bench';
+import { benchReadout, contactText, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn, passEffects, type BarPose } from './bench';
 import type { StationController, StationFrame } from './station';
 
 export interface GrindDeps {
@@ -49,6 +49,7 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
   let shownTilt = 0;
   let lift = 0.01;
   let heatSentJ = 0;
+  const shown = createReadoutMemory();
   const bar: BarPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), rollRad: 0 };
   const tiltQ = new THREE.Quaternion();
   const axis = new THREE.Vector3(), normal = new THREE.Vector3();
@@ -63,7 +64,8 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
     pedal: input.held('Space'),
     press: input.leftHeld(),
     fine: input.held('ShiftLeft') || input.held('ShiftRight'),
-    // Facing the wheel, the axle runs to the smith's left: mouse right moves the contact toward the tang.
+    // Facing the wheel, the bar's tip is to the smith's left: mouse right moves the contact toward the tang, which is
+    // to the right on screen and on the mirrored strip (`hud`).
     alongPx: -input.look().dx,
     tilt: input.wheel(),
     turn: input.pressed('KeyX') ? 2 : input.pressed('KeyQ') ? 1 : 0,
@@ -137,13 +139,15 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
       return 'grindstone';
     },
     hud(frame) {
-      const { active, snapshot, piece } = frame;
+      const { active, piece } = frame;
       if (!active) return { prompt: null, reticle: 'hidden', charge01: null, anvil: null };
       const prompt = 'Space treadle   ·   LMB press   ·   Shift bear down   ·   Mouse ↔ along   ·   Wheel tilt   ·   Q turn   ·   '
         + `T ${isWet(state) ? 'top up' : 'fill'} trough   ·   E take`;
+      // The strip stays up while the worker answers a grind's cut; grinding itself waits for the live snapshot.
+      const snapshot = shown.read(frame.snapshot, frame.timeS);
       if (!snapshot) return { prompt, reticle: 'hidden', charge01: null, anvil: null };
       const i = billet.stationAt(state.aimM);
-      const edge = edgeAt(piece, i);
+      const edge = edgeText(edgeAt(piece, i, { rollRad: grindRoll(state), tiltRad: state.tiltRad }));
       const face = finishName(Math.max(...piece.surface.finish.subarray(i * R, (i + 1) * R)));
       return {
         prompt,
@@ -151,9 +155,11 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
         charge01: null,
         anvil: benchReadout(piece, billet, snapshot, {
           name: `Grindstone   /   ${isWet(state) ? 'wet' : 'dry'}   ·   tilt ${degrees(state.tiltRad)}`,
-          stats: `wheel ${Math.round(Math.min(1, state.treadle.speed01) * 100)}%   ·   edge ${(edge.widthM * 1000).toFixed(2)} mm ${edge.grade}`
-            + `   ·   ${face}   ·   ${Math.round(snapshot.surfaceK[i]! - 273.15)}°C`,
+          stats: `wheel ${Math.round(Math.min(1, state.treadle.speed01) * 100)}%   ·   ${contactText(state.aimM, forge.lengthM(piece.shape))}`
+            + `   ·   ${edge}   ·   ${face}   ·   ${Math.round(snapshot.surfaceK[i]! - 273.15)}°C`,
           aimM: state.aimM, rollRad: shownRoll, power: Math.min(1, state.treadle.speed01),
+          // The grind camera looks along -X with the bar's tip toward +Z, on its left (world/bench.ts): tip left here too.
+          mirror: true,
         }),
       };
     },
@@ -161,6 +167,7 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
       // A new piece; the wheel keeps turning and the trough keeps its water.
       state = { ...newGrind(forge.lengthM(piece.shape)), water01: state.water01, treadle: state.treadle };
       heatSentJ = 0;
+      shown.drop();
       // The prop shows the trough as the rule has it, even before the smith first comes to the wheel.
       world.bench.setGrindstone({ angleRad: wheelRad, pedal01: 0, water01: state.water01 });
     },
