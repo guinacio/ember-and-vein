@@ -54,7 +54,7 @@ function checkRest(shape: BilletShape, grip: Grip, p: BarPose, roll: number) {
 }
 
 describe('anvil surfaces', () => {
-  it('reads the face, its rounded edges, the holes, the step and the horn from AnvilGeometry', () => {
+  it('reads the face, its rounded edges, the step and the horn from AnvilGeometry', () => {
     expect(surfaceAt(A, 0, 0)).toEqual({ y: 0, kind: 1 });
     const edge = surfaceAt(A, 0, A.face.halfWidth - A.face.edgeRadius / 2);
     expect(supportKind(edge.kind)).toBe('nearEdge');
@@ -62,9 +62,9 @@ describe('anvil surfaces', () => {
     expect(edge.y).toBeGreaterThan(-A.face.edgeRadius);
     expect(supportKind(surfaceAt(A, 0, -A.face.halfWidth + .001).kind)).toBe('farEdge');
     expect(surfaceAt(A, 0, A.face.halfWidth + .001).y).toBe(-Infinity);
-    expect(supportKind(surfaceAt(A, A.hardy.x, 0).kind)).toBe('hardy');
-    expect(surfaceAt(A, A.hardy.x, 0).y).toBe(-Infinity);
-    expect(supportKind(surfaceAt(A, A.pritchel.x, 0).kind)).toBe('pritchel');
+    // M1 keeps the bar out of the holes, which the mesh draws covered (review #15).
+    expect(surfaceAt(A, A.hardy.x, 0)).toEqual({ y: 0, kind: 1 });
+    expect(surfaceAt(A, A.pritchel.x, 0)).toEqual({ y: 0, kind: 1 });
     expect(surfaceAt(A, (A.step.x0 + A.step.x1) / 2, 0)).toEqual({ y: A.step.topY, kind: 4 });
     const horn = surfaceAt(A, -.45, 0);
     expect(supportKind(horn.kind)).toBe('horn');
@@ -157,16 +157,14 @@ describe('contact solver', () => {
     expect(c.heldY).toBeLessThan(A.step.topY + STOCK.thicknessM / 2 + .01);
   });
 
-  it('a narrow bar falls into the holes; stock bridges them', () => {
-    const thin = solveContact(narrow(), TANG_GRIP, pose({ x: -.1 }), 0, A);
-    expect(kinds(thin)).toContain('hardy');
-    expect(kinds(thin)).toContain('pritchel');
-    for (let i = 0; i < N; i++) {
-      if (kinds(thin)[i] === 'hardy') expect(thin.clearanceM[i]).toBe(Infinity);
+  it('even a narrow bar stays out of the holes: the mesh draws them covered (review #15)', () => {
+    for (const shape of [narrow(), stock()]) {
+      const c = solveContact(shape, TANG_GRIP, pose({ x: -.1 }), 0, A);
+      expect(c.heldY).toBeCloseTo(-Math.min(...Array.from({ length: R }, (_, j) => shape.section[j * 2 + 1]!)), 9);
+      expect(kinds(c)).not.toContain('hardy');
+      expect(kinds(c)).not.toContain('pritchel');
+      expect(touching(c).length).toBe(N);
     }
-    const wide = solveContact(stock(), TANG_GRIP, pose({ x: -.1 }), 0, A);
-    expect(kinds(wide)).not.toContain('hardy');
-    expect(touching(wide).length).toBe(N);
   });
 
   it('the tip grip turns the bar end for end: mirrored along and across', () => {
@@ -223,13 +221,15 @@ describe('what the HUD draws', () => {
     expect(Math.max(...surface.filter((_, k) => k % 2 === 0 && !Number.isNaN(surface[k])))).toBeLessThan(.03);
   });
 
-  it('a hole splits the surface into runs; nothing under the bar leaves it empty', () => {
+  it('the surface stops where the face ends; nothing under the bar leaves it empty', () => {
     const shape = narrow();
-    const p = pose({ x: -.1 });
+    // Over the face's far side, the rounded edge falls away inside the margin drawn around the bar.
+    const p = pose({ z: -.035 });
     const c = solveContact(shape, TANG_GRIP, p, 0, A);
-    const over = Array.from(c.support, supportKind).indexOf('hardy');
-    const runs = surfaceAcross(shape, TANG_GRIP, p, 0, A, c, over);
-    expect(runs.some(Number.isNaN)).toBe(true);
+    const runs = surfaceAcross(shape, TANG_GRIP, p, 0, A, c, 30);
+    const across = runs.filter((_, k) => k % 2 === 0);
+    expect(across.every(Number.isFinite)).toBe(true);
+    expect(Math.min(...across)).toBeCloseTo(-A.face.halfWidth - p.z, 5);
     const free = solveContact(shape, TANG_GRIP, pose({ z: .1 }), 0, A);
     expect(surfaceAcross(shape, TANG_GRIP, pose({ z: .1 }), 0, A, free, 30)).toEqual([]);
     expect(surfaceUnder(shape, TANG_GRIP, pose({ z: .1 }), free).every(Number.isNaN)).toBe(true);

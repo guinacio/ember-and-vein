@@ -42,7 +42,7 @@ export const BRIDGE_SPAN_M = 0.04;
  * - `overhung`: past the last rest toward the free end, hovering a little (a dent turned down), close to the
  *   rest and not lifted by the tilt;
  * - `spanning`: a shallow gap, but the rests are too far away to carry the blow;
- * - `lifted`: off the anvil (deeper gap, over a hole, held up by the tongs or the tilt);
+ * - `lifted`: off the anvil (a deeper gap, nothing under this station, held up by the tongs or the tilt);
  * - `none`: nothing under the whole bar.
  */
 export type StrikeSupport = 'touching' | 'bridged' | 'overhung' | 'spanning' | 'lifted' | 'none';
@@ -60,7 +60,7 @@ export function strikeSupport(
   // The gap first: a bar resting on nothing but this station is still resting.
   if (gap <= STRIKE_CONTACT_M) return 'touching';
   if (contact.floating) return 'none';
-  // Over a hole, too, the bar is lifted: nothing is under the blow.
+  // Nothing under this station (past an edge, off the horn's tip) is lifted too.
   if (!(gap <= BRIDGE_GAP_M)) return 'lifted';
   slabSpans(shape, grip, near, far);
   for (let i = 0; i < N; i++) mids[i] = (near[i]! + far[i]!) / 2;
@@ -93,7 +93,7 @@ export const supportKind = (index: number): SupportKind => SUPPORT_KINDS[index] 
 export interface SurfacePoint {
   /** Height of the anvil's top here (m); -Infinity over nothing. */
   y: number;
-  /** The surface, or the hole, here. */
+  /** The surface here (`none` over nothing). */
   kind: number;
 }
 
@@ -116,29 +116,27 @@ function hornAt(anvil: AnvilGeometry, x: number): typeof hornHere | null {
 }
 
 
-/** The anvil's top at anvil (x, z). Where surfaces overlap the higher wins. */
+/**
+ * The anvil's top at anvil (x, z). Where surfaces overlap the higher wins.
+ *
+ * M1 keeps the bar out of the hardy and pritchel holes: the anvil mesh draws them as dark plates on a solid face,
+ * so a bar dropping into them would sink into what is drawn. They are face here until the mesh opens them; the
+ * `hardy` and `pritchel` support kinds wait for that.
+ */
 export function surfaceAt(anvil: AnvilGeometry, x: number, z: number, out: SurfacePoint = { y: -Infinity, kind: 0 }): SurfacePoint {
   let y = -Infinity;
   let kind = KIND.none;
-  let hole = KIND.none;
-  const { face, step, hardy, pritchel } = anvil;
+  const { face, step } = anvil;
   const across = Math.abs(z);
   if (x >= face.x0 && x <= face.x1) {
-    const inHardy = Math.abs(x - hardy.x) < hardy.halfSize && across < hardy.halfSize;
-    const dx = x - pritchel.x;
-    const inPritchel = dx * dx + z * z < pritchel.radius * pritchel.radius;
-    if (inHardy) hole = KIND.hardy;
-    else if (inPritchel) hole = KIND.pritchel;
-    else {
-      const flat = face.halfWidth - face.edgeRadius;
-      if (across <= flat) {
-        y = 0;
-        kind = KIND.face;
-      } else if (across <= face.halfWidth) {
-        const d = across - flat;
-        y = Math.sqrt(Math.max(0, face.edgeRadius * face.edgeRadius - d * d)) - face.edgeRadius;
-        kind = z > 0 ? KIND.nearEdge : KIND.farEdge;
-      }
+    const flat = face.halfWidth - face.edgeRadius;
+    if (across <= flat) {
+      y = 0;
+      kind = KIND.face;
+    } else if (across <= face.halfWidth) {
+      const d = across - flat;
+      y = Math.sqrt(Math.max(0, face.edgeRadius * face.edgeRadius - d * d)) - face.edgeRadius;
+      kind = z > 0 ? KIND.nearEdge : KIND.farEdge;
     }
   }
   if (x >= step.x0 && x < step.x1 && across <= step.halfWidth && step.topY > y) {
@@ -154,7 +152,7 @@ export function surfaceAt(anvil: AnvilGeometry, x: number, z: number, out: Surfa
     }
   }
   out.y = y;
-  out.kind = y > -Infinity ? kind : hole;
+  out.kind = kind;
   return out;
 }
 
@@ -162,22 +160,16 @@ export function surfaceAt(anvil: AnvilGeometry, x: number, z: number, out: Surfa
 const ROUND_STEPS = [0.2, 0.4, 0.6, 0.8] as const;
 
 /**
- * Anvil z values at x where the top changes form (flat to round, round to nothing, hole edges, the horn's crown),
+ * Anvil z values at x where the top changes form (flat to round, round to nothing, the step's sides, the horn's crown),
  * and points across the round parts.
  */
 function breakpoints(anvil: AnvilGeometry, x: number, out: number[]): number[] {
   out.length = 0;
-  const { face, step, hardy, pritchel } = anvil;
+  const { face, step } = anvil;
   if (x >= face.x0 && x <= face.x1) {
     const flat = face.halfWidth - face.edgeRadius;
     out.push(-face.halfWidth, -flat, flat, face.halfWidth);
     for (const t of ROUND_STEPS) out.push(-flat - t * face.edgeRadius, flat + t * face.edgeRadius);
-    if (Math.abs(x - hardy.x) < hardy.halfSize) out.push(-hardy.halfSize, hardy.halfSize);
-    const dx = x - pritchel.x;
-    if (Math.abs(dx) < pritchel.radius) {
-      const c = Math.sqrt(pritchel.radius * pritchel.radius - dx * dx);
-      out.push(-c, c);
-    }
   }
   if (x >= step.x0 && x < step.x1) out.push(-step.halfWidth, step.halfWidth);
   const horn = hornAt(anvil, x);
@@ -290,9 +282,8 @@ const edgesOf = new WeakMap<AnvilGeometry, number[]>();
 function edgesAlong(anvil: AnvilGeometry): number[] {
   let out = edgesOf.get(anvil);
   if (!out) {
-    const { face, step, horn, hardy, pritchel } = anvil;
-    out = [face.x0, face.x1, step.x0, step.x1, hardy.x - hardy.halfSize, hardy.x + hardy.halfSize,
-      pritchel.x - pritchel.radius, pritchel.x + pritchel.radius];
+    const { face, step, horn } = anvil;
+    out = [face.x0, face.x1, step.x0, step.x1];
     if (horn.length) out.push(horn[0]!.x, horn[horn.length - 1]!.x);
     edgesOf.set(anvil, out);
   }
@@ -300,7 +291,6 @@ function edgesAlong(anvil: AnvilGeometry): number[] {
 }
 const lo = new Float64Array(N * SAMPLES);
 const hi = new Float64Array(N * SAMPLES);
-const hole = new Uint8Array(N);
 
 type Visit = (station: number, sample: number, x: number, z: number, rise: number, lateral: number) => void;
 
@@ -344,7 +334,7 @@ function eachPoint(pose: Readonly<BarPose>, anvil: AnvilGeometry, visit: Visit) 
 function topWithin(anvil: AnvilGeometry, x0: number, x1: number): number {
   let top = -Infinity;
   const { face, step, horn } = anvil;
-  // The face's rounded edges and holes are all below its plane.
+  // The face's rounded edges are all below its plane.
   if (x1 >= face.x0 && x0 <= face.x1) top = 0;
   if (x1 >= step.x0 && x0 < step.x1) top = Math.max(top, step.topY);
   // The horn's crown is piecewise linear in x: its highest point is at a sample or at an end of the range.
@@ -431,13 +421,9 @@ export function solveContact(
   // Per station and sample: the touching lateral range, for the share across.
   lo.fill(Infinity);
   hi.fill(-Infinity);
-  hole.fill(0);
   eachPoint(pose, anvil, (i, k, x, z, rise, lateral) => {
     const s = surfaceAt(anvil, x, z, surface);
-    if (s.y === -Infinity) {
-      if (s.kind !== KIND.none) hole[i] = s.kind;
-      return;
-    }
+    if (s.y === -Infinity) return;
     const gap = Math.max(0, heldY + rise - s.y);
     if (gap < clearanceM[i]!) {
       clearanceM[i] = gap;
@@ -473,7 +459,7 @@ export function solveContact(
     if (contact01[i]! > 0) {
       touchAt[touching++] = (near[i]! + far[i]!) / 2;
       if (far[i]! > farthest) farthest = far[i]!;
-    } else if (support[i] === KIND.none && hole[i] !== 0) support[i] = hole[i]!;
+    }
     const mid = (near[i]! + far[i]!) / 2;
     bottomY[i] = heldY - mid * sin + sec.minV * cos;
   }
