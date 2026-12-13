@@ -45,6 +45,8 @@ ${MARK_CSS}
 .ev-hud .ev-chip[data-mark='cut']::before { background: repeating-linear-gradient(135deg, ${MARK_COLOURS.cut} 0 2px, #3b3430 2px 3px); }
 .ev-hud .ev-advice { margin: 0 0 6px; padding: 3px 8px; border-left: 4px solid #8a7a5c; background: rgba(255,246,224,.06); color: #fff6e0; font-size: 13px; text-align: left; }
 ${ADVICE_CSS}
+/* The rules above set display, which beats the [hidden] attribute: say it again for these two. */
+.ev-hud .ev-legend[hidden], .ev-hud .ev-advice[hidden] { display: none; }
 .ev-hud .ev-under { color: #dec795; margin: -2px 0 6px; text-align: right; }
 .ev-hud .ev-reticle {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GUIDE_MARKS } from '../src/contracts/presentation';
+import { HUD_CSS } from '../src/ui/styles';
 import {
   BAND_H, BAND_Y, MARK_COLOURS, MARK_LEGEND, markRuns, stationAtAim, STRIP_H,
   centroid, fitCaption, fitOutlines, hammerLine, isTouching, lowestY, MIN_PATCH_PX, patchSpanPx, profileRadius,
@@ -110,5 +111,14 @@ describe('the guide band (F1)', () => {
     expect(stationAtAim(edges, 0.99)).toBe(3);
     expect(stationAtAim(edges, 1)).toBe(3);
     expect(stationAtAim([], 0.5)).toBe(0);
+  });
+});
+
+// Regression (GPU harness, 2026-12-13): the guide legend showed in Freehand, with no guide, because its
+// `display: flex` beat the `hidden` attribute the HUD sets.
+describe('the guide legend and advice line', () => {
+  it('stay hidden when the HUD hides them, whatever display their own rules set', () => {
+    expect(HUD_CSS).toMatch(/\.ev-legend\[hidden\][^{]*\{[^}]*display:\s*none/);
+    expect(HUD_CSS).toMatch(/\.ev-advice\[hidden\][^{]*\{[^}]*display:\s*none/);
   });
 });
