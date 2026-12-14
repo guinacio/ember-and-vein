@@ -28,6 +28,12 @@ export interface SaveGame {
   location: PieceLocation;
   player: { x: number; z: number; yaw: number; pitch: number };
   sim: SavedSim;
+  /**
+   * docs/18 review: how the hand holds the piece, where the location alone does not say. `quenchDepthM` is the dip
+   * depth at the tub or the oil pot (m of bar under, from the free end); null or absent is a full dip. Written only
+   * while the piece is in the tub or the oil. Absent in older version 3 saves, which load as a full dip.
+   */
+  hold?: { quenchDepthM: number | null };
 }
 
 /** Storage behind the save system. The game uses IndexedDB; tests use memory. */
