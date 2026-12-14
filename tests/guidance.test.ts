@@ -401,3 +401,23 @@ describe('the guide cycle', () => {
     expect(guideAwayRemark('anvil')).toBeNull();
   });
 });
+
+describe('advice names the face that is up, as the strip title does (round 3b item 2)', () => {
+  // Too thick and too narrow against the guide: the guide's thickness is to be struck.
+  const numbers = { thicknessErrM: .01, widthErrM: -.02, targetThicknessM: .006, targetWidthM: .04, unreachable: false };
+  const say = (struck: 'thickness' | 'width', lie: 'flat' | 'edge' | null) =>
+    adviceFor({ numbers, struck, lie, hammer: 'face', heat: 'ok', tipwardWork: false })!;
+
+  it('a section near square keeps the old words: the thickness struck flat, the width on edge', () => {
+    expect(say('thickness', null)).toContain(': strike flat: it widens as it thins');
+    expect(say('width', null)).toContain(': Q, then strike flat: it widens as it thins');
+  });
+
+  it('edge blows have made the thickness the broad face: struck on the width it lies flat, so Q stands it on edge', () => {
+    expect(say('width', 'flat')).toContain(': Q, then strike the edge: it widens as it thins');
+    expect(say('thickness', 'edge')).toContain(': strike the edge: it widens as it thins');
+    // And the plain case, said the same way as before.
+    expect(say('thickness', 'flat')).toContain(': strike flat: it widens as it thins');
+    expect(say('width', 'edge')).toContain(': Q, then strike flat: it widens as it thins');
+  });
+});
