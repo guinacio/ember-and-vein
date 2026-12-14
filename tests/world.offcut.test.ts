@@ -1,8 +1,9 @@
 /** Strike v2 phase C: the offcut prop falls, rests, cools, fades and is removed; and it is placed from the bar. */
-import { Matrix4, Object3D, Quaternion, Vector3, type BoxGeometry, type Mesh, type MeshStandardMaterial } from 'three';
+import { Group, Matrix4, Object3D, Quaternion, Vector3, type BoxGeometry, type Mesh, type MeshStandardMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { TEMP_K } from '../src/contracts/constants';
-import { ANVIL, ANVIL_GEOMETRY, BAR_POSES } from '../src/world/layout';
+import { poseBarParts } from '../src/core/billetRig';
+import { ANVIL, ANVIL_BODY, ANVIL_GEOMETRY, BAR_POSES } from '../src/world/layout';
 import { createOffcutProps } from '../src/world/offcut';
 import {
   atRest, bodyTempK, createBody, fadeStartS, fallTimeS, landingS, OFFCUT, opacity, restHeightAt, stepBody, tilt01,
@@ -116,17 +117,61 @@ describe('the offcut and the anvil', () => {
     return null;
   };
 
-  /** Why a centre at (x, y, z) is inside the anvil or the stump (below where it would rest on it), or ''. */
-  const inside = (x: number, y: number, z: number): string => {
+  /**
+   * The anvil body's section at `yb` above the stump's top, as the mesh lofts it (`ANVIL_BODY`, `loftRoundedRects`):
+   * half-sides and corner radius, or null above or below it.
+   */
+  const bodySection = (yb: number) => {
+    const lv = ANVIL_BODY.levels;
+    for (let k = 0; k + 1 < lv.length; k++) {
+      const a = lv[k]!;
+      const b = lv[k + 1]!;
+      if (yb < a.y || yb > b.y) continue;
+      const t = (yb - a.y) / (b.y - a.y);
+      const w = a.w + (b.w - a.w) * t;
+      const d = a.d + (b.d - a.d) * t;
+      const r = a.r + (b.r - a.r) * t;
+      return { halfX: w / 2, halfZ: d / 2, r };
+    }
+    return null;
+  };
+
+  /**
+   * Which solid of the anvil and its stump the point (x, y, z) is inside by more than `e`, as the meshes draw them
+   * (`buildAnvil`: the tapered stump, the lofted body, the 65 mm face plate, the 70 mm step, the horn's tube), or ''.
+   */
+  const solidAt = (x: number, y: number, z: number, e = 5e-4): string => {
     const lx = x - ox;
     const lz = z - oz;
-    const e = 1e-9;
-    if (Math.hypot(x - ANVIL.x, z - ANVIL.z) < ANVIL.stumpRadius - e && y < ANVIL.stumpTopY + HALF - e) return 'stump';
-    if (lx > g.face.x0 + e && lx < g.face.x1 - e && Math.abs(lz) < g.face.halfWidth - e && y < faceY + HALF - e) return 'face';
-    if (lx > g.step.x0 + e && lx < g.step.x1 - e && Math.abs(lz) < g.step.halfWidth - e && y < faceY + g.step.topY + HALF - e) return 'step';
+    const az = Math.abs(lz);
+    const top = ANVIL.stumpTopY;
+    const stumpR = ANVIL.stumpFootRadius + (ANVIL.stumpTopRadius - ANVIL.stumpFootRadius) * (y / top);
+    if (y > e && y < top - e && Math.hypot(x - ANVIL.x, z - ANVIL.z) < stumpR - e) return 'stump';
+    const sec = bodySection(y - top);
+    if (sec) {
+      const qx = Math.abs(lx - ANVIL_BODY.centreX) - (sec.halfX - sec.r);
+      const qz = az - (sec.halfZ - sec.r);
+      const r = sec.r - e;
+      if (qx < r && qz < r && (qx <= 0 || qz <= 0 || qx * qx + qz * qz < r * r)) return 'body';
+    }
+    if (lx > g.face.x0 + e && lx < g.face.x1 - e && az < g.face.halfWidth - e && y > faceY - 0.065 + e && y < faceY - e) return 'face';
+    const stepTop = faceY + g.step.topY;
+    if (lx > g.step.x0 + e && lx < g.step.x1 - e && az < g.step.halfWidth - e && y > stepTop - 0.07 + e && y < stepTop - e) return 'step';
     const h = horn(lx);
-    if (h && Math.abs(lz) < h.radius - e && y < faceY + h.axisY + Math.sqrt(h.radius ** 2 - lz ** 2) + HALF - e) return 'horn';
+    if (h && Math.hypot(y - (faceY + h.axisY), lz) < h.radius - e) return 'horn';
     return '';
+  };
+
+  /** Why a piece centred at (x, y, z), T thick, is inside the anvil or the stump: its underside, or ''. */
+  const inside = (x: number, y: number, z: number): string => solidAt(x, y - HALF, z);
+
+  /** The top of the body's solid over anvil-local (lx, lz), scanned down from its highest level; -1 beside it. */
+  const bodyTop = (lx: number, lz: number) => {
+    const levels = ANVIL_BODY.levels;
+    for (let yb = levels[levels.length - 1]!.y; yb >= 0; yb -= 1e-4) {
+      if (solidAt(ox + lx, ANVIL.stumpTopY + yb, oz + lz, -1e-6) === 'body') return yb;
+    }
+    return -1;
   };
 
   const settle = (b: OffcutBody) => {
@@ -199,6 +244,22 @@ describe('the offcut and the anvil', () => {
     expect(Math.abs(dx * az - dz * ax)).toBeLessThan(1e-9);
   });
 
+  it('beside the face, on the body\'s flank, a piece rests on the iron, not inside it (round 4 review)', () => {
+    // The bar slid toward the smith to rest on the face's near edge (REACH.z allows 0.1): it parts there, off the face
+    // plate's 55 mm but over the body. The flat plinth that stood for the feet laid it 5 cm up, inside the iron.
+    const lx = 0.015;
+    const lz = 0.06;
+    const b = createBody(ox + lx, faceY + HALF, oz + lz, 1, 0, T, 1300);
+    settle(b);
+    const flank = bodyTop(b.x - ox, b.z - oz);
+    expect(flank).toBeGreaterThan(0.1);
+    expect(b.y).toBeGreaterThanOrEqual(ANVIL.stumpTopY + flank + HALF - 1e-4);
+    expect(b.y).toBeGreaterThan(ANVIL.stumpTopY + 0.062 + 0.03);
+    expect(inside(b.x, b.y, b.z)).toBe('');
+    // Its rest is the body's top there: the ground reads the loft the mesh is drawn from.
+    expect(restHeightAt(b.x, b.z)).toBeCloseTo(ANVIL.stumpTopY + flank, 3);
+  });
+
   it('never enters the anvil or the stump, whatever the start beside or over it and the push', () => {
     const pushes: [number, number][] = [];
     for (let k = 0; k < 8; k++) {
@@ -232,6 +293,68 @@ describe('the offcut and the anvil', () => {
     // The grid both lands pieces on the anvil and stops others at its sides.
     expect(landedOnAnvil).toBeGreaterThan(0);
     expect(blocked).toBeGreaterThan(0);
+  });
+
+  /**
+   * The bar on the anvil as the game poses it (`poseBarParts`), held by `end`, `lengthM` long, its held end at pose x
+   * `poseX`; parted at anvil-local x `partLx`. The piece off the free end, its mesh, and 21 points along the drawn box's
+   * underside (from its geometry and world matrix) checked against the anvil's and the stump's solids every frame.
+   */
+  const partOnAnvil = (end: 'tang' | 'tip', lengthM: number, poseX: number, partLx: number) => {
+    const root = new Group();
+    const roll = new Group();
+    const barParts = new Group();
+    const meshAnchor = new Object3D();
+    root.add(roll);
+    roll.add(barParts);
+    barParts.add(meshAnchor);
+    const tip = end === 'tip';
+    poseBarParts({ root, roll, bar: barParts }, new Vector3(ox, faceY, oz), new Quaternion(), { pose: { x: poseX, z: 0, tiltRad: 0 }, heldY: HALF }, 0, tip, lengthM);
+    root.updateMatrixWorld(true);
+    // From the held end to the part, along the bar.
+    const held = partLx - poseX;
+    const atM = tip ? lengthM - held : held;
+    const scene = new Object3D();
+    const props = createOffcutProps(scene);
+    const offcut = lengthM - held;
+    props.drop({ atM, end: tip ? 'tang' : 'tip', lengthM: offcut, areaM2: T * T, tempK: 1300 }, meshAnchor.matrixWorld);
+    const piece = scene.children[0] as Mesh<BoxGeometry, MeshStandardMaterial>;
+    const p = new Vector3();
+    const buried = () => {
+      scene.updateMatrixWorld(true);
+      const { width, height } = piece.geometry.parameters;
+      for (let k = 0; k <= 20; k++) {
+        p.set((k / 20 - 0.5) * width, -height / 2 + 1e-3, 0).applyMatrix4(piece.matrixWorld);
+        const why = solidAt(p.x, p.y, p.z);
+        if (why) return `${why} at lx ${(p.x - ox).toFixed(3)}, y ${p.y.toFixed(4)}`;
+      }
+      return '';
+    };
+    return { piece, offcut, buried, props };
+  };
+
+  it('a long end parted over the face, its centre past the heel, lies on the face, held either end (round 4 review)', () => {
+    // A 0.415 m Knife-length bar held at the far reach (pose x -0.05), parted at lx 0.10 over the face: the piece's centre
+    // lies past the heel (lx 0.232). Reading the centre alone, it fell through the face and lay half in the stump.
+    for (const end of ['tang', 'tip'] as const) {
+      const run = partOnAnvil(end, 0.415, -0.05, 0.1);
+      expect(run.offcut).toBeCloseTo(0.265, 6);
+      expect(run.buried(), end).toBe('');
+      for (let i = 0; i < 60 * 3; i++) {
+        run.props.update(DT);
+        expect(run.buried(), `${end} after ${i + 1} frames`).toBe('');
+      }
+      expect(run.piece.position.y, end).toBeCloseTo(faceY + HALF, 6);
+    }
+    // Further out, wholly past the heel, it drops beside the anvil to the floor, and lies clear of the stump there.
+    for (const end of ['tang', 'tip'] as const) {
+      const run = partOnAnvil(end, 0.6, -0.05, 0.3);
+      for (let i = 0; i < 60 * 3; i++) {
+        run.props.update(DT);
+        expect(run.buried(), `${end} after ${i + 1} frames`).toBe('');
+      }
+      expect(run.piece.position.y, end).toBeLessThan(ANVIL.stumpTopY);
+    }
   });
 });
 

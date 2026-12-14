@@ -1,7 +1,8 @@
 /**
  * Strike v2 phase C (docs/17 §4.6): the offcut prop. A piece of bar that fell off the bar drops nearly straight down,
- * nudged along the bar toward the end it fell from, onto the anvil if it is over it (where it lies) or else to the
- * floor (where it bounces once or twice); it lies glowing by its heat while it cools, and fades out. Cosmetic: not a
+ * nudged along the bar toward the end it fell from, onto the anvil if any of its length is over it (where it lies) or
+ * else to the floor beside it (where it bounces once or twice); it lies glowing by its heat while it cools, and fades
+ * out. Cosmetic: not a
  * workpiece, not saved. The motion is `offcutBody.ts`.
  *
  * It is placed from the bar's mesh transform: the mesh's local x runs along the bar from the tang, so a piece that
@@ -12,7 +13,7 @@ import { BoxGeometry, Color, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Ve
 import type { OffcutFacts } from '../contracts/world';
 import { blackbodyRGB, type RGB } from '../render';
 import {
-  createBody, landingS, OFFCUT, opacity, stepBody, tilt01, type OffcutBody,
+  createBody, groundUnder, landingS, OFFCUT, opacity, stepBody, tilt01, type Ground, type OffcutBody,
 } from './offcutBody';
 
 export interface OffcutProps {
@@ -25,6 +26,8 @@ export interface OffcutProps {
 
 interface Piece {
   body: OffcutBody;
+  /** The ground under its whole length as it lies (`groundUnder`). */
+  ground: Ground;
   mesh: Mesh<BoxGeometry, MeshStandardMaterial>;
   /** Orientation at the bar and lying flat, for the tip over. */
   from: Quaternion;
@@ -65,7 +68,9 @@ export function createOffcutProps(parent: Object3D): OffcutProps {
       // It drops, pushed a little along the bar toward the end it fell from: the bar's axis on the floor plane,
       // unnormalised, so a level bar gives the whole push and an upright one none.
       const toFree = offcut.end === 'tip' ? 1 : -1;
-      const body = createBody(centre.x, centre.y, centre.z, axis.x * toFree, axis.z * toFree, thick, offcut.tempK);
+      // It lands where any of its length would: the ground under the box as it lies, along the bar's floor axis.
+      const ground = groundUnder(length, axis.x, axis.z, thick / 2);
+      const body = createBody(centre.x, centre.y, centre.z, axis.x * toFree, axis.z * toFree, thick, offcut.tempK, ground);
       const mesh = new Mesh(
         new BoxGeometry(length, thick, thick),
         new MeshStandardMaterial({ color: new Color(0.03, 0.028, 0.027), roughness: 0.7, metalness: 0.4 }),
@@ -76,20 +81,20 @@ export function createOffcutProps(parent: Object3D): OffcutProps {
       // A prop is not a target: the reticle's ray ignores it.
       mesh.raycast = () => {};
       const flat = new Quaternion().setFromAxisAngle(Y, Math.atan2(-axis.z, axis.x));
-      const piece: Piece = { body, mesh, from: from.clone(), flat, fading: false };
+      const piece: Piece = { body, ground, mesh, from: from.clone(), flat, fading: false };
       mesh.position.set(body.x, body.y, body.z);
       mesh.quaternion.copy(piece.from);
       parent.add(mesh);
       pieces.push(piece);
       // The oldest goes first.
       while (pieces.length > OFFCUT.maxLive) remove(0);
-      return { fallS: landingS(body) };
+      return { fallS: landingS(body, ground) };
     },
     update(dtS) {
       for (let i = pieces.length - 1; i >= 0; i--) {
         const piece = pieces[i]!;
         const { body, mesh } = piece;
-        stepBody(body, dtS);
+        stepBody(body, dtS, piece.ground);
         const alpha = opacity(body.startK, body.ageS);
         if (alpha <= 0) {
           remove(i);
