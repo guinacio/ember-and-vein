@@ -325,7 +325,7 @@ As built, phase C departs from the text above in these places:
 
 | Option | What | Verdict |
 | --- | --- | --- |
-| **K-a. Keep the held side; the rest is an offcut** | `sever(shape, atM, keep = grip.end)`, applied through the existing `remove` effect. The offcut is a prop that falls, glows and cools, and is not a workpiece | **Recommended.** It is what trim and the saw do, and what M4's hot cut needs |
+| **K-a. Keep the held side; the rest is an offcut** | `sever(shape, atM, keep = grip.end)`, applied through the existing `remove` effect. The offcut is a prop that falls, glows and cools, and is not a workpiece. It drops nearly straight down: it lies on the anvil if any of its length is over it, or else falls to the floor beside it, where it bounces | **Recommended.** It is what trim and the saw do, and what M4's hot cut needs |
 | K-b. Two workpieces | The offcut can be picked up and worked | There is one `Workpiece` in the store and in the save. Multiple pieces are M8 |
 | K-c. A notch, never a break | The crack removes section but the bar holds | Does not answer the request |
 
