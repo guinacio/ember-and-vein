@@ -689,8 +689,11 @@ describe('a hair from parting (strike v2 phase C, docs/17 §4.6; round 4, item 2
         expect(partingNear(hammer, at + 0.0001, power)).toBe(false);
       }
     }
-    // The lightest key along the bar does not part 1.5 mm; the full swing does. Omitted, the key is the full swing.
-    expect(adviceFor(facts({ hammer: 'peenAlong', power: 1, numbers: thin }))).not.toBe(PARTING_ADVICE);
+    // Key 2 does not part 1.75 mm; the full swing can (round 4 review: keys 1 and 2 are alike). Omitted, the key is
+    // the full swing.
+    const web175 = { ...thin, thicknessErrM: 0.00175 - thin.targetThicknessM };
+    expect(adviceFor(facts({ hammer: 'peenAlong', power: 2, numbers: web175 }))).not.toBe(PARTING_ADVICE);
+    expect(adviceFor(facts({ hammer: 'peenAlong', power: 3, numbers: web175 }))).toBe(PARTING_ADVICE);
     expect(partingNear('peenAlong', 0.0015)).toBe(partingNear('peenAlong', 0.0015, 3));
   });
 

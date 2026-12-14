@@ -166,14 +166,16 @@ export type PeenDie = Exclude<HammerDie, 'face'>;
  * Strike v2 phase C (docs/17 §4.6), round 4 playtest: the thickest web under the peen (m, along the blow) that ONE
  * blow at each power key's full swing drives under the forge's parting thickness (1.2 mm, `PART.throughM`), hot. A
  * web this thin or thinner is a hair from parting: the next blow at that key could part it. Measured through the forge
- * by `tests/parting-web.test.ts`, which holds this table to its measure (game may not import the forge). It is well
- * under the 3 mm a hammer finishes (`STRIKE.minThicknessM`): near the end a blow thins a web less and less, so even
- * a full 90 J blow on a 3.5 mm web leaves it well over 1.2 mm.
+ * by `tests/parting-web.test.ts`, which holds this table to its measure (game may not import the forge): a thin spot
+ * driven by any die, then either peen at each key. It is nearly flat because a hot thin web takes a blow's whole
+ * strain cap (`STRIKE.maxStrain`) even at key 1, and one capped blow parts no more than 1.2 mm × e^0.35 ≈ 1.70 mm; it
+ * is well under the 3 mm a hammer finishes (`STRIKE.minThicknessM`): near the end a blow thins a web less and less,
+ * so even a full 90 J blow on a 3.5 mm web leaves it well over 1.2 mm.
  */
 export const PARTING_WEB_M: Record<PowerKey, Record<PeenDie, number>> = {
-  1: { peenAcross: 0.0017, peenAlong: 0.0014 },
+  1: { peenAcross: 0.0017, peenAlong: 0.0017 },
   2: { peenAcross: 0.0017, peenAlong: 0.0017 },
-  3: { peenAcross: 0.0017, peenAlong: 0.0018 },
+  3: { peenAcross: 0.0018, peenAlong: 0.0018 },
 };
 export const PARTING_ADVICE = 'A hair from parting here.';
 
