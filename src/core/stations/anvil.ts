@@ -129,14 +129,29 @@ export function workability(tempK: number, guideStatus: string | null, carbonPct
 }
 
 const LIE_WORDS: Record<Lie, string> = { flat: 'bar flat', edge: 'bar on edge' };
+/** The same, with the bar's other side up (docs/18 U10). */
+const TURNED_WORDS: Record<Lie, string> = { flat: 'bar flat, turned over', edge: 'bar on its other edge' };
 
 /**
  * The strip's title: the side of the bar it shows, and which face is up at the aim when the section makes it plain
  * (round 3: the chisel player struck nine blows on the wrong face, and "Width" alone did not say). `lie` is null for
- * a section near square, the stock's, so a fresh bar reads as before.
+ * a section near square, the stock's, so a fresh bar reads as before. `turnedOver`: the bar's other side is up, as
+ * `turnedOver()` judges it; Q Q used to leave the title just as it was (docs/18 U10).
  */
-export const stripTitle = (side: 'width' | 'height', lie: Lie | null): string =>
-  `${side === 'width' ? 'Width' : 'Side view'}${lie ? `  ·  ${LIE_WORDS[lie]}` : ''}`;
+export const stripTitle = (side: 'width' | 'height', lie: Lie | null, turnedOver = false): string => {
+  const words = lie ? (turnedOver ? TURNED_WORDS : LIE_WORDS)[lie] : turnedOver ? 'turned over' : '';
+  return `${side === 'width' ? 'Width' : 'Side view'}${words ? `  ·  ${words}` : ''}`;
+};
+
+/**
+ * Whether the bar's own other side is up: its material roll, held by `grip` at the roll asked for, is two or three
+ * quarters round. Counted on the material, not the hand: held by the tip, one Q shows the bar's other edge (docs/18
+ * U10).
+ */
+export function turnedOver(grip: Readonly<Workpiece['grip']>, rollTargetRad: number): boolean {
+  const quarters = Math.round(materialRoll(grip, rollTargetRad) / (Math.PI / 2));
+  return ((quarters % 4) + 4) % 4 >= 2;
+}
 
 /**
  * Words for the cross-section caption. `prop`, for a `lifted` station, is the rest toward the free end that holds
@@ -411,7 +426,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
     const order = piece.grip.end === 'tang' ? (n: number) => n : (n: number) => shape.ds.length - 1 - n;
     return {
       name: cut ? `Cut   /   ${cut.mode}    ·    1 Bevel   2 Slope   3 Trim`
-        : `${stripTitle(side, lie)}   /   P  ·  ${mode}     /     ${DIE_NAME[hammerDie(hammer)]}`,
+        : `${stripTitle(side, lie, turnedOver(piece.grip, hands.state.rollTargetRad))}   /   P  ·  ${mode}     /     ${DIE_NAME[hammerDie(hammer)]}`,
       stats: cutStats ?? `[1–3] ${current} / ${limit} J   ·   ${Math.round(temp - 273.15)}°C   ·   ${status}`,
       section: outline(shape, tip, sample, scale),
       cut: cut ? {

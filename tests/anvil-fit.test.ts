@@ -9,6 +9,7 @@ import type { StationHud } from '../src/core/stations/station';
 import { abrade } from '../src/forge/bench';
 import { fit } from '../src/forge/patterns';
 import { HAMMERING } from '../src/game/hammering';
+import { stripTitle, turnedOver } from '../src/core/stations/anvil';
 import { rig, title } from './helpers/anvilRig';
 
 /** The "(+1.2)" after the fit on the panel, or null. */
@@ -78,9 +79,49 @@ describe('the strip title says which face is up (round 3 item 3)', () => {
     expect(shown).toBeGreaterThan(0);
     expect(shown).toBeLessThan(Math.PI / 4);
     expect(title(hud)).toBe('Width  ·  bar on edge');
-    // X squares the roll and keeps the edge up; Q lays it on its other face.
+    // X squares the roll and keeps the edge up; Q lays it on its other face, and the title says so (docs/18 U10).
     expect(title(r.press('KeyX'))).toBe('Width  ·  bar on edge');
+    expect(title(r.press('KeyQ'))).toBe('Side view  ·  bar flat, turned over');
+    // On round: the third quarter is the bar's other edge, the fourth the side it started with.
+    expect(title(r.press('KeyQ'))).toBe('Width  ·  bar on its other edge');
     expect(title(r.press('KeyQ'))).toBe('Side view  ·  bar flat');
+  });
+
+  // docs/18 U10: after Q Q the title read just as before, so nothing said the bar was turned over.
+  it('says "turned over" after Q Q, alone on the square stock, and counts the bar\'s own faces held by either end', () => {
+    const r = rig();
+    r.tick();
+    r.press('KeyQ');
+    expect(title(r.press('KeyQ'))).toBe('Side view  ·  turned over');
+    r.press('KeyQ');
+    expect(title(r.press('KeyQ'))).toBe('Side view');
+    expect(turnedOver({ end: 'tang', fromEndM: 0 }, Math.PI)).toBe(true);
+    expect(turnedOver({ end: 'tang', fromEndM: 0 }, -Math.PI / 2)).toBe(true);
+    expect(turnedOver({ end: 'tang', fromEndM: 0 }, Math.PI / 2)).toBe(false);
+    expect(turnedOver({ end: 'tang', fromEndM: 0 }, 2 * Math.PI)).toBe(false);
+    // Held by the tip, the same roll shows the bar's other side: one Q is its other edge.
+    expect(turnedOver({ end: 'tip', fromEndM: 0 }, Math.PI / 2)).toBe(true);
+    expect(turnedOver({ end: 'tip', fromEndM: 0 }, -Math.PI / 2)).toBe(false);
+    expect(stripTitle('width', 'edge', true)).toBe('Width  ·  bar on its other edge');
+    expect(stripTitle('height', 'flat', true)).toBe('Side view  ·  bar flat, turned over');
+    expect(stripTitle('height', null, true)).toBe('Side view  ·  turned over');
+    expect(stripTitle('width', 'edge')).toBe('Width  ·  bar on edge');
+  });
+
+  it('on the panel, held by the tip, one Q shows the bar\'s other edge; held by the tang, its first', () => {
+    const r = rig();
+    let hud = r.tick();
+    for (let blows = 0; blows < 40 && title(hud) === 'Side view'; blows++) hud = r.blow();
+    expect(title(hud)).toBe('Side view  ·  bar flat');
+    // G tapped: the tip in the tongs, the same metal at the aim, the same face up.
+    hud = r.hold('KeyG', 1);
+    expect(r.store.piece().grip.end).toBe('tip');
+    expect(title(hud)).toBe('Side view  ·  bar flat');
+    expect(title(r.press('KeyQ'))).toBe('Width  ·  bar on its other edge');
+    // Back to the tang (the roll stays the hand's): now the same quarter shows the edge the tang-held Q showed.
+    r.hold('KeyG', 1);
+    expect(r.store.piece().grip.end).toBe('tang');
+    expect(title(r.tick())).toBe('Width  ·  bar on edge');
   });
 });
 
@@ -95,7 +136,7 @@ const adviceLie = (hud: StationHud): 'flat' | 'edge' | null => {
   return said[1] ? (face === 'flat' ? 'edge' : 'flat') : face;
 };
 const titleLie = (hud: StationHud): 'flat' | 'edge' | null =>
-  /bar (flat|on edge)/.exec(title(hud) ?? '')?.[1] === 'flat' ? 'flat' : /bar on edge/.test(title(hud) ?? '') ? 'edge' : null;
+  /bar flat/.test(title(hud) ?? '') ? 'flat' : /bar on (its other )?edge/.test(title(hud) ?? '') ? 'edge' : null;
 
 describe('the advice line and the title mean the same face by "flat" (round 3b item 2)', () => {
   it('struck on edge from the stock until the section is oblong: both say it lies flat, and both follow the Q', () => {
