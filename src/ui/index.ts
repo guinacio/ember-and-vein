@@ -3,7 +3,7 @@ import type { CreateHud, Hud } from '../contracts/presentation';
 import { chargeArc, element, titleCard } from './dom';
 import {
   adviceLine, BAND_H, BAND_Y, centroid, coalsEdgePx, fitCaption, fitOutlines, hammerLine, peenAlong, HEAT_H, HEAT_W, heatColour, holeRings,
-  isTouching, kerfNotch, kerfShadeAtAim, lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
+  isTouching, KERF_COLOUR, kerfNotch, kerfShadeAtAim, lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
   patchSpanPx, profileRadius, sightAlpha, SLICE_H, SLICE_W, STRIP_H, STRIP_W, TIP_MARK_COLOUR, TIP_MARK_W,
   supportCaption,
   sliceX, sliceY, splitRuns, stripEnds,
@@ -212,27 +212,6 @@ export const createHud: CreateHud = (root) => {
           ctx.stroke();
         }
       }
-      // docs/18 S1b, D1c: the saw's kerf as a dark notch down from the top, and a ring per hole, dark as deep as it goes.
-      const notch = kerfNotch(data, y);
-      if (notch) {
-        ctx.fillStyle = '#1b1714';
-        ctx.fillRect(notch.x - 1.5, notch.top, 3, notch.bottom - notch.top);
-      }
-      for (const ring of holeRings(data, y)) {
-        if (ring.fill01 > 0) {
-          ctx.beginPath();
-          ctx.moveTo(ring.x, ring.y);
-          ctx.arc(ring.x, ring.y, ring.r, -Math.PI / 2, -Math.PI / 2 + ring.fill01 * 2 * Math.PI);
-          ctx.closePath();
-          ctx.fillStyle = '#1b1714';
-          ctx.fill();
-        }
-        ctx.beginPath();
-        ctx.arc(ring.x, ring.y, ring.r, 0, 2 * Math.PI);
-        ctx.strokeStyle = '#ffe6ac';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      }
       if (marks) {
         // The guide band: its own row under the strip, one colour per run of stations, hatched where it is cut work.
         ctx.save();
@@ -260,6 +239,28 @@ export const createHud: CreateHud = (root) => {
       }
       ctx.fillStyle = '#fff';
       ctx.fillRect(2 + (cut?.start ?? data.aim) * 792, 0, 4, 92);
+      // docs/18 S1b, D1c: the saw's kerf as a dark notch down from the top, and a ring per hole, dark as deep as it goes.
+      // Drawn over the aim marker: a new kerf starts at the aim and stays under it for the whole cut.
+      const notch = kerfNotch(data, y);
+      if (notch) {
+        ctx.fillStyle = KERF_COLOUR;
+        ctx.fillRect(notch.x - 1.5, notch.top, 3, notch.bottom - notch.top);
+      }
+      for (const ring of holeRings(data, y)) {
+        if (ring.fill01 > 0) {
+          ctx.beginPath();
+          ctx.moveTo(ring.x, ring.y);
+          ctx.arc(ring.x, ring.y, ring.r, -Math.PI / 2, -Math.PI / 2 + ring.fill01 * 2 * Math.PI);
+          ctx.closePath();
+          ctx.fillStyle = KERF_COLOUR;
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, ring.r, 0, 2 * Math.PI);
+        ctx.strokeStyle = '#ffe6ac';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
       // Round 3: a notch over the tip end, so the strip says which way it runs.
       const tipX = x(data.top.length);
       ctx.fillStyle = TIP_MARK_COLOUR;

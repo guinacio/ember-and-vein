@@ -299,9 +299,9 @@ export const finishName = (level: number) => FINISH_NAMES[level] ?? 'scale';
 /**
  * The side view and section of the bar at the work point, in the anvil readout's form.
  *
- * The strip is drawn tang left, tip right. `mirror` draws it tip left for a station whose camera shows the bar that
- * way round (the grindstone): edges, profile, heat and aim are reversed, and a tapered tip's cap, which the strip
- * can only draw on its right-hand end, is left out.
+ * Every array runs from the tang, as the contract has it. `mirror` is for a station whose camera shows the bar tip
+ * left (the grindstone): it sets `AnvilReadout.mirrored`, and the HUD flips the whole strip, its end labels and its
+ * tip notch with it (docs/18 review: reversing the arrays here left the labels saying 'tang' over the tip).
  */
 export function benchReadout(piece: Readonly<Workpiece>, billet: ReturnType<typeof createBilletRig>, snapshot: SimSnapshot,
   view: {
@@ -334,18 +334,7 @@ export function benchReadout(piece: Readonly<Workpiece>, billet: ReturnType<type
       depth01: Math.max(0, Math.min(1, hole.depthM / throughDepthM(shape, hole))),
     }));
   }
-  if (!view.mirror) return readout;
-  return {
-    ...readout,
-    aim: 1 - readout.aim,
-    edges: edges.map((edge) => 1 - edge).reverse(),
-    top: top.reverse(),
-    bottom: bottom.reverse(),
-    heat: Float32Array.from(snapshot.surfaceK).reverse(),
-    cap: undefined,
-    ...(readout.kerf && { kerf: { ...readout.kerf, at: 1 - readout.kerf.at } }),
-    ...(readout.holes && { holes: readout.holes.map((hole) => ({ ...hole, at: 1 - hole.at })) }),
-  };
+  return view.mirror ? { ...readout, mirrored: true } : readout;
 }
 
 export const degrees = (rad: number) => `${Math.round((rad * 180) / Math.PI)}°`;
