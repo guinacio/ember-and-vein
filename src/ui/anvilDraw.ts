@@ -142,6 +142,9 @@ export const coalsEdgePx = (inFire01: number, width = HEAT_W): number => (1 - Ma
 /** The strip canvas, in pixels: the profile, the power bar under it, then the guide band on its own row. */
 export const STRIP_W = 800;
 export const STRIP_H = 122;
+/** Round 3: the notch over the tip end of the anvil strip, its size (px) and colour. */
+export const TIP_MARK_W = 10;
+export const TIP_MARK_COLOUR = '#ffe6ac';
 export const BAND_Y = 110;
 export const BAND_H = 10;
 

@@ -4,7 +4,7 @@ import { chargeArc, element, titleCard } from './dom';
 import {
   BAND_H, BAND_Y, centroid, coalsEdgePx, fitCaption, fitOutlines, hammerLine, HEAT_H, HEAT_W, heatColour, isTouching,
   lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
-  patchSpanPx, profileRadius, sightAlpha, SLICE_H, SLICE_W, stationAtAim, STRIP_H, STRIP_W,
+  patchSpanPx, profileRadius, sightAlpha, SLICE_H, SLICE_W, stationAtAim, STRIP_H, STRIP_W, TIP_MARK_COLOUR, TIP_MARK_W,
   supportCaption,
   sliceX, sliceY, splitRuns,
 } from './anvilDraw';
@@ -102,6 +102,9 @@ export const createHud: CreateHud = (root) => {
       if (name.textContent !== data.name) name.textContent = data.name;
       if (stats.textContent !== data.stats) stats.textContent = data.stats;
       ctx.clearRect(0, 0, STRIP_W, STRIP_H);
+      // Round 3: held by the tip the bar lies the other way round in the view, and so does the strip (all but the
+      // power bar, which fills as it always has).
+      if (data.mirrored) ctx.setTransform(-1, 0, 0, 1, STRIP_W, 0);
       const marks = data.guideMarks;
       legend.hidden = !marks;
       const line = marks && !data.cut ? data.advice ?? '' : '';
@@ -226,6 +229,16 @@ export const createHud: CreateHud = (root) => {
       }
       ctx.fillStyle = '#fff';
       ctx.fillRect(2 + (cut?.start ?? data.aim) * 792, 0, 4, 92);
+      // Round 3: a notch over the tip end, so the strip says which way it runs.
+      const tipX = x(data.top.length);
+      ctx.fillStyle = TIP_MARK_COLOUR;
+      ctx.beginPath();
+      ctx.moveTo(tipX - TIP_MARK_W, 0);
+      ctx.lineTo(tipX, 0);
+      ctx.lineTo(tipX, TIP_MARK_W);
+      ctx.closePath();
+      ctx.fill();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#534030';
       ctx.fillRect(4, 98, 792, 6);
       ctx.fillStyle = '#efa950';
