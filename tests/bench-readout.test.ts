@@ -144,10 +144,11 @@ const stats = (hud: StationHud) => hud.anvil?.stats ?? '';
 const bevelMm = (hud: StationHud) => Number(/bevel (\d+\.\d) mm/.exec(stats(hud))?.[1]);
 
 describe('the bevel in the stats line', () => {
-  it('reads as before under an untilted tool', () => {
+  // G5 (docs/18): untilted, "edge 1.00 mm blunt" was the square corner of a bar nobody had worked.
+  it('says to tilt under an untilted tool while every corner is square', () => {
     const piece = blade();
-    expect(edgeText(edgeAt(piece, 20))).toBe('edge 1.00 mm blunt');
-    expect(edgeText(edgeAt(piece, 20, { rollRad: 0, tiltRad: 0 }))).toBe('edge 1.00 mm blunt');
+    expect(edgeText(edgeAt(piece, 20))).toBe('tilt to work an edge');
+    expect(edgeText(edgeAt(piece, 20, { rollRad: 0, tiltRad: 0 }), 'wheel')).toBe('tilt to work an edge');
   });
 
   it('shows the bevel growing and the edge thinning under a coarse stone, then says once that the bevels met', () => {
@@ -168,15 +169,17 @@ describe('the bevel in the stats line', () => {
       }
       read[pair] = edgeText(edgeAt(piece, i, top));
       // What the stats line used to say: the finest chord anywhere, held at 1 mm by the square corners of the spine.
-      if (pair === 250) expect(edgeText(edgeAt(piece, i))).toBe('edge 1.00 mm blunt');
+      if (pair === 250) expect(edgeText(edgeAt(piece, i))).toBe('tilt to work an edge');
     }
-    expect(read[0]).toBe('bevel 0.0 mm @15° · edge 6.00 mm');
-    expect(read[10]).toBe('bevel 0.4 mm @15° · edge 6.00 mm');
-    expect(read[50]).toBe('bevel 2.0 mm @15° · edge 5.23 mm');
-    expect(read[100]).toBe('bevel 4.0 mm @15° · edge 4.20 mm');
-    expect(read[200]).toBe('bevel 8.0 mm @15° · edge 2.13 mm');
+    expect(read[0]).toBe('bevel 0.0 mm @15° · 6.00 mm left at the edge');
+    expect(read[10]).toBe('bevel 0.4 mm @15° · 6.00 mm left at the edge');
+    expect(read[50]).toBe('bevel 2.0 mm @15° · 5.23 mm left at the edge');
+    expect(read[100]).toBe('bevel 4.0 mm @15° · 4.20 mm left at the edge');
+    expect(read[200]).toBe('bevel 8.0 mm @15° · 2.13 mm left at the edge');
     // At its limit the stone has made a coarse edge: the grade follows the number once it is past blunt.
-    expect(read[320]).toMatch(/^bevel 1\d\.\d mm @15° · edge 0\.3\d mm coarse$/);
+    expect(read[320]).toMatch(/^bevel 1\d\.\d mm @15° · 0\.3\d mm left at the edge, coarse$/);
+    // Untilted now, the finest edge anywhere is this one, finer than a square corner: it reads as an edge.
+    expect(edgeText(edgeAt(piece, i))).toMatch(/^edge 0\.\d\d mm coarse$/);
     expect(said.map((remark) => remark.text)).toEqual([MEET_REMARK]);
     expect(said[0]).toMatchObject({ key: 'meet' });
     expect(piece.surface.finish[i * BILLET.radial]).toBeGreaterThanOrEqual(FINISH.scale);
@@ -219,7 +222,7 @@ describe('the bevel in the stats line', () => {
         expect(up.facetM).toBeCloseTo(twin.facetM!, 9);
       });
     }
-    expect(read(edgeUp[1]!).text).toMatch(/^bevel 1\d\.\d mm @ · edge 0\.\d\d mm coarse$/);
+    expect(read(edgeUp[1]!).text).toMatch(/^bevel 1\d\.\d mm @ · 0\.\d\d mm left at the edge, coarse$/);
     expect(said.map((remark) => remark.text)).toEqual([MEET_REMARK]);
   });
 });
@@ -227,11 +230,11 @@ describe('the bevel in the stats line', () => {
 describe('the vise readout', () => {
   it('shows the bevel under a tilted file from the first stroke', () => {
     const r = rig(createVise);
-    expect(stats(r.tick().hud)).toContain('edge 1.00 mm blunt');
+    expect(stats(r.tick().hud)).toContain('tilt to work an edge');
     r.wheel(3);
     const before = r.tick().hud;
     expect(before.anvil!.name).toContain('tilt 15°');
-    expect(stats(before)).toContain('bevel 0.0 mm @15° · edge 24.00 mm');
+    expect(stats(before)).toContain('bevel 0.0 mm @15° · 24.00 mm left at the edge');
     let last = 0;
     for (let k = 0; k < 3; k++) {
       expect(r.stroke().some(isRemove), `stroke ${k}`).toBe(true);
@@ -497,7 +500,7 @@ describe('the grindstone readout', () => {
     r.wheel(4);
     spinUp(r);
     const before = r.tick().hud;
-    expect(stats(before)).toContain('bevel 0.0 mm @20° · edge 24.00 mm');
+    expect(stats(before)).toContain('bevel 0.0 mm @20° · 24.00 mm left at the edge');
     r.mouse.left = true;
     let removes = 0, blank = 0, lost = 0, k = 0;
     r.run(4, ({ effects, hud }) => {
@@ -645,5 +648,86 @@ describe('the grindstone names the high spot it rides', () => {
     expect(mean).toBeGreaterThan(0.4);
     expect(mean).toBeLessThan(0.75);
     expect(bevelMm(r.tick().hud)).toBeGreaterThanOrEqual(1);
+  });
+});
+
+// G5 (docs/18): "edge 21.86 mm" beside a 4.6 mm section. The stats said 'edge' for two measures and never which edge.
+describe('the readout says which edge the tool works', () => {
+  const sword = (): Workpiece => ({ ...newPiece(), shape: forge.createStock({ ...STOCK, widthM: 0.032, thicknessM: 0.0046 }) });
+  const LEFT = /bevel (\d+\.\d) mm @15° · (\d+\.\d\d) mm left at the edge/;
+  /** Grinds light at 15° for `seconds`, treading, after `setup`; the HUD of every frame. */
+  function grindAt(r: ReturnType<typeof rig>, seconds: number, setup?: () => void) {
+    let k = 0;
+    const tread = () => {
+      if ((k++ * DT) % 0.85 < 0.4) r.held.add('Space');
+      else r.held.delete('Space');
+    };
+    r.wheel(3);
+    setup?.();
+    r.run(6, tread);
+    r.mouse.left = true;
+    const out: { effects: StationEffect[]; hud: StationHud }[] = [];
+    r.run(seconds, (frame) => {
+      tread();
+      out.push(frame);
+    });
+    r.mouse.left = false;
+    return out;
+  }
+  const remarks = (frames: { effects: StationEffect[] }[]) =>
+    frames.flatMap(({ effects }) => effects.filter((e): e is Remark => e.type === 'remark').map((e) => e.text));
+  const OVER = (tool: string) => `Turned over: the ${tool} now meets the other edge. Tilt the other way for the same edge.`;
+
+  it('tilted, gives the thickness left at the edge under the wheel, falling as it is ground', () => {
+    const r = rig(createGrindstone, sword());
+    const lines = grindAt(r, 6).map(({ hud }) => stats(hud));
+    const first = LEFT.exec(lines[0]!)!, last = LEFT.exec(lines.at(-1)!)!;
+    expect(first[2]).toBe('4.60');
+    expect(Number(last[1])).toBeGreaterThan(1);
+    expect(Number(last[2])).toBeLessThan(4.6);
+    const edge = edgeAt(r.piece(), stationAt(r.piece().shape, 0.26), { rollRad: 0, tiltRad: deg(15) });
+    expect(last[2]).toBe((edge.widthM * 1000).toFixed(2));
+  });
+
+  it('with the blade on edge, says the wheel is on the narrow edge instead of a flank\'s width', () => {
+    const r = rig(createGrindstone, sword());
+    const lines = grindAt(r, 3, () => r.press('KeyQ')).map(({ hud }) => stats(hud));
+    for (const line of lines) {
+      expect(line).toContain('· the wheel is on the narrow edge: lay the blade flat (Q) to bevel it');
+      expect(line).not.toMatch(/left at the edge|edge \d/);
+    }
+  });
+
+  it('at the vise, names the file on the narrow edge, and a square bar says to tilt', () => {
+    const r = rig(createVise, sword());
+    expect(stats(r.tick().hud)).toContain('tilt to work an edge');
+    r.wheel(3);
+    expect(stats(r.tick().hud)).toContain('bevel 0.0 mm @15° · 4.60 mm left at the edge');
+    r.press('KeyQ');
+    expect(stats(r.tick().hud)).toContain('bevel 0.0 mm @15° · the file is on the narrow edge: lay the blade flat (Q) to bevel it');
+  });
+
+  it('says once that turning a bevelled piece over brings the other edge to the wheel', () => {
+    const r = rig(createGrindstone, sword());
+    grindAt(r, 4);
+    const turned = remarks([r.press('KeyX')]);
+    expect(turned).toEqual([OVER('wheel')]);
+    expect(stats(r.tick().hud)).toContain('bevel 0.0 mm @15° · 4.60 mm left at the edge');
+    // Q Q is the same half turn, said on the second quarter.
+    const q = rig(createGrindstone, sword());
+    grindAt(q, 4);
+    expect(remarks([q.press('KeyQ')])).toEqual([]);
+    expect(remarks([q.press('KeyQ')])).toEqual([OVER('wheel')]);
+    // An unworked piece turned over has nothing to say.
+    const fresh = rig(createGrindstone, sword());
+    fresh.wheel(3);
+    expect(remarks([fresh.press('KeyX')])).toEqual([]);
+  });
+
+  it('and at the vise, under the file', () => {
+    const r = rig(createVise, sword());
+    r.wheel(3);
+    for (let k = 0; k < 4; k++) r.stroke();
+    expect(remarks([r.press('KeyX')])).toEqual([OVER('file')]);
   });
 });

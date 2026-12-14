@@ -13,7 +13,7 @@ import { forge } from '../../forge';
 import {
   abrade, bevelsMeet, edgeThickness, edgeWidth, flatWidth, readoutEdge, stationAt, stationsIn, supportOf, toolNormal, workedEdge,
 } from '../../forge/bench';
-import { crossSection } from '../../forge/shape';
+import { crossSection, minWidth } from '../../forge/shape';
 import { edgeGrade, withToolFinish } from '../../game/finish';
 import { remapFinish } from '../workpiece';
 import type { createBilletRig } from '../billetRig';
@@ -198,6 +198,9 @@ export interface ToolAngle {
  * direction, with the width of the bevel facet the tool lies on: both move from the first stroke. Untilted (or with
  * no tool), it is the finest edge anywhere on the section, which a square corner holds at 1 mm until every corner is
  * worked.
+ *
+ * `flank`: a blade on edge under a tool tilted 45° or less. The tool lies on the narrow edge face, and the measure
+ * along the edge direction runs across the broad flank (30 mm on a 32 x 4.6 blade): no edge thickness at all.
  */
 export function edgeAt(piece: Readonly<Workpiece>, i: number, tool?: ToolAngle) {
   const { section } = piece.shape;
@@ -208,18 +211,45 @@ export function edgeAt(piece: Readonly<Workpiece>, i: number, tool?: ToolAngle) 
   const bevel = tool && dir
     ? { facetM: flatWidth(section, i, ...toolNormal(tool.rollRad, tool.tiltRad)), tiltRad: Math.abs(tool.tiltRad) }
     : null;
-  return { widthM, apexFinish, grade: edgeGrade(widthM, apexFinish), bevel };
+  const flank = !!dir && widthM > FLANK_RATIO * minWidth(section, i * R * 2);
+  return { widthM, apexFinish, grade: edgeGrade(widthM, apexFinish), bevel, flank };
 }
 
+/** A measured edge this many times the section's thinnest extent lies across the flank, not at an edge. */
+const FLANK_RATIO = 2;
+/** Untilted, an edge no finer than this (m) is a square corner (it reads 1 mm): no edge has been worked yet. */
+const SQUARE_EDGE_M = 0.000995;
+
 /**
- * The edge in the stats line: `edge 1.00 mm blunt` under an untilted tool, `bevel 4.0 mm @15° · edge 4.20 mm`
- * under a tilted one (the grade follows once the edge is past blunt).
+ * The edge in the stats line (G5), with `tool` naming what lies on the bar (`wheel`, `file`). Tilted:
+ * `bevel 8.1 mm @15° · 2.64 mm left at the edge`, the grade following once the edge is past blunt; on the narrow
+ * edge of a blade on edge, what to do instead. Untilted: `tilt to work an edge` while every corner is square, else
+ * the finest edge, `edge 0.20 mm fine`.
  */
-export function edgeText(edge: ReturnType<typeof edgeAt>): string {
-  const width = `edge ${(edge.widthM * 1000).toFixed(2)} mm`;
-  if (!edge.bevel) return `${width} ${edge.grade}`;
-  return `bevel ${(edge.bevel.facetM * 1000).toFixed(1)} mm @${degrees(edge.bevel.tiltRad)} · ${width}${edge.grade === 'blunt' ? '' : ` ${edge.grade}`}`;
+export function edgeText(edge: ReturnType<typeof edgeAt>, tool = 'tool'): string {
+  const thickness = `${(edge.widthM * 1000).toFixed(2)} mm`;
+  if (!edge.bevel) return edge.widthM < SQUARE_EDGE_M ? `edge ${thickness} ${edge.grade}` : 'tilt to work an edge';
+  const bevel = `bevel ${(edge.bevel.facetM * 1000).toFixed(1)} mm @${degrees(edge.bevel.tiltRad)}`;
+  if (edge.flank) return `${bevel} · the ${tool} is on the narrow edge: lay the blade flat (Q) to bevel it`;
+  return `${bevel} · ${thickness} left at the edge${edge.grade === 'blunt' ? '' : `, ${edge.grade}`}`;
 }
+
+/** Said once when X or Q Q turns a tilted, bevelled piece over under `tool` (G5). */
+export const turnedOverRemark = (tool: string) =>
+  `Turned over: the ${tool} now meets the other edge. Tilt the other way for the same edge.`;
+
+/**
+ * Whether a turn just put the other edge under a tilted tool: the piece is half a turn from where it was last worked,
+ * the tool is tilted, and the edge it was working there has a bevel at station `i`.
+ */
+export function turnedOver(piece: Readonly<Workpiece>, i: number, workedTurns: number, turns: number, tiltRad: number): boolean {
+  if ((turns - workedTurns + 4) % 4 !== 2 || Math.abs(tiltRad) < 1e-6) return false;
+  const before = edgeAt(piece, i, { rollRad: (workedTurns * Math.PI) / 2, tiltRad });
+  return (before.bevel?.facetM ?? 0) > TURNED_BEVEL_M;
+}
+
+/** A facet narrower than this (m) is not yet a bevel worth a remark on turning over. */
+const TURNED_BEVEL_M = 0.0001;
 
 /** Where a tool touches the bar, in words: `contact 133 mm from tang · 167 mm to tip`. */
 export const contactText = (aimM: number, lengthM: number) =>

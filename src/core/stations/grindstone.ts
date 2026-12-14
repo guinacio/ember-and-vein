@@ -11,7 +11,7 @@ import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
 import {
   benchReadout, biteOf, biteWords, contactText, createNotchCounter, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn,
-  highSpotText, passEffects, type BarPose, type Bite,
+  highSpotText, passEffects, turnedOver, turnedOverRemark, type BarPose, type Bite,
 } from './bench';
 import type { StationController, StationFrame } from './station';
 
@@ -68,6 +68,8 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
   let heatSentJ = 0;
   /** The last pass that landed: at which aim station and tool normal, and whether it missed the aim. */
   let lastPass: { station: number; nu: number; nv: number; missedAim: boolean } | null = null;
+  /** Quarter turns of the piece when the wheel last worked it: half a turn on, the other edge meets the wheel. */
+  let workedTurns = 0;
   const shown = createReadoutMemory();
   const notches = createNotchCounter();
   const bar: BarPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), rollRad: 0 };
@@ -99,6 +101,7 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
     enter(frame: StationFrame) {
       state = { ...state, aimM: Math.min(state.aimM, forge.lengthM(frame.piece.shape)) };
       notches.reset();
+      workedTurns = state.turns;
       shownRoll = grindRoll(state);
       shownTilt = state.tiltRad;
     },
@@ -122,8 +125,13 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
         hasSnapshot: snapshot !== null,
         hardnessHRC: hardestIn(piece, snapshot, state.aimM - GRIND.halfBandM, state.aimM + GRIND.halfBandM),
       });
+      const turnsBefore = state.turns;
       state = out.state;
       const effects: StationEffect[] = [...out.effects];
+      if (state.turns !== turnsBefore && turnedOver(piece, stationAt(piece.shape, state.aimM), workedTurns, state.turns, state.tiltRad)) {
+        effects.push({ type: 'remark', text: turnedOverRemark('wheel') });
+        workedTurns = state.turns;
+      }
       if (out.heat) {
         heatSentJ += out.heat.joules;
         effects.unshift({ type: 'friction', heatJ: heatPerStation(piece.shape, out.heat.fromM, out.heat.toM, out.heat.joules) });
@@ -139,6 +147,7 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
         const [nu, nv] = toolNormal(out.work.rollRad, out.work.tiltRad);
         const missedAim = pass.touched.length > 0 && !pass.touched.includes(aim) && !pass.limitedAt.includes(aim);
         lastPass = { station: aim, nu, nv, missedAim };
+        workedTurns = state.turns;
         const bite = missedAim ? biteOf(piece.shape, state.aimM - GRIND.halfBandM, state.aimM + GRIND.halfBandM, nu, nv, state.aimM) : null;
         if (bite && bite.station !== aim) effects.push({ type: 'remark', text: highSpotRemark(bite), key: 'high', everyS: 12 });
         effects.unshift(...pass.effects);
@@ -176,7 +185,7 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
       const snapshot = shown.read(frame.snapshot, frame.timeS);
       if (!snapshot) return { prompt, reticle: 'hidden', charge01: null, anvil: null };
       const i = billet.stationAt(state.aimM);
-      const edge = edgeText(edgeAt(piece, i, { rollRad: grindRoll(state), tiltRad: state.tiltRad }));
+      const edge = edgeText(edgeAt(piece, i, { rollRad: grindRoll(state), tiltRad: state.tiltRad }), 'wheel');
       const face = finishName(Math.max(...piece.surface.finish.subarray(i * R, (i + 1) * R)));
       // Where the wheel bears, when that is not the aim: after a pass that missed the aim, or with a clear gap.
       const [nu, nv] = toolNormal(grindRoll(state), state.tiltRad);
@@ -203,6 +212,7 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
       state = { ...newGrind(forge.lengthM(piece.shape)), water01: state.water01, treadle: state.treadle };
       heatSentJ = 0;
       lastPass = null;
+      workedTurns = state.turns;
       shown.drop();
       // The prop shows the trough as the rule has it, even before the smith first comes to the wheel.
       world.bench.setGrindstone({ angleRad: wheelRad, pedal01: 0, water01: state.water01 });

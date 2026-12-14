@@ -76,7 +76,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | Mouse left or right | Move the tool along the bar. It stays out of the jaws. Shift slows it |
 | A / D | Loosen the jaws and slide the piece through them |
 | Q / X | Turn the piece a quarter turn / over in the jaws |
-| Wheel / Shift + wheel | Tilt the file or stone about the bar, 5° / 1° a notch (the saw and the drill always work square). Tilted, the readout gives the width of the bevel under the tool and the thickness left at that edge |
+| Wheel / Shift + wheel | Tilt the file or stone about the bar, 5° / 1° a notch (the saw and the drill always work square). Tilted, the readout gives the width of the bevel under the tool and the thickness left at that edge; with a blade on edge it says to lay it flat (Q) instead. Untilted, it says to tilt until an edge is worked. Turning a bevelled piece over brings the other edge under the tool, and the readout says so |
 | 1 | Hacksaw |
 | 2 | File. Press again to switch between cross-filing and draw-filing |
 | 3 | Brace drill. Press again to change the bit (5 mm or 3 mm). The readout gives the hole's depth against the metal it has to go through, and counts the holes through apart from those only started. Too near another hole, it says how far to move |
@@ -90,7 +90,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | Space, pressed and released in a rhythm, about as long down as up | Tread the pedal. The wheel runs down by itself and under load |
 | Hold left mouse / Shift + left mouse | Press the piece to the wheel / bear down. The wheel rides the highest metal under it: on a bent or wavy bar the readout names the high spot it is grinding and how far below it the aim lies, until the wheel reaches the aim |
 | Mouse left or right | Move the piece across the wheel. Shift slows it. The strip is drawn as you see the bar, tip on the left, and its marker follows the mouse; the readout says where the wheel touches |
-| Wheel / Shift + wheel | Tilt the piece against the wheel, 5° / 1° a notch. Tilted, the readout gives the bevel's width and the thickness left at the edge |
+| Wheel / Shift + wheel | Tilt the piece against the wheel, 5° / 1° a notch. Tilted, the readout gives the bevel's width and the thickness left at the edge; with a blade on edge it says to lay it flat (Q) instead. Untilted, it says to tilt until an edge is worked. Turning a bevelled piece over brings the other edge to the wheel, and the readout says so |
 | Q / X | Turn the piece a quarter turn / over in the hands |
 | T | Fill the trough. A wet wheel carries away most of the heat; dry grinding can draw a hardened blade's temper |
 | E | Take the piece away from the wheel |
