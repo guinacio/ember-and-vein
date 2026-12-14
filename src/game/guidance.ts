@@ -142,3 +142,21 @@ export function fitText(percent: number, change: number | null): string {
   const tail = change === null || Math.abs(change) < 0.05 ? '' : ` (${change > 0 ? '+' : '-'}${Math.abs(change).toFixed(1)})`;
   return `${percent.toFixed(1)}% fit${tail}`;
 }
+
+/**
+ * The guide `P` cycles to, and the remark that says where the cycle stands: the guide now drawn and the one the next
+ * press brings, so nobody has to press it blind. The order is the one in `guides`, then Freehand, then round again.
+ */
+export function nextGuide<G extends string>(guides: readonly G[], current: G | null): G | null {
+  return guides[current ? guides.indexOf(current) + 1 : 0] ?? null;
+}
+
+export function guideRemark<G extends string>(guides: readonly G[], shown: G | null): string {
+  const upcoming = nextGuide(guides, shown);
+  return `${shown ? `Guide: ${shown}` : 'No guide: Freehand'}   ·   P next: ${upcoming ?? 'Freehand'}`;
+}
+
+/** `P` pressed away from the anvil, where the guide cannot be drawn. */
+export function guideAwayRemark(station: string): string | null {
+  return station === 'anvil' ? null : 'Guides are picked at the anvil.';
+}

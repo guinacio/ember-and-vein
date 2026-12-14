@@ -14,6 +14,7 @@ import { forge } from '../forge';
 import { restingBellows, stepBellows } from '../game/bellows';
 import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
 import { discardPrompt, stepDiscard, type DiscardState } from '../game/discard';
+import { guideAwayRemark } from '../game/guidance';
 import { toSave } from '../game/save';
 import { scaleOver } from '../game/finish';
 import { FOCUS_STATION, placementFor } from '../game/session';
@@ -155,6 +156,9 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       out.push({ type: 'remark', text: `Graphics · ${quality}` });
     }
     if (input.pressed('F3')) showDebug = !showDebug;
+    // P picks a guide at the anvil, the only place one is drawn; anywhere else it says so rather than do nothing.
+    const away = input.pressed('KeyP') ? guideAwayRemark(effects.active().id) : null;
+    if (away) out.push({ type: 'remark', text: away });
     // M1: Backspace, twice, scraps the piece (R is the hammer face at the anvil).
     const scrap = stepDiscard(discard, input.pressed('Backspace'), timeS);
     discard = scrap.state;
