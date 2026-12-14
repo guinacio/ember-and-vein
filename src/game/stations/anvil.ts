@@ -278,8 +278,12 @@ export const END_REMARK_SET_DOWN = {
   tang: 'You take the tang end in the tongs and set it back on the face.',
   tip: 'You take the tip end in the tongs and set it back on the face.',
 } as const;
-/** Bisections for the least slide onto the face: 0.75 m of reach to well under a millimetre. */
-const SLIDE_BISECTIONS = 14;
+/**
+ * The least slide onto the face: scanned in steps of `SLIDE_SCAN_M` (m) toward the heel, at most 75 solves over the
+ * reach, then bisected within the step that finds the face, to about 0.01 mm.
+ */
+const SLIDE_SCAN_M = 0.01;
+const SLIDE_BISECTIONS = 10;
 
 export const newAnvil = (hammer: HammerState, hands: HandsState): AnvilState =>
   ({ hammer, hands, pose: { ...ANVIL_HOME }, regrip: null, sighting: false, cut: null, lastHit: 0, queued: [] });
@@ -567,9 +571,13 @@ const slideTrial = newContact();
 /**
  * After G takes the other end (docs/18 U1): the aim keeps to the same metal, so it often lands by the jaws, and at the
  * home pose that stretch hangs over the step, 35 mm below the face. When the aim at station `at` is dead over the step
- * or the horn, the pose slid toward the heel by the least amount that puts it on the anvil (bisected on `onAnvil`
- * between `pose.x` and the reach's heel end, then resolved); null when the aim is not dead there, or no slide in reach
- * lays it down. A prop over the face is left to the remark's way out (`wayOut`, whose `otherEnd` this never undoes:
+ * or the horn, the pose slid toward the heel by the least amount that lays the aim ON THE FACE (`onTheFace`: resting
+ * there, not proud of it, and not on the horn or the step, which the remark would misname: docs/18 review). Where the
+ * aim lies on the face is an interval of x, not a half-line: slid far enough, a station far from the jaws passes the
+ * heel. So the first x on the face is found by a scan in `SLIDE_SCAN_M` steps from `pose.x` toward the heel end of
+ * the reach, then bisected within the step before it, and the resolved pose checked again. Null when the aim is not
+ * dead there, or no slide in reach lays it on the face: G then keeps its plain remark and the advice line gives the
+ * way out (U14). A prop over the face is left to the remark's way out (`wayOut`, whose `otherEnd` this never undoes:
  * it acts only where the aim is over the step or the horn).
  */
 function slideOntoFace(ctx: Readonly<PoseContext>, pose: Readonly<BarPose>, at: number): BarPose | null {
@@ -580,16 +588,29 @@ function slideOntoFace(ctx: Readonly<PoseContext>, pose: Readonly<BarPose>, at: 
   };
   const here = solve(pose.x);
   if (strikeMovesMetal(here.support) || (here.kind !== 'step' && here.kind !== 'horn')) return null;
-  let lo = pose.x, hi: number = REACH.x[1];
-  if (!(hi > lo) || !onAnvil(solve(hi).support)) return null;
+  const end = REACH.x[1];
+  let lo = pose.x, hi = NaN;
+  for (let step = pose.x + SLIDE_SCAN_M; ; step += SLIDE_SCAN_M) {
+    const x = Math.min(step, end);
+    if (onTheFace(solve(x))) {
+      hi = x;
+      break;
+    }
+    lo = x;
+    if (x >= end) return null;
+  }
   for (let n = 0; n < SLIDE_BISECTIONS; n++) {
     const mid = (lo + hi) / 2;
-    if (onAnvil(solve(mid).support)) hi = mid;
+    if (onTheFace(solve(mid))) hi = mid;
     else lo = mid;
   }
   const slid = resolvePose(pose, { x: hi - pose.x, z: 0, tiltRad: 0 }, ctx);
-  return slid.x > pose.x && onAnvil(solve(slid.x).support) ? slid : null;
+  return slid.x > pose.x && onTheFace(solve(slid.x)) ? slid : null;
 }
+
+/** The aim rests on the face itself (its flat or its rounded edges), not proud of it and not on the horn or the step. */
+const onTheFace = ({ support, kind }: { support: StrikeSupport; kind: SupportKind }): boolean =>
+  (support === 'touching' || support === 'bridged') && (kind === 'face' || kind === 'nearEdge' || kind === 'farEdge');
 
 function editCut(state: AnvilState, intents: AnvilIntents, facts: AnvilFacts): AnvilStep {
   const { cut } = state;
