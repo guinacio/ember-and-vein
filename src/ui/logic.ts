@@ -50,7 +50,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
     controls: [
       ['W A S D / Mouse', 'walk / look'],
       ['E', 'use, take, set down'],
-      ['E at the magnet', 'touch it to the bar; it lets go near 770 °C'],
+      ['E at the magnet', 'touch it to the bar; it lets go at hardening heat'],
       ['E at the tub / oil pot / plate', 'quench the piece / lay it on the temper plate'],
       ['Shift + E at the tub / oil pot', 'lay the piece in flat, not tip-first'],
       ['E at the vise / grindstone', 'clamp the piece / take it to the wheel'],

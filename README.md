@@ -25,7 +25,7 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 4. When the bar glows orange, take it with `E` and set it on the anvil with `E`. The camera moves closer and the mouse now aims the hammer.
 5. Try a light hit, then a stronger one nearby. Watch the outline against the dashed centreline. Press `Q` twice to flip the work. If the bar cools, take it back to the hearth. Reheating preserves the shape.
 6. Press `P` to pick a guide. The row of colour under the strip shows what each part of the bar still needs, and the line under it says how to strike where you aim ([Reading the work](#reading-the-work), [Drawing a taper](#drawing-a-taper)).
-7. Press `F` at the anvil when you like the result. You can also let a worked piece finish by quenching it in the tub or the oil pot until it is below about 220 °C. Take it with `E`, inspect with `I`, and display it on the rack or keep shaping it.
+7. Press `F` at the anvil when you like the result. You can also let a worked piece finish, as bare metal, by quenching it in the tub or the oil pot until it is below about 220 °C; `H` at the anvil adds the grip. Take it with `E`, inspect with `I`, and display it on the rack or keep shaping it.
 
 To take a blade further, harden, temper and sharpen it: see [Hardening and tempering](#hardening-and-tempering).
 
@@ -37,10 +37,10 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | E | Use the targeted station, take the bar or set it down |
 | Left mouse at the bellows or with the bar in the hearth | Press and release to pump |
 | Hold Shift while looking at the bar in the hearth | Zoom in to watch the metal heat up |
-| Wheel with the bar in the hearth | Scrolling down draws it back, scrolling up pushes it deeper again, a centimetre a notch. It never goes deeper than where it rests |
+| Wheel with the bar in the hearth | Scrolling down draws it back, scrolling up pushes it deeper again, a centimetre a notch. It never goes deeper than where it rests, and each time it goes into the coals it starts at full depth |
 | Backspace twice within 3 s | Discard the current piece and put fresh stock of the same steel on the rack. The guide you chose stays |
 | Q at the rack, before the piece there is worked | Swap it for the other steel: mild or high-carbon |
-| E at the magnet with the bar in hand | Touch the magnet to the steel; aiming the bar at it swings it over too. It clicks on while the steel is magnetic and stops pulling once it turns non-magnetic, around 770 °C, the sign that it is ready to quench |
+| E at the magnet with the bar in hand | Touch the magnet to the steel; aiming the bar at it swings it over too. It clicks on while the steel is magnetic and stops pulling once it turns non-magnetic, the sign that it is ready to quench. Mild steel lets go near 770 °C; high-carbon lets go when it turns to austenite, about 730–750 °C, and grabs again as it cools |
 | E at the oil pot / temper plate | Quench the piece in oil / lay it on the plate to temper |
 | Shift + E at the tub or the oil pot | Lay the piece in flat instead of tip-first |
 | E at the vise / grindstone | Clamp the piece in the vise / take it to the grindstone |
@@ -133,7 +133,7 @@ A blow squeezes the side you strike and sends half of that squeeze into the othe
 4. Press `R` for the cross-peen to draw faster while the part is far from the guide, then switch back to the flat face to dress it.
 5. Stop at “leave it”: past the guide, nothing a blow does takes the metal back without taking something else.
 
-**Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when quenched below about 220 °C in the tub or the oil pot. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece for fresh stock and resets its settings; the guide you chose stays. There is no undo: the save holds only the current piece, so a discarded piece is gone.
+**Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically, as bare metal, when quenched below about 220 °C in the tub or the oil pot; `H` at the anvil adds the grip. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece for fresh stock and resets its settings; the guide you chose stays. There is no undo: the save holds only the current piece, so a discarded piece is gone.
 
 ### Hardening and tempering
 

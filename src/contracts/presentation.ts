@@ -107,7 +107,10 @@ export interface AnvilReadout {
  * its own strip (`AnvilReadout.heat`); this one exists only at the hearth.
  */
 export interface HeatReadout {
-  /** Surface temperature per station (K), from the tong end to the free end, like `AnvilReadout.heat`. */
+  /**
+   * Surface temperature (K) sampled evenly along the bar's length, from the tong end to the free end, so it lines up
+   * with `inFire01` even where drawing has stretched some stations.
+   */
   strip: Float32Array;
   /** Share of the bar's length that lies in the coals, 0..1, measured from the free end. */
   inFire01: number;
