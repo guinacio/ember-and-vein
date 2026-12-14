@@ -359,7 +359,7 @@ test('Backspace asks before it discards', async ({ page }) => {
   const errors = watch(page);
   await atAnvil(page);
   await page.keyboard.press('Backspace', { delay: 60 });
-  await expect(page.locator('.ev-remark')).toContainText('Backspace again');
+  await expect(page.locator('.ev-prompt')).toContainText('Backspace again');
   expect((await state(page)).location).toBe('anvil');
   await page.keyboard.press('Backspace', { delay: 60 });
   await expect.poll(async () => (await state(page)).location).toBe('rack');

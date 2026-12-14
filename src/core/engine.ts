@@ -13,7 +13,7 @@ import { createAudio } from '../audio';
 import { forge } from '../forge';
 import { restingBellows, stepBellows } from '../game/bellows';
 import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
-import { stepDiscard, type DiscardState } from '../game/discard';
+import { discardPrompt, stepDiscard, type DiscardState } from '../game/discard';
 import { toSave } from '../game/save';
 import { scaleOver } from '../game/finish';
 import { FOCUS_STATION, placementFor } from '../game/session';
@@ -255,7 +255,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     hud.setResult(active ? resultLine(store.location(), store.piece().status, forge.lengthM(piece.shape)) : null);
     hud.setAnvil(view.anvil);
     hud.setHeat(view.heat ?? null);
-    hud.setPrompt(view.prompt);
+    // A scrap is asked for: the prompt says only what the second Backspace does, not the station's hints.
+    hud.setPrompt(active ? discardPrompt(discard, timeS) ?? view.prompt : view.prompt);
     hud.setReticle(view.reticle);
     hud.setCharge(view.charge01);
     hud.setDebug(showDebug ? debugText(snapshot) : null);

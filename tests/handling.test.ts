@@ -10,7 +10,7 @@ import type { BarPose } from '../src/contracts/handling';
 import type { Grip, PieceStatus } from '../src/contracts/workpiece';
 import { forge } from '../src/forge';
 import { BRIDGE_GAP_M, newContact, solveContact, STRIKE_CONTACT_M, strikeMovesMetal, strikeSupport, supportKind } from '../src/game/contact';
-import { DISCARD_ASK, DISCARD_CONFIRM_S, stepDiscard } from '../src/game/discard';
+import { DISCARD_ASK, DISCARD_CONFIRM_S, discardPrompt, stepDiscard } from '../src/game/discard';
 import { maxBiteM, TANG_GRIP } from '../src/game/grip';
 import { HAMMERING, newHammer } from '../src/game/hammering';
 import {
@@ -194,12 +194,24 @@ describe('keys: a tap shorter than a frame still counts (review #10)', () => {
 describe('discard', () => {
   it('asks once, then discards on a second press within the window', () => {
     const first = stepDiscard(null, true, 10);
-    expect(first.effects).toEqual([{ type: 'remark', text: DISCARD_ASK }]);
+    expect(first.effects).toEqual([]);
+    expect(first.state).toBe(10 + DISCARD_CONFIRM_S);
     expect(stepDiscard(first.state, false, 11).state).toBe(first.state);
     expect(stepDiscard(first.state, true, 10 + DISCARD_CONFIRM_S - .01).effects).toEqual([{ type: 'freshStock' }]);
     const late = stepDiscard(first.state, true, 10 + DISCARD_CONFIRM_S + .01);
-    expect(late.effects).toEqual([{ type: 'remark', text: DISCARD_ASK }]);
+    expect(late.effects).toEqual([]);
+    expect(late.state).toBe(10 + DISCARD_CONFIRM_S + .01 + DISCARD_CONFIRM_S);
     expect(stepDiscard(first.state, false, 20).state).toBeNull();
+  });
+
+  it('puts the second press in the prompt, in place of the station hints, for exactly as long as it is asked for', () => {
+    const first = stepDiscard(null, true, 10);
+    expect(discardPrompt(null, 10)).toBeNull();
+    expect(discardPrompt(first.state, 10)).toBe(DISCARD_ASK);
+    expect(discardPrompt(first.state, 10 + DISCARD_CONFIRM_S)).toBe(DISCARD_ASK);
+    expect(discardPrompt(first.state, 10 + DISCARD_CONFIRM_S + .01)).toBeNull();
+    // The confirming press disarms it: no ask is left on screen after the scrap.
+    expect(discardPrompt(stepDiscard(first.state, true, 11).state, 11)).toBeNull();
   });
 });
 
