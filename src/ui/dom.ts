@@ -48,6 +48,7 @@ export function titleCard(doc: Document, settings: HTMLElement): HTMLElement {
   card.append(
     element(doc, 'h1', '', TITLE.name),
     element(doc, 'p', 'ev-mood', TITLE.mood),
+    element(doc, 'p', 'ev-first', TITLE.first),
     element(doc, 'p', 'ev-enter', TITLE.enter),
     controls,
     settings,
