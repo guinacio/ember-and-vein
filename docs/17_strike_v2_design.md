@@ -250,7 +250,7 @@ Recommended, per station and per blow:
 
 hot(C)  = 6 − 2.5·C          cold(C) = max(0.08, 1.2 − 1.1·C)
 w       = clamp((T − (floor(C) − 150)) / 150)
-floor(C) = 850 + 330·max(0, C − 0.2) K     mild 850 K, high-carbon 1048 K (775 °C)
+floor(C) = forgeFloorK(C)                  mild 850 K, high-carbon 1000 K (727 °C, docs/16 Decisions 3)
 blue(T) = 0.6 between 480 and 720 K, else 1
 ```
 
@@ -286,6 +286,31 @@ Prototype, the user's test with the real thermal model (90 J, one blow a second,
 | High-carbon | 1450 K | Face | fractures at blow 57, 1.20 mm thick, 423 K |
 
 That is the behaviour the user described. The peen driven into one spot goes through in 9 to 17 blows. A flat face flattens mild steel into a sheet that does not break. High-carbon steel hammered on after it has gone black breaks.
+
+**Measured as built (phase C on the phase A and B law, high-carbon floor 1000 K).** These come from the real worker and the forge, at 90 J, one blow a second, aimed at 0.2 m. "Whole span" means the anvil carries the free span (coverage 0.2 to 1, a bar lying flat); "spot" means only the struck spot is on the anvil (coverage 0.6 to 0.75). Volume drift at the part is under 1e-8 in every row. The harness is in `C:/tmp/evdesign/phc-measure/`.
+
+| Steel | Start | Die | Whole span | Spot only |
+| --- | --- | --- | --- | --- |
+| Mild | 1450 K | Peen across | parts at blow 12, through at 1.06 mm, 1193 K, damage 0.18 | blow 11, through |
+| Mild | 1250 K | Peen across | parts at blow 24, through at 1.19 mm, 838 K, damage 0.14 | blow 18, through at 1115 K |
+| High-carbon | 1450 K | Peen across | parts at blow 11, through at 1.19 mm, 1232 K, damage 0.26 | blow 11, through |
+| High-carbon | 1250 K | Peen across | fractures at blow 36, 1.26 mm, 670 K | blow 21, through at 1082 K |
+| Mild | 1250 K | Face | no break in 80 blows (1.81 mm, 518 K, damage 0.78); fractures at blow 97, 474 K | no break in 80 |
+| High-carbon | 1250 K | Face | fractures at blow 65, 2.42 mm, 640 K | blow 68 |
+| High-carbon | 1450 K | Face | no break in 80 (damage 0.97, 601 K); fractures at blow 85, 1.19 mm, 405 K | no break in 80 |
+
+The 1450 K rows and all the face rows behave as the prototype did. The 1250 K peen rows take longer than the 8 to 20 blows aimed for, for two reasons:
+- The phase A friction hill slows the last millimetres.
+- At 25 mm stations, the thinned station stalls near 2.4 mm by blow 9. As it lengthens, its centre walks off the peen's footprint, and the peen starts on the neighbour at 5.95 mm.
+
+The second is station resolution, which phase E's resampling addresses. So `PART.throughM` stays at the physical 1.2 mm rather than being raised to hide it (1.5 mm would bring mild at 1250 K to about blow 19). Re-measure these rows after phase E.
+
+As built, phase C departs from the text above in these places:
+- **Bend term:** a hinge counts angle/2 as its own strain in full tension on the hinge station. It is not multiplied into τ, because a cantilever hinge sits off the blow, where the blow's strain is 0.
+- **Through rule:** the station's slab must overlap the upper die's contact length. A lower die counts as narrow only over a hardy, since nothing yet labels the anvil face's end edge across the bar (phase F or M4).
+- **Ductility heat:** ductility reads the surface heat, where cracks open. Flow stress keeps its surface and core blend.
+- **Where the bar is cut:** at the middle of the parted station. In a tapered end slab it is cut at the slab's tang face, because `sever` refuses a cut inside a taper.
+- **Annealing:** incubation anneals out under 0.3 whichever law filled it.
 
 ### 4.4 What replaces the 3 mm floor
 

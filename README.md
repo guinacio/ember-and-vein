@@ -95,7 +95,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | T | Fill the trough. A wet wheel carries away most of the heat; dry grinding can draw a hardened blade's temper |
 | E | Take the piece away from the wheel |
 
-Settings are on the title (pause) screen: **Heating pace** (Workshop, the default, heats the coals 3.5× faster; Realistic uses true forge times) and **Real damage** (off by default; burnt steel crumbles and cracks grow in the quench).
+Settings are on the title (pause) screen: **Heating pace** (Workshop, the default, heats the coals 3.5× faster; Realistic uses true forge times) and **Real damage** (off by default; burnt steel crumbles, cracks grow in the quench, and a crack worked to its end snaps the bar).
 
 ### Editing the shape
 
@@ -132,6 +132,21 @@ A blow squeezes the side you strike, and the metal leaves by the short way out o
 3. Knock the width back on the edge when it spreads. A part that is too wide is struck on the edge; a part that is too thick is struck flat.
 4. Press `R` for the cross-peen across the bar to draw faster while the part is far from the guide. `R` again turns it along the bar to spread a part that is too narrow, though only by thinning it; `R` once more returns to the flat face to dress it.
 5. Stop at “leave it”: past the guide, nothing a blow does takes the metal back without taking something else.
+
+### Cracks and breaks
+
+Part of each blow's strain pulls a free surface apart. Spreading a thin, wide section under the face pulls at its edges, and thinning a neck between fatter parts pulls it along the bar.
+
+- **Heat.** Hot steel takes a great deal of this; steel worked below its forging heat takes little. That heat is about 850 K (577 °C) for mild steel and 1000 K (727 °C) for high-carbon.
+- **Condition.** Blue heat, work hardening, burning, coarse grain and martensite all take more away.
+- **Healing.** A little of the damage heals in the fire. Past that, a crack shows on the bar, starting at its thin edges, and a remark says so. A cracked bar rings dead under the hammer.
+
+The bar parts in two ways:
+
+- **Driven through.** Under the cross-peen, either way round, a spot hammered thinner than 1.2 mm parts: you cut it. This happens whatever the Real damage setting. The advice line warns “A hair from parting here” from about 2.5 mm.
+- **Snapped.** With **Real damage** on, a crack that reaches its end breaks the bar. With it off, the remark says “That would have broken it” and the bar holds.
+
+Either way the tongs keep their side, and the rest falls to the floor and cools there, glowing. A break so near the tongs that nothing would be left to hold is refused.
 
 **Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically, as bare metal, in the tub or the oil pot: with the quench's word on how hard it came out, or below about 220 °C if the quench does not harden it. The result line under a finished piece in hand or in a quench keeps its hardness, once it has settled (not while it is still hot from the fire or still hardening); `H` at the anvil adds the grip. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece for fresh stock and resets its settings; the guide you chose stays. There is no undo: the save holds only the current piece, so a discarded piece is gone.
 
