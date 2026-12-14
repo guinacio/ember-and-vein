@@ -345,7 +345,7 @@ describe('game/guidance: advice', () => {
       .toBe('6 mm too narrow here: Q, then strike flat: the peen along the bar spreads it, but only by thinning it');
     // The dead end has a way out.
     expect(adviceFor(facts({ numbers: { thicknessErrM: -0.003, widthErrM: -0.006 } })))
-      .toBe('6 mm too thin and narrow here: no blow gives both back; cut it back or start a new bar');
+      .toBe('6 mm too thin and narrow here: no blow gives both back; cut it back (C, then 3 to trim, with the tang in the tongs) or start a new bar (Backspace twice)');
   });
 
   it('says the point is cut or ground once a hammer has gone as far as it can, and what is left while it has not', () => {
