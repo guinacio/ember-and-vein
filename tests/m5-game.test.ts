@@ -190,8 +190,8 @@ describe('oil pot, temper plate and magnet', () => {
     const status = { worked: true, finished: false, decorativeGrip: true };
     // The oil pot's watch finishes it as the tub's does (review C8 moved the finish there from the narration).
     const watch = newQuenchWatch({ hardening: false, late: new Uint8Array(1), thickEnd: false });
-    const step = stepQuench(watch, { hottestK: 340, hardestHRC: 10, lateSoftM: 0 }, { tick: 1, maxSurfaceK: 340, status },
-      { ac1K: 1000, msK: 496 });
+    const step = stepQuench(watch, { hottestK: 340, hardestHRC: 10, settledHRC: 10, lateSoftM: 0 },
+      { maxSurfaceK: 340, status, inHand: false }, { ac1K: 1000, msK: 496, noseK: 820 });
     expect(step.effects).toContainEqual({ type: 'status', patch: { finished: true, decorativeGrip: false } });
   });
 

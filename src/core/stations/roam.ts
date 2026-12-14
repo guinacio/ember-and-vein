@@ -1,5 +1,5 @@
 /** Roam controller: keyboard and mouse into walking intents, the smithy's colliders, and targeting. */
-import { burnPointK, STEELS } from '../../contracts/constants';
+import { burnPointK, STEELS, TEMP_K } from '../../contracts/constants';
 import type { HeatReadout } from '../../contracts/presentation';
 import type { StationEffect } from '../../contracts/station';
 import type { PieceLocation } from '../../contracts/workpiece';
@@ -9,12 +9,14 @@ import { canSwapStock, freeEndPull, STEEL_NAMES, stepRoam } from '../../game/sta
 import { buryInHearth, hearthDrawFor, lengthInFireM, maxHearthDrawM, slideInHearth } from '../../game/hands';
 import { alongLength, drawRemark, hearthPrompt, heatLabel, type HearthHold } from '../../game/heat';
 import {
-  newQuenchWatch, quenchEntry, quenchHeatTail, quenchNow, stationSpan, stepQuench, type QuenchWatch,
+  liftRemark, newQuenchWatch, quenchEntry, quenchHeatTail, quenchNow, stationSpan, stepQuench, watchingOn,
+  type QuenchWatch, type StationSpan, type SteelPoints,
 } from '../../game/quench';
 import { placementFor, promptFor, QUENCHES } from '../../game/session';
 import { plateReading, plateTail, SCALED_BELOW01, type PlateReading } from '../../game/temper';
 import { forge } from '../../forge';
-import { criticalK } from '../../sim/phases';
+import { criticalK, settledHRC } from '../../sim/phases';
+import { METALLURGY, OIL, WATER } from '../../sim/tuning';
 import type { createBilletRig } from '../billetRig';
 import type { createTargeting } from '../targeting';
 import type { Hands } from './hands';
@@ -34,8 +36,11 @@ export interface RoamDeps {
 
 export function createRoam({ world, player, billet, hands, findTarget }: RoamDeps): StationController {
   let pumping = false;
-  /** Q1: the quench the piece is in, what it was like going in, what has been said and the hardness of late. */
-  let quench: { at: PieceLocation; watch: QuenchWatch } | null = null;
+  /**
+   * Q1: the quench the piece is in, or was lifted from before its verdict (round 3): where, the stations that were
+   * under it, what it was like going in and what has been said. `generation` is the bar's: new stock ends it.
+   */
+  let quench: { at: PieceLocation; span: StationSpan; generation: number; watch: QuenchWatch } | null = null;
 
   /** The temper plate under the piece this frame, or undefined away from the plate or before a snapshot. */
   const plateOf = (frame: StationFrame): PlateReading | undefined => frame.location === 'plate' && frame.snapshot
@@ -80,28 +85,56 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
     return stationSpan(frame.piece.shape.ds, from01, to01);
   };
 
+  const steelOf = (frame: StationFrame): SteelPoints => {
+    const { ac1, ms } = criticalK(STEELS[frame.piece.steel].carbonPct);
+    return { ac1K: ac1, msK: ms, noseK: METALLURGY.noseK };
+  };
+
   /**
    * Q1: remember the piece as it goes into a quench, then say why it came out hard or soft, and finish a worked piece
-   * with the last word (C8). Taken out before then, the quench is forgotten: no verdict and no finish.
+   * with the last word (C8). Round 3: lifted out of a hardening quench before that word, it is watched on in hand,
+   * cooling in the air, to the same verdict and finish; put back into the bath, the same watch goes on. The fire or
+   * the plate ends it, as do fresh stock and a reset.
    */
   const watchQuench = (frame: StationFrame): StationEffect[] => {
     const { location, snapshot, piece } = frame;
-    if (!QUENCHES.includes(location)) quench = null;
-    if (!QUENCHES.includes(location) || !snapshot) return [];
-    const span = spanUnder(frame);
-    const { ac1, ms } = criticalK(STEELS[piece.steel].carbonPct);
-    const steel = { ac1K: ac1, msK: ms };
-    if (quench?.at !== location) {
-      const stations = { surfaceK: snapshot.surfaceK, ...snapshot.phases };
-      quench = { at: location, watch: newQuenchWatch(quenchEntry(stations, forge.summarize(piece.shape).area, span, steel)) };
+    if (!snapshot || location === 'hearth' || location === 'plate' || (quench && quench.generation !== snapshot.generation)) {
+      quench = null;
     }
-    const now = quenchNow({ ...snapshot.phases, surfaceK: snapshot.surfaceK, hardnessHRC: snapshot.hardnessHRC }, piece.shape.ds, span,
-      quench.watch.entry);
+    if (!snapshot) return [];
+    const inBath = QUENCHES.includes(location);
+    if (!inBath && !quench?.watch.entry.hardening) quench = null;
+    if (!inBath && !quench) return [];
+    const steel = steelOf(frame);
+    if (inBath && quench?.at !== location) {
+      const span = spanUnder(frame);
+      // Back into the bath before its verdict, the watch goes on: what it was like going in the first time still holds.
+      if (quench && watchingOn(quench.watch)) quench = { ...quench, at: location, span };
+      else {
+        const stations = { surfaceK: snapshot.surfaceK, ...snapshot.phases };
+        const entry = quenchEntry(stations, forge.summarize(piece.shape).area, span, steel);
+        quench = { at: location, span, generation: snapshot.generation, watch: newQuenchWatch(entry) };
+      }
+    }
+    if (!quench) return [];
+    const carbonPct = STEELS[piece.steel].carbonPct;
+    const toK = location === 'tub' ? WATER.bathK : location === 'oil' ? OIL.bathK : TEMP_K.ambient;
+    const settled = new Float32Array(snapshot.surfaceK.length);
+    for (let i = quench.span.first; i <= quench.span.last; i++) settled[i] = settledHRC(snapshot.phases, i, carbonPct, toK);
+    const now = quenchNow({ ...snapshot.phases, surfaceK: snapshot.surfaceK, hardnessHRC: snapshot.hardnessHRC, settledHRC: settled },
+      piece.shape.ds, quench.span, quench.watch.entry);
     let maxSurfaceK = -Infinity;
     for (const k of snapshot.surfaceK) maxSurfaceK = Math.max(maxSurfaceK, k);
-    const out = stepQuench(quench.watch, now, { tick: snapshot.tick, maxSurfaceK, status: piece.status }, steel);
+    const out = stepQuench(quench.watch, now, { maxSurfaceK, status: piece.status, inHand: !inBath }, steel);
     quench.watch = out.watch;
     return out.effects;
+  };
+
+  /** Round 3: what lifting the piece out of the bath before its verdict means, said on the way out. */
+  const liftOut = (frame: StationFrame): StationEffect[] => {
+    if (!quench || !frame.snapshot || !QUENCHES.includes(frame.location)) return [];
+    const text = liftRemark(quench.watch, { ...frame.snapshot.phases, surfaceK: frame.snapshot.surfaceK }, quench.span, steelOf(frame));
+    return text ? [{ type: 'remark', text }] : [];
   };
 
   /** H1: the bar's heat while it lies in the hearth, from the tongs to the free end, evenly along its length. */
@@ -173,8 +206,11 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
       // H1: a bar buried in the coals goes in at full depth, before this frame's placement reads the draw.
       if (effects.some((e) => e.type === 'move' && e.to === 'hearth')) hands.state = buryInHearth(hands.state);
       if (frame.location === 'hearth' && frame.target === 'hearth') effects.push(...wheelInHearth(frame));
-      // C9: not on the frame the piece leaves: `frame.location` is still the quench, and "leave it in" would follow it out.
-      if (!effects.some((e) => e.type === 'move')) effects.push(...watchQuench(frame));
+      // C9: not on the frame the piece leaves: `frame.location` is still the quench, and "leave it in" would follow it
+      // out. Round 3: leaving a quench before its verdict is said instead.
+      const move = effects.find((e) => e.type === 'move');
+      if (!move) effects.push(...watchQuench(frame));
+      else if (move.to === 'held') effects.push(...liftOut(frame));
       pumping = out.state.pumping;
       return { effects, pumping, walkSpeed: out.walkSpeed, camera: out.camera };
     },
@@ -212,7 +248,7 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
         heat: active ? hearthHeat(frame) : null,
       };
     },
-    // Fresh stock leaves the hand on the bellows lever, as it always has; a quench in progress is forgotten.
+    // Fresh stock leaves the hand on the bellows lever, as it always has; a quench in progress, or watched in hand, is forgotten.
     reset() {
       quench = null;
     },
