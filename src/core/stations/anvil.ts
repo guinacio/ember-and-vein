@@ -13,6 +13,7 @@ import type { SmithyWorld } from '../../contracts/world';
 import type { Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { planCut, type CutPlan } from '../../forge/cut';
+import { dieOf, dieSpread } from '../../forge/dies';
 import { surfaceAtM } from '../../forge/strike';
 import { compareStation, fit, guideBounds, patterns } from '../../forge/patterns';
 import { sectionCentre, sectionScale } from '../../forge/shape';
@@ -22,11 +23,11 @@ import {
   strikeSupport, supportKind, type StrikeSupport, surfaceAcross, surfaceUnder, touchSpan, type RolledSection,
 } from '../../game/contact';
 import { fromHeld } from '../../game/grip';
-import { FACE_HALF_WIDTH_M, hammerDie, newHammer, swingAngle, type HammerDie } from '../../game/hammering';
+import { FACE_HALF_WIDTH_M, hammerDie, newHammer, PEEN_YAW_RAD, swingAngle, type HammerDie } from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
 import { lieOf, type Lie } from '../../game/lie';
 import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
-import { adviceFor, fitText, heatTier, markIndex, markOf, stationStatus } from '../../game/guidance';
+import { adviceFor, fitText, heatTier, markIndex, markOf, stationStatus, type DieSpread } from '../../game/guidance';
 import { promptFor } from '../../game/session';
 import {
   holdsRoll, materialRoll, newAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
@@ -62,6 +63,17 @@ export interface BarProbe {
 
 const IDLE_CAMERA = { anvilFocus: true, watchHearth: false };
 /** The die in the panel's title (strike v2 phase B: R cycles three). */
+/**
+ * The spread shares the advice weighs for a station struck on the guide's thickness: the face and the peen along the
+ * bar on a bar `widthM` across, as the forge's spread rule gives them (strike v2 phase B), on the horn's strip or not.
+ */
+export function adviceSpread(widthM: number, onHorn: boolean): DieSpread {
+  return {
+    face: dieSpread(dieOf('face'), widthM, onHorn),
+    peenAlong: dieSpread(dieOf('peen', PEEN_YAW_RAD.along), widthM, onHorn),
+  };
+}
+
 const DIE_NAME: Record<HammerDie, string> = { face: 'Flat face', peenAcross: 'Peen across', peenAlong: 'Peen along' };
 const SURFACE_NAME: Record<string, string> = {
   face: 'face', nearEdge: 'near edge', farEdge: 'far edge', step: 'step', horn: 'horn',
@@ -335,6 +347,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
         hammer: hammerDie(hammer),
         heat: heatTier(temp, carbonPct),
         tipwardWork: marks.slice(i + 1).some((m) => m === 'thick' || m === 'wide' || m === 'thickWide'),
+        spread: adviceSpread(here.targetWidthM + here.widthErrM, supportKind(contact.support[i]!) === 'horn'),
       }) ?? undefined
       : undefined;
     const tip = piece.grip.end === 'tip';

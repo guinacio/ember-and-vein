@@ -89,7 +89,15 @@ export interface AdviceFacts {
   heat: HeatTier;
   /** A station nearer the tip than the aim still needs hammering (F2: work from the tip back). */
   tipwardWork: boolean;
+  /**
+   * The share of a blow's squeeze that goes into width at the aim, for the flat face and for the peen along the bar,
+   * as the forge's spread rule gives them for the bar's width there (strike v2 phase B). Omitted: `STOCK_SPREAD`.
+   */
+  spread?: DieSpread;
 }
+
+/** Spread shares by die: the part of a blow's squeeze that goes into width, 0..1. */
+export interface DieSpread { face: number; peenAlong: number }
 
 /** Whole millimetres; never below 1, since the tolerance is half a millimetre at least and a smaller error reads done. */
 const mmOf = (m: number): string => `${Math.max(1, Math.round(Math.abs(m) * 1000))} mm`;
@@ -98,11 +106,29 @@ const mmOf = (m: number): string => `${Math.max(1, Math.round(Math.abs(m) * 1000
 const DRAW_FASTER_M = 0.004;
 const DRESS_M = 0.0015;
 /**
- * A station too thick and too narrow wants this much width per unit of thickness (in logs) or more before the peen
- * along the bar is the die for it. Between the face's share on stock (about 0.5) and the peen along's (0.74): below
- * it the face's even split serves, above it the face would leave the station narrow when it reached its thickness.
+ * The spread shares on the 24 mm stock, for facts that leave them out: the forge's rule (docs/17 §5.2) gives the face
+ * 0.506 (its 30 mm along the bar on 24 mm across) and the peen along the bar 0.739 (32 mm on its 10 mm edge).
  */
-const SPREAD_WANTED = 0.62;
+const STOCK_SPREAD: DieSpread = { face: 0.506, peenAlong: 0.739 };
+/** The least more spread the peen along must give than the face before the line names it. */
+const SPREAD_GAIN = 0.05;
+
+/**
+ * Whether a station too thick and too narrow, wanting `wanted` of width per unit of thickness (in logs), is the peen
+ * along the bar's: a die whose share is above what is wanted leaves the station wanting less after each blow, one
+ * below it leaves it wanting more. Taken up only once the need is past the midpoint of the face's share and the peen
+ * along's (0.62 on stock, 0.57 at 38 mm across, where the face gives 0.39), where the peen along is the nearer of the
+ * two. Held while the need is above the face's own share: the face would leave it wanting more and the line would
+ * name the peen along again, and back. At or below the face's share the face alone gets there and the need only falls,
+ * so the line never comes back to the peen along: one change each way for the whole draw (review of strike v2 B).
+ */
+function wantsPeenAlong(wanted: number, hammer: HammerDie, spread: DieSpread): boolean {
+  // On the horn's 10 mm strip both patches are 10 mm across and the shares come within 0.01 (0.734 and 0.739): less
+  // than SPREAD_GAIN more spread is not worth two presses of R.
+  if (spread.peenAlong - spread.face < SPREAD_GAIN) return false;
+  if (hammer === 'peenAlong') return wanted > spread.face;
+  return wanted >= (spread.face + spread.peenAlong) / 2;
+}
 
 /** The order R cycles the dies in. */
 const DIE_ORDER: readonly HammerDie[] = ['face', 'peenAcross', 'peenAlong'];
@@ -170,8 +196,9 @@ export function adviceFor(facts: AdviceFacts | null): string | null {
     : hammer === 'peenAcross' ? (worst <= DRESS_M || short ? 'face' : null)
     : draw ? 'peenAcross' : 'face';
   const press = want ? pressesTo(hammer, want) : '';
+  // The face to dress the last millimetre or so; further off, only the die to change to.
   const peen = !press ? '' : want === 'peenAcross' ? `; ${press}, the peen across the bar, draws faster`
-    : `; ${press}, then dress it with the face`;
+    : worst <= DRESS_M ? `; ${press}, then dress it with the face` : `; ${press}, then the face`;
   if (mark === 'thick') {
     if (n.widthErrM < -toleranceM(n.targetWidthM)) {
       const head = `${mmOf(n.thicknessErrM)} too thick, ${mmOf(n.widthErrM)} too narrow here: `;
@@ -179,7 +206,7 @@ export function adviceFor(facts: AdviceFacts | null): string | null {
       // along the bar is the die (docs/17 §5.2).
       const h = n.targetThicknessM + n.thicknessErrM, w = n.targetWidthM + n.widthErrM;
       const wanted = Math.log(n.targetWidthM / w) / Math.log(h / n.targetThicknessM);
-      if (wanted >= SPREAD_WANTED) return `${head}${spreadBy(hammer, flat, T)} as it thins${tip}${rest}`;
+      if (wantsPeenAlong(wanted, hammer, facts.spread ?? STOCK_SPREAD)) return `${head}${spreadBy(hammer, flat, T)} as it thins${tip}${rest}`;
       const how = `${flat ? '' : 'Q, then '}${STRIKE[T]}: it widens as it thins`;
       return `${head}${how}${peen}${tip}${rest}`;
     }
