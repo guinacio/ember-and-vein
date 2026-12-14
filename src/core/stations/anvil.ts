@@ -397,7 +397,12 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       }
       if (out.cut === 'plan' && state.cut) {
         const turns = quarterTurnsOf(hands.state);
-        plan = planCut(piece.shape, state.cut.mode, state.hammer.aimM, piece.grip.end === 'tip' ? -turns : turns, state.cut.depth);
+        // Plan against the grip the rule used. G then C in one frame takes the other end first (U2), and the store
+        // hears of it only when this step's effects are applied; on an odd quarter turn the old end mirrors the cut
+        // onto the face against the anvil (review C2).
+        const regrip = effects.filter((e): e is Extract<StationEffect, { type: 'grip' }> => e.type === 'grip').at(-1);
+        const end = (regrip?.grip ?? piece.grip).end;
+        plan = planCut(piece.shape, state.cut.mode, state.hammer.aimM, end === 'tip' ? -turns : turns, state.cut.depth);
       } else if (!state.cut) plan = null;
       return { effects, pumping: false, walkSpeed: 0, camera: out.camera };
     },
