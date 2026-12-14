@@ -139,12 +139,29 @@ export function createPhases(n: number, carbonPct: number): PhaseState {
 
 /** Hardness of station i (HV), from its phases. */
 export function stationHV(p: PhaseState, i: number, carbonPct: number): number {
+  return phaseHV(p.austenite[i]!, p.martensite[i]!, p.temperP[i]!, p.softHV[i]!, carbonPct);
+}
+
+/** The phase readings `settledHRC` needs, as a snapshot gives them. */
+export type QuenchPhases = Readonly<Record<'austenite' | 'martensite' | 'temperP' | 'softHV' | 'msLowK', ArrayLike<number>>>;
+
+/**
+ * Round 3 (docs/16 Q1): the hardness (HRC) station i will have once it has cooled on to `toK`, the bath or the air,
+ * by Koistinen–Marburger on the austenite it still holds, from the lowest it has been (`msLowK`) down. Exact for
+ * the sim's own law while nothing else transforms: below about Ms − 60 K pearlite and bainite no longer start.
+ */
+export function settledHRC(p: QuenchPhases, i: number, carbonPct: number, toK: number): number {
   const a = p.austenite[i]!;
-  const m = p.martensite[i]!;
+  const from = Math.min(p.msLowK[i]!, criticalK(carbonPct).ms);
+  const left = from > toK ? a * Math.exp(-M.kmAlpha * (from - toK)) : a;
+  return hvToHrc(phaseHV(left, p.martensite[i]! + a - left, p.temperP[i]!, p.softHV[i]!, carbonPct));
+}
+
+function phaseHV(a: number, m: number, temperP: number, softHV: number, carbonPct: number): number {
   const soft = Math.max(0, 1 - a - m);
   const coarse = hvCoarse(carbonPct);
-  const tempered = coarse + (hvMartensite(carbonPct) - coarse) * temperRetained(p.temperP[i]!, carbonPct);
-  return a * M.hvAustenite + m * tempered + soft * p.softHV[i]!;
+  const tempered = coarse + (hvMartensite(carbonPct) - coarse) * temperRetained(temperP, carbonPct);
+  return a * M.hvAustenite + m * tempered + soft * softHV;
 }
 
 export interface PhaseEnv {

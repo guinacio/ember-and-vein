@@ -2,7 +2,8 @@
  * Replay fix Q1 (docs/16): why a quench came out hard or soft, in the smith's words. The core remembers the stations
  * under the water or the oil as the piece went in (`quenchEntry`), then each frame reads them again (`quenchNow`)
  * and steps the watch (`stepQuench`): what `quenchVerdict` decides, said once, and the finish of a worked piece
- * that comes with the last word (review C8). Pure rules.
+ * that comes with the last word (review C8). Lifted out before that word, the piece is told what lifting it means
+ * (`liftRemark`) and watched on in hand until it settles (round 3). Pure rules.
  *
  * Why a blade comes out soft: a thin section cools fast in the air. Once below Ac1 its austenite starts its count
  * toward pearlite (the Scheil sum, `SteelPhases.incubation`), and the quench adds to that count as it passes the
@@ -10,7 +11,7 @@
  * that would have hardened it had it gone in straight from the fire. The austenite itself barely drops before then
  * (the round-2 knife went in at 0.92), so the count, not the austenite, marks it.
  */
-import { SIM, TEMP_K } from '../contracts/constants';
+import { TEMP_K } from '../contracts/constants';
 import type { StationEffect } from '../contracts/station';
 import type { PieceStatus } from '../contracts/workpiece';
 import { roundedC } from './heat';
@@ -29,6 +30,11 @@ export interface QuenchedStations {
   austenite: ArrayLike<number>;
   martensite: ArrayLike<number>;
   hardnessHRC: ArrayLike<number>;
+  /**
+   * Round 3: the hardness each station will have once cooled on to the bath, or the air in hand, as the sim's own
+   * martensite law makes it from the austenite it still holds (`settledHRC` in the sim).
+   */
+  settledHRC: ArrayLike<number>;
 }
 
 /** Stations `first..last`, inclusive, lie under the quench. */
@@ -43,6 +49,8 @@ export interface SteelPoints {
   ac1K: number;
   /** Martensite start: the hardening point. */
   msK: number;
+  /** The nose of the C-curve: austenite above it in the air turns soft before it can harden. */
+  noseK: number;
 }
 
 /** What the quench found as the piece went in. */
@@ -63,6 +71,8 @@ export interface QuenchNow {
   hottestK: number;
   /** The hardest station under the quench (HRC). */
   hardestHRC: number;
+  /** The hardest it will be once cooled on (HRC): `hardestHRC` plus the hardening still to come. */
+  settledHRC: number;
   /** The length (m) of the stations that went in late and have already turned more than half soft. */
   lateSoftM: number;
 }
@@ -101,12 +111,13 @@ const THICK_RATIO = 1.5;
 /** Martensite keeps forming as the steel falls below Ms: a verdict waits until the stations are this far below. */
 export const SETTLE_K = 60;
 /**
- * Review C6: and until the hardest station has risen less than this (HRC) over the last second of sim time. In an
- * even blade every station cools together, so at Ms − 60 K the hardest is still 6-7 HRC short of its final number;
- * at this rate it is within 1 (30 × 4 mm in oil says 62.2 at 53 s against a final 62.9; in the tub 65.0 at 18 s
- * against 65.5). A tenth of an HRC a second left the oil blades 1.2-1.6 short.
+ * Review C6, round 3: and until the hardening still to come (`settledHRC − hardestHRC`) is less than this (HRC). In
+ * an even blade every station cools together, so at Ms − 60 K the hardest is still 6-7 HRC short of its final
+ * number. The still-to-come is what the sim's martensite law will add as the piece cools on to the bath, so the
+ * verdict no longer depends on how fast it is cooling (a rise-rate test did: 24 mm stock in the tub still hardening
+ * at 98 °C with 2 HRC to come, and the same test let oil blades speak 1.2-1.6 HRC short).
  */
-export const SETTLED_HRC_PER_S = 0.05;
+export const TO_COME_HRC = 1;
 /** A worked piece quenched cold is finished, as bare metal: the whole bar below about 220 °C. */
 export const FINISH_BELOW_K = TEMP_K.ambient + 200;
 /** From this hardness the steel reads as hard. */
@@ -123,6 +134,15 @@ export const STILL_HARDENING_REMARK = 'It is still hardening — leave it in.';
 export const QUENCH_FINISHED_REMARK = 'Finished. Press I to inspect the piece in hand. H adds a grip at the anvil.';
 /** C8: the same, said with the hardness that ends a hardening quench. */
 const FINISHED_TAIL = 'Finished — H adds a grip at the anvil.';
+/**
+ * Round 3: said as a hardening piece leaves the bath before its verdict, by the state of its stations then. Measured
+ * (30 × 4 mm high-carbon in oil, final 62.9 HRC left in): lifted with stations above the nose at 600-700 °C, 50-52 HRC
+ * and nearly all of it soft; above Ms at 400-500 °C, 54-56 with most of it soft, at 240-300 °C 58-60; below Ms, the
+ * knife lifted at 240 °C reached 62.2 against 62.8 left in.
+ */
+export const LIFTED_GLOWING_REMARK = 'Out of the bath too soon: part of it is still hot enough to go soft in the air.';
+export const LIFTED_ABOVE_MS_REMARK = 'Out of the bath above the hardening point: it will harden less in the air, and part of it may stay soft.';
+export const LIFTED_HARDENING_REMARK = 'Out of the bath below the hardening point: it finishes hardening in the air.';
 
 /**
  * The stations whose middles lie within `from01..to01` of the bar's length (fractions from the tang, as a
@@ -165,13 +185,14 @@ export function quenchEntry(s: QuenchStations, area: ArrayLike<number>, span: St
 
 /** The stations under the quench, read now. `ds` is each station's length (m). */
 export function quenchNow(s: QuenchedStations, ds: ArrayLike<number>, span: StationSpan, entry: QuenchEntry): QuenchNow {
-  let hottestK = -Infinity, hardestHRC = -Infinity, lateSoftM = 0;
+  let hottestK = -Infinity, hardestHRC = -Infinity, settledHRC = -Infinity, lateSoftM = 0;
   for (let i = span.first; i <= span.last; i++) {
     hottestK = Math.max(hottestK, s.surfaceK[i]!);
     hardestHRC = Math.max(hardestHRC, s.hardnessHRC[i]!);
+    settledHRC = Math.max(settledHRC, s.settledHRC[i]!);
     if (entry.late[i] && 1 - s.austenite[i]! - s.martensite[i]! > SOFT_SHARE) lateSoftM += ds[i]!;
   }
-  return { hottestK, hardestHRC, lateSoftM };
+  return { hottestK, hardestHRC, settledHRC, lateSoftM };
 }
 
 /**
@@ -180,52 +201,60 @@ export function quenchNow(s: QuenchedStations, ds: ArrayLike<number>, span: Stat
  *   in late have turned more than half soft, which the quench cannot undo (a thin blade gets there in seconds);
  * - "… still above the hardening point — leave it in": until the hottest station under the quench passes Ms (24 mm
  *   stock takes half a minute in the oil); then "It is still hardening — leave it in" until the number settles;
- * - "Hard: about N HRC at the edge": once the hottest is `SETTLE_K` below Ms and the hardest has risen less than
- *   `SETTLED_HRC_PER_S` over the last second (`riseHRC`, Infinity before a second of readings), within 1 HRC of final.
+ * - "Hard: about N HRC at the edge": once the hottest is `SETTLE_K` below Ms and less than `TO_COME_HRC` of
+ *   hardening is still to come. N is the settled number.
  * `said` holds the verdicts already given this quench: "cooled" is said once, then the watch goes on to the hardness,
- * which can then be no better than "Only partly hardened".
+ * which can then be no better than "Only partly hardened". `inHand`: the piece was lifted out before its verdict, so
+ * nothing tells it to stay in. Cooling in the air takes minutes where the bath takes seconds: the round-2 knife
+ * lifted at 240 °C comes within 1 HRC of its end only after about 9 minutes, a 30 × 4 mm blade after 14. So in hand
+ * the verdict comes once the hottest is `SETTLE_K` below Ms, where nothing but martensite forms any more (the knife
+ * at 3.5 minutes, the blade at 5-6), and gives the number it will reach once cold, saying so. The air's own low
+ * temper over the minutes after takes up to about 1.2 HRC off that number.
  * A quench that was never going to harden (a cold dip after tempering) says nothing.
  */
 export function quenchVerdict(
-  entry: QuenchEntry, now: QuenchNow, steel: SteelPoints, riseHRC: number, said: ReadonlySet<QuenchVerdictKind> = new Set(),
+  entry: QuenchEntry, now: QuenchNow, steel: SteelPoints, said: ReadonlySet<QuenchVerdictKind> = new Set(), inHand = false,
 ): QuenchVerdict | null {
   if (!entry.hardening || said.has('hard')) return null;
   if (!said.has('cooled') && now.lateSoftM >= LOST_MIN_M) return { kind: 'cooled', text: COOLED_REMARK };
-  if (now.hottestK > steel.msK) return { kind: 'leaveIn', text: entry.thickEnd ? LEAVE_IN_REMARK : LEAVE_IN_EVEN_REMARK };
-  if (now.hottestK > steel.msK - SETTLE_K || !(riseHRC < SETTLED_HRC_PER_S)) {
+  const leaveIn = (text: string): QuenchVerdict | null => (inHand ? null : { kind: 'leaveIn', text });
+  if (now.hottestK > steel.msK) return leaveIn(entry.thickEnd ? LEAVE_IN_REMARK : LEAVE_IN_EVEN_REMARK);
+  const toCome = !(now.settledHRC - now.hardestHRC < TO_COME_HRC);
+  if (now.hottestK > steel.msK - SETTLE_K || (toCome && !inHand)) {
     // Only steel that is turning hard is "still hardening"; a piece staying soft just waits for its verdict.
-    return now.hardestHRC >= SOFT_HRC ? { kind: 'leaveIn', text: STILL_HARDENING_REMARK } : null;
+    return now.settledHRC >= SOFT_HRC ? leaveIn(STILL_HARDENING_REMARK) : null;
   }
-  const hrc = Math.round(now.hardestHRC);
+  const hrc = Math.round(now.settledHRC);
   // Part of it already went soft (said as "cooled"), so however hard the rest, it is only partly hardened.
-  const text = hrc >= HARD_HRC && !said.has('cooled') ? `Hard: about ${hrc} HRC at the edge.`
-    : hrc >= SOFT_HRC ? `Only partly hardened: about ${hrc} HRC at its hardest.` : 'It stayed soft.';
+  const cold = toCome ? ' once cold' : '';
+  const text = hrc >= HARD_HRC && !said.has('cooled') ? `Hard: about ${hrc} HRC at the edge${cold}.`
+    : hrc >= SOFT_HRC ? `Only partly hardened: about ${hrc} HRC at its hardest${cold}.` : 'It stayed soft.';
   return { kind: 'hard', text };
 }
 
-/** The core's record of the quench the piece is in: carried from frame to frame, stepped by `stepQuench`. */
+/** The core's record of the quench the piece is in, or was lifted from: carried along, stepped by `stepQuench`. */
 export interface QuenchWatch {
   entry: QuenchEntry;
   /** The verdicts said this quench ("leave it in" is never added: it repeats on its interval). */
   said: ReadonlySet<QuenchVerdictKind>;
-  /** The hardest station's HRC by sim tick, over the last second or so, oldest first (C6). */
-  recent: readonly { tick: number; hrc: number }[];
 }
 
 /** What the watch reads each frame besides the stations under the quench. */
 export interface QuenchFacts {
-  /** The sim tick of the snapshot read: the hardness trend runs in sim time. */
-  tick: number;
   /** The hottest surface of the whole bar, the part above the bath too. */
   maxSurfaceK: number;
   status: Readonly<PieceStatus>;
+  /** The piece is out of the bath (lifted before its verdict). */
+  inHand: boolean;
 }
 
 /** How often "leave it in" may repeat while the piece cools (s). */
 const LEAVE_IN_EVERY_S = 8;
-const TICKS_PER_S = Math.round(1 / SIM.dt);
 
-export const newQuenchWatch = (entry: QuenchEntry): QuenchWatch => ({ entry, said: new Set(), recent: [] });
+export const newQuenchWatch = (entry: QuenchEntry): QuenchWatch => ({ entry, said: new Set() });
+
+/** Round 3: the watch goes on in hand only while a hardening quench has not given its verdict. */
+export const watchingOn = (watch: QuenchWatch): boolean => watch.entry.hardening && !watch.said.has('hard');
 
 /**
  * One frame of a quench: the verdict, if it is new, and the finish of a worked piece (U1, review C8). A hardening
@@ -236,16 +265,9 @@ export const newQuenchWatch = (entry: QuenchEntry): QuenchWatch => ({ entry, sai
 export function stepQuench(
   watch: QuenchWatch, now: QuenchNow, facts: QuenchFacts, steel: SteelPoints,
 ): { watch: QuenchWatch; effects: StationEffect[] } {
-  // Keep the newest reading at least a second old, and every one after it.
-  const last = watch.recent.at(-1);
-  const recent = last && facts.tick < last.tick ? [] : [...watch.recent];
-  if (!last || facts.tick !== last.tick) recent.push({ tick: facts.tick, hrc: now.hardestHRC });
-  while (recent.length > 1 && recent[1]!.tick <= facts.tick - TICKS_PER_S) recent.shift();
-  const riseHRC = recent[0]!.tick <= facts.tick - TICKS_PER_S ? now.hardestHRC - recent[0]!.hrc : Infinity;
-
   const said = new Set(watch.said);
   const effects: StationEffect[] = [];
-  const verdict = quenchVerdict(watch.entry, now, steel, riseHRC, said);
+  const verdict = quenchVerdict(watch.entry, now, steel, said, facts.inHand);
   let finalText: string | null = null;
   if (verdict?.kind === 'leaveIn') {
     effects.push({ type: 'remark', key: 'quenchLeaveIn', everyS: LEAVE_IN_EVERY_S, text: verdict.text });
@@ -261,7 +283,23 @@ export function stepQuench(
   if (finishes) effects.push({ type: 'status', patch: { finished: true, decorativeGrip: false } });
   if (finalText) effects.push({ type: 'remark', text: finishes ? `${finalText} ${FINISHED_TAIL}` : finalText });
   else if (finishes) effects.push({ type: 'remark', text: QUENCH_FINISHED_REMARK });
-  return { watch: { entry: watch.entry, said, recent }, effects };
+  return { watch: { entry: watch.entry, said }, effects };
+}
+
+/**
+ * Round 3: what lifting a hardening piece out of the bath before its verdict means, by its stations under the
+ * quench that still hold austenite: one above the C-curve's nose turns soft in the air; one above Ms hardens less
+ * and may turn soft; below Ms it finishes hardening in the air. Null when nothing is left to say.
+ */
+export function liftRemark(watch: QuenchWatch, s: Pick<QuenchStations, 'surfaceK' | 'austenite'>, span: StationSpan, steel: SteelPoints): string | null {
+  if (!watchingOn(watch)) return null;
+  let hottestAusteniteK = -Infinity;
+  for (let i = span.first; i <= span.last; i++) {
+    if (s.austenite[i]! >= AUSTENITIZED01) hottestAusteniteK = Math.max(hottestAusteniteK, s.surfaceK[i]!);
+  }
+  if (hottestAusteniteK > steel.noseK) return LIFTED_GLOWING_REMARK;
+  if (hottestAusteniteK > steel.msK) return LIFTED_ABOVE_MS_REMARK;
+  return LIFTED_HARDENING_REMARK;
 }
 
 /** The tub and oil pot prompts' tail: the hottest station's heat. */

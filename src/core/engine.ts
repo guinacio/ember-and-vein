@@ -256,7 +256,9 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     audio.setFlare(active ? (snapshot?.flare01 ?? 0) : 0);
 
     const view = effects.active().hud(frameNow());
-    hud.setResult(active ? resultLine(store.location(), store.piece().status, forge.lengthM(piece.shape)) : null);
+    // Round 3: the result line carries the piece's hardness, where the quench's verdict can be found again.
+    const hardestHRC = snapshot ? Math.max(...snapshot.hardnessHRC) : undefined;
+    hud.setResult(active ? resultLine(store.location(), store.piece().status, forge.lengthM(piece.shape), hardestHRC) : null);
     hud.setAnvil(view.anvil);
     hud.setHeat(view.heat ?? null);
     // A scrap is asked for: the prompt says only what the second Backspace does, not the station's hints.

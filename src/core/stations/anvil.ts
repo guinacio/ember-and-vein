@@ -356,6 +356,8 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       sight: state.sighting && !cut ? Array.from({ length: shape.ds.length }, (_, n) => outline(shape, tip, order(n))) : undefined,
       guideMarks: pattern ? marks.map(markIndex) : undefined,
       advice,
+      // Round 3: the 3D bar turns end for end held by the tip (billetRig); the strip follows it.
+      mirrored: tip,
     };
   };
 

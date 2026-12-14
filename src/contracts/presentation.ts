@@ -100,6 +100,11 @@ export interface AnvilReadout {
   guideMarks?: number[];
   /** Playtest F1 and F2: one line of advice for the station at the aim; absent when there is nothing to say. */
   advice?: string;
+  /**
+   * Round 3: the bar is held by the tip, so it lies the other way round in the view: the HUD draws the strip, which
+   * runs from the tang like every array here, mirrored to match. Absent or false: the tang on the left.
+   */
+  mirrored?: boolean;
 }
 
 /**

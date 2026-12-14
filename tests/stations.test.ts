@@ -339,9 +339,9 @@ describe('narration', () => {
 
   it('a bar that has cooled from finishing the U1 way keeps its finish and reads as bare metal', () => {
     const watch = newQuenchWatch({ hardening: false, late: new Uint8Array(1), thickEnd: false });
-    const now = { hottestK: 400, hardestHRC: 10, lateSoftM: 0 };
-    const steel = { ac1K: 1000, msK: 724 };
-    const [patch] = stepQuench(watch, now, { tick: 1, maxSurfaceK: 400, status: status({ worked: true }) }, steel).effects;
+    const now = { hottestK: 400, hardestHRC: 10, settledHRC: 10, lateSoftM: 0 };
+    const steel = { ac1K: 1000, msK: 724, noseK: 820 };
+    const [patch] = stepQuench(watch, now, { maxSurfaceK: 400, status: status({ worked: true }), inHand: false }, steel).effects;
     const after = { ...status({ worked: true }), ...(patch as Extract<typeof patch, { type: 'status' }>).patch };
     expect(resultLine('oil', after, .3)).toBe('Finished  ·  30.0 cm  ·  Bare metal');
   });
@@ -351,5 +351,13 @@ describe('narration', () => {
     expect(resultLine('tub', status({ finished: true, decorativeGrip: false }), .3)).toBe('Finished  ·  30.0 cm  ·  Bare metal');
     expect(resultLine('anvil', status({ finished: true }), .3)).toBeNull();
     expect(resultLine('held', status(), .3)).toBeNull();
+  });
+
+  it('the result line keeps the hardness, so the verdict of the quench can be read again (round 3)', () => {
+    const done = status({ finished: true, decorativeGrip: false });
+    expect(resultLine('held', done, .3, 63.6)).toBe('Finished  ·  30.0 cm  ·  Bare metal  ·  about 64 HRC');
+    expect(resultLine('oil', done, .3, 44.2)).toBe('Finished  ·  30.0 cm  ·  Bare metal  ·  about 44 HRC');
+    expect(resultLine('tub', done, .3, 12)).toBe('Finished  ·  30.0 cm  ·  Bare metal  ·  soft');
+    expect(resultLine('anvil', done, .3, 63.6)).toBeNull();
   });
 });

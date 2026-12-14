@@ -1,78 +1,94 @@
 /**
  * Replay fix Q1 (docs/16): the quench says why it came out hard or soft. The pure rule (`game/quench.ts`), and the
  * real heat solver: the round-2 knife quenched late reads "cooled below critical heat" and quenched promptly reads
- * "Hard"; the number it gives is the settled one (review C6); a re-dip or a dip after the plate says nothing (C5);
- * and a worked piece is finished with the last word, never before it (C8).
+ * "Hard"; the number it gives is the settled one (review C6), said once less than 1 HRC is still to come (round 3);
+ * a re-dip or a dip after the plate says nothing (C5); a worked piece is finished with the last word, never before
+ * it (C8); and a piece lifted out before that word is told what that means and watched on in hand (round 3).
  */
 import { describe, expect, it } from 'vitest';
 import type { BilletGeometrySummary } from '../src/contracts/billet';
-import { BILLET, STEELS } from '../src/contracts/constants';
+import { BILLET, STEELS, TEMP_K } from '../src/contracts/constants';
 import type { PieceStatus } from '../src/contracts/workpiece';
 import { restingBellows, stepBellows } from '../src/game/bellows';
 import { TANG_GRIP } from '../src/game/grip';
 import {
-  COOLED_REMARK, FINISH_BELOW_K, LEAVE_IN_REMARK, newQuenchWatch, QUENCH_FINISHED_REMARK, quenchEntry, quenchHeatTail,
-  quenchNow, quenchVerdict, SETTLE_K, SETTLED_HRC_PER_S, stationSpan, STILL_HARDENING_REMARK, stepQuench,
-  type QuenchEntry, type QuenchNow, type QuenchVerdictKind,
+  COOLED_REMARK, FINISH_BELOW_K, LEAVE_IN_REMARK, LIFTED_ABOVE_MS_REMARK, LIFTED_GLOWING_REMARK, LIFTED_HARDENING_REMARK,
+  liftRemark, newQuenchWatch, QUENCH_FINISHED_REMARK, quenchEntry, quenchHeatTail, quenchNow, quenchVerdict, SETTLE_K,
+  stationSpan, STILL_HARDENING_REMARK, stepQuench, TO_COME_HRC, type QuenchEntry, type QuenchNow, type QuenchVerdictKind,
+  type QuenchWatch,
 } from '../src/game/quench';
 import { placementFor } from '../src/game/session';
 import { stockSummary } from '../src/sim/geometry';
-import { criticalK } from '../src/sim/phases';
+import { criticalK, settledHRC } from '../src/sim/phases';
 import { SimEngine } from '../src/sim/simCore';
+import { METALLURGY, OIL, WATER } from '../src/sim/tuning';
 import { bladeSummary } from './helpers/heatTreat';
 
 const N = BILLET.stations;
 const DT = 0.05;
 const HIGH = criticalK(STEELS.highCarbon.carbonPct);
-const STEEL = { ac1K: HIGH.ac1, msK: HIGH.ms };
-const SETTLED = 0;
+const STEEL = { ac1K: HIGH.ac1, msK: HIGH.ms, noseK: METALLURGY.noseK };
 
 const entry = (patch: Partial<QuenchEntry> = {}): QuenchEntry => ({ hardening: true, late: new Uint8Array(N), thickEnd: true, ...patch });
-const now = (hottestK: number, hardestHRC = 62.4, late: Partial<QuenchNow> = {}): QuenchNow =>
-  ({ hottestK, hardestHRC, lateSoftM: 0, ...late });
+/** The stations now; settled (nothing more to come) unless `patch` says otherwise. */
+const now = (hottestK: number, hardestHRC = 62.4, patch: Partial<QuenchNow> = {}): QuenchNow =>
+  ({ hottestK, hardestHRC, settledHRC: hardestHRC, lateSoftM: 0, ...patch });
 
 describe('the quench verdict rule', () => {
   it('a blade that went in late is told why as soon as 2 cm of it has turned soft', () => {
     // The thin blade turned to pearlite while the thick end is still hot.
     const soft = now(900, 51, { lateSoftM: 0.12 });
-    expect(quenchVerdict(entry(), soft, STEEL, Infinity)).toEqual({ kind: 'cooled', text: COOLED_REMARK });
+    expect(quenchVerdict(entry(), soft, STEEL)).toEqual({ kind: 'cooled', text: COOLED_REMARK });
     expect(COOLED_REMARK).toMatch(/^Part of the blade had cooled below critical heat before it went in/);
     // Not for a station at the edge of the fire.
-    expect(quenchVerdict(entry(), { ...soft, lateSoftM: 0.012 }, STEEL, Infinity)!.kind).toBe('leaveIn');
+    expect(quenchVerdict(entry(), { ...soft, lateSoftM: 0.012 }, STEEL)!.kind).toBe('leaveIn');
     // Said once; the watch then goes on to the hardness, which can be no better than partly hardened.
-    expect(quenchVerdict(entry(), soft, STEEL, Infinity, new Set(['cooled']))!.kind).toBe('leaveIn');
-    expect(quenchVerdict(entry(), now(340, 62, { lateSoftM: 0.12 }), STEEL, SETTLED, new Set(['cooled'])))
+    expect(quenchVerdict(entry(), soft, STEEL, new Set(['cooled']))!.kind).toBe('leaveIn');
+    expect(quenchVerdict(entry(), now(340, 62, { lateSoftM: 0.12 }), STEEL, new Set(['cooled'])))
       .toEqual({ kind: 'hard', text: 'Only partly hardened: about 62 HRC at its hardest.' });
   });
 
   it('says to leave it in until the hottest station under the quench passes the hardening point', () => {
-    expect(quenchVerdict(entry(), now(1000), STEEL, Infinity)).toEqual({ kind: 'leaveIn', text: LEAVE_IN_REMARK });
-    expect(quenchVerdict(entry(), now(HIGH.ms + 1), STEEL, SETTLED)!.text).toBe(LEAVE_IN_REMARK);
+    expect(quenchVerdict(entry(), now(1000), STEEL)).toEqual({ kind: 'leaveIn', text: LEAVE_IN_REMARK });
+    expect(quenchVerdict(entry(), now(HIGH.ms + 1), STEEL)!.text).toBe(LEAVE_IN_REMARK);
     expect(LEAVE_IN_REMARK).toBe('The thick end is still above the hardening point — leave it in.');
-    expect(quenchVerdict(entry({ thickEnd: false }), now(700), STEEL, Infinity)!.text).toMatch(/^It is still above the hardening point/);
+    expect(quenchVerdict(entry({ thickEnd: false }), now(700), STEEL)!.text).toMatch(/^It is still above the hardening point/);
   });
 
-  it('then that it is still hardening, until the hottest is well below Ms and the number has stopped rising (C6)', () => {
+  it('then that it is still hardening, until the hottest is well below Ms and less than 1 HRC is to come (C6, round 3)', () => {
     const still = { kind: 'leaveIn', text: STILL_HARDENING_REMARK };
     expect(STILL_HARDENING_REMARK).toBe('It is still hardening — leave it in.');
-    expect(quenchVerdict(entry(), now(HIGH.ms - 1), STEEL, SETTLED)).toEqual(still);
-    expect(quenchVerdict(entry(), now(HIGH.ms - SETTLE_K + 1), STEEL, SETTLED)).toEqual(still);
-    // Cold enough, but martensite is still forming: an even blade reads 6-7 HRC short here.
-    const cold = now(HIGH.ms - SETTLE_K - 1, 62.4);
-    expect(quenchVerdict(entry(), cold, STEEL, SETTLED_HRC_PER_S)).toEqual(still);
-    expect(quenchVerdict(entry(), cold, STEEL, Infinity)).toEqual(still);
-    expect(quenchVerdict(entry(), cold, STEEL, SETTLED_HRC_PER_S * 0.9)).toEqual({ kind: 'hard', text: 'Hard: about 62 HRC at the edge.' });
-    expect(quenchVerdict(entry(), now(340, 44.2), STEEL, SETTLED)!.text).toBe('Only partly hardened: about 44 HRC at its hardest.');
-    expect(quenchVerdict(entry(), now(340, 12), STEEL, SETTLED)!.text).toBe('It stayed soft.');
+    expect(quenchVerdict(entry(), now(HIGH.ms - 1), STEEL)).toEqual(still);
+    expect(quenchVerdict(entry(), now(HIGH.ms - SETTLE_K + 1), STEEL)).toEqual(still);
+    // Cold enough, but martensite is still to form: an even blade reads 6-7 HRC short here.
+    const cold = (hardestHRC: number) => now(HIGH.ms - SETTLE_K - 1, hardestHRC, { settledHRC: 62.4 });
+    expect(quenchVerdict(entry(), cold(56), STEEL)).toEqual(still);
+    expect(quenchVerdict(entry(), cold(62.4 - TO_COME_HRC), STEEL)).toEqual(still);
+    // The number said is the settled one.
+    expect(quenchVerdict(entry(), cold(62.4 - TO_COME_HRC * 0.9), STEEL)).toEqual({ kind: 'hard', text: 'Hard: about 62 HRC at the edge.' });
+    expect(quenchVerdict(entry(), now(340, 43.8, { settledHRC: 44.2 }), STEEL)!.text).toBe('Only partly hardened: about 44 HRC at its hardest.');
+    expect(quenchVerdict(entry(), now(340, 12), STEEL)!.text).toBe('It stayed soft.');
     // Steel staying soft is not "still hardening": it waits quietly for its verdict.
-    expect(quenchVerdict(entry(), now(HIGH.ms - 10, 12), STEEL, SETTLED)).toBeNull();
+    expect(quenchVerdict(entry(), now(HIGH.ms - 10, 12), STEEL)).toBeNull();
     // Said once.
-    expect(quenchVerdict(entry(), cold, STEEL, SETTLED, new Set(['hard']))).toBeNull();
+    expect(quenchVerdict(entry(), cold(62.4), STEEL, new Set(['hard']))).toBeNull();
+  });
+
+  it('in hand, nothing tells it to stay in, and the verdict comes when it settles (round 3)', () => {
+    const inHand = (n: QuenchNow) => quenchVerdict(entry(), n, STEEL, new Set(), true);
+    expect(inHand(now(1000))).toBeNull();
+    expect(inHand(now(HIGH.ms - 10, 55, { settledHRC: 62 }))).toBeNull();
+    expect(inHand(now(HIGH.ms - SETTLE_K - 1, 61.5, { settledHRC: 62.2 }))).toEqual({ kind: 'hard', text: 'Hard: about 62 HRC at the edge.' });
+    expect(inHand(now(900, 51, { lateSoftM: 0.12 }))).toEqual({ kind: 'cooled', text: COOLED_REMARK });
+    // Cooling in the air takes minutes: well below Ms it says what it will be once cold.
+    expect(inHand(now(HIGH.ms - SETTLE_K - 1, 57, { settledHRC: 63.6 })))
+      .toEqual({ kind: 'hard', text: 'Hard: about 64 HRC at the edge once cold.' });
+    expect(quenchVerdict(entry(), now(HIGH.ms - SETTLE_K - 1, 57, { settledHRC: 63.6 }), STEEL)!.kind).toBe('leaveIn');
   });
 
   it('says nothing about a quench that was never going to harden', () => {
-    expect(quenchVerdict(entry({ hardening: false }), now(400), STEEL, SETTLED)).toBeNull();
-    expect(quenchVerdict(entry({ hardening: false }), now(340, 58), STEEL, SETTLED)).toBeNull();
+    expect(quenchVerdict(entry({ hardening: false }), now(400), STEEL)).toBeNull();
+    expect(quenchVerdict(entry({ hardening: false }), now(340, 58), STEEL)).toBeNull();
   });
 
   it('the tub and oil prompts carry the hottest heat, in °C', () => {
@@ -117,8 +133,10 @@ describe('reading the stations under the quench', () => {
     const late = entry({ late: Uint8Array.from([0, 1, 1, 0]) });
     const s = {
       surfaceK: [800, 420, 400, 900], hardnessHRC: [20, 33, 63, 30], austenite: [1, 0.1, 0.1, 1], martensite: [0, 0.1, 0.8, 0],
+      settledHRC: [62, 34, 64, 61],
     };
-    expect(quenchNow(s, [0.01, 0.01, 0.01, 0.01], { first: 0, last: 3 }, late)).toEqual({ hottestK: 900, hardestHRC: 63, lateSoftM: 0.01 });
+    expect(quenchNow(s, [0.01, 0.01, 0.01, 0.01], { first: 0, last: 3 }, late))
+      .toEqual({ hottestK: 900, hardestHRC: 63, settledHRC: 64, lateSoftM: 0.01 });
   });
 });
 
@@ -128,47 +146,28 @@ const finishes = (effects: ReturnType<typeof stepQuench>['effects']) =>
   effects.some((e) => e.type === 'status' && e.patch.finished === true && e.patch.decorativeGrip === false);
 
 describe('the quench watch (review C6, C8)', () => {
-  it('gives the hardness once it has risen less than the threshold over a second of sim time', () => {
+  it('gives the hardness once less than 1 HRC is still to come, however slowly it cools (round 3)', () => {
     let watch = newQuenchWatch(entry({ thickEnd: false }));
-    const at = (tick: number, hrc: number) => {
-      const out = stepQuench(watch, now(340, hrc), { tick, maxSurfaceK: 340, status: forging({ worked: false }) }, STEEL);
+    const at = (hardestHRC: number) => {
+      const out = stepQuench(watch, now(340, hardestHRC, { settledHRC: 65.1 }), { maxSurfaceK: 340, status: forging({ worked: false }), inHand: false }, STEEL);
       watch = out.watch;
       return texts(out.effects);
     };
-    // Rising 1 HRC a second, read every other tick: still hardening.
-    for (let tick = 0; tick <= 40; tick += 2) expect(at(tick, 60 + tick * 0.05)).toEqual([STILL_HARDENING_REMARK]);
-    // The same tick read twice changes nothing.
-    expect(at(40, 70)).toEqual([STILL_HARDENING_REMARK]);
-    expect(watch.recent.at(-1)).toEqual({ tick: 40, hrc: 62 });
-    // Flat from tick 41: settled once the reading a second back is the flat one.
-    for (let tick = 41; tick < 60; tick++) expect(at(tick, 62)).toEqual([STILL_HARDENING_REMARK]);
-    expect(at(60, 62)).toEqual(['Hard: about 62 HRC at the edge.']);
-    expect(at(61, 62)).toEqual([]);
-  });
-
-  it('starts the trend over if the sim goes back (a loaded save)', () => {
-    let watch = newQuenchWatch(entry());
-    for (let tick = 100; tick <= 140; tick++) watch = stepQuench(watch, now(340), { tick, maxSurfaceK: 340, status: forging() }, STEEL).watch;
-    expect(watch.said.has('hard')).toBe(true);
-    let fresh = newQuenchWatch(entry());
-    fresh = stepQuench(fresh, now(340), { tick: 140, maxSurfaceK: 340, status: forging() }, STEEL).watch;
-    const back = stepQuench(fresh, now(340), { tick: 10, maxSurfaceK: 340, status: forging() }, STEEL);
-    expect(back.watch.recent).toEqual([{ tick: 10, hrc: 62.4 }]);
-    expect(texts(back.effects)).toEqual([STILL_HARDENING_REMARK]);
+    expect(at(63.2)).toEqual([STILL_HARDENING_REMARK]);
+    expect(at(64)).toEqual([STILL_HARDENING_REMARK]);
+    expect(at(64.2)).toEqual(['Hard: about 65 HRC at the edge.']);
+    expect(at(64.5)).toEqual([]);
   });
 
   it('finishes a worked piece with the hardness, in one remark, never before it (C8)', () => {
     let watch = newQuenchWatch(entry());
-    // Cold all over, but the number is still rising: no finish.
-    for (let tick = 0; tick <= 20; tick++) {
-      const out = stepQuench(watch, now(340, 50 + tick * 0.1), { tick, maxSurfaceK: 340, status: forging() }, STEEL);
+    // Cold all over, but more than 1 HRC is still to come: no finish.
+    for (let hrc = 50; hrc <= 61; hrc++) {
+      const out = stepQuench(watch, now(340, hrc, { settledHRC: 62.4 }), { maxSurfaceK: 340, status: forging(), inHand: false }, STEEL);
       expect(finishes(out.effects)).toBe(false);
       watch = out.watch;
     }
-    let out = stepQuench(watch, now(340, 62.4), { tick: 21, maxSurfaceK: 340, status: forging() }, STEEL);
-    for (let tick = 22; !out.watch.said.has('hard'); tick++) {
-      out = stepQuench(out.watch, now(340, 62.4), { tick, maxSurfaceK: 340, status: forging() }, STEEL);
-    }
+    const out = stepQuench(watch, now(340, 62), { maxSurfaceK: 340, status: forging(), inHand: false }, STEEL);
     expect(out.effects).toEqual([
       { type: 'status', patch: { finished: true, decorativeGrip: false } },
       { type: 'remark', text: 'Hard: about 62 HRC at the edge. Finished — H adds a grip at the anvil.' },
@@ -177,14 +176,12 @@ describe('the quench watch (review C6, C8)', () => {
 
   it('a verdict said while the bar above the bath is still hot finishes it later, once it is cold', () => {
     let watch = newQuenchWatch(entry());
-    const at = (tick: number, wholeK: number, status = forging()) => {
-      const out = stepQuench(watch, now(340), { tick, maxSurfaceK: wholeK, status }, STEEL);
+    const at = (_: number, wholeK: number, status = forging()) => {
+      const out = stepQuench(watch, now(340), { maxSurfaceK: wholeK, status, inHand: false }, STEEL);
       watch = out.watch;
       return out.effects;
     };
-    let effects = at(0, 600);
-    for (let tick = 1; !watch.said.has('hard'); tick++) effects = at(tick, 600);
-    expect(effects).toEqual([{ type: 'remark', text: 'Hard: about 62 HRC at the edge.' }]);
+    expect(at(0, 600)).toEqual([{ type: 'remark', text: 'Hard: about 62 HRC at the edge.' }]);
     expect(at(100, FINISH_BELOW_K + 1)).toEqual([]);
     expect(at(101, FINISH_BELOW_K - 1)).toEqual([
       { type: 'status', patch: { finished: true, decorativeGrip: false } }, { type: 'remark', text: QUENCH_FINISHED_REMARK },
@@ -196,12 +193,45 @@ describe('the quench watch (review C6, C8)', () => {
 
   it('a quench that was never going to harden finishes a worked piece below about 220 °C, as before', () => {
     const watch = newQuenchWatch(entry({ hardening: false }));
-    const step = (wholeK: number) => stepQuench(watch, now(wholeK, 10), { tick: 1, maxSurfaceK: wholeK, status: forging() }, STEEL).effects;
+    const step = (wholeK: number) => stepQuench(watch, now(wholeK, 10), { maxSurfaceK: wholeK, status: forging(), inHand: false }, STEEL).effects;
     expect(step(FINISH_BELOW_K + 1)).toEqual([]);
     expect(step(FINISH_BELOW_K - 1)).toEqual([
       { type: 'status', patch: { finished: true, decorativeGrip: false } }, { type: 'remark', text: QUENCH_FINISHED_REMARK },
     ]);
     expect(QUENCH_FINISHED_REMARK).toBe('Finished. Press I to inspect the piece in hand. H adds a grip at the anvil.');
+  });
+
+  it('in hand, the verdict and the finish come together once it settles, with no "leave it in" (round 3)', () => {
+    let watch = newQuenchWatch(entry());
+    const step = (n: QuenchNow) => {
+      const out = stepQuench(watch, n, { maxSurfaceK: n.hottestK, status: forging(), inHand: true }, STEEL);
+      watch = out.watch;
+      return out.effects;
+    };
+    expect(step(now(700, 30, { settledHRC: 62 }))).toEqual([]);
+    expect(step(now(HIGH.ms - 20, 55, { settledHRC: 62 }))).toEqual([]);
+    expect(step(now(HIGH.ms - SETTLE_K - 1, 61.6, { settledHRC: 62.2 }))).toEqual([
+      { type: 'status', patch: { finished: true, decorativeGrip: false } },
+      { type: 'remark', text: 'Hard: about 62 HRC at the edge. Finished — H adds a grip at the anvil.' },
+    ]);
+  });
+});
+
+describe('lifting a piece out before its verdict (round 3)', () => {
+  const span = { first: 0, last: 2 };
+  const lift = (surfaceK: number[], austenite: number[], watch: QuenchWatch = newQuenchWatch(entry())) =>
+    liftRemark(watch, { surfaceK, austenite }, span, STEEL);
+
+  it('says what it means by the hottest station still holding austenite', () => {
+    expect(lift([400, 900, 600], [0.1, 0.9, 0.9])).toBe(LIFTED_GLOWING_REMARK);
+    expect(lift([1000, 600, 600], [0.05, 0.9, 0.9])).toBe(LIFTED_ABOVE_MS_REMARK);
+    expect(lift([HIGH.ms - 1, 400, 400], [0.9, 0.3, 0.3])).toBe(LIFTED_HARDENING_REMARK);
+    expect(LIFTED_HARDENING_REMARK).toBe('Out of the bath below the hardening point: it finishes hardening in the air.');
+  });
+
+  it('says nothing once the verdict is said, or for a dip that was never going to harden', () => {
+    expect(lift([900, 900, 900], [1, 1, 1], { entry: entry(), said: new Set(['hard']) })).toBeNull();
+    expect(lift([900, 900, 900], [1, 1, 1], newQuenchWatch(entry({ hardening: false })))).toBeNull();
   });
 });
 
@@ -223,7 +253,8 @@ function knifeSummary(): BilletGeometrySummary {
 class Forge {
   readonly sim = new SimEngine();
   readonly lengthM: number;
-  readonly steel: { ac1K: number; msK: number };
+  readonly steel: { ac1K: number; msK: number; noseK: number };
+  readonly carbonPct: number;
   status = forging();
   private bellows = restingBellows;
   private t = 0;
@@ -233,7 +264,8 @@ class Forge {
   constructor(readonly g: BilletGeometrySummary, steel: keyof typeof STEELS = 'highCarbon') {
     this.lengthM = g.ds.reduce((a, b) => a + b, 0);
     const { ac1, ms } = criticalK(STEELS[steel].carbonPct);
-    this.steel = { ac1K: ac1, msK: ms };
+    this.steel = { ac1K: ac1, msK: ms, noseK: METALLURGY.noseK };
+    this.carbonPct = STEELS[steel].carbonPct;
     this.sim.handle({ type: 'reset', geometry: g, carbonPct: STEELS[steel].carbonPct });
     this.sim.handle({ type: 'ignite' });
     for (let i = 0; i < 60 / DT; i++) this.tick(true);
@@ -262,24 +294,41 @@ class Forge {
   }
 
   /**
-   * Quench for `seconds`, reading and stepping the watch every tick as roam does. What it said and when, when the
-   * piece was finished, and when the whole bar first fell below the old finish line.
+   * Quench for `seconds`, reading and stepping the watch every tick as roam does, with the settled hardness projected
+   * to the bath. Lifted out once `liftWhen` the last reading, the piece is told so and watched on in the air as roam does in hand. What
+   * it said and when, when the piece was finished, and when the whole bar first fell below the old finish line.
    */
-  quench(medium: 'oil' | 'tub', seconds = 120) {
-    const placement = placementFor(medium, 0, TANG_GRIP, this.lengthM);
+  quench(medium: 'oil' | 'tub', seconds = 120, liftWhen: (n: QuenchNow) => boolean = () => false, plunge: 'edge' | 'flat' = 'edge') {
+    const placement = placementFor(medium, 0, TANG_GRIP, this.lengthM, 0, plunge);
     const span = stationSpan(this.g.ds, placement.from01, placement.to01);
     const atEntry = this.sim.snapshot();
     let watch = newQuenchWatch(quenchEntry({ surfaceK: atEntry.surfaceK, ...atEntry.phases }, this.g.area, span, this.steel));
     this.sim.handle({ type: 'placement', placement });
     const said: { atS: number; text: string; kind?: QuenchVerdictKind }[] = [];
-    let finishedAtS: number | null = null, wholeColdAtS: number | null = null;
+    let finishedAtS: number | null = null, wholeColdAtS: number | null = null, lifted: string | null = null;
+    /** The hardest station under the quench, every tick. */
+    const hardestAt: number[] = [];
+    let inHand = false, liftedAtS = NaN, last: QuenchNow | null = null;
     for (let i = 1; i <= seconds / DT; i++) {
+      if (!inHand && last && liftWhen(last)) {
+        inHand = true;
+        liftedAtS = (i - 1) * DT;
+        const snap = this.sim.snapshot();
+        lifted = liftRemark(watch, { surfaceK: snap.surfaceK, austenite: snap.phases.austenite }, span, this.steel) ?? '';
+        this.to('held');
+      }
+      // (Read below, after this tick, as roam does.)
       this.tick(false);
       const snap = this.sim.snapshot();
-      const reading = quenchNow({ ...snap.phases, surfaceK: snap.surfaceK, hardnessHRC: snap.hardnessHRC }, this.g.ds, span, watch.entry);
+      const toK = inHand ? TEMP_K.ambient : medium === 'tub' ? WATER.bathK : OIL.bathK;
+      const settled = Array.from(snap.surfaceK, (_, k) => settledHRC(snap.phases, k, this.carbonPct, toK));
+      const reading = quenchNow({ ...snap.phases, surfaceK: snap.surfaceK, hardnessHRC: snap.hardnessHRC, settledHRC: settled },
+        this.g.ds, span, watch.entry);
+      last = reading;
       const maxSurfaceK = Math.max(...snap.surfaceK);
+      hardestAt.push(reading.hardestHRC);
       const was = watch.said;
-      const out = stepQuench(watch, reading, { tick: snap.tick, maxSurfaceK, status: this.status }, this.steel);
+      const out = stepQuench(watch, reading, { maxSurfaceK, status: this.status, inHand }, this.steel);
       watch = out.watch;
       const kind = [...watch.said].find((k) => !was.has(k));
       for (const text of texts(out.effects)) if (!said.some((s) => s.text === text)) said.push({ atS: i * DT, text, kind });
@@ -294,7 +343,7 @@ class Forge {
     const hardestHRC = Math.max(...snap.hardnessHRC.subarray(span.first, span.last + 1));
     const verdict = said.find((s) => s.kind === 'hard');
     return {
-      said, verdict, finishedAtS, wholeColdAtS, hardestHRC, entry: watch.entry,
+      said, verdict, finishedAtS, wholeColdAtS, hardestHRC, entry: watch.entry, lifted, liftedAtS, hardestAt,
       saidHRC: verdict ? Number(verdict.text.match(/(\d+) HRC/)?.[1]) : NaN,
     };
   }
@@ -395,4 +444,66 @@ describe('mild steel in the tub (e2e/loop)', () => {
     expect(q.finishedAtS).toBe(q.wholeColdAtS);
     expect(q.said.at(-1)!.text).toBe(QUENCH_FINISHED_REMARK);
   });
+
+  // Round 3 (README, Harden): mild steel hardens only partly, about 30-45 HRC in water and 10-25 in oil. Measured:
+  // stock 32.9 and a 4 mm blade 43.6 in the tub, 9.9 and 21.1 in the oil.
+  it.each([
+    ['stock in the tub', stockSummary(), 150, 'tub', 30, 41],
+    ['a 4 mm blade in the tub', bladeSummary(), 40, 'tub', 40, 46],
+    ['stock in the oil', stockSummary(), 150, 'oil', 9, 15],
+    ['a 4 mm blade in the oil', bladeSummary(), 40, 'oil', 20, 27],
+  ] as const)('mild %s comes out partly hard', (_, g, heatS, medium, low, high) => {
+    const q = heated(g, heatS, 'mild').quench(medium, 200);
+    expect(q.hardestHRC).toBeGreaterThan(low);
+    expect(q.hardestHRC).toBeLessThan(high);
+  });
 });
+
+describe('24 mm high-carbon stock laid flat in the tub (round 3, "still hardening" at 90 °C in the explorer run)', () => {
+  // Measured: the hottest station under the water sits at the water line, warmed from the bar above it, and hangs
+  // near 90-100 °C for a minute; the hardest station is 63.15 HRC at 23 s and ends at 65.1. The old rise-rate test
+  // did pass (at 35 s), so it was not stuck: at 23 s 2 HRC truly was still to come.
+  it('gives its verdict once less than about 1 HRC is still to come, with the final number', () => {
+    const q = heated(stockSummary(), 150).quench('tub', 300, undefined, 'flat');
+    const at = (s: number) => q.hardestAt[Math.round(s / DT) - 1]!;
+    expect(q.hardestHRC - at(23)).toBeGreaterThan(1.5);
+    expect(q.said.some((s) => s.text === STILL_HARDENING_REMARK && s.atS < 23)).toBe(true);
+    // Said within a second of the bar coming within 1 HRC of where it ends, with that number.
+    const doneS = (q.hardestAt.findIndex((h) => q.hardestHRC - h < 1) + 1) * DT;
+    expect(q.verdict!.text).toMatch(/^Hard: about \d+ HRC at the edge\. Finished/);
+    expect(q.saidHRC).toBe(Math.round(q.hardestHRC));
+    expect(Math.abs(q.verdict!.atS - doneS)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('lifted out of the oil before the verdict (round 3)', () => {
+  // Measured: the knife's verdict in hand at 208 s ("about 64 once cold"), ending at 63.55 against 62.87 left in the
+  // oil; a 30 × 4 mm blade lifted at 650 °C at 383 s, at 450 °C at 321 s. The air's own low temper over those minutes
+  // takes up to 1.2 HRC off the number said, so in hand it is held to 1.5.
+  it('the knife lifted at 240 °C is told it finishes hardening in the air, and gets its verdict and finish in hand', () => {
+    const left = knife(1300).quench('oil', 900);
+    const q = knife(1300).quench('oil', 900, (n) => n.hottestK <= 240 + 273.15);
+    expect(q.lifted).toBe(LIFTED_HARDENING_REMARK);
+    expect(q.said.every((s) => s.atS <= q.liftedAtS || s.text !== STILL_HARDENING_REMARK)).toBe(true);
+    expect(q.verdict!.atS).toBeGreaterThan(q.liftedAtS);
+    expect(q.verdict!.text).toMatch(/^Hard: about \d+ HRC at the edge once cold\. Finished — H adds a grip at the anvil\.$/);
+    expect(q.finishedAtS).toBe(q.verdict!.atS);
+    // It did harden in the air: the number said is the one it ends at, near the one left in the oil.
+    expect(Math.abs(q.saidHRC - q.hardestHRC)).toBeLessThanOrEqual(1.5);
+    expect(q.hardestHRC).toBeGreaterThan(left.hardestHRC - 1);
+  });
+
+  it('a blade lifted glowing is told part of it will go soft, and the verdict in hand says so', () => {
+    const q = heated(bladeSummary(), 40).quench('oil', 900, (n) => n.hottestK <= 650 + 273.15);
+    expect(q.lifted).toBe(LIFTED_GLOWING_REMARK);
+    expect(q.verdict!.atS).toBeGreaterThan(q.liftedAtS);
+    expect(Math.abs(q.saidHRC - q.hardestHRC)).toBeLessThanOrEqual(1.5);
+  });
+
+  it('a blade lifted above Ms is told it will harden less', () => {
+    const q = heated(bladeSummary(), 40).quench('oil', 900, (n) => n.hottestK <= 450 + 273.15);
+    expect(q.lifted).toBe(LIFTED_ABOVE_MS_REMARK);
+    expect(Math.abs(q.saidHRC - q.hardestHRC)).toBeLessThanOrEqual(1.5);
+  });
+});
+
