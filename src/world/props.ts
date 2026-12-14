@@ -17,7 +17,7 @@ import {
 } from 'three';
 import { WORLD } from '../contracts/constants';
 import { bevelBox, jitterGeometry, loftRoundedRects, taperTube, trs, type StaticBatch } from './kit';
-import { ANVIL, ANVIL_GEOMETRY, ANVIL_X, RACK, ROOM, TUB } from './layout';
+import { ANVIL, ANVIL_BODY, ANVIL_GEOMETRY, RACK, ROOM, TUB } from './layout';
 import { range, type Rng } from './rng';
 import { basisAlong as basis, timber } from './architecture';
 
@@ -30,7 +30,8 @@ export function buildAnvil(batch: StaticBatch, rng: Rng): void {
   const face = WORLD.anvilFaceHeightM;
   // Oak stump, slightly irregular, with two iron bands.
   // Built lying along X so the box-projected grain runs up the trunk, then stood upright.
-  const stump = jitterGeometry(new CylinderGeometry(0.235, 0.26, stumpTopY, 22, 4), 0.006, rng).rotateZ(-Math.PI / 2);
+  const stump = jitterGeometry(new CylinderGeometry(ANVIL.stumpTopRadius, ANVIL.stumpFootRadius, stumpTopY, 22, 4), 0.006, rng)
+    .rotateZ(-Math.PI / 2);
   batch.add('oak', stump, trs(ax, stumpTopY / 2, az, 0, 0, Math.PI / 2), { tint: 0xcdb9a4 });
   for (const y of [0.08, stumpTopY - 0.07]) {
     const band = new TorusGeometry(y < 0.2 ? 0.258 : 0.243, 0.008, 6, 40);
@@ -38,17 +39,8 @@ export function buildAnvil(batch: StaticBatch, rng: Rng): void {
     batch.add('iron', band, trs(ax, y, az), { tint: 0x5a5450 });
   }
   // Anvil body: lofted from wide feet through a waist up under the face.
-  const mid = (ANVIL_X.face0 + ANVIL_X.face1) / 2;
-  const body = loftRoundedRects([
-    { y: 0, w: 0.42, d: 0.27, r: 0.035 },
-    { y: 0.03, w: 0.4, d: 0.25, r: 0.03 },
-    { y: 0.075, w: 0.27, d: 0.17, r: 0.03 },
-    { y: 0.125, w: 0.19, d: 0.11, r: 0.025 },
-    { y: 0.175, w: 0.23, d: 0.1, r: 0.02 },
-    { y: 0.215, w: 0.38, d: 0.104, r: 0.014 },
-    { y: 0.24, w: 0.395, d: 0.106, r: 0.012 },
-  ]);
-  batch.add('iron', body, trs(ax + mid, stumpTopY, az), { tint: 0x858587, vary: 0 });
+  const body = loftRoundedRects(ANVIL_BODY.levels);
+  batch.add('iron', body, trs(ax + ANVIL_BODY.centreX, stumpTopY, az), { tint: 0x858587, vary: 0 });
   // Working surfaces come from ANVIL_GEOMETRY, the same data contact and tools use.
   const g = ANVIL_GEOMETRY;
   // Hardened face plate: top exactly at the contract's face height.

@@ -19,8 +19,8 @@ import { maxBiteM, otherEnd } from '../grip';
 import { guideRemark, nextGuide } from '../guidance';
 import { onAnvil, PROP_AT_END_M, propOf, propWords, REACH_FULL_M, wayOut, type Prop, type WayOutAdvice } from '../prop';
 import {
-  cycleDie, hammerDie, lowerHammer, moveAcross, moveAim, release, startWindUp, tickHammer, tiltHammer, type HammerDie,
-  type HammerState,
+  cycleDie, hammerDie, lowerHammer, moveAcross, moveAim, POWER_CAPS, release, startWindUp, tickHammer, tiltHammer,
+  type HammerDie, type HammerState,
 } from '../hammering';
 import { rollBy, rollSettled, snapQuarter, squareUp, turnBar, type HandsState } from '../hands';
 import { ANVIL_HOME, resolvePose, type PoseContext } from '../pose';
@@ -266,7 +266,6 @@ export interface AnvilStep {
 const FOCUS = { anvilFocus: true, watchHearth: false };
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const CUT_MODES: Record<1 | 2 | 3, CutMode> = { 1: 'Bevel', 2: 'Slope', 3: 'Trim' };
-const LIMITS: Record<1 | 2 | 3, number> = { 1: .2, 2: .6, 3: 1 };
 /** What R says as it hands over each die. */
 export const DIE_REMARK: Record<HammerDie, string> = {
   face: 'The flat face.',
@@ -388,7 +387,7 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
       hammer = cycleDie(hammer);
       effects.push({ type: 'remark', text: DIE_REMARK[hammerDie(hammer)] });
     }
-    if (intents.digit) hammer = { ...hammer, limit01: LIMITS[intents.digit] };
+    if (intents.digit) hammer = { ...hammer, limit01: POWER_CAPS[intents.digit] };
 
     // The tongs hand: grip, roll, slide, push, tilt.
     if (intents.regrip) {

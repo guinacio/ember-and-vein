@@ -1,5 +1,5 @@
 /** DOM-free helpers for the anvil panel's drawing (M1): scales, runs, labels. Testable in node. */
-import { GUIDE_MARKS, type GuideMark } from '../contracts/presentation';
+import { GUIDE_MARKS, type AnvilReadout, type GuideMark } from '../contracts/presentation';
 
 /** Cross-section canvas, in pixels. */
 export const SLICE_W = 148;
@@ -219,4 +219,14 @@ export function markRuns(marks: ArrayLike<number>): MarkRun[] {
 export function stationAtAim(edges: ArrayLike<number>, aim01: number): number {
   for (let i = 0; i + 1 < edges.length; i++) if (aim01 < edges[i + 1]) return i;
   return Math.max(0, edges.length - 2);
+}
+
+/**
+ * The advice line the panel shows and the mark that colours its edge: with a guide, or without one (round 4: Freehand
+ * shows the parting warning in the same slot, uncoloured); none while a cut is previewed.
+ */
+export function adviceLine(data: Pick<AnvilReadout, 'advice' | 'cut' | 'guideMarks' | 'edges' | 'aim'>): { text: string; mark: GuideMark } {
+  const text = data.cut ? '' : data.advice ?? '';
+  const marks = data.guideMarks;
+  return { text, mark: marks ? GUIDE_MARKS[marks[stationAtAim(data.edges, data.aim)]!] ?? 'none' : 'none' };
 }

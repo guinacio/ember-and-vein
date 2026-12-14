@@ -63,7 +63,11 @@ export type SimCommand =
   | { type: 'airflow'; flow01: number }
   | { type: 'placement'; placement: Placement }
   | { type: 'cut'; geometry: BilletGeometrySummary; source: Uint8Array }
-  | { type: 'strike'; strain: Float32Array; energyJ: number; geometry: BilletGeometrySummary }
+  /**
+   * A blow landed. Strike v2 phase C: `crackDelta` (length BILLET.stations, from `StrikeResult.damage`) is added to
+   * `crack`, clamped to 1, in place of the worker's own cold-crack law; absent, that law applies as before.
+   */
+  | { type: 'strike'; strain: Float32Array; energyJ: number; geometry: BilletGeometrySummary; crackDelta?: Float32Array }
   /**
    * Heat from friction (grindstone, file), in joules per station, put into the surface shell only. Length
    * BILLET.stations; a command of another length is ignored, and so are non-finite or negative entries.

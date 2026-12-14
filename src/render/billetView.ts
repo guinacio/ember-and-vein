@@ -27,6 +27,7 @@ import type { BilletView, CreateBilletView } from '../contracts/world';
 import { BILLET, TEMP_K } from '../contracts/constants';
 import { blackbodyGlsl, createBlackbodyLUT } from './blackbody';
 import { FINISH_LOOK, finishLadderGlsl, ladderArgs } from './finishLook';
+import { createEdgeScratch, fillEdgeFactors } from './damageLook';
 import { bumpGlsl, noiseGlsl } from './glsl';
 
 /** `BilletMeshBuffers.vertexEdge` value of an end-cap vertex. */
@@ -143,6 +144,7 @@ export function createBilletMaterial(): { material: MeshStandardMaterial; unifor
 attribute float aTempK;
 attribute float aScale;
 attribute float aDamage;
+attribute float aEdge;
 attribute float aOxide;
 attribute float aCut;
 attribute float aFresh;
@@ -153,6 +155,7 @@ varying float vCut;
 varying float vTempK;
 varying float vScale;
 varying float vDamage;
+varying float vEdge;
 varying float vOxide;
 varying vec3 vBilletPos;`,
       )
@@ -165,6 +168,7 @@ vFresh = aFresh;
 vFinish = aFinish;
 vScale = aScale;
 vDamage = aDamage;
+vEdge = aEdge;
 vOxide = aOxide;
 vBilletPos = position;`,
       );
@@ -184,6 +188,7 @@ varying float vCut;
 varying float vTempK;
 varying float vScale;
 varying float vDamage;
+varying float vEdge;
 varying float vOxide;
 varying vec3 vBilletPos;
 ${blackbodyGlsl}
@@ -215,9 +220,10 @@ float plateEdge = cellA.y - cellA.x;               // 0 on a crack, grows toward
 float crack = 1.0 - smoothstep(0.02, 0.08, plateEdge);
 float flake = ev_vnoise(vBilletPos * 420.0);
 float scaleCover = clamp(vScale * (1.0 - crack) * mix(0.75, 1.0, flake), 0.0, 1.0);
-// Damage: transverse fissures (cells stretched across the bar) and a grainy burnt surface.
+// Damage: transverse fissures (cells stretched across the bar), weighted toward the section's thin edge (vEdge),
+// and a grainy burnt surface. vDamage is the damage as drawn: a crack is 0 below where it shows (drawnDamage).
 vec3 cellD = ev_cells(vBilletPos * vec3(40.0, 260.0, 260.0) + 11.0);
-float fissure = vDamage * (1.0 - smoothstep(0.02, 0.09, cellD.y - cellD.x));
+float fissure = vDamage * vEdge * (1.0 - smoothstep(0.02, 0.09, cellD.y - cellD.x));
 float grain = ev_vnoise(vBilletPos * 900.0);
 // Cold look: dark blue-black scale over grey bare steel, dull where damaged.
 // Kept dark and a little blue: bright metal picks up the firelight and reads as heat.
@@ -313,7 +319,7 @@ normal = ev_bump(-vViewPosition, normal, evHeight, 0.0004);`,
       outgoingLight += vec3(1.,.63,.18)*(1.-smoothstep(.0,edge*1.25,abs(vCut)));
       #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => 'ev-billet-v7';
+  material.customProgramCacheKey = () => 'ev-billet-v8';
   return { material, uniforms };
 }
 
@@ -325,6 +331,11 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
   const temp = new BufferAttribute(new Float32Array(vertexCount).fill(TEMP_K.ambient), 1).setUsage(DynamicDrawUsage);
   const scale = new BufferAttribute(new Float32Array(vertexCount).fill(1), 1).setUsage(DynamicDrawUsage);
   const damage = new BufferAttribute(new Float32Array(vertexCount), 1).setUsage(DynamicDrawUsage);
+  // Strike v2 phase C: how far each vertex is toward the thin edge of its section (render/damageLook.ts).
+  const edge = new BufferAttribute(new Float32Array(vertexCount).fill(1), 1).setUsage(DynamicDrawUsage);
+  const edgeScratch = createEdgeScratch(BILLET.stations);
+  fillEdgeFactors(buffers.positions, buffers.vertexStation, edgeScratch, edge.array as Float32Array);
+  geometry.setAttribute('aEdge', edge);
   geometry.setAttribute('position', position);
   geometry.setAttribute('normal', normal);
   geometry.setAttribute('aTempK', temp);
@@ -403,6 +414,8 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
       fresh.needsUpdate = true;
       position.needsUpdate = true;
       normal.needsUpdate = true;
+      fillEdgeFactors(buffers.positions, buffers.vertexStation, edgeScratch, edge.array as Float32Array);
+      edge.needsUpdate = true;
       geometry.computeBoundingBox();
       geometry.computeBoundingSphere();
     },

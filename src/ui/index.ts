@@ -2,13 +2,12 @@
 import type { CreateHud, Hud } from '../contracts/presentation';
 import { chargeArc, element, titleCard } from './dom';
 import {
-  BAND_H, BAND_Y, centroid, coalsEdgePx, fitCaption, fitOutlines, hammerLine, peenAlong, HEAT_H, HEAT_W, heatColour, isTouching,
+  adviceLine, BAND_H, BAND_Y, centroid, coalsEdgePx, fitCaption, fitOutlines, hammerLine, peenAlong, HEAT_H, HEAT_W, heatColour, isTouching,
   lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
-  patchSpanPx, profileRadius, sightAlpha, SLICE_H, SLICE_W, stationAtAim, STRIP_H, STRIP_W, TIP_MARK_COLOUR, TIP_MARK_W,
+  patchSpanPx, profileRadius, sightAlpha, SLICE_H, SLICE_W, STRIP_H, STRIP_W, TIP_MARK_COLOUR, TIP_MARK_W,
   supportCaption,
   sliceX, sliceY, splitRuns,
 } from './anvilDraw';
-import { GUIDE_MARKS } from '../contracts/presentation';
 import { settingsPanel } from './settings';
 import { onChange, quantiseCharge, remarkDurationMs } from './logic';
 import { HUD_CSS } from './styles';
@@ -111,10 +110,10 @@ export const createHud: CreateHud = (root) => {
       if (data.mirrored) ctx.setTransform(-1, 0, 0, 1, STRIP_W, 0);
       const marks = data.guideMarks;
       legend.hidden = !marks;
-      const line = marks && !data.cut ? data.advice ?? '' : '';
-      advice.hidden = !line;
-      if (advice.textContent !== line) advice.textContent = line;
-      if (marks) advice.dataset.mark = GUIDE_MARKS[marks[stationAtAim(data.edges, data.aim)]] ?? 'none';
+      const line = adviceLine(data);
+      advice.hidden = !line.text;
+      if (advice.textContent !== line.text) advice.textContent = line.text;
+      advice.dataset.mark = line.mark;
       // Use the original axis as the fixed reference even as the piece turns.
       const radius = profileRadius(Math.max(.016, -Math.min(...data.bottom, ...data.guideBottom), ...data.top, ...data.guideTop), data.under);
       const y = (height: number) => 46 - height * 40 / radius;

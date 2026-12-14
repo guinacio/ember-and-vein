@@ -1,11 +1,11 @@
 /**
- * Building a save from the game, and refusing anything that is not exactly a version 2 save, or a version 1 save
- * that migrates cleanly (docs/13 §3). Pure rules. A save comes back through structured clone (IndexedDB), so typed
+ * Building a save from the game, and refusing anything that is not exactly a version 3 save, or a version 1 or 2
+ * save that migrates cleanly (docs/13 §3, docs/17 §7.3). Pure rules. A save comes back through structured clone (IndexedDB), so typed
  * arrays must still be typed arrays.
  */
 import type { BilletGeometrySummary, BilletShape, Pattern } from '../contracts/billet';
 import { BILLET, STEELS, TEMP_K } from '../contracts/constants';
-import { SAVE_VERSION, type SaveGame, type SavedSim } from '../contracts/save';
+import { CRACK_RESCALE_V3, SAVE_VERSION, type SaveGame, type SavedSim } from '../contracts/save';
 import type { SimRestore, SimSnapshot, SteelPhases } from '../contracts/sim';
 import { FINISH, type PieceLocation, type Workpiece } from '../contracts/workpiece';
 import { maxBiteM } from './grip';
@@ -117,7 +117,18 @@ function validSim(s: unknown): s is SavedSim {
 
 const validPlayer = (player: unknown) => isObj(player) && ['x', 'z', 'yaw', 'pitch'].every((k) => finite(player[k]));
 
-/** A version 1 save brought to version 2: the same piece and heat, annealed phases and a cold plate. */
+/**
+ * Version 3 (strike v2 phase C, docs/17 §7.3): a crack made under the old cold-crack law is a lesser crack under the
+ * new damage law, where 1 parts the bar. A bar the old law had fully cracked loads as just visibly cracked.
+ */
+function rescaleCrack<S extends SimRestore>(sim: S): S {
+  return { ...sim, bar: { ...sim.bar, crack: sim.bar.crack.map((c) => c * CRACK_RESCALE_V3) } };
+}
+
+/**
+ * A version 1 save brought to version 3: the same piece and heat, annealed phases, a cold plate and its crack
+ * rescaled.
+ */
 function migrateV1(raw: Obj): SaveGame | null {
   if (!validPiece(raw.piece) || typeof raw.location !== 'string' || !V1_LOCATIONS.has(raw.location)) return null;
   if (!validSimV1(raw.sim) || !validPlayer(raw.player) || typeof raw.savedAt !== 'string') return null;
@@ -126,13 +137,13 @@ function migrateV1(raw: Obj): SaveGame | null {
     ...(raw as unknown as Omit<SaveGame, 'version' | 'sim'>),
     version: SAVE_VERSION,
     // No phases: the worker starts them as fresh annealed stock, the one source of those values.
-    sim: { ...sim, phases: undefined, hearth: { ...sim.hearth, plateK: TEMP_K.ambient } },
+    sim: rescaleCrack({ ...sim, phases: undefined, hearth: { ...sim.hearth, plateK: TEMP_K.ambient } }),
   };
 }
 
 /**
- * The save if `raw` is exactly a version 2 save with the right array lengths and finite numbers, or a valid
- * version 1 save migrated to version 2; else null.
+ * The save if `raw` is exactly a version 3 save with the right array lengths and finite numbers; or a version 2 save,
+ * which has the same shape, with its crack rescaled; or a valid version 1 save migrated to version 3; else null.
  */
 export function parseSave(raw: unknown): SaveGame | null {
   if (!isObj(raw)) return null;
@@ -140,10 +151,11 @@ export function parseSave(raw: unknown): SaveGame | null {
     const migrated = migrateV1(raw);
     return migrated && fitBite(migrated);
   }
-  if (raw.version !== SAVE_VERSION || typeof raw.savedAt !== 'string') return null;
+  if ((raw.version !== SAVE_VERSION && raw.version !== 2) || typeof raw.savedAt !== 'string') return null;
   if (!validPiece(raw.piece) || !has(LOCATIONS, raw.location) || !validSim(raw.sim)) return null;
   if (!validPlayer(raw.player)) return null;
-  return fitBite(raw as unknown as SaveGame);
+  const game = raw as unknown as SaveGame;
+  return fitBite(raw.version === 2 ? { ...game, version: SAVE_VERSION, sim: rescaleCrack(game.sim) } : game);
 }
 
 /** M1: a bite longer than the bar allows is recoverable, not corrupt: the tongs slide back toward the end. */

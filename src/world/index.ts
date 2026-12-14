@@ -24,6 +24,7 @@ import { buildBellows } from './bellows';
 import { BENCH_PROXIES, buildBench, GRINDSTONE_COLLIDER, VISE_COLLIDER_MIN_X } from './bench';
 import { quenchRipples } from './water';
 import { createEffects } from './effects';
+import { createOffcutProps } from './offcut';
 import { buildCoalBed, buildHearthMasonry, buildHood, createFireLights } from './hearth';
 import { boxUV, StaticBatch, trs } from './kit';
 import { ANVIL, ANVIL_GEOMETRY, BAR_POSES, BELLOWS, HEARTH, OIL_POT, PLATE, RACK, ROOM, SPAWN, TUB } from './layout';
@@ -165,6 +166,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
   const steamAt = tubPose.position.clone().addScaledVector(new Vector3(...BAR_POSES.tub.dir).normalize(), 0.09);
   const ripples = quenchRipples(mats.water, steamAt.x - TUB.x, steamAt.z - TUB.z);
   const effects = createEffects(scene, { x: steamAt.x, y: TUB.waterY, z: steamAt.z });
+  const offcuts = createOffcutProps(scene);
 
   // ---- interactables
   const proxyMat = new MeshBasicMaterial({ visible: false });
@@ -230,6 +232,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
       bellows.update(s.bellows01);
       quench.update(dtS, s);
       effects.update(dtS, s.timeS, s.fire01, s.bedK, s.airflow01, s.boil01);
+      offcuts.update(dtS);
       const n = mats.water.normalMap;
       if (n) {
         n.offset.x = (n.offset.x + dtS * (0.006 + 0.05 * s.boil01)) % 1;
@@ -246,5 +249,6 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
     burstSparks(at: Vector3, count: number, tempK: number) {
       effects.burstSparks(at, count, tempK);
     },
+    dropOffcut: (offcut, barWorld) => offcuts.drop(offcut, barWorld),
   };
 };

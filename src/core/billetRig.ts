@@ -17,7 +17,7 @@ import { solveContact } from '../game/contact';
 import { fromHeld } from '../game/grip';
 import { holeView } from '../game/holes';
 import { ANVIL_HOME } from '../game/pose';
-import { createBilletView } from '../render';
+import { createBilletView, drawnDamage } from '../render';
 import type { WorkpieceStore } from './workpiece';
 
 /** Camera-space pose of a bar carried in the left hand. */
@@ -77,6 +77,8 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
   forge.writeMesh(shapeOf(), buffers);
 
   const view = createBilletView(buffers);
+  /** The damage drawn per station, refilled each snapshot (`drawnDamage`). */
+  const damage = new Float32Array(BILLET.stations);
   const root = new THREE.Group();
   const roll = new THREE.Group();
   const bar = new THREE.Group();
@@ -300,8 +302,7 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
         spill.position.set(alongRoot(centre), .035, 0);
         spill.color.setRGB(1, .035 + .18 * temperature / flux, .028 * temperature / flux);
       }
-      const damage = snapshot.crack.map((crack, i) => Math.max(crack, snapshot.burn[i]!));
-      view.setHeat(snapshot.surfaceK, snapshot.scale01, damage);
+      view.setHeat(snapshot.surfaceK, snapshot.scale01, drawnDamage(snapshot.crack, snapshot.burn, damage));
       view.setTemper(snapshot.oxide01);
     },
 

@@ -77,7 +77,12 @@ export const STRIKE = {
    * from 1400 K and a peen blow from 1200 K, so a hotter bar moved no more (docs/17 §2.1).
    */
   maxStrain: 0.35,
-  /** No section may become thinner than this in any direction (m). */
+  /**
+   * The thinnest a hammer finishes cleanly (m): what a guide may ask of a blow (`reachableTarget`) and the thickness a
+   * set-down weighs as left to forge (bend.ts). Since strike v2 phase C it is no longer a floor under the blow: the
+   * friction hill makes each blow below it do less, a narrow die parts the web (`PART`), and `PART.floorM` keeps the
+   * geometry valid.
+   */
   minThicknessM: 0.003,
   /** Footprint weights beyond this many sigmas are zero. */
   cutoffSigmas: 3,
@@ -198,6 +203,73 @@ export const SUPPORT = {
    * flattens into hot steel.
    */
   hornAcrossM: 0.01,
+} as const;
+
+/**
+ * Strike v2 phase C (docs/17 §4.2): crack damage, a normalised Cockcroft–Latham sum. Per station and blow
+ *   ΔD = e · τ / ε_f
+ * e the blow's compressive strain, τ the share of it that appears as tension at a free surface, ε_f the strain to
+ * failure under full tension. A station parts by fracture at D = 1 (`PART`).
+ *
+ * Tension:   τ = tau0 + (1 − a)·clamp((b/h − aspectFrom) / aspectSpan) + a·clamp(1 − A / A_neighbour)
+ * and a set-down's hinge adds `bendShare` × its angle, as strain in full tension, to the station it turns at.
+ *
+ * Ductility: ε_f = [cold(C)·blue(T) + (hot(C) − cold(C))·w²] · (1 − hardeningLoss·wh) · (1 − burn)²
+ *                   / (1 + grainLoss·(grain − 1)) · (1 − martensiteLoss·martensite)
+ * hot(C) = hotBase − hotPerPct·C, cold(C) = max(coldMin, coldBase − coldPerPct·C),
+ * w = clamp((T − (forgeFloorK(C) − rampK)) / rampK), blue(T) = blueFactor from blueFromK to blueToK, else 1.
+ */
+export const FRACTURE = {
+  /** Tension in well-supported compression. */
+  tau0: 0.05,
+  /** A section wider than this many times its thickness starts to crack at its free edges as it spreads… */
+  aspectFrom: 4,
+  /** …in full by this much wider again. */
+  aspectSpan: 12,
+  /**
+   * A set-down hinge's tensile strain on its outer fibre, per radian it turns: half the angle, a hinge about as long
+   * as the bar is thick (docs/17 §4.2, §6 M3).
+   */
+  bendShare: 0.5,
+  /** Ductility above the working floor: hotBase − hotPerPct · carbon. Mild 5.5, high-carbon 4.0. */
+  hotBase: 6,
+  hotPerPct: 2.5,
+  /** Ductility well below it: max(coldMin, coldBase − coldPerPct · carbon). Mild 0.98, high-carbon 0.32. */
+  coldBase: 1.2,
+  coldPerPct: 1.1,
+  coldMin: 0.08,
+  /**
+   * Ductility falls from hot to cold over this many kelvin below the steel's working floor (`forgeFloorK`: mild
+   * 850 K, high-carbon 1000 K), as the square of the way up (docs/16 Decisions 3).
+   */
+  rampK: 150,
+  /** Blue brittleness: cold ductility times `blueFactor` from `blueFromK` to `blueToK`. */
+  blueFromK: 480,
+  blueToK: 720,
+  blueFactor: 0.6,
+  /** Work hardening, coarse grain and martensite eat ductility. */
+  hardeningLoss: 0.6,
+  grainLoss: 0.25,
+  martensiteLoss: 0.95,
+  /** Ductility never goes below this, so a burnt-through station still divides by a number. */
+  minDuctility: 1e-3,
+} as const;
+
+/**
+ * Strike v2 phase C (docs/17 §4.3–4.4): where a blow parts the bar, and the floor that keeps the geometry valid.
+ */
+export const PART = {
+  /** A die whose contact is no longer than this on its short side cuts: the peen either way, a hardy (m). */
+  narrowDieM: 0.012,
+  /** Under such a die a station driven thinner than this along the blow is through: it parts (m). */
+  throughM: 0.0012,
+  /** Crack damage at which a station fractures. */
+  fractureAt: 1,
+  /**
+   * No section may become thinner than this in any direction (m): a numerical floor, not a limit a player meets
+   * (the bench tools stop at 0.45 mm in `cut.ts`). Replaces the 3 mm no-op floor of M1.
+   */
+  floorM: 0.0005,
 } as const;
 
 export const MESH = {

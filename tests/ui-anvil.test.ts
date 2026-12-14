@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GUIDE_MARKS } from '../src/contracts/presentation';
 import { HUD_CSS } from '../src/ui/styles';
 import {
-  BAND_H, BAND_Y, MARK_COLOURS, MARK_LEGEND, markRuns, stationAtAim, STRIP_H,
+  adviceLine, BAND_H, BAND_Y, MARK_COLOURS, MARK_LEGEND, markRuns, stationAtAim, STRIP_H,
   centroid, fitCaption, fitOutlines, footprintHalfWidth, hammerLine, isTouching, lowestY, MIN_PATCH_PX, patchSpanPx,
   PEEN_EDGE_HALF_M, peenAlong, profileRadius,
   sightAlpha, SLICE_AXIS_X, SLICE_AXIS_Y, sliceX, sliceY, splitRuns, supportCaption,
@@ -138,5 +138,15 @@ describe('the guide legend and advice line', () => {
   it('stay hidden when the HUD hides them, whatever display their own rules set', () => {
     expect(HUD_CSS).toMatch(/\.ev-legend\[hidden\][^{]*\{[^}]*display:\s*none/);
     expect(HUD_CSS).toMatch(/\.ev-advice\[hidden\][^{]*\{[^}]*display:\s*none/);
+  });
+});
+
+describe('the advice line, with a guide or without (round 4, item 2a)', () => {
+  const edges = [0, 0.5, 1];
+  it('shows the advice in Freehand too, uncoloured; never during a cut', () => {
+    expect(adviceLine({ advice: 'A hair from parting here.', edges, aim: 0.3 })).toEqual({ text: 'A hair from parting here.', mark: 'none' });
+    expect(adviceLine({ edges, aim: 0.3 })).toEqual({ text: '', mark: 'none' });
+    expect(adviceLine({ advice: 'x', guideMarks: [1, 2], edges, aim: 0.7 })).toEqual({ text: 'x', mark: GUIDE_MARKS[2] });
+    expect(adviceLine({ advice: 'x', guideMarks: [1, 2], edges, aim: 0.7, cut: { after: [], start: 0, trim: true, blocked: false, slope: 0 } }).text).toBe('');
   });
 });

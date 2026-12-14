@@ -8,7 +8,13 @@ export interface AudioApi {
   unlock(): void;
   /** Flint on steel. */
   flint(): void;
-  strike(blow: { tempK: number; energy01: number; cold: boolean }): void;
+  /**
+   * Strike v2 phase C: `crack01` is the crack at the struck station before this blow, 0..1; a cracked bar rings dead.
+   * Absent or 0: a sound bar, the sound unchanged.
+   */
+  strike(blow: { tempK: number; energy01: number; cold: boolean; crack01?: number }): void;
+  /** Strike v2 phase C: a piece fell off the bar: a snap now, and a clatter `fallS` later when it lands. */
+  offcut(offcut: { tempK: number; lengthM: number; fallS: number }): void;
   /** Call every frame; implementations smooth the values. */
   setHearth(state: { fire01: number; airflow01: number }): void;
   /** Quench boiling intensity 0..1; call every frame. */

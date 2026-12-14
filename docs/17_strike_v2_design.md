@@ -1,6 +1,6 @@
 # Strike v2 and material failure: design
 
-Status: written on 2026-12-13 against `main` at `4411a7d` and approved with the plan that schedules it, [16 · Replay fixes, strike v2 and material failure](./16_replay_fixes_and_strike_v2_plan.md), which records the decisions. Phases A (fluidity) and B (widening) are implemented; C to F are not yet. The measurements and prototypes below are from `4411a7d`, before any phase.
+Status: written on 2026-12-13 against `main` at `4411a7d` and approved with the plan that schedules it, [16 · Replay fixes, strike v2 and material failure](./16_replay_fixes_and_strike_v2_plan.md), which records the decisions. Phases A (fluidity), B (widening) and C (damage and parting) are implemented; D to F are not yet. The measurements and prototypes below are from `4411a7d`, before any phase, except where marked as built (§4.3).
 
 How to read the evidence:
 
@@ -250,7 +250,7 @@ Recommended, per station and per blow:
 
 hot(C)  = 6 − 2.5·C          cold(C) = max(0.08, 1.2 − 1.1·C)
 w       = clamp((T − (floor(C) − 150)) / 150)
-floor(C) = 850 + 330·max(0, C − 0.2) K     mild 850 K, high-carbon 1048 K (775 °C)
+floor(C) = forgeFloorK(C)                  mild 850 K, high-carbon 1000 K (727 °C, docs/16 Decisions 3)
 blue(T) = 0.6 between 480 and 720 K, else 1
 ```
 
@@ -287,6 +287,31 @@ Prototype, the user's test with the real thermal model (90 J, one blow a second,
 
 That is the behaviour the user described. The peen driven into one spot goes through in 9 to 17 blows. A flat face flattens mild steel into a sheet that does not break. High-carbon steel hammered on after it has gone black breaks.
 
+**Measured as built (phase C on the phase A and B law, high-carbon floor 1000 K).** These come from the real worker and the forge, at 90 J, one blow a second, aimed at 0.2 m. "Whole span" means the anvil carries the free span (coverage 0.2 to 1, a bar lying flat); "spot" means only the struck spot is on the anvil (coverage 0.6 to 0.75). Volume drift at the part is under 1e-8 in every row. The harness was a throwaway, like the measurements in §2.
+
+| Steel | Start | Die | Whole span | Spot only |
+| --- | --- | --- | --- | --- |
+| Mild | 1450 K | Peen across | parts at blow 12, through at 1.06 mm, 1193 K, damage 0.18 | blow 11, through |
+| Mild | 1250 K | Peen across | parts at blow 24, through at 1.19 mm, 838 K, damage 0.14 | blow 18, through at 1115 K |
+| High-carbon | 1450 K | Peen across | parts at blow 11, through at 1.19 mm, 1232 K, damage 0.26 | blow 11, through |
+| High-carbon | 1250 K | Peen across | fractures at blow 36, 1.26 mm, 670 K | blow 21, through at 1082 K |
+| Mild | 1250 K | Face | no break in 80 blows (1.81 mm, 518 K, damage 0.78); fractures at blow 97, 474 K | no break in 80 |
+| High-carbon | 1250 K | Face | fractures at blow 65, 2.42 mm, 640 K | blow 68 |
+| High-carbon | 1450 K | Face | no break in 80 (damage 0.97, 601 K); fractures at blow 85, 1.19 mm, 405 K | no break in 80 |
+
+The 1450 K rows and all the face rows behave as the prototype did. The 1250 K peen rows take longer than the 8 to 20 blows aimed for, for two reasons:
+- The phase A friction hill slows the last millimetres.
+- At 25 mm stations, the thinned station stalls near 2.4 mm by blow 9. As it lengthens, its centre walks off the peen's footprint, and the peen starts on the neighbour at 5.95 mm.
+
+The second is station resolution, which phase E's resampling addresses. So `PART.throughM` stays at the physical 1.2 mm rather than being raised to hide it (1.5 mm would bring mild at 1250 K to about blow 19). Re-measure these rows after phase E.
+
+As built, phase C departs from the text above in these places:
+- **Bend term:** a hinge counts angle/2 as its own strain in full tension on the hinge station. It is not multiplied into τ, because a cantilever hinge sits off the blow, where the blow's strain is 0.
+- **Through rule:** the station's slab must overlap the upper die's contact length. A lower die counts as narrow only over a hardy, since nothing yet labels the anvil face's end edge across the bar (phase F or M4).
+- **Ductility heat:** ductility reads the surface heat, where cracks open. Flow stress keeps its surface and core blend.
+- **Where the bar is cut:** at the held-side face of the parted station, so the failed station falls with the offcut. For a `through` part, the cut walks from the parted station toward the held end while the stations are still thinner than `PART.throughM` along the blow, and goes at the held face of that run. For a fracture, the run is the stations this blow takes to crack 1. No parted state stays on the kept end, so the next blow there does not part it again. The cut is always on a station face, where `sever` is exact. With the tang kept, a tapered end slab falls whole. A part at the held end's own station leaves nothing to keep and is refused ("nearly through").
+- **Annealing:** incubation anneals out under 0.3 whichever law filled it.
+
 ### 4.4 What replaces the 3 mm floor
 
 | Today | Proposed |
@@ -300,7 +325,7 @@ That is the behaviour the user described. The peen driven into one spot goes thr
 
 | Option | What | Verdict |
 | --- | --- | --- |
-| **K-a. Keep the held side; the rest is an offcut** | `sever(shape, atM, keep = grip.end)`, applied through the existing `remove` effect. The offcut is a prop that falls, glows and cools, and is not a workpiece | **Recommended.** It is what trim and the saw do, and what M4's hot cut needs |
+| **K-a. Keep the held side; the rest is an offcut** | `sever(shape, atM, keep = grip.end)`, applied through the existing `remove` effect. The offcut is a prop that falls, glows and cools, and is not a workpiece. It drops nearly straight down: it lies on the anvil if any of its length is over it, or else falls to the floor beside it, where it bounces | **Recommended.** It is what trim and the saw do, and what M4's hot cut needs |
 | K-b. Two workpieces | The offcut can be picked up and worked | There is one `Workpiece` in the store and in the save. Multiple pieces are M8 |
 | K-c. A notch, never a break | The crack removes section but the bar holds | Does not answer the request |
 
@@ -318,8 +343,8 @@ Details for K-a:
 | Channel | What |
 | --- | --- |
 | Mesh | The fissures already drawn from `aDamage`. Phase C weights them toward the thin edge of the section (a per-vertex factor computed in `render/billetView.ts` from the outline), so an edge crack looks like one |
-| Remarks | At damage 0.3: *"Hairline cracks along the edge. It is too cold for this steel: back to the fire."* At 0.7: *"The crack is opening."* On a driven-through break: *"The tip parts and falls: you drove the peen through."* On a fracture: *"It snaps. Worked too cold."* With Real damage off, at 1: *"That would have broken it."* |
-| Advice line | The cooling band (`game/guidance.ts` `HeatTier`) reads the steel's floor, so high-carbon steel says *"Cooling: strike now, then reheat"* from 1123 K instead of 925 K. Under a narrow die near 2.5 mm: *"A hair from parting here."* |
+| Remarks | Below the forging heat (`StrikeResult.cold`), keyed `cold` every 8 s: *"A dead clink. Too cold: it moves little and may crack — back to the coals."* The blow is never refused; it moves less. At damage 0.3: *"Hairline cracks along the edge. It is too cold for this steel: back to the fire."* At 0.7: *"The crack is opening."* On a driven-through break: *"The tip parts and falls: you drove the peen through."* On a fracture: *"It snaps. Worked too cold."* With Real damage off, at 1: *"That would have broken it."* |
+| Advice line | Below the floor: *"Too cold here: it moves little and may crack. Reheat"*. The anvil's stats label still reads "Too cold". The cooling band (`game/guidance.ts` `HeatTier`) reads the steel's floor, so high-carbon steel says *"Cooling: strike now, then reheat"* from 1075 K (its 1000 K floor plus 75 K) instead of 925 K. Under a narrow die, when the next blow at the power key in use could part the web: *"A hair from parting here."* It shows with a guide and in Freehand, where it is the only line. The threshold is the thinnest web under the die (the stations its contact length overlaps). It is compared with `PARTING_WEB_M` in `game/guidance.ts`, which holds, per key and peen yaw, the thickest web one full blow drives under 1.2 mm, hot. `tests/parting-web.test.ts` measures that through the forge, on a thin spot driven by any die (the face, either peen; on the face or with no rest given) and then struck by either peen at each key: 1.7 mm at keys 1 and 2 and 1.8 mm at key 3, either yaw (measured 1.700, 1.626 along at key 1, and 1.702 mm). It cannot go higher: one blow takes at most `STRIKE.maxStrain`, so it parts no more than 1.2 mm × e^0.35 ≈ 1.70 mm. A full 90 J blow cannot part a 3.5 mm web, so the threshold stays under the 3 mm a hammer finishes. That warning goes before the cooling words, because a hot web in the cooling band still parts. Only *"Too cold"* comes before it. Near the guide, when a trial blow at the key in use (through the forge, on a copy of the bar) would carry the station past it, the line says *"Press 2 for a lighter blow: a full 90 J one goes past the guide here"*, or *"Tap it, a short wind-up"* when every key would, before it names a die or a turn. When the tap's own trial goes past too and the line would hand over to the face, it names the face instead (round 4 review: the tap left Spatula station 30 thin, the face dresses it); elsewhere the tap stays, because falling through on every such tap left more stations thin. The anvil keeps those trials between frames (`createNextBlow`, `core/stations/nextBlow.ts`): it strikes afresh when the bar's shape, the aim station, the die, the roll, the rest, the key, the guide or the steel changes, and otherwise every `TRIAL_REFRESH_S` (0.25 s) for the metal's heat. The trials strike one bar kept for them. |
 | Sound | A cracked bar rings dead: the impact's ring decay scales with `1 − crack` (`audio/impacts.ts`). A snap and a clatter on the break |
 | Dev readout | `crack` and `burn` are already printed (`core/readouts.ts`) |
 

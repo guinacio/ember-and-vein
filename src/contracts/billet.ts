@@ -106,7 +106,25 @@ export interface BilletMaterialState {
   surfaceK: Float32Array;
   coreK: Float32Array;
   workHardening: Float32Array;
+  /**
+   * Strike v2 phase C: the state the damage law reads for the ductility left (docs/17 §4.2), per station, as the
+   * snapshot gives it. Absent: sound steel (crack 0, burn 0, grain 1, martensite 0), so a caller without them strikes
+   * as before.
+   */
+  crack?: Float32Array;
+  burn?: Float32Array;
+  /** Prior austenite grain size index (`SteelPhases.grain`): 1 as supplied, larger is coarser. */
+  grain?: Float32Array;
+  /** Martensite fraction (`SteelPhases.martensite`). */
+  martensite?: Float32Array;
 }
+
+/**
+ * Strike v2 phase C: why a blow parts the bar (docs/17 §4.3). `through`: a web driven under the parting thickness by
+ * a narrow die (the peen, an anvil edge); that is cutting and always parts. `fracture`: a station's crack damage
+ * reached 1; it parts only with Real damage on (docs/16 Decisions 1).
+ */
+export type PartCause = 'through' | 'fracture';
 
 export interface StrikeResult {
   /** Compressive (log) strain applied per station, >= 0. */
@@ -120,6 +138,18 @@ export interface StrikeResult {
   setDownM?: number;
   /** Playtest S1: blow energy the set-down used (J, part of `StrikeInput.energyJ`); the rest forged the metal. */
   bendJ?: number;
+  /**
+   * Strike v2 phase C: the crack damage this blow adds per station (ΔD >= 0, docs/17 §4.2), which the worker adds to
+   * `crack` (the `strike` command's `crackDelta`). Absent: no damage law ran, and the worker keeps its old cold-crack
+   * law.
+   */
+  damage?: Float32Array;
+  /**
+   * Strike v2 phase C: the station at which this blow parts the bar, whatever the Real damage setting (the game
+   * decides what follows, `game/breaking.ts`); absent, it holds. Always both or neither.
+   */
+  partAt?: number;
+  partCause?: PartCause;
 }
 
 export interface BilletMeshBuffers {

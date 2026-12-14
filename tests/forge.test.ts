@@ -5,7 +5,7 @@ import { SUPPORT_KINDS, type BarPose } from '../src/contracts/handling';
 import type { Grip } from '../src/contracts/workpiece';
 import { forge } from '../src/forge';
 import { reach01, surfaceAtM } from '../src/forge/strike';
-import { HAMMERS, SUPPORT } from '../src/forge/tuning';
+import { HAMMERS, STRIKE, SUPPORT } from '../src/forge/tuning';
 import { solveContact, strikeRest } from '../src/game/contact';
 import { TANG_GRIP } from '../src/game/grip';
 import { ANVIL_HOME } from '../src/game/pose';
@@ -283,7 +283,7 @@ describe('forge strike', () => {
     expect(tip.u / tip.v).toBeGreaterThan(2);
   });
 
-  it('many blows in one spot and odd roll angles stay healthy and >= ~3 mm thick', () => {
+  it('many blows in one spot and odd roll angles stay healthy, and the friction hill holds the last millimetres', () => {
     const shape = forge.createStock(STOCK);
     const state = uniformState(1450);
     for (let k = 0; k < 300; k++) {
@@ -295,8 +295,10 @@ describe('forge strike', () => {
     expectHealthy(shape);
     let thinnest = Infinity;
     for (let i = 0; i < N; i++) thinnest = Math.min(thinnest, minWidthSampled(shape, i));
-    expect(thinnest).toBeGreaterThan(0.0029);
-    expect(thinnest).toBeLessThan(0.0035); // the floor was actually reached
+    // Before strike v2 phase C the 3 mm floor stopped every blow (2.9 to 3.5 mm here). It is gone: the bar goes
+    // under 3 mm, but 600 heavy blows at 1450 K leave 1.66 mm, well clear of the 0.5 mm numerical floor.
+    expect(thinnest).toBeGreaterThan(0.0012);
+    expect(thinnest).toBeLessThan(STRIKE.minThicknessM);
   });
 });
 

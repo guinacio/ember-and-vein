@@ -130,8 +130,8 @@ test('a piece worked mid-heat survives a reload', async ({ page }) => {
   // How far the tip cools before the save depends on wall-clock time under load, so the bar only has to be
   // well clear of a fresh bar at room temperature; the restore itself is checked against what was saved.
   expect(saved.tipK, 'the piece was saved hot').toBeGreaterThan(600);
-  // M5: version 2 carries the steel's phases.
-  expect(await stored(page)).toMatchObject({ version: 2, phases: true });
+  // M5: the steel's phases are saved (since version 2); strike v2 phase C's crack scale is version 3.
+  expect(await stored(page)).toMatchObject({ version: 3, phases: true });
 
   await page.reload();
   await page.waitForFunction(() => '__ev' in window);

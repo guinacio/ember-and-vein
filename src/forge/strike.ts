@@ -27,16 +27,22 @@
  * the bar's width and, along the horn, to the horn's strip. The face on 24 mm stock lands on the old 0.5; the peen
  * across the bar draws (a 0.72), turned along it it spreads (a 0.26), and a wide bar spreads less under the face.
  * Without a die (or a yaw) a blow keeps the fixed shares of `HAMMERS`.
+ *
+ * Strike v2 phase C (docs/17 §4): each blow reports the crack damage it does per station (`fracture.ts`), and where
+ * it parts the bar, whatever the Real damage setting (the game decides what follows). The 3 mm no-op floor is gone:
+ * the friction hill slows the last millimetres, a narrow die parts a web driven under `PART.throughM`, and
+ * `PART.floorM` only keeps the geometry valid.
  */
 import type { BilletMaterialState, BilletShape, StrikeInput, StrikeRest, StrikeResult } from '../contracts/billet';
 import { forgeFloorK } from '../contracts/constants';
 import { SUPPORT_KINDS } from '../contracts/handling';
-import { setDown } from './bend';
+import { setDown, type Hinge } from './bend';
 import { dieOf, dieSpread, frictionHill } from './dies';
 import { stationFlowPa, strikeStrainRate } from './flow';
+import { bendDamage, damageOf, ductility, tension } from './fracture';
 import { projectRange } from './section';
 import { N, R, at, meanArea, minWidth, recentre, stationCentres } from './shape';
-import { HAMMERS, STRIKE, SUPPORT } from './tuning';
+import { HAMMERS, PART, STRIKE, SUPPORT } from './tuning';
 
 export { flowStressPa } from './flow';
 
@@ -46,7 +52,13 @@ const weights = new Float64Array(N);
 const mapped = new Float64Array(R * 2);
 const gaps = new Float64Array(N);
 const widths = new Float64Array(N);
+/** Per station, as the blow met it: thickness along the blow, section area, and the share of strain into length. */
+const thick = new Float64Array(N);
+const areas = new Float64Array(N);
+const shares = new Float64Array(N);
 const HORN = SUPPORT_KINDS.indexOf('horn');
+/** A lower die narrow across the bar: the hardy (M4). */
+const HARDY = SUPPORT_KINDS.indexOf('hardy');
 
 /** `rest` when it describes this bar (arrays of one entry per station), else nothing: the blow is the M1 strike. */
 const usable = (rest: StrikeRest | undefined): StrikeRest | undefined =>
@@ -110,11 +122,12 @@ function mapSection(
 }
 
 /**
- * Largest strain in [0, e] that keeps the section at least `STRIKE.minThicknessM` wide in every
- * direction (or no thinner than it already is, if it started below that).
+ * Largest strain in [0, e] that keeps the section at least `PART.floorM` wide in every direction (or no thinner than
+ * it already is, if it started below that). A numerical floor: the friction hill and the parting rule act long
+ * before it.
  */
 function limitByThickness(section: Float32Array, i: number, nu: number, nv: number, e: number, a: number): number {
-  const floor = Math.min(STRIKE.minThicknessM, minWidth(section, at(i, 0))) * (1 - 1e-6);
+  const floor = Math.min(PART.floorM, minWidth(section, at(i, 0))) * (1 - 1e-6);
   mapSection(section, i, nu, nv, e, a, mapped, 0);
   if (minWidth(mapped) >= floor) return e;
   let lo = 0;
@@ -155,6 +168,8 @@ export function applyStrike(
   const onBar = Number.isFinite(x0) && x0 >= 0 && x0 <= length;
   const tempAtHitK = surfaceAtCentres(state.surfaceK, onBar ? x0 : Math.min(Math.max(x0 || 0, 0), length));
   if (!onBar) return { strain, peakStrain: 0, cold: false, tempAtHitK };
+  // Phase C: every blow on the bar runs the damage law, so the worker never falls back on its old one.
+  const damage = new Float32Array(N);
 
   const cold = tempAtHitK < forgeFloorK(carbonPct);
   let energy = Number.isFinite(strike.energyJ) ? Math.max(strike.energyJ, 0) : 0;
@@ -164,6 +179,9 @@ export function applyStrike(
   const yaw = strike.die?.yawRad;
   const directed = typeof yaw === 'number' && Number.isFinite(yaw);
   const die = dieOf(strike.hammer, directed ? yaw : 0);
+  // Read now: `die` may be a shared scratch (dies.ts). A die this narrow cuts (docs/17 §4.3).
+  const dieAlongM = die.alongM;
+  const cuts = Math.min(die.alongM, die.acrossM) <= PART.narrowDieM;
   let a = hammer.elongation;
   let onHorn = false;
   const sigmaX = die.footprintSigmaM;
@@ -173,7 +191,8 @@ export function applyStrike(
   const nv = Math.cos(roll);
   const tu = nv;
   const tv = -nu;
-  const result: StrikeResult = { strain, peakStrain: 0, cold, tempAtHitK };
+  const result: StrikeResult = { strain, peakStrain: 0, cold, tempAtHitK, damage };
+  let hinges: Hinge[] | null = null;
 
   // The lower die. Without it every station under the hammer counts as carried, as before.
   const rest = usable(strike.rest);
@@ -195,6 +214,7 @@ export function applyStrike(
         result.setDownM = bend.setDownM;
         result.bendJ = bend.bendJ;
         energy = Math.max(0, energy - bend.bendJ);
+        hinges = bend.hinges;
       }
     }
     if (rest.support[aim] === HORN) {
@@ -209,6 +229,7 @@ export function applyStrike(
   // strain, and a section thin under a wide die takes less. The rate reads the energy left after a set-down: the
   // bend has slowed the hammer by what it took, so a blow that lands forges as a blow of what is left.
   let resistance = 0;
+  for (let i = 0; i < N; i++) areas[i] = meanArea(shape, i);
   for (let i = 0; i < N; i++) {
     // The final tapered slab can span more than a hammer footprint.
     const dx = i === N-1 && shape.endScale !== undefined
@@ -224,12 +245,16 @@ export function applyStrike(
     }
     weights[i] = w;
     const h = extentAlong(shape.section, i, nu, nv);
+    thick[i] = h;
     widths[i] = extentAlong(shape.section, i, tu, tv);
     const pressure = stationFlowPa(state, i, carbonPct, strikeStrainRate(energy, h)) *
       frictionHill(die, widths[i]!, h, onHorn);
-    resistance += pressure * meanArea(shape, i) * shape.ds[i]! * w;
+    resistance += pressure * areas[i]! * shape.ds[i]! * w;
   }
-  if (!(energy > 0) || !(resistance > 0)) return result;
+  if (!(energy > 0) || !(resistance > 0)) {
+    if (hinges) addBendDamage(damage, hinges, state, carbonPct);
+    return part(result, shape, state, nu, nv, x0, dieAlongM, cuts, rest);
+  }
   const e0 = (STRIKE.efficiency * energy) / resistance;
 
   let peak = 0;
@@ -242,7 +267,8 @@ export function applyStrike(
     const room = Math.max(0, Math.log(STRIKE.maxStationM / shape.ds[i]!));
     const share = Math.min(directed ? 1 - dieSpread(die, widths[i]!, onHorn) : a, room / e);
     const support = underside(shape.section, i, nu, nv);
-    const volume = meanArea(shape, i) * shape.ds[i]!;
+    const volume = areas[i]! * shape.ds[i]!;
+    shares[i] = share;
     e = limitByThickness(shape.section, i, nu, nv, e, share);
     mapSection(shape.section, i, nu, nv, e, share, shape.section, at(i, 0));
     if (!(e > 1e-9)) continue;
@@ -257,5 +283,88 @@ export function applyStrike(
     if (strain[i]! > peak) peak = strain[i]!;
   }
   result.peakStrain = peak;
+
+  // The crack damage of the blow, on the section it met: strain × tension / ductility (docs/17 §4.2).
+  for (let i = 0; i < N; i++) {
+    const e = strain[i]!;
+    if (!(e > 0)) continue;
+    const neighbour = Math.max(i > 0 ? areas[i - 1]! : 0, i < N - 1 ? areas[i + 1]! : 0);
+    const tau = tension(shares[i]!, widths[i]!, thick[i]!, areas[i]!, neighbour);
+    damage[i] = damageOf(e, tau, ductilityAt(state, i, carbonPct));
+  }
+  if (hinges) addBendDamage(damage, hinges, state, carbonPct);
+  return part(result, shape, state, nu, nv, x0, dieAlongM, cuts, rest);
+}
+
+/** Optional per-station state, read as sound steel where absent or short. */
+const read = (values: Float32Array | undefined, i: number, sound: number): number =>
+  values && i < values.length ? values[i]! : sound;
+
+/** The ductility left in station `i` as the blow meets it, at its surface heat (cracks open at the surface). */
+function ductilityAt(state: BilletMaterialState, i: number, carbonPct: number): number {
+  return ductility(state.surfaceK[i]!, carbonPct, state.workHardening[i]!, read(state.burn, i, 0), read(state.grain, i, 1),
+    read(state.martensite, i, 0));
+}
+
+/** A set-down's hinges bend their stations' outer fibres open (docs/17 §4.2, §6 M3). */
+function addBendDamage(damage: Float32Array, hinges: readonly Hinge[], state: BilletMaterialState, carbonPct: number): void {
+  for (const hinge of hinges) {
+    const i = hinge.station;
+    damage[i] = damage[i]! + bendDamage(hinge.angleRad, ductilityAt(state, i, carbonPct));
+  }
+}
+
+/**
+ * Where the blow parts the bar, if it does (docs/17 §4.3), written into `result`. Only a station the blow worked can
+ * part, and a part through the web outranks a fracture: it always parts, whatever Real damage says.
+ * - Through: under a die that cuts (the upper die's short side, or a hardy under the station), a station inside the
+ *   die's contact patch now thinner along the blow than `PART.throughM`. Of several, the thinnest; on a tie, the one
+ *   nearer the aim.
+ * - Fracture: a station whose crack and this blow's damage reach `PART.fractureAt`. Of several, the one with the
+ *   most; on a tie, the one nearer the aim.
+ */
+function part(
+  result: StrikeResult,
+  shape: BilletShape,
+  state: BilletMaterialState,
+  nu: number,
+  nv: number,
+  x0: number,
+  dieAlongM: number,
+  cuts: boolean,
+  rest: StrikeRest | undefined,
+): StrikeResult {
+  const { strain, damage } = result;
+  let through = -1, thinnest = Infinity;
+  let fracture = -1, most = 0;
+  // Stations are visited from the tang, so on a tie the later one wins only when it is nearer the aim.
+  for (let i = 0; i < N; i++) {
+    const worked = strain[i]! > 0;
+    const dD = damage![i]!;
+    if (!worked && !(dD > 0)) continue;
+    const off = Math.abs(centres[i]! - x0);
+    const underDie = cuts && off < (dieAlongM + shape.ds[i]!) / 2;
+    if (worked && (underDie || (rest !== undefined && rest.support[i] === HARDY))) {
+      const h = extentAlong(shape.section, i, nu, nv);
+      if (h < PART.throughM && (h < thinnest || (h === thinnest && off < Math.abs(centres[through]! - x0)))) {
+        through = i;
+        thinnest = h;
+      }
+    }
+    if (dD > 0) {
+      const d = read(state.crack, i, 0) + dD;
+      if (d >= PART.fractureAt && (d > most || (d === most && off < Math.abs(centres[fracture]! - x0)))) {
+        fracture = i;
+        most = d;
+      }
+    }
+  }
+  if (through >= 0) {
+    result.partAt = through;
+    result.partCause = 'through';
+  } else if (fracture >= 0) {
+    result.partAt = fracture;
+    result.partCause = 'fracture';
+  }
   return result;
 }

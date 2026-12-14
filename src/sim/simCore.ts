@@ -110,7 +110,7 @@ export class SimEngine implements SimCore {
         break;
       }
       case 'strike':
-        this.strike(command.strain, command.energyJ, command.geometry);
+        this.strike(command.strain, command.energyJ, command.geometry, command.crackDelta);
         break;
       case 'friction': {
         const { heatJ } = command;
@@ -239,14 +239,14 @@ export class SimEngine implements SimCore {
     };
   }
 
-  private strike(strain: Float32Array, energyJ: number, summary: BilletGeometrySummary): void {
+  private strike(strain: Float32Array, energyJ: number, summary: BilletGeometrySummary, crackDelta?: Float32Array): void {
     // Station mass is conserved, so temperatures carry over to the new geometry unchanged.
     const geometry = buildGeometry(summary);
     if (geometry) {
       this.bar.geometry = geometry;
       this.refreshCoverage();
     }
-    applyStrikeDamage(this.bar, strain, energyJ);
+    applyStrikeDamage(this.bar, strain, energyJ, crackDelta instanceof Float32Array ? crackDelta : undefined);
   }
 
   private refreshCoverage(): void {

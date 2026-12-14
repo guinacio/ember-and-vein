@@ -95,7 +95,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | T | Fill the trough. A wet wheel carries away most of the heat; dry grinding can draw a hardened blade's temper |
 | E | Take the piece away from the wheel |
 
-Settings are on the title (pause) screen: **Heating pace** (Workshop, the default, heats the coals 3.5× faster; Realistic uses true forge times) and **Real damage** (off by default; burnt steel crumbles and cracks grow in the quench).
+Settings are on the title (pause) screen: **Heating pace** (Workshop, the default, heats the coals 3.5× faster; Realistic uses true forge times) and **Real damage** (off by default; burnt steel crumbles, cracks grow in the quench, and a crack worked to its end snaps the bar).
 
 ### Editing the shape
 
@@ -131,7 +131,23 @@ A blow squeezes the side you strike, and the metal leaves by the short way out o
 2. Strike, `Q`, strike: a few blows on the flat, a quarter turn, then blows on the edge. The flat blows thin the bar and widen it; the edge blows bring the width back and thicken it a little. Alternating draws a taper without spreading it.
 3. Knock the width back on the edge when it spreads. A part that is too wide is struck on the edge; a part that is too thick is struck flat.
 4. Press `R` for the cross-peen across the bar to draw faster while the part is far from the guide. `R` again turns it along the bar to spread a part that is too narrow, though only by thinning it; `R` once more returns to the flat face to dress it.
-5. Stop at “leave it”: past the guide, nothing a blow does takes the metal back without taking something else.
+5. Go lighter near the guide. When a full blow at the power key in use (`1`, `2`, `3`: 30, 60 or 90 J) would carry the part past the guide, the line says so before it names a die or a turn: “Press 2 for a lighter blow: a full 90 J one goes past the guide here”, or, when even `1` would, “Tap it, a short wind-up”. If even a tap would, and the face would dress it, the line names the face instead. The game works this out by trying the blow on a copy of the bar.
+6. Stop at “leave it”: past the guide, nothing a blow does takes the metal back without taking something else.
+
+### Cracks and breaks
+
+Part of each blow's strain pulls a free surface apart. Spreading a thin, wide section under the face pulls at its edges, and thinning a neck between fatter parts pulls it along the bar.
+
+- **Heat.** Hot steel takes a great deal of this; steel worked below its forging heat takes little. That heat is about 850 K (577 °C) for mild steel and 1000 K (727 °C) for high-carbon. Below it a blow still lands and moves the metal, only less, and it is where cracks grow fastest. The game says so: “A dead clink. Too cold: it moves little and may crack — back to the coals.” The advice line reads “Too cold here: it moves little and may crack. Reheat”.
+- **Condition.** Blue heat, work hardening, burning, coarse grain and martensite all take more away.
+- **Healing.** A little of the damage heals in the fire. Past that, a crack shows on the bar, starting at its thin edges, and a remark says so. A cracked bar rings dead under the hammer.
+
+The bar parts in two ways:
+
+- **Driven through.** Under the cross-peen, either way round, a spot hammered thinner than 1.2 mm parts: you cut it. This happens whatever the Real damage setting. The advice line warns “A hair from parting here” when the next blow could part the web under the peen, with a guide or in Freehand. It warns from 1.7 mm at keys `1` and `2` and from 1.8 mm at `3`, the peen either way: a hot thin web takes the most a blow can do even at `1`. Near the end a blow thins a web less and less, so a full 90 J blow cannot drive even a 3.5 mm web through; that is why the warning comes so late. It reads the thinnest web the peen reaches, not only the spot under the aim.
+- **Snapped.** With **Real damage** on, a crack that reaches its end breaks the bar. With it off, the remark says “That would have broken it” and the bar holds.
+
+Either way the tongs keep their side, and the rest drops nearly straight down: it lies on the anvil if any of it parted over it, or else falls to the floor beside it, where it bounces once or twice. It cools where it lands, glowing. A break so near the tongs that nothing would be left to hold is refused.
 
 **Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically, as bare metal, in the tub or the oil pot: with the quench's word on how hard it came out, or below about 220 °C if the quench does not harden it. The result line under a finished piece in hand or in a quench keeps its hardness, once it has settled (not while it is still hot from the fire or still hardening); `H` at the anvil adds the grip. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece for fresh stock and resets its settings; the guide you chose stays. There is no undo: the save holds only the current piece, so a discarded piece is gone.
 

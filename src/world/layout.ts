@@ -36,9 +36,31 @@ export const BELLOWS = {
 } as const;
 
 /** Stump centre; the anvil body is centred on it. */
-export const ANVIL = { x: -0.5, z: -0.5, stumpRadius: 0.25, stumpTopY: WORLD.anvilFaceHeightM - 0.3 } as const;
+/** The stump under the anvil: an oak round, `stumpFootRadius` at the floor tapering to `stumpTopRadius` at its top. */
+export const ANVIL = {
+  x: -0.5, z: -0.5, stumpTopRadius: 0.235, stumpFootRadius: 0.26, stumpTopY: WORLD.anvilFaceHeightM - 0.3,
+} as const;
 /** Anvil-local (relative to stump centre) extents along X: horn tip, step, face, heel. */
 export const ANVIL_X = { hornTip: -0.56, step0: -0.28, face0: -0.18, face1: 0.22 } as const;
+
+/**
+ * The anvil's body, from wide feet on the stump through a waist up under the face: rounded rectangles `w` along x by
+ * `d` along z, corner radius `r`, at `y` above the stump's top, centred at anvil-local x `centreX` (mid-face) and z 0.
+ * Between levels the section runs straight from one to the next. The mesh is lofted from it (`buildAnvil`), and an
+ * offcut lands on it (`offcutBody.ts`).
+ */
+export const ANVIL_BODY = {
+  centreX: (ANVIL_X.face0 + ANVIL_X.face1) / 2,
+  levels: [
+    { y: 0, w: 0.42, d: 0.27, r: 0.035 },
+    { y: 0.03, w: 0.4, d: 0.25, r: 0.03 },
+    { y: 0.075, w: 0.27, d: 0.17, r: 0.03 },
+    { y: 0.125, w: 0.19, d: 0.11, r: 0.025 },
+    { y: 0.175, w: 0.23, d: 0.1, r: 0.02 },
+    { y: 0.215, w: 0.38, d: 0.104, r: 0.014 },
+    { y: 0.24, w: 0.395, d: 0.106, r: 0.012 },
+  ],
+} as const;
 
 /** Working surfaces in the anvil-local frame of contracts/anvil.ts. The anvil mesh is built from this. */
 export const ANVIL_GEOMETRY: AnvilGeometry = (() => {

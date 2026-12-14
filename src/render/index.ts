@@ -1,5 +1,6 @@
 export { createRenderPipeline, MAX_PIXEL_RATIO, BLOOM_THRESHOLD } from './pipeline';
 export { createBilletView, createBilletMaterial } from './billetView';
+export { drawnDamage } from './damageLook';
 export {
   blackbodyRGB,
   blackbodyGlsl,

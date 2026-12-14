@@ -1,4 +1,11 @@
-/** Scale, burning, work hardening and cold-work cracks. */
+/**
+ * Scale, burning, work hardening and cracks.
+ *
+ * Strike v2 phase C (docs/17 §4.2, §8): the forge computes each blow's crack damage, because it has the geometry, and
+ * sends it with the strike (`crackDelta`); the worker keeps the total. Damage under `WORK.crackSeen` is incubation and
+ * anneals out above the recrystallisation heat with work hardening's time constant; from there up it is a crack and
+ * never falls. A strike without `crackDelta` keeps the old cold-crack law.
+ */
 import { burnPointK, TEMP_K } from '../contracts/constants';
 import type { Medium } from '../contracts/sim';
 import type { BarState } from './bar';
@@ -26,8 +33,12 @@ export function stepDamage(bar: BarState, medium: Medium, coverage: Float64Array
     if (ts > burnK) bar.burn[i] = clamp01(bar.burn[i]! + BURN.perKelvinPerS * (ts - burnK) * dt);
 
     const mean = 0.5 * (ts + bar.coreK[i]!);
-    if (mean > WORK.recrystallizeK && bar.workHardening[i]! > 0) {
-      bar.workHardening[i] = bar.workHardening[i]! * Math.exp(-dt / WORK.recoveryTauS);
+    if (mean > WORK.recrystallizeK) {
+      const relax = Math.exp(-dt / WORK.recoveryTauS);
+      if (bar.workHardening[i]! > 0) bar.workHardening[i] = bar.workHardening[i]! * relax;
+      // Incubation anneals out with the hardening; a crack that shows stays.
+      const crack = bar.crack[i]!;
+      if (crack > 0 && crack < WORK.crackSeen) bar.crack[i] = crack * relax;
     }
   }
 }
@@ -38,8 +49,19 @@ export function anyBurning(bar: BarState): boolean {
   return false;
 }
 
-/** Applies a blow's consequences, after the geometry has been updated. */
-export function applyStrikeDamage(bar: BarState, strain: Float32Array, energyJ: number): void {
+/**
+ * Applies a blow's consequences, after the geometry has been updated. `crackDelta` (the forge's damage per station)
+ * is added to `crack`, clamped to 1, in place of the old cold-crack law; one of the wrong length is ignored, and so
+ * are non-finite or negative entries.
+ */
+export function applyStrikeDamage(bar: BarState, strain: Float32Array, energyJ: number, crackDelta?: Float32Array): void {
+  const forged = crackDelta !== undefined;
+  if (forged && crackDelta.length === bar.n) {
+    for (let i = 0; i < bar.n; i++) {
+      const d = crackDelta[i]!;
+      if (d > 0 && Number.isFinite(d)) bar.crack[i] = clamp01(bar.crack[i]! + d);
+    }
+  }
   const n = Math.min(bar.n, strain.length);
   let total = 0;
   for (let i = 0; i < n; i++) {
@@ -60,9 +82,11 @@ export function applyStrikeDamage(bar: BarState, strain: Float32Array, energyJ: 
       const coldness = clamp01((TEMP_K.plasticFloor - tK) / (TEMP_K.plasticFloor - WORK.coldK));
       const wh = clamp01(bar.workHardening[i]! + e * WORK.hardeningPerStrain * (1 + WORK.coldBoost * coldness));
       bar.workHardening[i] = wh;
-      const hardened = Math.max(0, wh - WORK.crackHardeningThreshold) / (1 - WORK.crackHardeningThreshold);
-      const veryCold = tK < TEMP_K.faintRed ? 1 : 0;
-      bar.crack[i] = clamp01(bar.crack[i]! + e * WORK.crackPerStrain * (hardened + veryCold));
+      if (!forged) {
+        const hardened = Math.max(0, wh - WORK.crackHardeningThreshold) / (1 - WORK.crackHardeningThreshold);
+        const veryCold = tK < TEMP_K.faintRed ? 1 : 0;
+        bar.crack[i] = clamp01(bar.crack[i]! + e * WORK.crackPerStrain * (hardened + veryCold));
+      }
     } else {
       const hotness = clamp01((tK - TEMP_K.plasticFloor) / WORK.reliefRampK);
       bar.workHardening[i] = bar.workHardening[i]! * Math.exp(-WORK.reliefPerStrain * e * hotness);

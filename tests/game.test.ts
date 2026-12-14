@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BELLOWS, restingBellows, stepBellows, type BellowsState } from '../src/game/bellows';
-import { HAMMERING, moveAim, newHammer, release, startWindUp, stepHammer, tickHammer } from '../src/game/hammering';
+import { HAMMERING, moveAim, newHammer, rebaseAim, release, startWindUp, stepHammer, tickHammer } from '../src/game/hammering';
 import { isBlocked, stepPlayer } from '../src/game/movement';
 import { newSession, placementFor, promptFor, use, type SessionState } from '../src/game/session';
 import { IMMERSION_FROM, STRIKE_ENERGY_J } from '../src/contracts/constants';
@@ -109,6 +109,19 @@ describe('hammering', () => {
     expect(moveAim(hammer, 5, 0.3).aimM).toBeCloseTo(0.3);
     expect(moveAim(hammer, -5, 0.3).aimM).toBeCloseTo(HAMMERING.jawClearM);
     expect(moveAim(hammer, -5, 0.3, { end: 'tang', fromEndM: .05 }).aimM).toBeCloseTo(.05 + HAMMERING.jawClearM);
+  });
+
+  it('rebases the aim when the tang end falls off a bar held by the tip (review of strike v2 C, item 2)', () => {
+    const tip = { end: 'tip', fromEndM: 0 } as const;
+    // The aim was on the metal that fell: it goes to the new free end.
+    expect(rebaseAim({ ...newHammer(0.3214), aimM: 0.12 }, 0.1238, 0.1976, tip).aimM).toBeCloseTo(0, 12);
+    // Past the part: it moves by what fell, so it stays the same distance from the tongs.
+    const before = 0.3214, removed = 0.1238, after = before - removed;
+    const moved = rebaseAim({ ...newHammer(before), aimM: 0.2 }, removed, after, tip);
+    expect(moved.aimM).toBeCloseTo(0.2 - removed, 12);
+    expect(after - moved.aimM).toBeCloseTo(before - 0.2, 12);
+    // Still clear of the jaws.
+    expect(rebaseAim({ ...newHammer(before), aimM: 0.31 }, removed, after, tip).aimM).toBeCloseTo(after - HAMMERING.jawClearM, 12);
   });
 });
 

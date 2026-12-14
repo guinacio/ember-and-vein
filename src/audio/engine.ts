@@ -4,8 +4,8 @@ import { createBenchSound } from './bench';
 import { createFlareSound } from './flare';
 import { createShotPool, createStage, type AudioContextLike } from './graph';
 import { createHearthSound } from './hearth';
-import { playFlint, playMagnet, playStrike } from './impacts';
-import { MAGNET_MIN_GAP_S, magnetVoice, strikeVoice } from './params';
+import { playClatter, playFlint, playMagnet, playSnap, playStrike } from './impacts';
+import { MAGNET_MIN_GAP_S, magnetVoice, snapVoice, strikeVoice } from './params';
 import { createQuenchSound } from './quench';
 import { startWind } from './wind';
 
@@ -65,8 +65,13 @@ export function createAudioWith({ createContext, page, random = Math.random }: A
     flint() {
       if (rig) playFlint(rig.stage, rig.impacts);
     },
-    strike({ tempK, energy01, cold }) {
-      if (rig) playStrike(rig.stage, rig.impacts, strikeVoice(tempK, energy01, cold));
+    strike({ tempK, energy01, cold, crack01 }) {
+      if (rig) playStrike(rig.stage, rig.impacts, strikeVoice(tempK, energy01, cold, crack01));
+    },
+    offcut({ tempK, lengthM, fallS }) {
+      if (!rig) return;
+      playSnap(rig.stage, rig.impacts, snapVoice(tempK, lengthM));
+      playClatter(rig.stage, rig.impacts, lengthM, fallS);
     },
     setHearth({ fire01, airflow01 }) {
       rig?.setHearth(fire01, airflow01);

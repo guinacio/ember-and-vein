@@ -151,7 +151,7 @@ describe('sever', () => {
   });
 
   it('refuses a cut off the bar', () => {
-    expect(sever(forge.createStock(STOCK), 0.31, 'tang')).toEqual({ blocked: 'Move the saw onto the bar' });
+    expect(sever(forge.createStock(STOCK), 0.31, 'tang')).toEqual({ blocked: 'Move the saw onto the bar', refusal: 'offBar' });
   });
 
   it('measures the depth a saw must go through', () => {
@@ -186,8 +186,8 @@ describe('a tapered tip', () => {
   it('refuses a saw cut inside the taper, so the kept volume stays exact', () => {
     const shape = tapered();
     const length = forge.lengthM(shape);
-    expect(sever(shape, length - shape.ds[BILLET.stations - 1]! / 2, 'tang')).toEqual({ blocked: 'Saw clear of the taper' });
-    expect(sever(shape, length - shape.ds[BILLET.stations - 1]! / 2, 'tip')).toEqual({ blocked: 'Saw clear of the taper' });
+    expect(sever(shape, length - shape.ds[BILLET.stations - 1]! / 2, 'tang')).toEqual({ blocked: 'Saw clear of the taper', refusal: 'taper' });
+    expect(sever(shape, length - shape.ds[BILLET.stations - 1]! / 2, 'tip')).toEqual({ blocked: 'Saw clear of the taper', refusal: 'taper' });
     expect('shape' in sever(shape, 0.2, 'tang')).toBe(true);
   });
 });
