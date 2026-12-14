@@ -55,9 +55,10 @@ export interface SectionSupport {
   clearanceM: number;
   /**
    * The hammer face over the aim: the centre of its striking line (x, y on the top of the bar), its half width
-   * across the bar, and its angle (rad; positive lowers the right-hand side).
+   * across the bar, and its angle (rad; positive lowers the right-hand side). Strike v2 phase B: `yawRad` is the
+   * head's turn, as `StrikeDie.yawRad`; absent is 0 (a peen across the bar). The HUD draws the turned peen's footprint.
    */
-  hammer: { x: number; y: number; halfWidth: number; tiltRad: number; kind: HammerKind };
+  hammer: { x: number; y: number; halfWidth: number; tiltRad: number; kind: HammerKind; yawRad?: number };
 }
 
 /**

@@ -62,6 +62,26 @@ export interface StrikeInput {
    * footprint is bounded by the support, and the horn spreads the bar.
    */
   rest?: StrikeRest;
+  /**
+   * Strike v2 (docs/17 §5.1): how the upper die meets the bar. Absent, or any field absent, is today's blow for
+   * `hammer`. Phase B reads `yawRad`; phase D reads the rest.
+   */
+  die?: StrikeDie;
+}
+
+/** Strike v2: the upper die's orientation over the bar. Every field is optional; see `StrikeInput.die`. */
+export interface StrikeDie {
+  /**
+   * The head's turn about the vertical (rad). 0: the peen's edge lies across the bar, a short contact along it, so
+   * it draws. π/2: the edge lies along the bar, so it widens. The face is round and ignores it.
+   */
+  yawRad?: number;
+  /** Phase D: the face tilted across the bar (rad; positive lowers the right-hand side), as `SectionSupport.hammer`. */
+  tiltRad?: number;
+  /** Phase D: where across the bar the die lands, from the bar's centre line (m; positive toward the smith). */
+  acrossM?: number;
+  /** Phase D: the face pitched along the bar (rad; positive lowers the side toward the free end), for a taper. */
+  pitchRad?: number;
 }
 
 /**
@@ -92,7 +112,7 @@ export interface StrikeResult {
   /** Compressive (log) strain applied per station, >= 0. */
   strain: Float32Array;
   peakStrain: number;
-  /** The blow landed on steel below TEMP_K.plasticFloor. */
+  /** The blow landed on steel below its working floor, `forgeFloorK(carbonPct)` (strike v2 phase A). */
   cold: boolean;
   /** Surface temperature at the hit point. */
   tempAtHitK: number;

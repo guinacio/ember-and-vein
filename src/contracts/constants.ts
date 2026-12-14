@@ -51,3 +51,17 @@ export const STRIKE_ENERGY_J = { light: 15, heavy: 90 } as const;
 export function burnPointK(carbonPct: number): number {
   return 1640 - 100 * carbonPct;
 }
+
+/**
+ * Strike v2 phase A (docs/16, docs/17): the steel's working floor (K). Below it a blow is a cold blow, the anvil
+ * reads "Too cold" and the advice says to reheat. Carbon raises it: mild (0.2 %) 850 K, `TEMP_K.plasticFloor`;
+ * high-carbon (0.8 %) 1000 K, Ac1, as decided in docs/16. Phase C's ductility ramps down over the 150 K below it.
+ */
+export function forgeFloorK(carbonPct: number): number {
+  return TEMP_K.plasticFloor + 250 * Math.max(0, carbonPct - 0.2);
+}
+
+/** Strike v2 phase A: from the floor up to here the anvil reads "Cooling, strike now": 75 K for every steel. */
+export function coolingBandK(carbonPct: number): number {
+  return forgeFloorK(carbonPct) + 75;
+}
