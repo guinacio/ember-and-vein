@@ -49,6 +49,11 @@ describe('createInput keydown', () => {
     expect(keydown('Space').preventDefault).not.toHaveBeenCalled();
     expect(keydown('Backspace').preventDefault).not.toHaveBeenCalled();
     expect(keydown('F3').preventDefault).toHaveBeenCalled();
+    // The keys still reach the game's keyboard: only the browser default is left alone.
+    for (const code of ['Space', 'Backspace', 'F3']) {
+      expect(input.pressed(code)).toBe(true);
+      expect(input.held(code)).toBe(true);
+    }
   });
 
   it('cancels Space and Backspace once the pointer is locked, and when tooling forces the game active', () => {
@@ -57,6 +62,8 @@ describe('createInput keydown', () => {
     expect(input.active()).toBe(true);
     expect(keydown('Space').preventDefault).toHaveBeenCalled();
     expect(keydown('Backspace').preventDefault).toHaveBeenCalled();
+    expect(input.pressed('Space')).toBe(true);
+    expect(input.pressed('Backspace')).toBe(true);
 
     const forced = rig();
     forced.input.forceActive(true);
