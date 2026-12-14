@@ -51,13 +51,20 @@ export function remapFinish(finish: Uint8Array, source: Uint8Array, slots?: Uint
  */
 export type BlowState = BilletMaterialState & { phases?: Partial<Pick<SteelPhases, 'grain' | 'martensite'>> };
 
-/** The material a blow meets, from the worker's state: the same for a blow and for a trial of one (`nextBlow`). */
-export function blowMaterial(state: BlowState): BilletMaterialState {
-  return {
-    surfaceK: state.surfaceK, coreK: state.coreK, workHardening: state.workHardening,
-    crack: state.crack, burn: state.burn,
-    grain: state.phases?.grain ?? state.grain, martensite: state.phases?.martensite ?? state.martensite,
-  };
+/**
+ * The material a blow meets, from the worker's state: the same for a blow and for a trial of one (`nextBlow`). It
+ * holds the state's arrays, not copies. `into`, when given, is filled and returned instead of a new object.
+ */
+export function blowMaterial(state: BlowState, into?: BilletMaterialState): BilletMaterialState {
+  const out = into ?? ({} as BilletMaterialState);
+  out.surfaceK = state.surfaceK;
+  out.coreK = state.coreK;
+  out.workHardening = state.workHardening;
+  out.crack = state.crack;
+  out.burn = state.burn;
+  out.grain = state.phases?.grain ?? state.grain;
+  out.martensite = state.phases?.martensite ?? state.martensite;
+  return out;
 }
 
 export interface WorkpieceStore {
