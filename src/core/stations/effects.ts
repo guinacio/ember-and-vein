@@ -50,15 +50,23 @@ export function createEffects(
    * on its own timer, so this may name one already gone: clearing it again is harmless (`Hud.remark('')`).
    */
   let shownKey: string | undefined;
-  /** The batch being applied carries a remark about what the bar rests on (a hung blow's advice). */
+  /**
+   * The batch being applied brings advice about what the bar rests on that will be on screen after it (a hung
+   * blow's): its remark will be shown, or its key is the one already up. Advice held back by its cooldown does not
+   * count, or a stale remark would outlive the blow that landed (review C3).
+   */
   let freshSupportAdvice = false;
+
+  /** The key said these same words less than its interval ago. A different reason under the key is news (A2). */
+  const heldBack = (key: string, text: string): boolean => {
+    const last = cooldowns.get(key);
+    return !!last && last.untilS > ports.timeS() && last.text === text;
+  };
 
   /** Shows `text`, unless its key said the same words less than `everyS` ago. */
   const remark = (text: string, key?: string, everyS = 20) => {
     if (key !== undefined) {
-      const last = cooldowns.get(key);
-      // A different reason under the same key is news: it is not held back (docs/16 A2).
-      if (last && last.untilS > ports.timeS() && last.text === text) return;
+      if (heldBack(key, text)) return;
       cooldowns.set(key, { untilS: ports.timeS() + everyS, text });
     }
     ports.remark(text);
@@ -153,7 +161,8 @@ export function createEffects(
     lit: () => lit,
     apply(effects, frame) {
       let next: StationId | null = null;
-      freshSupportAdvice = effects.some((e) => e.type === 'remark' && e.key !== undefined && SUPPORT_REMARK_KEYS.has(e.key));
+      freshSupportAdvice = effects.some((e) => e.type === 'remark' && e.key !== undefined && SUPPORT_REMARK_KEYS.has(e.key)
+        && (e.key === shownKey || !heldBack(e.key, e.text)));
       for (const effect of effects) next = applyOne(effect) ?? next;
       if (next === null || next === active.id) return;
       const from = active;

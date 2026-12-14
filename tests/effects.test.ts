@@ -234,6 +234,18 @@ describe('stale remarks about what the bar rests on (docs/16 A2)', () => {
     t.apply([{ type: 'move', to: 'held' }]);
     expect(remarks(t.log)).toEqual([`remark:${LIFTED}`, 'remark:', 'remark:Scaled over.', 'remark:', 'remark:The magnet hangs slack.']);
   });
+
+  it('a hung blow whose own advice is held back by its cooldown still takes a dead blow\'s remark down (review C3)', () => {
+    const t = setup(hot());
+    const propped: StationEffect = { type: 'remark', key: SUPPORT_REMARK.propped, everyS: 12, text: 'The end holds the bar up, so this part is forged in the air — dress it.' };
+    t.apply([landed, propped]);
+    t.advance(1);
+    t.apply([dead, unsupported(AIR)]);
+    t.advance(1);
+    // Hung again within 12 s: the same advice waits out its cooldown, so it cannot replace "Nothing under the bar".
+    t.apply([landed, propped]);
+    expect(remarks(t.log).at(-1)).toBe('remark:');
+  });
 });
 
 describe('set-down remarks (playtest S1)', () => {
