@@ -586,10 +586,20 @@ describe('a hair from parting (strike v2 phase C, docs/17 §4.6)', () => {
       .not.toBe(PARTING_ADVICE);
   });
 
-  it('the face never says it, a thicker web is advised as before, and the heat still comes first', () => {
+  it('the face never says it, and a thicker web is advised as before', () => {
     expect(adviceFor(facts({ hammer: 'face', numbers: thin }))).not.toBe(PARTING_ADVICE);
     expect(adviceFor(facts({ hammer: 'peenAcross', numbers: { ...thin, thicknessErrM: 0.0006 } }))).not.toBe(PARTING_ADVICE);
-    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: thin, heat: 'cooling' }))).toBe(HEAT_ADVICE.cooling);
     expect(PARTING_NEAR_M).toBe(0.0025);
+  });
+
+  it('too cold comes first, then the parting warning, then the cooling words (review of strike v2 C, item 3)', () => {
+    // In the cooling band a hot web still parts: the warning is not hidden behind "strike now".
+    for (const hammer of ['peenAcross', 'peenAlong'] as const) {
+      expect(adviceFor(facts({ hammer, numbers: thin, heat: 'cooling' }))).toBe(PARTING_ADVICE);
+      // Too cold, a blow moves nothing and parts nothing by driving through: reheat.
+      expect(adviceFor(facts({ hammer, numbers: thin, heat: 'cold' }))).toBe(HEAT_ADVICE.cold);
+    }
+    // Under the face a thin web is not a hair from parting: cooling says cooling.
+    expect(adviceFor(facts({ hammer: 'face', numbers: thin, heat: 'cooling' }))).toBe(HEAT_ADVICE.cooling);
   });
 });

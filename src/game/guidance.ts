@@ -169,16 +169,19 @@ function lieWhenStruck(axis: StruckAxis, struck: StruckAxis, lie: Lie | null | u
 
 /**
  * The line for the station at the aim, or null when there is nothing to say (the handle, which lies outside the
- * guide: `facts` is null). The heat comes first: in the cooling band or below it the line says that and nothing else.
+ * guide: `facts` is null). Too cold comes first: a blow there moves nothing, so nothing else is worth saying. Then
+ * the parting warning under a narrow die, since the cooling band is where a smith strikes fast and a hot web parts
+ * (review of strike v2 C, item 3). Then the cooling words, and otherwise the guide's advice.
  */
 export function adviceFor(facts: AdviceFacts | null): string | null {
   if (!facts) return null;
-  if (facts.heat !== 'ok') return HEAT_ADVICE[facts.heat];
+  if (facts.heat === 'cold') return HEAT_ADVICE.cold;
   const { numbers: n, struck, hammer } = facts;
   const flat = struck === 'thickness';
   // The section along the blow: the guide's thickness flat, its width on edge. Under the peen, near the parting web.
   const along = flat ? n.targetThicknessM + n.thicknessErrM : n.targetWidthM + n.widthErrM;
   if (hammer !== 'face' && along <= PARTING_NEAR_M) return PARTING_ADVICE;
+  if (facts.heat === 'cooling') return HEAT_ADVICE.cooling;
   const mark = markOf(n);
   // The face up when the guide's thickness, or its width, is struck: the words follow the title (round 3).
   const T = lieWhenStruck('thickness', struck, facts.lie), W = lieWhenStruck('width', struck, facts.lie);
