@@ -2,8 +2,9 @@
  * Strike v2 phase C (docs/17 §4.6): how the bar's damage looks. Pure, so node can test it.
  *
  * Two things shape the fissures the billet shader draws from `aDamage`:
- * - `damageVisibility`: a crack below `DAMAGE_SEEN` is invisible (it is incubation that anneals out); from there
- *   the fissures fade in. Applied to the crack only (`drawnDamage`), before the view's `setHeat`: burn is not gated.
+ * - `damageVisibility`: a crack below `DAMAGE_SEEN` is invisible (it is incubation that anneals out). From there it
+ *   shows at once, at `DAMAGE_FLOOR`, since the game says "a crack shows" at that same crack, and grows to full by
+ *   `DAMAGE_FULL`. Applied to the crack only (`drawnDamage`), before the view's `setHeat`: burn is not gated.
  * - the edge factor: a crack starts at the thin edge of the section, so each vertex gets a weight, near 1 at the
  *   narrow edges and lower across the broad faces. The shader multiplies the fissure by it (`aEdge`).
  */
@@ -15,6 +16,12 @@
 export const DAMAGE_SEEN = 0.3;
 /** Fissures reach full strength by here. */
 export const DAMAGE_FULL = 0.65;
+/**
+ * How strongly a crack shows the moment it is seen (at `DAMAGE_SEEN`). Without it the ease-in drew a crack the game
+ * had just announced at about nothing, and it stayed invisible through the next heats, since a crack that size never
+ * anneals and grows only under blows (review of strike v2 C, item 4).
+ */
+export const DAMAGE_FLOOR = 0.3;
 
 /** The edge factor across the middle of a broad face of a flat bar. */
 export const BROAD_FACE_FACTOR = 0.3;
@@ -24,9 +31,11 @@ const smooth = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** Damage as drawn, 0..1: 0 below `DAMAGE_SEEN`, then easing in to 1 at `DAMAGE_FULL` and above. */
+/**
+ * Damage as drawn, 0..1: 0 below `DAMAGE_SEEN`; from it, `DAMAGE_FLOOR`, easing up to 1 at `DAMAGE_FULL` and above.
+ */
 export function damageVisibility(damage01: number): number {
-  return damage01 > DAMAGE_SEEN ? smooth(DAMAGE_SEEN, DAMAGE_FULL, damage01) : 0;
+  return damage01 >= DAMAGE_SEEN ? DAMAGE_FLOOR + (1 - DAMAGE_FLOOR) * smooth(DAMAGE_SEEN, DAMAGE_FULL, damage01) : 0;
 }
 
 /**

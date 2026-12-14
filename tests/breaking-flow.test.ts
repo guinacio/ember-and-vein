@@ -15,10 +15,11 @@ import { createWorkpieceStore, newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { extentAlong } from '../src/forge/bench';
 import { PART } from '../src/forge/tuning';
-import { NEARLY_THROUGH_REMARK, OPENING_REMARK, partRemark, WOULD_BREAK_REMARK } from '../src/game/breaking';
+import { crackSeenRemark, NEARLY_THROUGH_REMARK, OPENING_REMARK, partRemark, WOULD_BREAK_REMARK } from '../src/game/breaking';
 import { maxBiteM } from '../src/game/grip';
 import { parseSave, toSave } from '../src/game/save';
 import { SUPPORT_REMARK } from '../src/game/stations/anvil';
+import { drawnDamage } from '../src/render/damageLook';
 import { SimEngine } from '../src/sim/simCore';
 import { WORK } from '../src/sim/tuning';
 
@@ -396,6 +397,29 @@ describe('Real damage: the split gate (docs/16 Decisions 1)', () => {
     r.strike(peen(0.15));
     expect(r.offcuts).toHaveLength(1);
     expect(r.remarks.at(-1)).toBe(partRemark('through', 'tip', false));
+  });
+
+  it('a crack the game says is seen is drawn plainly, and still is after a long hot hold (review of strike v2 C, item 4)', () => {
+    const r = rig(pieceOf(forge.createStock({ lengthM: STOCK.lengthM, widthM: STOCK.widthM, thicknessM: 0.006 }), undefined, 'highCarbon'));
+    // Just short of showing; cold blows carry it over.
+    r.engine.bar.crack.fill(0.28);
+    let blows = 0;
+    while (!r.remarks.includes(crackSeenRemark(true)) && blows < 40) {
+      heat(r, 700);
+      r.strike(face(0.2));
+      blows++;
+    }
+    expect(r.remarks).toContain(crackSeenRemark(true));
+    const drawn = () => {
+      const { crack, burn } = r.engine.snapshot();
+      return Math.max(...drawnDamage(crack, burn, new Float32Array(N)));
+    };
+    expect(drawn()).toBeGreaterThanOrEqual(0.25);
+    // A seen crack never anneals: held at 1300 K for 40 s it shows the same.
+    heat(r, 1300);
+    r.wait(40);
+    expect(Math.max(...r.engine.snapshot().crack)).toBeGreaterThanOrEqual(WORK.crackSeen);
+    expect(drawn()).toBeGreaterThanOrEqual(0.25);
   });
 
   it('a crack crossing 0.7 is said, keyed', () => {

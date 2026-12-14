@@ -5,7 +5,7 @@ import { BILLET } from '../src/contracts/constants';
 import { forge } from '../src/forge';
 import { CRACK_SEEN } from '../src/game/breaking';
 import {
-  BROAD_FACE_FACTOR, createEdgeScratch, DAMAGE_FULL, DAMAGE_SEEN, damageVisibility, drawnDamage, edgeFactor,
+  BROAD_FACE_FACTOR, createEdgeScratch, DAMAGE_FLOOR, DAMAGE_FULL, DAMAGE_SEEN, damageVisibility, drawnDamage, edgeFactor,
   fillEdgeFactors,
 } from '../src/render/damageLook';
 import { createBilletView } from '../src/render/billetView';
@@ -22,13 +22,15 @@ function flatBar() {
 
 describe('damageVisibility', () => {
   it('is zero below DAMAGE_SEEN, so incubation never shows', () => {
-    for (const d of [0, 0.05, 0.15, 0.29, DAMAGE_SEEN]) expect(damageVisibility(d)).toBe(0);
+    for (const d of [0, 0.05, 0.15, 0.29, 0.2999]) expect(damageVisibility(d)).toBe(0);
   });
 
-  it('eases in above it and is full by DAMAGE_FULL', () => {
-    expect(damageVisibility(0.31)).toBeGreaterThan(0);
-    expect(damageVisibility(0.31)).toBeLessThan(0.05);
-    const ramp = [0.35, 0.45, 0.55, DAMAGE_FULL].map(damageVisibility);
+  it('shows plainly from DAMAGE_SEEN, where the game says so, and grows to full by DAMAGE_FULL (review of strike v2 C, item 4)', () => {
+    expect(damageVisibility(DAMAGE_SEEN)).toBeGreaterThanOrEqual(0.25);
+    expect(damageVisibility(DAMAGE_SEEN)).toBeCloseTo(DAMAGE_FLOOR, 12);
+    // As the worker stores it, a Float32 crack of 0.3 is seen too.
+    expect(damageVisibility(Math.fround(DAMAGE_SEEN))).toBeGreaterThanOrEqual(0.25);
+    const ramp = [DAMAGE_SEEN, 0.31, 0.35, 0.45, 0.55, DAMAGE_FULL].map(damageVisibility);
     for (let i = 1; i < ramp.length; i++) expect(ramp[i]!).toBeGreaterThan(ramp[i - 1]!);
     expect(damageVisibility(DAMAGE_FULL)).toBe(1);
     expect(damageVisibility(1)).toBe(1);
