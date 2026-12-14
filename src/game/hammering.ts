@@ -71,6 +71,15 @@ export function moveAim(state: HammerState, deltaM: number, barLengthM: number, 
   return { ...state, aimM: Math.min(max, Math.max(min, state.aimM + deltaM)) };
 }
 
+/**
+ * The aim after `removedFromTangM` of the bar was taken off its tang end (a break that drops the tang end while the
+ * tip is held): the aim is measured from the tang, so it moves by what was removed and stays on the same metal, the
+ * same distance from the held end. An aim on the metal that fell goes to the new free end; `moveAim`'s clamp holds
+ * it on the bar `lengthM` long (review of strike v2 C, item 2).
+ */
+export const rebaseAim = (state: HammerState, removedFromTangM: number, lengthM: number, grip: Readonly<Grip>): HammerState =>
+  moveAim(state, -removedFromTangM, lengthM, grip);
+
 /** Moves the aim across the bar, keeping it on the bar's width (`halfWidthM` either side of the centre line). */
 export const moveAcross = (state: HammerState, deltaM: number, halfWidthM: number): HammerState =>
   ({ ...state, acrossM: Math.max(-halfWidthM, Math.min(halfWidthM, state.acrossM + deltaM)) });

@@ -32,6 +32,8 @@ interface Rig {
   remarks: string[];
   offcuts: OffcutEffect[];
   log: string[];
+  /** Every station's `tangTrimmed` calls, `station:removedM`. */
+  trims: string[];
   /** The worker's surface heat just before it took the last `cut`. */
   beforeCut: Float64Array | null;
   apply(effects: StationEffect[]): void;
@@ -51,9 +53,10 @@ function rig(piece: Workpiece = newPiece()): Rig {
   const remarks: string[] = [];
   const offcuts: OffcutEffect[] = [];
   const log: string[] = [];
+  const trims: string[] = [];
   let time = 0;
   const r: Rig = {
-    engine, store, sent, remarks, offcuts, log, beforeCut: null, realDamage: false,
+    engine, store, sent, remarks, offcuts, log, trims, beforeCut: null, realDamage: false,
     apply: (effects) => fx.apply(effects, () => ({}) as StationFrame),
     strike: (blow) => r.apply([{ type: 'strike', blow, energy01: 1 }]),
     wait(seconds) {
@@ -91,6 +94,12 @@ function rig(piece: Workpiece = newPiece()): Rig {
     id, enter: () => {}, exit: () => {}, release: () => {},
     step: () => ({ effects: [], pumping: false, walkSpeed: 0, camera: { anvilFocus: false, watchHearth: false } }),
     pose: () => null, hud: () => ({ prompt: null, reticle: 'idle', charge01: null, anvil: null }), reset: () => {}, debugState: () => ({}),
+    tangTrimmed: (removedM, after) => {
+      trims.push(`${id}:${removedM}`);
+      // Called once the bar is cut: the piece it is handed is the shorter one.
+      expect(after).toBe(store.piece());
+      log.push('tangTrimmed');
+    },
   });
   const fx = createEffects(ports, { roam: fake('roam'), anvil: fake('anvil'), inspect: fake('inspect'), vise: fake('vise'), grindstone: fake('grindstone') }, { station: 'anvil', lit: true });
   engine.handle({ type: 'reset', geometry: forge.summarize(store.piece().shape), carbonPct: store.carbonPct() });
@@ -212,6 +221,22 @@ describe('a break, through the core', () => {
       }
     });
   }
+
+  it('tells every station when the tang end fell (tip held), after the cut, with the length that fell; not when the tip fell', () => {
+    const tip = rig(pieceOf(sheet(), { end: 'tip', fromEndM: 0 }));
+    heat(tip, 1300);
+    tip.strike(peen(0.15));
+    expect(tip.offcuts).toHaveLength(1);
+    const fell = tip.offcuts[0]!.lengthM;
+    expect(tip.trims.sort()).toEqual(['anvil', 'grindstone', 'inspect', 'roam', 'vise'].map((id) => `${id}:${fell}`));
+    expect(tip.log.indexOf('tangTrimmed')).toBeGreaterThan(tip.log.indexOf('sim:cut'));
+
+    const tang = rig(pieceOf(sheet(), { end: 'tang', fromEndM: 0 }));
+    heat(tang, 1300);
+    tang.strike(peen(0.15));
+    expect(tang.offcuts).toHaveLength(1);
+    expect(tang.trims).toEqual([]);
+  });
 
   it('slides the tong bite back when the shorter bar holds less of it', () => {
     const r = rig(pieceOf(sheet(), { end: 'tang', fromEndM: 0.1 }));

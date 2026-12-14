@@ -145,6 +145,11 @@ export function createEffects(
         if (broke.cut) {
           applyOne(broke.cut.offcut);
           applyOne(broke.cut.remove);
+          // The tang end fell: what the stations measure from the tang moves with it (review of strike v2 C, item 2).
+          if (broke.cut.offcut.end === 'tang') {
+            const piece = store.piece();
+            for (const each of Object.values(stations)) each.tangTrimmed?.(broke.cut.offcut.lengthM, piece);
+          }
         }
         if (broke.remark) breakWords = broke.remark;
         // docs/16 A2: a blow that landed proves the advice about what the bar rests on stale. Take it down, unless

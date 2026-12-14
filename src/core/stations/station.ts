@@ -84,6 +84,12 @@ export interface StationController {
   hud(frame: StationFrame): StationHud;
   /** A different piece replaced the current one (fresh stock or a loaded save). Reset per-piece state. */
   reset(piece: Readonly<Workpiece>): void;
+  /**
+   * Strike v2 phase C: a break dropped `removedM` off the tang end of the same piece (held by the tip), and `piece` is
+   * what is left. Anything this station measures from the tang must move by `removedM`, or it lands on other metal.
+   * Optional: a station that keeps nothing measured along the bar leaves it out.
+   */
+  tangTrimmed?(removedM: number, piece: Readonly<Workpiece>): void;
   /** This station's keys in `__ev.state()`, reported whether or not it is active. Names and meanings match today's. */
   debugState(): Record<string, unknown>;
 }

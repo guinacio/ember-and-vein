@@ -23,7 +23,9 @@ import {
   strikeSupport, supportKind, type StrikeSupport, surfaceAcross, surfaceUnder, touchSpan, type RolledSection,
 } from '../../game/contact';
 import { fromHeld } from '../../game/grip';
-import { FACE_HALF_WIDTH_M, hammerDie, newHammer, PEEN_YAW_RAD, swingAngle, type HammerDie } from '../../game/hammering';
+import {
+  FACE_HALF_WIDTH_M, hammerDie, newHammer, PEEN_YAW_RAD, rebaseAim, swingAngle, type HammerDie,
+} from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
 import { lieOf, type Lie } from '../../game/lie';
 import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
@@ -478,6 +480,13 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       solvedFor = null;
       fitSeen = fitChange = null;
       struck = false;
+    },
+    tangTrimmed(removedM: number, piece: Readonly<Workpiece>) {
+      // The aim is the only thing here measured from the tang. A cut plan and the solved contact were for the longer
+      // bar; the roll, the queued taps and the regrip's pending travel are not positions along it.
+      state = { ...state, hammer: rebaseAim(state.hammer, removedM, forge.lengthM(piece.shape), piece.grip) };
+      plan = null;
+      solvedFor = null;
     },
     debugState: () => ({
       aimM: state.hammer.aimM,
