@@ -21,7 +21,7 @@ import { stationAt, toolNormal } from '../src/forge/bench';
 import { projectRange } from '../src/forge/section';
 import { locate } from '../src/game/holes';
 import { TOOLS } from '../src/game/stations/vise';
-import { STRIP_W, TIP_MARK_W } from '../src/ui/anvilDraw';
+import { KERF_COLOUR, STRIP_W, stripX, TIP_MARK_W } from '../src/ui/anvilDraw';
 import { fakeHud } from './helpers/fakeHud';
 
 const N = BILLET.stations;
@@ -370,6 +370,37 @@ describe('the vise readout', () => {
     // The kerf is at the aim, 0.2 m along a 0.3 m bar.
     expect(anvil!.kerf!.at).toBeCloseTo(0.2 / 0.3, 6);
     expect(anvil!.kerf!.at).toBeCloseTo(anvil!.aim, 9);
+  });
+
+  // docs/18 review: the white aim marker was drawn after the 3 px notch and hid it for the whole cut.
+  it('on the HUD, the kerf notch and the hole rings are drawn over the aim marker, plain and mirrored', () => {
+    const r = rig(createVise);
+    r.press('Digit3');
+    r.stroke();
+    r.press('Digit1');
+    for (let k = 0; k < 5; k++) r.stroke();
+    const readout = r.tick().hud.anvil!;
+    expect(readout.kerf!.at).toBe(readout.aim);
+    expect(readout.holes).toHaveLength(1);
+    for (const data of [readout, { ...readout, mirrored: true }]) {
+      const { calls, hud } = fakeHud();
+      hud.setAnvil(data);
+      const at = calls.findIndex((c) => c.op === 'fillRect' && c.fillStyle === KERF_COLOUR);
+      expect(at, `mirrored ${!!data.mirrored}`).toBeGreaterThan(-1);
+      const [nx, ny, nw, nh] = calls[at]!.args as [number, number, number, number];
+      expect(nh).toBeGreaterThan(0);
+      const covers = calls.slice(at + 1).filter((c) => {
+        if (c.op !== 'fillRect' || c.transform !== calls[at]!.transform) return false;
+        const [x, y, w, h] = c.args as [number, number, number, number];
+        return x <= nx && x + w >= nx + nw && y <= ny && y + h >= ny + nh;
+      });
+      expect(covers, `mirrored ${!!data.mirrored}`).toEqual([]);
+      // The hole's dark fill starts at its centre (`moveTo`), after the aim marker.
+      const marker = calls.findIndex((c) => c.op === 'fillRect' && c.args[1] === 0 && c.args[3] === 92);
+      const ring = calls.findIndex((c, k) => k > marker && c.op === 'moveTo' && c.args[0] === stripX(readout.holes![0]!.at));
+      expect(marker).toBeGreaterThan(-1);
+      expect(ring).toBeGreaterThan(marker);
+    }
   });
 
   // D1c (docs/18): the strip never showed a hole.

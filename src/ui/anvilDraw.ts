@@ -240,6 +240,9 @@ export function kerfNotch(data: Pick<AnvilReadout, 'kerf' | 'edges' | 'top' | 'b
   return { x: stripX(kerf.at), top, bottom: top + clamp01(kerf.depth01) * (base - top) };
 }
 
+/** The kerf notch's and a hole's dark fill on the strip. */
+export const KERF_COLOUR = '#1b1714';
+
 /** The largest hole ring drawn on the strip (px radius). */
 export const HOLE_RING_R = 5;
 
