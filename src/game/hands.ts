@@ -72,6 +72,16 @@ export const fitHearthDraw = (state: HandsState, lengthM: number, biteM = 0): Ha
   return drawM === state.hearthDrawM ? state : { ...state, hearthDrawM: drawM };
 };
 
+/**
+ * Replay fix H1 (docs/16): each time the bar is buried it goes in at full depth. A draw is for the heat it was made
+ * in; carried over, one wrong scroll cost a player three reheats.
+ */
+export const buryInHearth = (state: HandsState): HandsState => (state.hearthDrawM === 0 ? state : { ...state, hearthDrawM: 0 });
+
+/** How much of the bar lies in the coals (m): what `placementFor` heats and the rig draws. */
+export const lengthInFireM = (drawM: number, lengthM: number, biteM = 0): number =>
+  lengthM - HEARTH_HELD_M - biteM - hearthDrawFor(drawM, lengthM, biteM);
+
 /** Push the bar deeper (negative) or draw it back (positive) in the coals. */
 export const slideInHearth = (state: HandsState, deltaM: number, lengthM: number, biteM = 0): HandsState =>
   ({ ...state, hearthDrawM: Math.max(0, Math.min(maxHearthDrawM(lengthM, biteM), state.hearthDrawM + deltaM)) });

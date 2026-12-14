@@ -2,7 +2,8 @@
 import type { CreateHud, Hud } from '../contracts/presentation';
 import { chargeArc, element, titleCard } from './dom';
 import {
-  BAND_H, BAND_Y, centroid, fitCaption, fitOutlines, hammerLine, isTouching, lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
+  BAND_H, BAND_Y, centroid, coalsEdgePx, fitCaption, fitOutlines, hammerLine, HEAT_H, HEAT_W, heatColour, isTouching,
+  lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
   patchSpanPx, profileRadius, sightAlpha, SLICE_H, SLICE_W, stationAtAim, STRIP_H, STRIP_W,
   supportCaption,
   sliceX, sliceY, splitRuns,
@@ -56,9 +57,19 @@ export const createHud: CreateHud = (root) => {
   const advice = element(doc, 'div', 'ev-advice');
   panel.append(name, profile, legend, advice, underLine, stats);
   panel.hidden = true;
+  // Replay fix H1: the bar's heat at the hearth, a thin strip from the tongs to the free end under one line of words.
+  const heatPanel = element(doc, 'div', 'ev-heat');
+  heatPanel.hidden = true;
+  const heatWords = element(doc, 'div', 'ev-heat-label');
+  const heatStrip = element(doc, 'canvas');
+  heatStrip.width = HEAT_W;
+  heatStrip.height = HEAT_H;
+  const heatCtx = heatStrip.getContext('2d')!;
+  heatPanel.append(heatWords, heatStrip);
   hud.append(
     result,
     panel,
+    heatPanel,
     element(doc, 'style', '', HUD_CSS),
     reticle,
     charge.svg,
@@ -131,8 +142,7 @@ export const createHud: CreateHud = (root) => {
       ctx.closePath();
       ctx.clip();
       for (let i = 0; i < data.top.length; i++) {
-        const heat = Math.max(0, Math.min(1, (data.heat[i] - 750) / 720));
-        ctx.fillStyle = heat ? `hsl(${heat * 44} 90% ${33 + 35 * heat}%)` : '#737d85';
+        ctx.fillStyle = heatColour(data.heat[i]);
         ctx.fillRect(x(i), 0, x(i + 1) - x(i) + .5, 94);
       }
       const cut = data.cut;
@@ -333,8 +343,23 @@ export const createHud: CreateHud = (root) => {
       detail.font = '19px monospace';
       detail.fillText(cut?.after.length ? 'END VIEW' : 'AT AIM', 74, 121);
     },
-    // Replay fix H1 (docs/16) draws the hearth's heat strip here; until then it shows nothing.
-    setHeat() {},
+    setHeat(data) {
+      heatPanel.hidden = !data;
+      if (!data) return;
+      if (heatWords.textContent !== data.label) heatWords.textContent = data.label;
+      const n = data.strip.length;
+      heatCtx.clearRect(0, 0, HEAT_W, HEAT_H);
+      for (let i = 0; i < n; i++) {
+        heatCtx.fillStyle = heatColour(data.strip[i]);
+        heatCtx.fillRect((i * HEAT_W) / n, 3, HEAT_W / n + .5, HEAT_H - 6);
+      }
+      // Where the coals end: a bright tick across the strip, the coals' side shaded below it.
+      const edge = coalsEdgePx(data.inFire01);
+      heatCtx.fillStyle = 'rgba(232,93,26,.55)';
+      heatCtx.fillRect(edge, HEAT_H - 3, HEAT_W - edge, 3);
+      heatCtx.fillStyle = '#fff6e0';
+      heatCtx.fillRect(Math.min(HEAT_W - 2, Math.max(0, edge - 1)), 0, 2, HEAT_H);
+    },
     setPrompt: onChange<string | null>((text) => {
       // Keep the old words while the prompt fades out.
       if (text) prompt.textContent = text;

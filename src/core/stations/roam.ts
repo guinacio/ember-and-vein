@@ -1,41 +1,126 @@
 /** Roam controller: keyboard and mouse into walking intents, the smithy's colliders, and targeting. */
+import { burnPointK, STEELS } from '../../contracts/constants';
+import type { HeatReadout } from '../../contracts/presentation';
+import type { StationEffect } from '../../contracts/station';
+import type { PieceLocation } from '../../contracts/workpiece';
 import type { SmithyWorld } from '../../contracts/world';
 import type { PlayerPose } from '../../game/stations/roam';
 import { canSwapStock, freeEndPull, STEEL_NAMES, stepRoam } from '../../game/stations/roam';
-import { hearthDrawFor, slideInHearth } from '../../game/hands';
-import { promptFor } from '../../game/session';
+import { buryInHearth, hearthDrawFor, lengthInFireM, maxHearthDrawM, slideInHearth } from '../../game/hands';
+import { alongLength, drawRemark, hearthPrompt, heatLabel, type HearthHold } from '../../game/heat';
+import {
+  quenchEntry, quenchHeatTail, quenchNow, quenchVerdict, stationSpan, type QuenchEntry, type QuenchVerdictKind,
+} from '../../game/quench';
+import { placementFor, promptFor, QUENCHES } from '../../game/session';
 import { plateReading, plateTail, SCALED_BELOW01, type PlateReading } from '../../game/temper';
 import { forge } from '../../forge';
+import { criticalK } from '../../sim/phases';
 import type { createBilletRig } from '../billetRig';
 import type { createTargeting } from '../targeting';
 import type { Hands } from './hands';
 import type { StationController, StationFrame } from './station';
 
-/** Wheel toward you draws the bar back out of the coals. */
+/** Wheel toward you (down) draws the bar back out of the coals; away from you (up) pushes it deeper. */
 const HEARTH_M_PER_NOTCH = 0.01;
+/** How often "leave it in" may repeat while the thick end cools (s). */
+const LEAVE_IN_EVERY_S = 8;
 
 export interface RoamDeps {
   world: SmithyWorld;
   /** The player's pose, shared with the camera, saves and dev tooling. Roam is the only station that moves it. */
   player: PlayerPose;
-  billet: ReturnType<typeof createBilletRig>;
+  billet: Pick<ReturnType<typeof createBilletRig>, 'place'>;
   hands: Hands;
   findTarget: ReturnType<typeof createTargeting>;
 }
 
 export function createRoam({ world, player, billet, hands, findTarget }: RoamDeps): StationController {
   let pumping = false;
+  /** Q1: the quench the piece is in, what it was like going in, and which verdicts have been said. */
+  let quench: { at: PieceLocation; entry: QuenchEntry; said: Set<QuenchVerdictKind> } | null = null;
+
   /** The temper plate under the piece this frame, or undefined away from the plate or before a snapshot. */
   const plateOf = (frame: StationFrame): PlateReading | undefined => frame.location === 'plate' && frame.snapshot
     ? plateReading(frame.piece.shape, frame.piece.surface, frame.piece.grip, frame.snapshot.oxide01, frame.snapshot.plateK)
     : undefined;
   const shift = (frame: { input: { held(code: string): boolean } }) =>
     frame.input.held('ShiftLeft') || frame.input.held('ShiftRight');
+  const lengthOf = (frame: StationFrame) => forge.lengthM(frame.piece.shape);
 
   const magnetFacts = (frame: StationFrame) => {
     if (!frame.snapshot) return {};
     const { tip01, body01 } = freeEndPull(frame.snapshot.magnetic01, frame.piece.shape.ds, frame.piece.grip);
-    return { magnetPull01: tip01, magnetBodyPull01: body01 };
+    const drawnBack = hearthDrawFor(hands.state.hearthDrawM, lengthOf(frame), frame.piece.grip.fromEndM) > 0;
+    return { magnetPull01: tip01, magnetBodyPull01: body01, drawnBack };
+  };
+
+  /** H1: where the hand can move the bar in the coals. */
+  const hold = (frame: StationFrame): HearthHold => {
+    const lengthM = lengthOf(frame), bite = frame.piece.grip.fromEndM, draw = hands.state.hearthDrawM;
+    return {
+      inFireM: lengthInFireM(draw, lengthM, bite),
+      canDeeper: hearthDrawFor(draw, lengthM, bite) > 0,
+      canDrawBack: draw < maxHearthDrawM(lengthM, bite),
+    };
+  };
+
+  /** M1: at the hearth the tongs hand pushes the bar deeper or draws it back, a centimetre a notch; H1 says so. */
+  const wheelInHearth = (frame: StationFrame): StationEffect[] => {
+    const notches = frame.input.wheelDelta();
+    if (notches === 0) return [];
+    const lengthM = lengthOf(frame), bite = frame.piece.grip.fromEndM, was = hands.state.hearthDrawM;
+    const deltaM = notches * HEARTH_M_PER_NOTCH;
+    hands.state = slideInHearth(hands.state, deltaM, lengthM, bite);
+    const text = drawRemark(deltaM, hands.state.hearthDrawM - was, lengthInFireM(hands.state.hearthDrawM, lengthM, bite),
+      maxHearthDrawM(lengthM, bite));
+    return text ? [{ type: 'remark', text }] : [];
+  };
+
+  /** Q1: the stations under the water or the oil, by the same placement the heat solver gets. */
+  const spanUnder = (frame: StationFrame) => {
+    const { from01, to01 } = placementFor(frame.location, 0, frame.piece.grip, lengthOf(frame));
+    return stationSpan(frame.piece.shape.ds, from01, to01);
+  };
+
+  /** Q1: remember the piece as it goes into a quench, then say why it came out hard or soft. */
+  const watchQuench = (frame: StationFrame): StationEffect[] => {
+    const { location, snapshot, piece } = frame;
+    if (!QUENCHES.includes(location)) quench = null;
+    if (!QUENCHES.includes(location) || !snapshot) return [];
+    const span = spanUnder(frame);
+    if (quench?.at !== location) {
+      const stations = { surfaceK: snapshot.surfaceK, ...snapshot.phases };
+      const entry = quenchEntry(stations, forge.summarize(piece.shape).area, span, piece.grip.end === 'tang');
+      quench = { at: location, entry, said: new Set() };
+    }
+    const { ac1, ms } = criticalK(STEELS[piece.steel].carbonPct);
+    const verdict = quenchVerdict(quench.entry, quenchNow(snapshot, span), { ac1K: ac1, msK: ms });
+    if (!verdict || quench.said.has(verdict.kind)) return [];
+    // "Leave it in" repeats while the thick end cools; the others are said once a quench.
+    if (verdict.kind === 'leaveIn') return [{ type: 'remark', key: 'quenchLeaveIn', everyS: LEAVE_IN_EVERY_S, text: verdict.text }];
+    quench.said.add(verdict.kind);
+    return [{ type: 'remark', text: verdict.text }];
+  };
+
+  /** H1: the bar's heat while it lies in the hearth, from the tongs to the free end, evenly along its length. */
+  const hearthHeat = (frame: StationFrame): HeatReadout | null => {
+    const { snapshot, piece } = frame;
+    if (frame.location !== 'hearth' || !snapshot) return null;
+    const fromTang = piece.grip.end === 'tang';
+    const strip = alongLength(snapshot.surfaceK, piece.shape.ds, fromTang, new Float32Array(snapshot.surfaceK.length));
+    return {
+      strip,
+      inFire01: Math.min(1, hold(frame).inFireM / lengthOf(frame)),
+      label: heatLabel(strip, burnPointK(STEELS[piece.steel].carbonPct), fromTang ? 'tip' : 'tang'),
+    };
+  };
+
+  /** Q1: at the tub and the oil pot, the hottest heat: under the quench once in it, the whole bar before. */
+  const quenchTail = (frame: StationFrame): string | null => {
+    const { location, target, snapshot } = frame;
+    if (!snapshot || (target !== 'tub' && target !== 'oil') || (location !== target && location !== 'held')) return null;
+    const { first, last } = location === target ? spanUnder(frame) : { first: 0, last: snapshot.surfaceK.length - 1 };
+    return quenchHeatTail(Math.max(...snapshot.surfaceK.subarray(first, last + 1)));
   };
 
   return {
@@ -82,16 +167,13 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
         },
       );
       Object.assign(player, out.state.player);
-      // M1: at the hearth the tongs hand pushes the bar deeper or draws it back, a centimetre a notch.
-      if (frame.location === 'hearth' && frame.target === 'hearth') {
-        const notches = input.wheelDelta();
-        if (notches !== 0) {
-          const { shape, grip } = frame.piece;
-          hands.state = slideInHearth(hands.state, notches * HEARTH_M_PER_NOTCH, forge.lengthM(shape), grip.fromEndM);
-        }
-      }
+      const effects = [...out.effects];
+      // H1: a bar buried in the coals goes in at full depth, before this frame's placement reads the draw.
+      if (effects.some((e) => e.type === 'move' && e.to === 'hearth')) hands.state = buryInHearth(hands.state);
+      if (frame.location === 'hearth' && frame.target === 'hearth') effects.push(...wheelInHearth(frame));
+      effects.push(...watchQuench(frame));
       pumping = out.state.pumping;
-      return { effects: out.effects, pumping, walkSpeed: out.walkSpeed, camera: out.camera };
+      return { effects, pumping, walkSpeed: out.walkSpeed, camera: out.camera };
     },
     pose(frame) {
       const { status, shape, grip } = frame.piece;
@@ -107,6 +189,8 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
         prompt = ['I — inspect', prompt].filter(Boolean).join('   ·   ');
       } else if (active && finished && location === target && (target === 'rack' || target === 'tub' || target === 'oil')) {
         prompt = 'E — pick up finished piece';
+      } else if (active && location === 'hearth' && target === 'hearth') {
+        prompt = hearthPrompt(hold(frame));
       }
       if (active && canSwapStock({ location, target, worked: frame.piece.status.worked })) {
         const other = frame.piece.steel === 'mild' ? 'highCarbon' : 'mild';
@@ -115,10 +199,20 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
       // On the plate: the colour of the strip and the plate's heat, once there is a bare strip to show one.
       const plate = active && target === 'plate' ? plateOf(frame) : undefined;
       if (prompt && plate && plate.bright01 >= SCALED_BELOW01) prompt = `${prompt}   ·   ${plateTail(plate)}`;
-      return { prompt, reticle: !active ? 'hidden' : target && prompt ? 'active' : 'idle', charge01: null, anvil: null };
+      const tail = active && prompt ? quenchTail(frame) : null;
+      if (tail) prompt = `${prompt}   ·   ${tail}`;
+      return {
+        prompt,
+        reticle: !active ? 'hidden' : target && prompt ? 'active' : 'idle',
+        charge01: null,
+        anvil: null,
+        heat: active ? hearthHeat(frame) : null,
+      };
     },
-    // Fresh stock leaves the hand on the bellows lever, as it always has.
-    reset() {},
+    // Fresh stock leaves the hand on the bellows lever, as it always has; a quench in progress is forgotten.
+    reset() {
+      quench = null;
+    },
     debugState: () => ({}),
   };
 }

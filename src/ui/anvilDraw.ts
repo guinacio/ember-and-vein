@@ -123,6 +123,22 @@ export function sightAlpha(index: number, count: number): number {
   return count <= 1 ? 1 : 0.22 + 0.78 * (index / (count - 1));
 }
 
+/**
+ * The colour a surface heat (K) is drawn in on the anvil's profile and the hearth's strip: grey below a faint red
+ * (750 K), then through red and orange to a pale yellow at 1470 K.
+ */
+export function heatColour(tempK: number): string {
+  const heat = Math.max(0, Math.min(1, (tempK - 750) / 720));
+  return heat ? `hsl(${heat * 44} 90% ${33 + 35 * heat}%)` : '#737d85';
+}
+
+/** Replay fix H1: the hearth's heat strip canvas, in pixels. */
+export const HEAT_W = 400;
+export const HEAT_H = 16;
+
+/** Where the coals end on the hearth strip (px): the strip runs from the tongs, and the coals cover the free end. */
+export const coalsEdgePx = (inFire01: number, width = HEAT_W): number => (1 - Math.max(0, Math.min(1, inFire01))) * width;
+
 /** The strip canvas, in pixels: the profile, the power bar under it, then the guide band on its own row. */
 export const STRIP_W = 800;
 export const STRIP_H = 122;
