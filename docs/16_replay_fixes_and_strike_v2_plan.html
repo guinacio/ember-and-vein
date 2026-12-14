@@ -1,0 +1,1069 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember &amp; Vein · Replay fixes and strike v2</title>
+<style>:root {
+  --bg: #13100e; --panel: #1c1815; --panel2: #241f1b; --line: #3a322b; --line2: #4c4239;
+  --text: #ece4d8; --muted: #a8998a; --faint: #74685c;
+  --ember: #ff7a2f; --ember2: #ffb15e; --brass: #c9a35a; --steel: #9aa6b0; --wood: #9b6b3e;
+  --ok: #8fbf7a; --warn: #e0b04a; --bad: #e0644a; --blue: #6f9bd8;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+body {
+  margin: 0; color: var(--text);
+  background: radial-gradient(1200px 700px at 15% -10%, #2c1a0f 0%, transparent 60%), var(--bg);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+h1, h2, h3 { font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif; font-weight: 600; letter-spacing: .01em; }
+h1 { font-size: 34px; margin: 0 0 6px; }
+h2 { font-size: 24px; margin: 0 0 4px; }
+h3 { font-size: 17px; margin: 0 0 6px; }
+p { margin: 0 0 10px; }
+a { color: var(--ember2); }
+code, kbd { font: 12.5px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+kbd { background: var(--panel2); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--text); }
+nav {
+  position: sticky; top: 0; z-index: 10; display: flex; gap: 4px; flex-wrap: wrap; align-items: center;
+  padding: 10px 24px; background: rgba(19,16,14,.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line);
+}
+nav .brand { font-family: Georgia, serif; color: var(--ember2); margin-right: 12px; font-size: 15px; }
+nav a { color: var(--muted); text-decoration: none; padding: 4px 10px; border-radius: 99px; font-size: 13px; }
+nav a:hover { color: var(--text); background: var(--panel2); }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 80px; }
+section { margin: 44px 0; }
+.lede { color: var(--muted); max-width: 820px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+.panel + .panel { margin-top: 16px; }
+.panel { overflow-x: auto; }
+svg.mid { max-width: 760px; margin: 0 auto; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+@media (max-width: 900px) { .grid2, .grid3 { grid-template-columns: 1fr; } .grid5 { grid-template-columns: 1fr 1fr; } }
+.tag { display: inline-block; font-size: 11.5px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line2); color: var(--muted); white-space: nowrap; font-family: system-ui, sans-serif; font-weight: 400; letter-spacing: 0; vertical-align: 2px; }
+a.tag { text-decoration: none; }
+a.tag:hover { border-color: var(--ember); }
+.tag.ok { color: var(--ok); border-color: #4c6b40; } .tag.warn { color: var(--warn); border-color: #6e5626; }
+.tag.bad { color: var(--bad); border-color: #6e3326; } .tag.ember { color: var(--ember2); border-color: #7a4320; }
+.tag.brass { color: var(--brass); border-color: #6b5730; } .tag.blue { color: var(--blue); border-color: #34507a; }
+.hint { color: var(--faint); font-size: 13px; }
+.note { color: var(--faint); font-size: 12px; border-left: 2px solid var(--line2); padding-left: 8px; margin: 10px 0 0; max-width: 900px; }
+.status { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 500; font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; }
+td:first-child { font-weight: 600; }
+tr.rec td:first-child { box-shadow: inset 3px 0 0 var(--ok); }
+tr.later td:first-child { box-shadow: inset 3px 0 0 var(--line2); }
+tr.dim td { color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 10px 0; }
+.controls label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.controls output { color: var(--text); min-width: 48px; font-variant-numeric: tabular-nums; }
+input[type=range] { accent-color: var(--ember); width: 220px; }
+button {
+  font: inherit; font-size: 13px; color: var(--text); background: var(--panel2); border: 1px solid var(--line2);
+  border-radius: 8px; padding: 6px 12px; cursor: pointer;
+}
+button:hover { border-color: var(--ember); }
+button.primary { background: #5a2b12; border-color: var(--ember); }
+button.on { border-color: var(--brass); color: var(--brass); }
+.seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
+.seg button { border: 0; border-radius: 0; border-right: 1px solid var(--line2); }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: #3b2a17; color: var(--ember2); }
+.readout { font-variant-numeric: tabular-nums; font-size: 13.5px; color: var(--muted); }
+.readout b { color: var(--text); font-weight: 600; }
+canvas, svg { display: block; max-width: 100%; }
+svg { width: 100%; height: auto; }
+svg.stage { background: #181411; border-radius: 8px; }
+svg text { font: 11px system-ui, sans-serif; fill: var(--muted); }
+svg text.lbl { fill: var(--text); }
+svg text.sm { font-size: 10px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.tip { position: fixed; pointer-events: none; z-index: 20; max-width: 300px; background: #0f0d0b; border: 1px solid var(--line2);
+  border-radius: 8px; padding: 8px 10px; font-size: 13px; opacity: 0; transition: opacity .1s; }
+.tip b { color: var(--ember2); }
+
+/* In-game text mock-ups */
+.hud { font: 13px ui-monospace, "Cascadia Mono", Consolas, monospace; background: #0f0d0b; border: 1px solid var(--line2);
+  border-radius: 8px; padding: 8px 10px; color: var(--text); margin-top: 8px; min-height: 38px; font-variant-numeric: tabular-nums; }
+.hud .k { color: var(--faint); margin-right: 8px; }
+.hud.stuck { border-color: #6e3326; }
+.hud.good { border-color: #4c6b40; }
+.remark { font-family: Georgia, serif; font-style: italic; color: var(--ember2); margin-top: 8px; min-height: 22px; }
+.biglabel { font: 600 22px Georgia, serif; margin: 6px 0 2px; }
+.sub { margin: 26px 0 8px; }
+.sub h3 { margin: 0; }
+.decide { border: 1px solid var(--ember); background: #2a1810; border-radius: 10px; padding: 12px 14px; margin-top: 14px; }
+.decide h3 { color: var(--ember2); }
+.decide ul { margin: 6px 0 0; padding-left: 20px; } .decide li { margin: 4px 0; }
+
+/* Players */
+.player { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.player .who { font-weight: 600; }
+.player .what { color: var(--ember2); font-size: 13px; margin: 2px 0 6px; }
+.player .s { color: var(--muted); font-size: 12.5px; }
+.dots { white-space: nowrap; }
+.dots i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 3px; border: 1px solid var(--line2); }
+.dots i.f { background: var(--ember); border-color: var(--ember); }
+
+/* Meters and bars */
+.meter { position: relative; height: 14px; background: #0f0d0b; border: 1px solid var(--line2); border-radius: 7px; margin: 8px 0 18px; }
+.meter .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: var(--steel); }
+.meter .th { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--brass); }
+.meter .th span { position: absolute; top: 18px; left: -30px; width: 60px; text-align: center; font-size: 10.5px; color: var(--faint); white-space: nowrap; }
+.hbar { display: grid; grid-template-columns: 150px 1fr 70px; gap: 8px; align-items: center; font-size: 13px; margin: 5px 0; }
+.hbar .track { height: 14px; background: #0f0d0b; border: 1px solid var(--line); border-radius: 4px; position: relative; overflow: hidden; }
+.hbar .track i { position: absolute; left: 0; top: 0; bottom: 0; }
+.hbar .v { font-variant-numeric: tabular-nums; color: var(--text); text-align: right; }
+.fitrow { cursor: pointer; border-radius: 6px; padding: 2px 4px; }
+.fitrow:hover, .fitrow.sel { background: var(--panel2); }
+.fitrow .track { height: 18px; }
+.hatch, .hbar .track.hatch, .legend i.hatch { background: repeating-linear-gradient(135deg, #2c2622 0 4px, #1a1613 4px 8px); }
+ul.tight { margin: 6px 0 0; padding-left: 20px; } ul.tight li { margin: 4px 0; }
+.steps4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+@media (max-width: 900px) { .steps4 { grid-template-columns: 1fr 1fr; } }
+.stepc { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; color: var(--muted); }
+.stepc b { display: block; color: var(--text); font-size: 13px; }
+.stepc.cur { border-color: var(--ember); color: var(--text); }
+
+.hbar .track i + i { background: var(--brass); }
+.grid3 .player .what { color: var(--ember2); }
+@media (max-width: 900px) { .grid3 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<nav>
+  <span class="brand">Ember &amp; Vein · Replay fixes and strike v2</span>
+  <a href="#found">Found</a><a href="#part1">Part 1</a><a href="#prop">Off the anvil</a><a href="#quench">Oil quench</a>
+  <a href="#hearth">Hearth</a><a href="#window">Working window</a><a href="#flow">Fluidity</a><a href="#duct">Damage</a>
+  <a href="#parting">Parting</a><a href="#widen">Widening</a><a href="#phases">Phases</a><a href="#decisions">Decisions</a>
+</nav>
+<main>
+
+<header>
+  <h1>Replay fixes and strike v2</h1>
+  <p class="lede">A visual companion to <a href="./16_replay_fixes_and_strike_v2_plan.md">docs/16</a>, the plan, and <a href="./17_strike_v2_design.md">docs/17</a>, the design with its formulas. It follows the <a href="./15_playtest_fixes_plan.html">playtest fixes</a>. Five players replayed their goals and none finished a piece. Each demo puts today's model next to the planned one. Constants and formulas come from docs/17; outcome tables come from docs/16.</p>
+  <div class="status">
+    <span class="tag ok">Approved, 2026-12-13</span>
+    <span class="tag ok">Part 1 · replay fixes: 1a, 1b, 1c</span>
+    <span class="tag ember">Part 2 · strike v2: phases A to F</span>
+    <span class="tag brass">Against main at 4411a7d</span>
+  </div>
+</header>
+
+<!-- FOUND -->
+<section id="found">
+  <h2>What the replay found</h2>
+  <p class="lede">The same five agent players replayed their goals on <code>main</code> after #10 and #11. Headless Chromium on the GPU, fake pointer lock, real-time play. Four investigations checked each claim against the code.</p>
+  <div class="panel">
+    <table>
+      <thead><tr><th></th><th>Round 1 (before #10)</th><th>Round 2 (4411a7d)</th></tr></thead>
+      <tbody>
+        <tr><td>Goals reached</td><td>0 of 5</td><td>0 of 5</td></tr>
+        <tr><td>Best guide fit</td><td>Knife 20 %, Spatula 20 %, Short sword 17 %</td><td>Knife 37 %, Spatula 30 %, Short sword 7 % (only the tip was worked)</td></tr>
+        <tr><td>Fun</td><td>3 of 5, all five players</td><td>3 of 5, all five players</td></tr>
+        <tr><td>A full harden, temper and grind</td><td>none</td><td>the chisel: edge 63 HRC, tempered to purple (57 HRC), ground wet, temper kept</td></tr>
+      </tbody>
+    </table>
+    <div class="legend">
+      <span><i style="background:var(--ok)"></i>Worked: the guide band and advice line, the grindstone readout, drilling through</span>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>What still stopped every piece</h3>
+    <div class="grid3" id="foundCards"></div>
+    <p class="hint" style="margin-top:10px">Harness artefacts, not game bugs: "the hearth wheel does nothing" (bar too short and gripped too high), the stale "lay it on the anvil" prompt, an aim that "runs off the bar".</p>
+  </div>
+</section>
+
+<!-- PART 1 -->
+<section id="part1">
+  <h2>Part 1 · Replay fixes <span class="tag ok">no forge change · one PR</span></h2>
+  <p class="lede">Small, independent fixes in three groups. They ship as one PR before any strike work. File scopes do not overlap: 1a owns <code>game/contact.ts</code>, 1b owns <code>sim/</code> and the hearth HUD, 1c owns <code>core/input.ts</code> and the prompts.</p>
+  <div class="grid3" id="p1Groups"></div>
+  <p class="note">Left out of 1a: "the hand yields" (reverses an S1 decision), and stopping the set-down below the line at a tongs-down tilt (moves an S1 threshold; it waits for phase D). Not now in 1b: a finite hot zone over the tuyère (H2).</p>
+</section>
+
+<!-- PROP -->
+<section id="prop">
+  <h2>1a · The bar propped off the anvil <span class="tag ok">A1 · A2</span></h2>
+  <p class="lede">A blow on edge spreads the end past both faces, and no blow moves the underside. The end hangs below the bar's line, and the rigid bar pivots on it. Every aim more than 4 cm from that prop is <b>lifted</b>, and a lifted blow takes no energy. Today the hint says to lower the tongs. The plan names the prop and a way out.</p>
+  <div class="panel">
+    <div class="controls">
+      <label>Bump height <input type="range" id="pB" min="0" max="3" step="0.1" value="2" style="width:200px"><output id="pBO"></output></label>
+      <label>Aim along the bar <input type="range" id="pA" min="0" max="300" step="1" value="150" style="width:240px"><output id="pAO"></output></label>
+      <label><input type="checkbox" id="pBoth"> bulge on both faces</label>
+    </div>
+    <div class="controls">
+      <span class="hint">Try a way out:</span>
+      <button id="pQQ"><kbd>Q</kbd> <kbd>Q</kbd> turn over</button>
+      <button id="pD"><kbd>D</kbd> slide to full reach</button>
+      <button id="pG"><kbd>G</kbd> take the other end</button>
+      <button id="pReset">Reset</button>
+    </div>
+    <svg class="stage" id="pStage" viewBox="0 0 640 230"></svg>
+    <div class="grid2" style="margin-top:12px">
+      <div><h3>Today <span class="tag">hint says "lower the tongs"</span></h3><div class="hud stuck" id="pToday"></div></div>
+      <div><h3>Planned <span class="tag ember">A1 names the prop and a way out</span></h3><div class="hud good" id="pPlan"></div><div class="remark" id="pRemark"></div></div>
+    </div>
+    <div class="readout" id="pRead" style="margin-top:8px"></div>
+    <p class="note">Side view of a rigid line resting on the anvil's near edge (60 mm in) and on the bump at the struck tip (best case: tongs lowered until the bar meets the edge). Vertical scale ×25; bar thickness is not to scale. The state rule is the plan's: <code>lifted</code> past 4 cm from the prop (<code>BRIDGE_SPAN_M</code>), else <code>hung</code>; under 0.5 mm (<code>SUPPORT.restM</code>) the bar rests on the face. The replay measured 22 to 49 mm with the tongs raised; this demo's bump is capped at 3 mm as docs/16 asks. Which way out is named follows the plan's order (level, <kbd>Q Q</kbd>, <kbd>D</kbd>, <kbd>G</kbd>, dress the end). The tests that decide each way are the demo's own rules: <kbd>Q Q</kbd> helps when only one face is bulged, <kbd>D</kbd> when the aim is within 12 cm of the prop, <kbd>G</kbd> when the aim is on the tong half. They stand in for <code>solveContact</code>.</p>
+  </div>
+</section>
+
+<!-- QUENCH -->
+<section id="quench">
+  <h2>1b · O1 · Recalibrate the oil <span class="tag ok">S</span></h2>
+  <p class="lede">The oil's vapour blanket lasts down to 870 K, which is the C-curve nose, so a thin blade is slow through the nose and reaches only 57.8 HRC. The plan sets <code>vapourK</code> 870 to 1000, <code>hBoiling</code> 2800 to 2300 and <code>hConvective</code> 350 to 450.</p>
+  <div class="panel">
+    <div class="controls">
+      <label>Section thickness <input type="range" id="qH" min="3" max="24" step="0.1" value="6" style="width:240px"><output id="qHO"></output></label>
+      <span class="seg" id="qC"><button data-c="0.8" class="on">High-carbon, C 0.8</button><button data-c="0.2">Mild, C 0.2</button></span>
+    </div>
+    <svg id="qChart"></svg>
+    <div class="legend">
+      <span><i style="background:var(--bad)"></i>Oil today (870 / 2800 / 350)</span>
+      <span><i style="background:var(--ok)"></i>Oil planned (1000 / 2300 / 450)</span>
+      <span><i style="background:var(--blue)"></i>Water</span>
+      <span><i class="hatch" style="border:1px solid var(--steel)"></i>C-curve: start to finish (10× start)</span>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div>
+        <table><thead><tr><th>Surface</th><th>Reaches 820 K</th><th>Diffusional product</th></tr></thead><tbody id="qTab"></tbody></table>
+      </div>
+      <div>
+        <table><thead><tr><th>Section</th><th>Today</th><th>Planned (docs/16)</th></tr></thead><tbody id="qHrc"></tbody></table>
+      </div>
+    </div>
+    <p class="note">Illustrative model: 1-D conduction through half the section, constant k 30 W/m·K and cp 650 J/kg·K, starting at 1123 K, surface cooled by the repo's <code>oilH</code> and <code>waterH</code> curves with the repo's bath temperatures (oil 333 K, water 293 K; radiation left out). The C-curve is the repo's: <code>t_start = t_nose·exp(((T − 820)/90)²)</code>, t_nose 0.15 s at 0.2 % C rising to 0.45 s at 0.8 %, finish at 10× start, with the Scheil sum and JMAK law of <code>sim/phases.ts</code>. The 3.6 mm, 6 mm and 24 mm figures are the plan's, from the real sim; they are not computed here. Ms is drawn at 800 − 380·C. Read the order of the three curves and the C-curve crossings, not the absolute pearlite shares: this simple model is slower through the nose than the game's two-shell sim, so it leaves more diffusional product than the plan's HRC figures imply.</p>
+  </div>
+</section>
+
+<!-- HEARTH -->
+<section id="hearth">
+  <h2>1b · H1 · B1 · B2 · The hearth <span class="tag ok">M · S · S</span></h2>
+  <p class="lede">The middle of a long bar never heated because the wheel only draws the bar back from its deepest rest, and nothing showed the direction or the length in the fire. Burning was unreachable on mild steel and too easy on high-carbon.</p>
+  <div class="panel">
+    <h3>(a) A bar in the fire</h3>
+    <div class="controls">
+      <label>Drawn back from the deepest rest <input type="range" id="hD" min="0" max="27" step="1" value="9" style="width:240px"><output id="hDO"></output></label>
+      <span class="hint">Or scroll over the picture.</span>
+    </div>
+    <div class="grid2">
+      <div><h3>Today <span class="tag">no heat shown</span></h3><svg class="stage" id="hToday" viewBox="0 0 560 150"></svg><div class="hud stuck" id="hTodayHud"></div></div>
+      <div><h3>Planned <span class="tag ember">H1 · strip and colour name</span></h3><svg class="stage" id="hPlan" viewBox="0 0 560 150"></svg><div class="hud good" id="hPlanHud"></div></div>
+    </div>
+    <p class="note">A 50 cm bar, 30 cm in the fire at the deepest rest, three cm minimum left in the coals. The heat of each cell is illustrative: the fire's heat, 1283 K (1010 °C) at the tip, falling off beyond the fire's edge with a 9 cm length. The wheel direction is today's: the wheel toward you draws the bar back (<code>core/stations/roam.ts</code>). Colour names use <code>TEMP_K</code>: faint red 750, cherry 1073, orange 1273, lemon 1473, white 1623 K.</p>
+  </div>
+  <div class="panel">
+    <h3>(b) The burn point</h3>
+    <div class="controls">
+      <label>Bar heat <input type="range" id="bT" min="1250" max="1700" step="1" value="1530" style="width:280px"><output id="bTO"></output></label>
+    </div>
+    <svg id="bChart"></svg>
+    <div class="legend">
+      <span><i style="background:var(--bad)"></i>Today: 1660 − 220·C</span>
+      <span><i style="background:var(--ok)"></i>Planned: 1640 − 100·C (B2)</span>
+      <span><i style="background:var(--ember)"></i>Steady bed, 1530 K</span>
+      <span><i style="background:var(--warn)"></i>Bar heat</span>
+    </div>
+    <table style="margin-top:8px"><thead><tr><th>Steel</th><th>Today: burn point, margin</th><th>Planned: burn point, margin</th><th>Warnings (B1)</th></tr></thead><tbody id="bTab"></tbody></table>
+    <p class="note">The steady bed (1530 K) sits below mild steel's burn point (1616 K) and above high-carbon's (1484 K), so today a steady rhythm burns a high-carbon blade in 21 s with no warning. B1 says "A few bright sparks fly" within 30 K of the burn point. The grain warning starts where the steady grain reaches 2: <code>1 + 3.5·clamp((T − 1220)/260)</code> from <code>sim/tuning.ts</code>, so 1294 K. That temperature is derived here, not quoted in the plan.</p>
+  </div>
+</section>
+
+<!-- WINDOW -->
+<section id="window">
+  <h2>Phase A · The working window per steel <span class="tag brass">S</span></h2>
+  <p class="lede">Today every steel is "workable" from 850 K and "cooling" up to 925 K. Phase A gives each steel a floor: <code>forgeFloorK(C) = 850 + 250·(C − 0.2)</code>, a cooling band of floor + 75 K, and the new burn point.</p>
+  <div class="panel">
+    <div class="controls">
+      <label>Carbon <input type="range" id="wC" min="0.1" max="1.0" step="0.01" value="0.8" style="width:240px"><output id="wCO"></output></label>
+      <span class="hint">Floor rule:</span>
+      <span class="seg" id="wAlt"><button data-s="250" class="on">Decided: 1000 K</button><button data-s="350">Rejected: 1060 K</button><button data-s="396.67">Rejected: ABS, 1088 K</button></span>
+    </div>
+    <svg class="stage" id="wStage" viewBox="0 0 900 330"></svg>
+    <div class="legend">
+      <span><i style="background:#2c2622"></i>Too cold</span>
+      <span><i style="background:var(--warn)"></i>Cooling band</span>
+      <span><i style="background:var(--ember)"></i>Workable</span>
+      <span><i style="background:var(--bad)"></i>Burning</span>
+    </div>
+    <div class="readout" id="wRead" style="margin-top:10px"></div>
+    <p class="note">The share of usable heat is measured two ways here. <b>Window:</b> floor to burn point, as a share of mild steel's planned window (850 to 1620 K). <b>Time:</b> a bar from 1250 K in still air, Newton cooling with the temperature excess over 293 K, time down to the floor; this stands in for the plan's 55 %, which docs/16 gives as 22.9 s for mild and 12.7 s for high-carbon from the same heat (the measured figures at the decided 1000 K floor). The time model here is illustrative and does not give the plan's numbers exactly. The rejected rules are shown as the plan records them: 1060 K (about 40 %) and the ABS rule, no forging below 815 °C (1088 K). docs/17 prototyped a 1048 K floor; phase C re-measures on 1000 K.</p>
+  </div>
+</section>
+
+<!-- FLOW -->
+<section id="flow">
+  <h2>Phase A · Fluidity <span class="tag brass">S · docs/17 §2.2, §3</span></h2>
+  <p class="lede">Hot steel moves more than cool steel, and a good heat pays. The strain cap that ignored heat above 1400 K for the face and 1200 K for the peen goes, and a thin section resists through the friction hill. Carbon steepens the curve instead of stiffening the steel at every heat.</p>
+  <div class="panel">
+    <div class="controls">
+      <label>Blow energy <input type="range" id="fE" min="15" max="90" step="1" value="90" style="width:200px"><output id="fEO"></output></label>
+      <label>Section thickness <input type="range" id="fH" min="3" max="24" step="0.5" value="24" style="width:200px"><output id="fHO"></output></label>
+      <label>Bar width <input type="range" id="fW" min="20" max="40" step="1" value="24" style="width:160px"><output id="fWO"></output></label>
+    </div>
+    <div class="controls">
+      <span class="seg" id="fSteel"><button data-c="0.2" class="on">Mild</button><button data-c="0.8">High-carbon</button></span>
+      <span class="seg" id="fDie"><button data-d="face" class="on">Face</button><button data-d="peen">Peen</button></span>
+      <label>Heat at the aim <input type="range" id="fT" min="900" max="1600" step="5" value="1300" style="width:200px"><output id="fTO"></output></label>
+    </div>
+    <div class="grid2">
+      <div><h3>Flow stress against heat</h3><svg id="fChart"></svg>
+        <div class="legend"><span><i style="background:var(--steel)"></i>Mild</span><span><i style="background:var(--ember)"></i>High-carbon</span><span>Dashed: today. Solid: planned.</span></div></div>
+      <div><h3>Strain per blow</h3><svg id="fStrain"></svg>
+        <div class="legend"><span><i style="background:var(--bad)"></i>Today, cap 0.25</span><span><i style="background:var(--ok)"></i>Planned, cap 0.35</span><span>Faint: before the cap</span></div></div>
+    </div>
+    <div class="grid2" style="margin-top:10px">
+      <div class="hud stuck" id="fToday"></div><div class="hud good" id="fPlan"></div>
+    </div>
+    <table style="margin-top:10px"><thead><tr><th>docs/17 prototype, 24 mm</th><th>1000 K</th><th>1200 K</th><th>1400 K</th></tr></thead><tbody id="fCheck"></tbody></table>
+    <p class="note">The law is docs/17 §3: <code>σ0·(1 + 0.9·C·fade(T))·(1 + 0.45·wh)·exp(−4.2·(1 + 0.3·max(0, C − 0.2))·t01)·(ε̇/ε̇ref)^m(T)</code>, with fade 1 at 1000 K to 0.25 at 1450 K, m 0.02 at 850 K to 0.17 at 1250 K, and ε̇ref a 90 J blow on 24 mm stock, so the rate ratio is √(E/90)·(24/h). The friction hill multiplies the stress by <code>1 + c/4h</code> with c the bar's width (stock 1.25, a 30 × 6 mm blade 2.25, 30 × 3 mm 3.5), and efficiency rises from 0.5 to 0.625. Strain per blow is the peak of the footprint: <code>efficiency·E / (σ·V·Σw)</code>, with V one 6.25 mm station and the Gaussian weights of the repo (face σ 11 mm, peen 4.5 mm, 3 sigmas). The table compares the formula with the prototype numbers that docs/17 quotes; the small differences are the prototype's own shape for the fade.</p>
+  </div>
+</section>
+
+<!-- DUCTILITY -->
+<section id="duct">
+  <h2>Phase C · Ductility and damage <span class="tag warn">M · docs/17 §4.2</span></h2>
+  <p class="lede">One damage number per station adds up strain × tension ÷ ductility, a Cockcroft–Latham sum. Ductility falls below the steel's working floor, after burning, with coarse grain and in hardened steel.</p>
+  <div class="panel">
+    <div class="controls">
+      <label>Work hardening <input type="range" id="dW" min="0" max="1" step="0.05" value="0" style="width:150px"><output id="dWO"></output></label>
+      <label>Burn <input type="range" id="dB" min="0" max="0.9" step="0.05" value="0" style="width:150px"><output id="dBO"></output></label>
+      <label>Grain <input type="range" id="dG" min="1" max="4.5" step="0.1" value="1" style="width:150px"><output id="dGO"></output></label>
+      <label>Martensite <input type="range" id="dM" min="0" max="1" step="0.05" value="0" style="width:150px"><output id="dMO"></output></label>
+    </div>
+    <svg id="dChart"></svg>
+    <div class="legend"><span><i style="background:var(--steel)"></i>Mild, floor 850 K</span><span><i style="background:var(--ember)"></i>High-carbon, floor 1048 K (docs/17's prototype; the decided floor is 1000 K)</span><span>Dashed line: the steel's floor. Shaded: the blue-brittle range, 480 to 720 K.</span></div>
+    <h3 style="margin-top:16px">Damage per blow</h3>
+    <div class="controls">
+      <label>Heat <input type="range" id="dT" min="500" max="1500" step="10" value="900" style="width:200px"><output id="dTO"></output></label>
+      <label>Strain per blow <input type="range" id="dE" min="0.02" max="0.3" step="0.01" value="0.1" style="width:200px"><output id="dEO"></output></label>
+      <label>Tension factor τ <input type="range" id="dTau" min="0.05" max="1" step="0.05" value="0.3" style="width:200px"><output id="dTauO"></output></label>
+    </div>
+    <svg id="dDam"></svg>
+    <div class="grid2" style="margin-top:8px">
+      <div class="readout" id="dRead"></div>
+      <div class="legend" style="margin:0"><span><i style="background:#3a322b"></i>Below 0.3: incubation, anneals out above recrystallisation heat</span><span><i style="background:var(--warn)"></i>0.3: hairline marks</span><span><i style="background:var(--ember)"></i>0.7: "the crack is opening"</span><span><i style="background:var(--bad)"></i>1: fracture (with Real damage)</span></div>
+    </div>
+    <p class="note">The ductility law is docs/17 §4.2 as written: <code>[cold(C)·blue(T) + (hot(C) − cold(C))·w²]·(1 − 0.6·wh)·(1 − burn)²/(1 + 0.25·(grain − 1))·(1 − 0.95·martensite)</code>, with hot = 6 − 2.5·C, cold = max(0.08, 1.2 − 1.1·C), w = clamp((T − (floor − 150))/150) and floor = 850 + 330·max(0, C − 0.2). The damage chart holds the heat constant, ignores annealing, and uses the strain and τ you set; in the game those come from the blow. Mild is C 0.2 and high-carbon C 0.8.</p>
+  </div>
+</section>
+
+<!-- PARTING -->
+<section id="parting">
+  <h2>Phase C · Driving the peen through <span class="tag warn">M · docs/17 §2.3, §4.3</span></h2>
+  <p class="lede">Today the peen at one spot stops at a 3 mm floor: a 3 × 48 mm fin, and nothing after blow 15. Planned: the friction hill slows each blow, and under a narrow die a web under 1.2 mm parts. The held side stays in the tongs. The rest falls as a glowing offcut.</p>
+  <div class="panel">
+    <div class="controls">
+      <span class="seg" id="xSteel"><button data-s="mild" class="on">Mild</button><button data-s="hc">High-carbon</button></span>
+      <span class="seg" id="xT"><button data-t="1450" class="on">1450 K</button><button data-t="1250">1250 K</button></span>
+      <span class="seg" id="xDie"><button data-d="peen" class="on">Peen across</button><button data-d="face">Face</button></span>
+    </div>
+    <div class="controls">
+      <button class="primary" id="xStrike">Strike</button><button id="xAuto">Auto</button><button id="xReset">Reset</button>
+      <label>Blow <input type="range" id="xN" min="0" max="80" step="1" value="0" style="width:260px"><output id="xNO"></output></label>
+    </div>
+    <div class="grid2">
+      <div><h3>Today <span class="tag">3 mm floor, measured at 1300 K</span></h3><svg class="stage" id="xToday" viewBox="0 0 560 230"></svg><div class="hud stuck" id="xTodayHud"></div></div>
+      <div><h3>Planned <span class="tag ember">friction hill and parting</span></h3><svg class="stage" id="xPlan" viewBox="0 0 560 230"></svg><div class="hud good" id="xPlanHud"></div></div>
+    </div>
+    <div class="remark" id="xRemark"></div>
+    <table style="margin-top:10px"><thead><tr><th>Steel</th><th>Start</th><th>Die</th><th>Result (docs/16)</th></tr></thead><tbody id="xTab"></tbody></table>
+    <p class="note">Driven from the recorded outcomes, not re-simulated: docs/17 gives the end point of each run (blow, thickness, heat, damage) but not the blow-by-blow state. The thickness between blow 0 (24 mm) and the end is a straight line in log thickness; heat and damage are interpolated the same simple way. Where docs/17 gives no figure (the thickness at parting for high-carbon peen runs, "under 1.2 mm"; the heat at parting for the 1450 K high-carbon peen run; mild steel at 1450 K under the face) the page says so. The today side is docs/17 §2.3's measured run at a constant 1300 K: 3.00 mm at blow 9, and the face run ends 3.00 × 67.89 mm after 119 blows. Fracture only happens with Real damage on. The profile is a Gaussian dip under the die, drawn schematically.</p>
+  </div>
+</section>
+
+<!-- WIDEN -->
+<section id="widen">
+  <h2>Phase B · Widening <span class="tag brass">S–M · docs/17 §5.1, §5.2</span></h2>
+  <p class="lede">On the face both hammers lengthen at least as much as they widen. The plan turns the peen: <kbd>R</kbd> cycles face, peen across (draws) and peen along the bar (widens). Metal flows toward the nearest free surface, so the contact patch's aspect ratio sets the split.</p>
+  <div class="panel">
+    <div class="controls">
+      <label>Bar width <input type="range" id="sW" min="12" max="60" step="1" value="24" style="width:240px"><output id="sWO"></output></label>
+    </div>
+    <div class="grid2">
+      <div><h3>Footprints, seen from above</h3><svg class="stage" id="sTop" viewBox="0 0 560 270"></svg></div>
+      <div><h3>Spread share against contact ratio</h3><svg id="sChart"></svg></div>
+    </div>
+    <div class="legend"><span><i style="background:var(--ember)"></i>Face</span><span><i style="background:var(--blue)"></i>Peen across (draws)</span><span><i style="background:var(--ok)"></i>Peen along (widens)</span></div>
+    <div id="sBars" style="margin-top:10px"></div>
+    <h3 style="margin-top:14px">The Spatula test</h3>
+    <div id="sSpat"></div>
+    <p class="note">Spread share <code>S = clamp(0.14 + 0.36·r − 0.054·r², 0.1, 0.9)</code> with <code>r = min(contact along ÷ contact across, 3.3)</code> (docs/17 §5.1). Contacts: the face is 30 along × 38 across, the peen 10 × 32; contact across is cut to the bar's width. S goes to width and 1 − S to length. The Spatula rows are docs/17's measurements: §2.4 today, then §5.2 with the three dies (the 64.2 mm row is at 6.4 mm thick; the guide's tip is 63.6 × 6.47 mm). The face's 43 mm and 37 % in the planned row are the prototype's.</p>
+  </div>
+</section>
+
+<!-- PHASES -->
+<section id="phases">
+  <h2>Part 2 · Strike v2 phases <span class="tag ember">six PRs</span></h2>
+  <p class="lede">One strike model: a blow is a squeeze between an upper die and a lower die. Six phases ship separately. A to C are about 1,350 lines, need no rewrite, and deliver the break, fluidity and the widening fix.</p>
+  <div class="panel">
+    <svg class="stage" id="phStage" viewBox="0 0 960 250"></svg>
+    <div class="hud" id="phHud">Hover a phase.</div>
+    <p class="note">Arrows point from a phase to the phase that needs it. Sizes and line counts are docs/16's. After Part 1 and after C, the five players replay their goals.</p>
+  </div>
+</section>
+
+<!-- DECISIONS -->
+<section id="decisions">
+  <h2>Decisions <span class="tag ok">Decided, 2026-12-13</span></h2>
+  <p class="lede">The user decided to take all of it: the replay fixes and M2, plus material flow and breaking. The four open questions were each decided as recommended.</p>
+  <div class="grid2" id="decCards"></div>
+  <div class="panel" style="margin-top:16px">
+    <h3>Defaults this plan takes <span class="tag">not asked; any can be revisited</span></h3>
+    <table><thead><tr><th>Question</th><th>Default</th><th>Why</th></tr></thead><tbody id="defRows"></tbody></table>
+  </div>
+  <div class="panel">
+    <h3>QA gate</h3>
+    <ul class="tight">
+      <li>Each PR: typecheck, the unit suite, the production build, the Chromium e2e suite on an idle machine, and a regression test for every bug fixed.</li>
+      <li>Phases C and D also get a multi-agent adversarial review before merge.</li>
+      <li>Exit checks: the peen driven into one spot of a hot bar parts it in 8 to 20 blows; the peen along the bar widens a Spatula blank to the guide's width; a high-carbon blade quenched promptly in oil reaches at least 60 HRC; no player is stuck with the bar off the anvil; at least one replay player finishes their piece.</li>
+    </ul>
+  </div>
+</section>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs = {}, parent, text) => {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const rad = d => d * Math.PI / 180;
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const C = { ember: css('--ember'), ember2: css('--ember2'), brass: css('--brass'), steel: css('--steel'), ok: css('--ok'),
+  warn: css('--warn'), bad: css('--bad'), blue: css('--blue'), text: css('--text'), muted: css('--muted'), faint: css('--faint'),
+  line: css('--line'), line2: css('--line2') };
+/** Straight-line interpolation through [x, y] points, clamped at both ends. */
+function interp(pts, x) {
+  if (x <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    if (x <= pts[i][0]) { const [a, b] = pts[i - 1], [c, d] = pts[i]; return b + (d - b) * (x - a) / (c - a); }
+  }
+  return pts[pts.length - 1][1];
+}
+const isMeasured = (pts, x) => pts.some(p => p[0] === x);
+const f2 = v => (Math.round(v * 100 + 1e-6) / 100).toFixed(2);
+function segmented(root, onPick) {
+  root.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $$('button', root).forEach(x => x.classList.toggle('on', x === b));
+    onPick(b.dataset);
+  });
+}
+const tip = $('#tip');
+function showTip(html, e) { tip.innerHTML = html; tip.style.opacity = 1; moveTip(e); }
+function moveTip(e) { tip.style.left = Math.min(innerWidth - 320, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; }
+function hideTip() { tip.style.opacity = 0; }
+/** Axes for a small chart. Returns the x and y mappings. */
+function plot(svg, o) {
+  svg.innerHTML = ''; svg.setAttribute('viewBox', `0 0 ${o.w} ${o.h}`);
+  const m = Object.assign({ l: 48, r: 16, t: 12, b: 36 }, o.m);
+  const ly = v => o.logY ? Math.log10(v) : v;
+  const X = v => m.l + (v - o.x[0]) / (o.x[1] - o.x[0]) * (o.w - m.l - m.r);
+  const Y = v => o.h - m.b - (ly(v) - ly(o.y[0])) / (ly(o.y[1]) - ly(o.y[0])) * (o.h - m.t - m.b);
+  for (const t of o.yt) {
+    svgEl('line', { x1: m.l, x2: o.w - m.r, y1: Y(t), y2: Y(t), stroke: C.line, 'stroke-width': 1 }, svg);
+    svgEl('text', { x: m.l - 6, y: Y(t) + 4, 'text-anchor': 'end' }, svg, (o.yf || String)(t));
+  }
+  for (const t of o.xt || []) {
+    svgEl('line', { x1: X(t), x2: X(t), y1: o.h - m.b, y2: o.h - m.b + 4, stroke: C.line2 }, svg);
+    svgEl('text', { x: X(t), y: o.h - m.b + 16, 'text-anchor': 'middle' }, svg, (o.xf || String)(t));
+  }
+  svgEl('line', { x1: m.l, x2: o.w - m.r, y1: o.h - m.b, y2: o.h - m.b, stroke: C.line2 }, svg);
+  if (o.xl) svgEl('text', { x: (m.l + o.w - m.r) / 2, y: o.h - 4, 'text-anchor': 'middle' }, svg, o.xl);
+  if (o.yl) svgEl('text', { x: 12, y: (m.t + o.h - m.b) / 2, 'text-anchor': 'middle', transform: `rotate(-90 12 ${(m.t + o.h - m.b) / 2})` }, svg, o.yl);
+  return { X, Y, m };
+}
+const pathOf = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+
+const out = (id, t) => { $('#' + id).textContent = t; };
+const sz = k => `<span class="tag ${k.startsWith('S') && !k.includes('M') ? 'ok' : k.includes('L') ? 'bad' : 'warn'}">${k}</span>`;
+const heatColor = T => {
+  const st = [[293, [74, 70, 66]], [750, [90, 29, 18]], [900, [142, 42, 20]], [1073, [196, 64, 26]], [1273, [255, 122, 47]], [1473, [255, 200, 90]], [1623, [255, 242, 200]]];
+  if (T <= st[0][0]) return `rgb(${st[0][1]})`;
+  for (let i = 1; i < st.length; i++) if (T <= st[i][0]) {
+    const [a, ca] = st[i - 1], [b, cb] = st[i], f = (T - a) / (b - a);
+    return `rgb(${ca.map((v, k) => Math.round(v + (cb[k] - v) * f))})`;
+  }
+  return `rgb(${st[st.length - 1][1]})`;
+};
+const heatName = T => T < 750 ? 'dark' : T < 1073 ? 'dull red' : T < 1273 ? 'cherry' : T < 1473 ? 'orange' : T < 1623 ? 'lemon' : 'white';
+const lit = (id, f) => { const el = $('#' + id); el.addEventListener('input', f); return el; };
+
+/* ======================= 1 · FOUND ======================= */
+[
+  ['The middle of the bar reads "lifted"', 2, 'A blow on edge spreads the end past both faces and no blow moves the underside, so the rigid bar rests on the end. Every aim more than 4 cm away is lifted and takes no energy. Q Q, D or G lays it down.'],
+  ['A chisel tip curls up while struck flat', 1, 'Each edge blow adds a bulb on both faces; flat blows thin the hung part. Six blows that dress the end bring it back.'],
+  ['A hint stays up after a blow lands', 2, 'Remarks only time out, up to 7.5 s. Nothing clears "unsupported" when a blow lands.'],
+  ['Oil "barely hardens" high-carbon steel', 1, 'Mostly the player: the unforged 24 mm end was read, and the blade had cooled below critical heat. Also real: the oil vapour blanket lasts to 870 K, so a 6 mm section reaches only 57.8 HRC.'],
+  ['The middle of a long bar never heats', 1, 'The wheel only draws the bar back from its deepest rest. The wrong scroll carried over to every reheat. Nothing shows direction or length in the fire.'],
+  ['Burning: unreachable on mild, too easy on high-carbon', 2, 'The steady bed (1530 K) is below mild steel\'s burn point (1616 K) and above high-carbon\'s (1484 K). A blade burns in 21 s with no warning.'],
+  ['"Workable" at 686 °C on high-carbon', 1, 'The label and the cold-blow flag use 850 / 925 K for every steel.'],
+  ['Forging drags: about 1 % fit a blow', 5, 'Metal per blow is not low: the game is about ten times faster than a smith. The drag: blows that undo each other, guides that stop short (Knife 66 %, Spatula 75 %), a strain cap that ignores heat above 1400 K.'],
+  ['A bar cannot be widened', 1, 'On the face both hammers lengthen at least as much as they widen (Spatula best 42 %). The horn spreads, but no one found it.'],
+  ['The peen at one spot never breaks the bar', 0, 'It hits the 3 mm floor in 9 blows and every blow after the 15th does nothing. High-carbon cracks later than mild, and cracks have no consequence.'],
+  ['Small things', 3, 'Quench auto-finish keeps a knife grip on a chisel; keys after G are lost; Space skips the pause menu; scrapping drops the guide; "WASD slide" has no direction; the title card lacks keys; the hearth shows no heat.'],
+].forEach(([t, n, c]) => {
+  const d = document.createElement('div'); d.className = 'player';
+  d.innerHTML = `<div class="who">${t}</div><div class="what">${n ? n + ' of 5 players' : 'the user'}</div><div class="s">${c}</div>`;
+  $('#foundCards').appendChild(d);
+});
+
+/* ======================= 2 · PART 1 ======================= */
+[
+  ['1a · The bar off the anvil', 'ok', [['A1', 'Name the prop and a way out that works: level, Q Q, D, G, or dress the end', 'S–M'], ['A2', 'Clear the stale remark when a blow lands or the aim moves', 'S']]],
+  ['1b · Heat and heat treatment', 'ember', [['O1', 'Recalibrate the oil: vapourK 1000, hBoiling 2300, hConvective 450', 'S'], ['Q1', 'Say why a quench came out soft', 'M'], ['H1', 'Make the hearth readable: wheel direction, cm in the fire, heat strip', 'M'], ['B1', 'Warn before burning', 'S'], ['B2', 'Burn point 1640 − 100·C', 'S'], ['M1', 'README: when the magnet lets go', 'S']]],
+  ['1c · Small bugs and controls', 'blue', [['U1', 'Auto-finish after a quench without the grip', 'S'], ['U2', 'Resolve a pending G before the cut check', 'S'], ['U3', 'Space and Backspace work in the pause menu', 'S'], ['U4', 'Scrapping a piece keeps its guide', 'S'], ['U5', 'Anvil prompt names the slide; warn when sliding off the face', 'S'], ['U6', 'Title card gains the missing rows, tied to the README by a test', 'S–M']]],
+].forEach(([t, col, items]) => {
+  const d = document.createElement('div'); d.className = 'panel';
+  d.innerHTML = `<h3>${t} <span class="tag ${col}">${items.length} items</span></h3>` + items.map(([id, w, s]) =>
+    `<div style="margin:8px 0"><b>${id}</b> ${sz(s)}<div class="hint">${w}</div></div>`).join('');
+  $('#p1Groups').appendChild(d);
+});
+
+/* ======================= 3 · PROP ======================= */
+(function prop() {
+  const L = 300, XF = 60, SPAN = 40, K = 25, X0 = 30, SC = 1.9, BASE = 150, TH = 16;
+  let flipped = false, mirrored = false, msg = '';
+  const px = mm => X0 + mm * SC;
+  function model() {
+    const b = +$('#pB').value, both = $('#pBoth').checked, aim = +$('#pA').value;
+    const be = mirrored ? 0 : (flipped && !both ? 0 : b);
+    const lineGap = x => mirrored ? 0 : be * (x - XF) / (L - XF);
+    const gap = Math.max(0, lineGap(aim));
+    const dist = mirrored ? aim : L - aim;
+    const state = gap < 0.5 ? 'rests' : dist <= SPAN ? 'hung' : 'lifted';
+    return { b, both, aim, be, lineGap, gap, dist, state };
+  }
+  function way(m) {
+    if (!flipped && !m.both && m.b > 0) return 'Q Q turns the clean side down.';
+    if (m.dist <= 120) return 'D slides the bar to full reach.';
+    if (!mirrored && m.aim < 150) return 'G takes the other end.';
+    return 'Dress the end: strike it flat, turn it over, strike it again.';
+  }
+  function draw() {
+    const m = model(), svg = $('#pStage'); svg.innerHTML = '';
+    out('pBO', m.b.toFixed(1) + ' mm'); out('pAO', m.aim + ' mm');
+    svgEl('rect', { x: px(XF), y: BASE, width: 640 - px(XF), height: 60, fill: '#3a352f', stroke: C.line2 }, svg);
+    svgEl('rect', { x: px(XF), y: BASE, width: 640 - px(XF), height: 4, fill: '#6a6258' }, svg);
+    svgEl('text', { x: px(XF) + 6, y: BASE + 26, class: 'sm' }, svg, 'anvil face');
+    const yb = x => BASE - m.lineGap(x) * K;
+    const xs = [0, L];
+    const pts = [[px(0), yb(0)], [px(L), yb(L)], [px(L), yb(L) - TH], [px(0), yb(0) - TH]];
+    svgEl('polygon', { points: pts.map(p => p.join(',')).join(' '), fill: '#5c6268', stroke: C.steel }, svg);
+    const bumpOn = m.b > 0;
+    if (bumpOn) {
+      const bh = m.b * K, bx0 = mirrored ? 0 : L - 25, bx1 = mirrored ? 25 : L;
+      if (flipped && !m.both && !mirrored) {
+        svgEl('rect', { x: px(bx0), y: yb(L) - TH - bh, width: px(bx1) - px(bx0), height: bh, fill: '#7a8087', stroke: C.steel }, svg);
+        svgEl('text', { x: px(bx0) - 4, y: yb(L) - TH - bh - 6, 'text-anchor': 'end', class: 'sm' }, svg, 'bump, now on top');
+      } else {
+        const y0 = mirrored ? yb(0) : yb(L);
+        svgEl('rect', { x: px(bx0), y: y0, width: px(bx1) - px(bx0), height: bh, fill: '#7a8087', stroke: C.steel }, svg);
+        svgEl('text', { x: px(mirrored ? 30 : L - 4), y: y0 + bh + 14, 'text-anchor': mirrored ? 'start' : 'end', class: 'lbl' }, svg, 'prop: the spread end');
+      }
+    }
+    svgEl('rect', { x: px(0) - 2, y: yb(0) - TH - 4, width: 40, height: TH + 8, fill: '#2f2925', stroke: C.line2, rx: 3 }, svg);
+    svgEl('text', { x: px(0) + 2, y: yb(0) - TH - 10, class: 'sm' }, svg, 'tongs');
+    const col = m.state === 'rests' ? C.ok : m.state === 'hung' ? C.warn : C.bad;
+    const ax = px(m.aim);
+    svgEl('line', { x1: ax, x2: ax, y1: 20, y2: yb(m.aim) - TH, stroke: col, 'stroke-width': 2 }, svg);
+    svgEl('polygon', { points: `${ax - 6},${yb(m.aim) - TH - 10} ${ax + 6},${yb(m.aim) - TH - 10} ${ax},${yb(m.aim) - TH}`, fill: col }, svg);
+    svgEl('text', { x: ax + 8, y: 30, class: 'lbl' }, svg, 'aim');
+    if (m.gap > 0.05) {
+      svgEl('line', { x1: ax + 10, x2: ax + 10, y1: yb(m.aim), y2: BASE, stroke: C.bad, 'stroke-width': 2 }, svg);
+      svgEl('text', { x: ax + 16, y: (yb(m.aim) + BASE) / 2 + 4, class: 'lbl' }, svg, m.gap.toFixed(1) + ' mm');
+    }
+    svgEl('text', { x: 8, y: 224, class: 'sm' }, svg, 'vertical ×25, bar thickness not to scale');
+    const lab = { rests: 'rests on the face', hung: 'hung', lifted: 'lifted' }[m.state];
+    out('pToday', '');
+    $('#pToday').innerHTML = `<span class="k">anvil</span>${m.state === 'lifted' ? 'Lifted: the bar is not on the anvil here. Lower the tongs.' : m.state === 'hung' ? 'Hung: the face carries it. The blow lands.' : 'On the face. The blow lands.'}`;
+    $('#pPlan').innerHTML = `<span class="k">anvil</span>${m.state === 'lifted' ? `Lifted ${m.gap.toFixed(1)} mm: the end holds it up.` : m.state === 'hung' ? 'Hung: the face carries it. The blow lands.' : 'On the face. The blow lands.'}`;
+    $('#pRemark').textContent = m.state === 'lifted' ? way(m) : '';
+    $('#pRead').innerHTML = `Gap under the aim <b>${m.gap.toFixed(2)} mm</b> · support <b style="color:${col}">${lab}</b> · distance to the prop <b>${(m.dist / 10).toFixed(1)} cm</b>${msg ? ' · ' + msg : ''}`;
+  }
+  ['pB', 'pA'].forEach(i => lit(i, () => { msg = ''; draw(); }));
+  $('#pBoth').addEventListener('change', () => { msg = ''; draw(); });
+  $('#pQQ').addEventListener('click', () => {
+    const m = model(); flipped = !flipped;
+    const m2 = model();
+    msg = m.b === 0 ? 'Q Q: nothing to turn away' : m2.gap < m.gap ? 'Q Q: the clean side is down, the bar lies flat' : m.both ? 'Q Q: no change, both faces are bulged' : 'Q Q: the bump is under again';
+    draw();
+  });
+  $('#pD').addEventListener('click', () => { $('#pA').value = L - SPAN + 2; msg = 'D: the bar slid, the aim is within the prop\'s reach'; draw(); });
+  $('#pG').addEventListener('click', () => { mirrored = !mirrored; msg = mirrored ? 'G: the other end is held, the bump hangs off the face' : 'G: back to the first end'; draw(); });
+  $('#pReset').addEventListener('click', () => { flipped = false; mirrored = false; msg = ''; $('#pB').value = 2; $('#pA').value = 150; $('#pBoth').checked = false; draw(); });
+  draw();
+})();
+
+/* ======================= 4 · QUENCH ======================= */
+(function quench() {
+  const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const oilH = p => T => { const v = ss(p.v - 40, p.v + 40, T), bo = ss(580, 620, T), hot = p.hB + (650 - p.hB) * v; return p.hC + (hot - p.hC) * bo; };
+  const waterH = T => { const f = ss(820, 900, T), bo = ss(353, 393, T), hot = 14500 + (1800 - 14500) * f; return 650 + (hot - 650) * bo; };
+  const MEDIA = [
+    { n: 'Oil today', h: oilH({ v: 870, hB: 2800, hC: 350 }), bath: 333, col: C.bad },
+    { n: 'Oil planned', h: oilH({ v: 1000, hB: 2300, hC: 450 }), bath: 333, col: C.ok },
+    { n: 'Water', h: waterH, bath: 293, col: C.blue },
+  ];
+  const tStart = (c, T) => { const n = 0.15 + 0.30 * clamp((c - 0.2) / 0.6, 0, 1), x = (T - 820) / 90; return x * x > 60 ? Infinity : n * Math.exp(x * x); };
+  const jmak = q => q > 0 ? 1 - Math.exp(-0.01005 * Math.pow(q, 2.66)) : 0;
+  const ALPHA = 30 / (7850 * 650);
+  function sim(hmm, c, med) {
+    const N = 10, dx = (hmm / 2e3) / N, dt = 0.2 * dx * dx / ALPHA, T = new Float64Array(N + 1).fill(1123), n = new Float64Array(N + 1);
+    const pts = [[Math.log10(0.05), 1123]]; let t = 0, next = 0.05, q = 0, t820 = null;
+    const rc = 7850 * 650;
+    while (t < 120 && T[0] > 345) {
+      const h = med.h(T[0]);
+      n[0] = T[0] + dt * (2 / (rc * dx)) * (30 * (T[1] - T[0]) / dx - h * (T[0] - med.bath));
+      for (let i = 1; i < N; i++) n[i] = T[i] + dt * ALPHA * (T[i - 1] - 2 * T[i] + T[i + 1]) / (dx * dx);
+      n[N] = T[N] + dt * 2 * ALPHA * (T[N - 1] - T[N]) / (dx * dx);
+      T.set(n); t += dt;
+      if (T[0] < 1000) { const ts = tStart(c, T[0]); if (isFinite(ts)) q += dt / ts; }
+      if (t820 === null && T[0] <= 820) t820 = t;
+      if (t >= next) { pts.push([Math.log10(t), T[0]]); next *= 1.05; }
+    }
+    return { pts, t820, frac: jmak(q) };
+  }
+  const HRC = [[3.6, '—', '62 HRC or more'], [6, '57.8 HRC', '59.1 HRC'], [24, '—', '44.2 HRC (24 mm stock)']];
+  let carbon = 0.8;
+  function draw() {
+    const h = +$('#qH').value; out('qHO', h.toFixed(1) + ' mm');
+    const svg = $('#qChart');
+    const { X, Y } = plot(svg, { w: 1000, h: 330, x: [-1.3, 2.08], y: [293, 1150], xt: [-1, 0, 1, 2], xf: v => (Math.pow(10, v)).toString() + ' s', yt: [300, 500, 700, 900, 1100], yf: v => v + ' K', xl: 'time since the quench (log scale)', yl: 'surface' });
+    const nose = [], fin = [];
+    for (let T = 560; T <= 1000; T += 4) { const s = tStart(carbon, T); if (isFinite(s)) { nose.push([Math.log10(s), T]); fin.push([Math.log10(10 * s), T]); } }
+    const clip = p => [clamp(p[0], -1.3, 2.08), p[1]];
+    const band = nose.map(clip).concat(fin.slice().reverse().map(clip));
+    svgEl('polygon', { points: band.map(p => X(p[0]) + ',' + Y(p[1])).join(' '), fill: 'rgba(154,166,176,.18)', stroke: C.steel, 'stroke-width': 1, 'stroke-dasharray': '3 3' }, svg);
+    svgEl('text', { x: X(Math.log10(tStart(carbon, 820))) + 6, y: Y(820) - 8, class: 'sm' }, svg, 'C-curve nose, 820 K');
+    const ms = 800 - 380 * carbon;
+    svgEl('line', { x1: X(-1.3), x2: X(2.08), y1: Y(ms), y2: Y(ms), stroke: C.warn, 'stroke-dasharray': '5 4' }, svg);
+    svgEl('text', { x: X(2.08) - 4, y: Y(ms) - 4, 'text-anchor': 'end', class: 'sm' }, svg, 'Ms ' + Math.round(ms) + ' K');
+    const rows = [];
+    MEDIA.forEach(med => {
+      const r = sim(h, carbon, med);
+      svgEl('path', { d: pathOf(r.pts.map(p => [X(p[0]), Y(p[1])])), fill: 'none', stroke: med.col, 'stroke-width': 2.2 }, svg);
+      rows.push(`<tr><td><span style="color:${med.col}">●</span> ${med.n}</td><td>${r.t820 === null ? 'not within 120 s' : r.t820.toFixed(2) + ' s'}</td><td>${(r.frac * 100).toFixed(0)} % pearlite or bainite</td></tr>`);
+    });
+    $('#qTab').innerHTML = rows.join('');
+    const near = HRC.reduce((a, r) => Math.abs(r[0] - h) < Math.abs(a[0] - h) ? r : a);
+    $('#qHrc').innerHTML = HRC.map(r => `<tr class="${r === near ? 'rec' : ''}"><td>${r[0]} mm</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('') +
+      '<tr class="dim"><td colspan="3">From docs/16, not from this model. The stock test is re-pinned to under 47 HRC and at least 12 HRC below the blade.</td></tr>';
+  }
+  lit('qH', draw);
+  segmented($('#qC'), d => { carbon = +d.c; draw(); });
+  draw();
+})();
+
+/* ======================= 5 · HEARTH ======================= */
+(function hearth() {
+  const BAR = 50, DEEP = 30, LAM = 9, TF = 1283;
+  const tAt = (s, f) => s <= f ? TF : 293 + (TF - 293) * Math.exp(-(s - f) / LAM);
+  function stage(svg, plan, f) {
+    svg.innerHTML = '';
+    svgEl('rect', { x: 410, y: 80, width: 130, height: 56, fill: '#2a1d15', stroke: C.line2, rx: 6 }, svg);
+    svgEl('rect', { x: 414, y: 74, width: 122, height: 14, fill: '#8a3a14', rx: 6 }, svg);
+    svgEl('text', { x: 475, y: 150, 'text-anchor': 'middle', class: 'sm' }, svg, 'hearth, coals');
+    // bar: tip at right, tang at left. 1 cm = 8 px; tip x = 330 + 8*f... the fire edge is at the left of the coals
+    const tipX = 530 - 8 * (f - DEEP) - 0, edgeX = 330;
+    const x0 = (s) => 530 - 4 * (DEEP - f) - 4 * s;   // x of the point s cm from the tip
+    const n = 25;
+    for (let i = 0; i < n; i++) {
+      const s0 = i * BAR / n, s1 = (i + 1) * BAR / n, T = tAt((s0 + s1) / 2, f);
+      svgEl('rect', { x: x0(s1), y: 98, width: x0(s0) - x0(s1) + 0.5, height: 12, fill: plan || true ? heatColor(T) : '#5c6268' }, svg);
+    }
+    svgEl('rect', { x: x0(BAR) - 44, y: 94, width: 40, height: 20, fill: '#2f2925', stroke: C.line2, rx: 3 }, svg);
+    svgEl('text', { x: x0(BAR) - 40, y: 90, class: 'sm' }, svg, 'tongs');
+    svgEl('text', { x: x0(0), y: 126, 'text-anchor': 'middle', class: 'sm' }, svg, 'tip');
+    if (plan) {
+      const sx = 20, sw = 300;
+      svgEl('text', { x: sx, y: 20, class: 'sm' }, svg, 'heat along the bar, tang to tip');
+      for (let i = 0; i < 30; i++) {
+        const s = BAR - (i + 0.5) * BAR / 30;
+        svgEl('rect', { x: sx + i * sw / 30, y: 26, width: sw / 30 + 0.5, height: 16, fill: heatColor(tAt(s, f)) }, svg);
+      }
+      svgEl('rect', { x: sx, y: 26, width: sw, height: 16, fill: 'none', stroke: C.line2 }, svg);
+    }
+  }
+  function draw() {
+    const d = +$('#hD').value, f = DEEP - d; out('hDO', d + ' cm');
+    stage($('#hToday'), false, f); stage($('#hPlan'), true, f);
+    const tip = tAt(0, f), mid = tAt(BAR / 2, f), c = T => Math.round(T - 273);
+    $('#hTodayHud').innerHTML = '<span class="k">hearth</span>no heat shown';
+    const lim = d >= 27 ? ' · <b style="color:var(--warn)">at the limit, 3 cm left in the coals</b>' : d === 0 ? ' · at the deepest rest' : '';
+    $('#hPlanHud').innerHTML = `<span class="k">hearth</span>${f} cm in the fire · wheel toward you draws it back${lim}<br>${heatName(tip)} · tip ${c(tip)} °C · middle ${c(mid)} °C`;
+  }
+  lit('hD', draw);
+  $('#hPlan').addEventListener('wheel', e => { e.preventDefault(); const s = $('#hD'); s.value = +s.value + Math.sign(e.deltaY); draw(); }, { passive: false });
+  draw();
+
+  const burnOld = c => 1660 - 220 * c, burnNew = c => 1640 - 100 * c, GRAIN2 = 1220 + 260 / 3.5;
+  function chart() {
+    const T = +$('#bT').value; out('bTO', T + ' K');
+    const svg = $('#bChart');
+    const { X, Y } = plot(svg, { w: 1000, h: 300, x: [0, 1], y: [1400, 1700], xt: [0, 0.2, 0.4, 0.6, 0.8, 1], xf: v => 'C ' + v, yt: [1400, 1500, 1600, 1700], yf: v => v + ' K', xl: 'carbon (%)', yl: 'burn point' });
+    const line = (f, col, dash) => svgEl('path', { d: pathOf([0, 1].map(c => [X(c), Y(f(c))])), fill: 'none', stroke: col, 'stroke-width': 2.4, 'stroke-dasharray': dash || '' }, svg);
+    line(burnOld, C.bad); line(burnNew, C.ok); line(() => 1530, C.ember, '6 4'); line(() => T, C.warn, '2 3');
+    svgEl('rect', { x: X(0), y: Y(1700), width: X(1) - X(0), height: Y(1700 - 70) - Y(1700), fill: 'none' }, svg);
+    [[0.2, 'mild'], [0.8, 'high-carbon']].forEach(([c, n]) => {
+      [[burnOld(c), C.bad], [burnNew(c), C.ok]].forEach(([v, col]) => {
+        svgEl('circle', { cx: X(c), cy: Y(v), r: 4, fill: col }, svg);
+        svgEl('text', { x: X(c) + 8, y: Y(v) + (col === C.bad ? 14 : -6), class: 'lbl' }, svg, Math.round(v) + ' K');
+      });
+      svgEl('text', { x: X(c), y: 292, 'text-anchor': 'middle', class: 'sm' }, svg, n);
+    });
+    const warn = (b) => {
+      const w = [];
+      if (T >= b) w.push('<span class="tag bad">burning</span>');
+      else if (T >= b - 30) w.push('<span class="tag warn">A few bright sparks fly: pull it out</span>');
+      if (T > GRAIN2) w.push('<span class="tag warn">Too hot: the grain is coarsening</span>');
+      return w.join(' ') || '<span class="tag ok">no warning</span>';
+    };
+    const stat = b => T >= b ? 'burning' : (b - T) + ' K under';
+    $('#bTab').innerHTML = [['Mild, C 0.2', 0.2], ['High-carbon, C 0.8', 0.8]].map(([n, c]) =>
+      `<tr><td>${n}</td><td>${Math.round(burnOld(c))} K · ${stat(burnOld(c))}</td><td>${Math.round(burnNew(c))} K · ${stat(burnNew(c))}</td><td>today: none<br>planned: ${warn(burnNew(c))}</td></tr>`).join('');
+  }
+  lit('bT', chart); chart();
+})();
+
+/* ======================= 6 · WORKING WINDOW ======================= */
+(function windows() {
+  let slope = 250;
+  const burnOld = c => 1660 - 220 * c, burnNew = c => 1640 - 100 * c;
+  const floorNew = c => 850 + slope * Math.max(0, c - 0.2);
+  const tFloor = f => Math.log((1250 - 293) / (f - 293));
+  function draw() {
+    const cs = +$('#wC').value; out('wCO', cs.toFixed(2));
+    const svg = $('#wStage'); svg.innerHTML = '';
+    const x0 = 120, x1 = 880, X = T => x0 + (T - 800) / 900 * (x1 - x0);
+    const rows = [['Mild, C 0.2', 0.2], ['High-carbon, C 0.8', 0.8], ['Your steel, C ' + cs.toFixed(2), cs]];
+    const seg = (a, b, y, col) => svgEl('rect', { x: X(a), y, width: Math.max(0, X(b) - X(a)), height: 22, fill: col }, svg);
+    const track = (floor, band, burn, y, lab) => {
+      seg(800, floor, y, '#2c2622'); seg(floor, floor + band, y, C.warn); seg(floor + band, burn, y, C.ember); seg(burn, 1700, y, C.bad);
+      svgEl('text', { x: x0 - 8, y: y + 15, 'text-anchor': 'end' }, svg, lab);
+      svgEl('text', { x: X(floor) + 3, y: y + 15, class: 'sm', style: 'fill:#fff' }, svg, Math.round(floor));
+      svgEl('text', { x: X(burn) + 3, y: y + 15, class: 'sm', style: 'fill:#fff' }, svg, Math.round(burn));
+    };
+    rows.forEach(([n, c], i) => {
+      const y = 14 + i * 100;
+      svgEl('text', { x: x0, y, class: 'lbl' }, svg, n);
+      track(850, 75, burnOld(c), y + 8, 'today');
+      track(floorNew(c), 75, burnNew(c), y + 44, 'planned');
+    });
+    [800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700].forEach(T => {
+      svgEl('line', { x1: X(T), x2: X(T), y1: 300, y2: 306, stroke: C.line2 }, svg);
+      svgEl('text', { x: X(T), y: 320, 'text-anchor': 'middle', class: 'sm' }, svg, T + ' K');
+    });
+    const mildWin = burnNew(0.2) - 850, mildT = tFloor(850);
+    $('#wRead').innerHTML = [['Mild', 0.2], ['High-carbon', 0.8], ['Your steel', cs]].map(([n, c]) => {
+      const f = floorNew(c), win = burnNew(c) - f, tm = tFloor(f);
+      return `<div><b>${n}</b>: floor ${Math.round(f)} K (${Math.round(f - 273)} °C), cooling band to ${Math.round(f + 75)} K, burn ${Math.round(burnNew(c))} K · window <b>${Math.round(win)} K</b>, ${(win / mildWin * 100).toFixed(0)} % of mild's · time to the floor from 1250 K <b>${(tm / mildT * 100).toFixed(0)} %</b> of mild's</div>`;
+    }).join('') + '<div class="hint">docs/16 at the decided 1000 K floor: 12.7 s against 22.9 s of forging time, about 55 %.</div>';
+  }
+  lit('wC', draw);
+  segmented($('#wAlt'), d => { slope = +d.s; draw(); });
+  draw();
+})();
+
+/* ======================= 7 · FLUIDITY ======================= */
+(function fluid() {
+  const t01 = T => clamp((T - 650) / 850, 0, 1.15);
+  const flowToday = (T, c) => 320 * (1 + 0.9 * c) * Math.exp(-4.2 * t01(T));
+  const fade = T => 1 - 0.75 * clamp((T - 1000) / 450, 0, 1);
+  const mT = T => 0.02 + 0.15 * clamp((T - 850) / 400, 0, 1);
+  const flowNew = (T, c, rr) => 320 * (1 + 0.9 * c * fade(T)) * Math.exp(-4.2 * (1 + 0.3 * Math.max(0, c - 0.2)) * t01(T)) * Math.pow(rr, mT(T));
+  const SIG = { face: 11, peen: 4.5 };
+  const sumW = s => { let a = 0; for (let k = -8; k <= 8; k++) { const x = k * 6.25; if (Math.abs(x) <= 3 * s) a += Math.exp(-x * x / (2 * s * s)); } return a; };
+  let c = 0.2, die = 'face';
+  const P = () => ({ E: +$('#fE').value, h: +$('#fH').value, w: +$('#fW').value });
+  function strain(T, p, planned) {
+    const s = SIG[die], V = p.w * p.h * 6.25e-9;
+    const rr = Math.sqrt(p.E / 90) * (24 / p.h);
+    const sig = (planned ? flowNew(T, c, rr) * (1 + p.w / (4 * p.h)) : flowToday(T, c)) * 1e6;
+    const e0 = (planned ? 0.625 : 0.5) * p.E / (sig * V * sumW(s));
+    return { e0, e: Math.min(planned ? 0.35 : 0.25, e0), sig };
+  }
+  function capT(p, planned) { for (let T = 850; T <= 1650; T += 5) if (strain(T, p, planned).e0 >= (planned ? 0.35 : 0.25)) return T; return null; }
+  function draw() {
+    const p = P(), T = +$('#fT').value;
+    out('fEO', p.E + ' J'); out('fHO', p.h + ' mm'); out('fWO', p.w + ' mm'); out('fTO', T + ' K');
+    let svg = $('#fChart');
+    let g = plot(svg, { w: 520, h: 300, x: [900, 1600], y: [2, 300], logY: true, xt: [900, 1100, 1300, 1500], xf: v => v, yt: [2, 5, 10, 20, 50, 100, 200], yf: v => v, xl: 'heat (K)', yl: 'flow stress (MPa)' });
+    const rr = Math.sqrt(p.E / 90) * (24 / p.h), Ts = []; for (let t = 900; t <= 1600; t += 10) Ts.push(t);
+    [[0.2, C.steel], [0.8, C.ember]].forEach(([cc, col]) => {
+      svgEl('path', { d: pathOf(Ts.map(t => [g.X(t), g.Y(flowToday(t, cc))])), fill: 'none', stroke: col, 'stroke-width': 2, 'stroke-dasharray': '5 4' }, svg);
+      svgEl('path', { d: pathOf(Ts.map(t => [g.X(t), g.Y(flowNew(t, cc, rr))])), fill: 'none', stroke: col, 'stroke-width': 2.4 }, svg);
+    });
+    svgEl('line', { x1: g.X(T), x2: g.X(T), y1: g.Y(300), y2: g.Y(2), stroke: C.warn, 'stroke-dasharray': '2 3' }, svg);
+    svg = $('#fStrain');
+    g = plot(svg, { w: 520, h: 300, x: [900, 1600], y: [0, 0.7], xt: [900, 1100, 1300, 1500], xf: v => v, yt: [0, 0.1, 0.25, 0.35, 0.5, 0.7], yf: v => v, xl: 'heat (K)', yl: 'peak strain per blow' });
+    [[false, C.bad], [true, C.ok]].forEach(([pl, col]) => {
+      svgEl('path', { d: pathOf(Ts.map(t => [g.X(t), g.Y(Math.min(0.7, strain(t, p, pl).e0))])), fill: 'none', stroke: col, 'stroke-width': 1.5, opacity: .4 }, svg);
+      svgEl('path', { d: pathOf(Ts.map(t => [g.X(t), g.Y(strain(t, p, pl).e)])), fill: 'none', stroke: col, 'stroke-width': 2.6 }, svg);
+      svgEl('line', { x1: g.X(900), x2: g.X(1600), y1: g.Y(pl ? 0.35 : 0.25), y2: g.Y(pl ? 0.35 : 0.25), stroke: col, 'stroke-dasharray': '2 4', opacity: .6 }, svg);
+    });
+    svgEl('line', { x1: g.X(T), x2: g.X(T), y1: g.Y(0.7), y2: g.Y(0), stroke: C.warn, 'stroke-dasharray': '2 3' }, svg);
+    const a = strain(T, p, false), b = strain(T, p, true), th = e => p.h * (1 - Math.exp(-e));
+    const ct = capT(p, false), cn = capT(p, true);
+    $('#fToday').innerHTML = `<span class="k">today</span>σ ${(a.sig / 1e6).toFixed(1)} MPa · strain ${a.e.toFixed(3)} · thins ${th(a.e).toFixed(2)} mm<br><span class="k">cap</span>${ct ? 'the 0.25 cap hides heat above ' + ct + ' K' : 'the cap is never reached up to 1650 K'}`;
+    $('#fPlan').innerHTML = `<span class="k">planned</span>σ ${(b.sig / 1e6).toFixed(1)} MPa (hill ×${(1 + p.w / (4 * p.h)).toFixed(2)}) · strain ${b.e.toFixed(3)} · thins ${th(b.e).toFixed(2)} mm<br><span class="k">cap</span>${cn ? 'the 0.35 cap hides heat above ' + cn + ' K' : 'the cap is never reached up to 1650 K'}`;
+  }
+  ['fE', 'fH', 'fW', 'fT'].forEach(i => lit(i, draw));
+  segmented($('#fSteel'), d => { c = +d.c; draw(); });
+  segmented($('#fDie'), d => { die = d.d; draw(); });
+  const doc = { 'Mild planned': [68.1, 24.5, 8.7, 0.2, 1], 'High-carbon planned': [72.7, 19.8, 5.2, 0.8, 1], 'Mild today': [67.0, 24.9, 9.3, 0.2, 0], 'High-carbon today': [97.6, 36.3, 13.5, 0.8, 0] };
+  $('#fCheck').innerHTML = Object.entries(doc).map(([n, [a, b, d, cc, pl]]) => {
+    const f = T => (pl ? flowNew(T, cc, 1) : flowToday(T, cc)).toFixed(1);
+    return `<tr><td>${n}: formula / docs</td><td>${f(1000)} / ${a}</td><td>${f(1200)} / ${b}</td><td>${f(1400)} / ${d}</td></tr>`;
+  }).join('');
+  draw();
+})();
+
+/* ======================= 8 · DUCTILITY ======================= */
+(function ductility() {
+  const floorC = c => 850 + 330 * Math.max(0, c - 0.2), hot = c => 6 - 2.5 * c, cold = c => Math.max(0.08, 1.2 - 1.1 * c);
+  const blue = T => T >= 480 && T <= 720 ? 0.6 : 1;
+  const wT = (T, c) => clamp((T - (floorC(c) - 150)) / 150, 0, 1);
+  const S = () => ({ wh: +$('#dW').value, burn: +$('#dB').value, grain: +$('#dG').value, mart: +$('#dM').value });
+  const eps = (T, c, s) => (cold(c) * blue(T) + (hot(c) - cold(c)) * Math.pow(wT(T, c), 2)) * (1 - 0.6 * s.wh) * Math.pow(1 - s.burn, 2) / (1 + 0.25 * (s.grain - 1)) * (1 - 0.95 * s.mart);
+  const STEELS = [[0.2, C.steel, 'mild'], [0.8, C.ember, 'high-carbon']];
+  function draw() {
+    const s = S();
+    out('dWO', s.wh.toFixed(2)); out('dBO', s.burn.toFixed(2)); out('dGO', s.grain.toFixed(1)); out('dMO', s.mart.toFixed(2));
+    const T0 = +$('#dT').value, e = +$('#dE').value, tau = +$('#dTau').value;
+    out('dTO', T0 + ' K'); out('dEO', e.toFixed(2)); out('dTauO', tau.toFixed(2));
+    let svg = $('#dChart');
+    let g = plot(svg, { w: 1000, h: 280, x: [500, 1500], y: [0.02, 8], logY: true, xt: [500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500], xf: v => v, yt: [0.05, 0.1, 0.2, 0.5, 1, 2, 5], yf: v => v, xl: 'heat (K)', yl: 'fracture strain' });
+    svgEl('rect', { x: g.X(480), y: g.Y(8), width: g.X(720) - g.X(480), height: g.Y(0.02) - g.Y(8), fill: 'rgba(111,155,216,.10)' }, svg);
+    const Ts = []; for (let t = 500; t <= 1500; t += 5) Ts.push(t);
+    STEELS.forEach(([c, col]) => {
+      svgEl('line', { x1: g.X(floorC(c)), x2: g.X(floorC(c)), y1: g.Y(8), y2: g.Y(0.02), stroke: col, 'stroke-dasharray': '4 4', opacity: .7 }, svg);
+      svgEl('text', { x: g.X(floorC(c)) + 4, y: 24, class: 'sm' }, svg, 'floor ' + Math.round(floorC(c)) + ' K');
+      svgEl('path', { d: pathOf(Ts.map(t => [g.X(t), g.Y(Math.max(0.02, eps(t, c, s)))])), fill: 'none', stroke: col, 'stroke-width': 2.6 }, svg);
+    });
+    svg = $('#dDam');
+    g = plot(svg, { w: 1000, h: 260, x: [0, 60], y: [0, 1.2], xt: [0, 10, 20, 30, 40, 50, 60], yt: [0, 0.3, 0.7, 1], yf: v => v, xl: 'blows at one heat', yl: 'damage' });
+    [[0.3, C.warn], [0.7, C.ember], [1, C.bad]].forEach(([v, col]) => svgEl('line', { x1: g.X(0), x2: g.X(60), y1: g.Y(v), y2: g.Y(v), stroke: col, 'stroke-dasharray': '4 4' }, svg));
+    svgEl('rect', { x: g.X(0), y: g.Y(0.3), width: g.X(60) - g.X(0), height: g.Y(0) - g.Y(0.3), fill: 'rgba(58,50,43,.5)' }, svg);
+    const rd = [];
+    STEELS.forEach(([c, col, n]) => {
+      const dD = e * tau / eps(T0, c, s), pts = [];
+      for (let k = 0; k <= 60; k++) pts.push([g.X(k), g.Y(Math.min(1.2, dD * k))]);
+      svgEl('path', { d: pathOf(pts), fill: 'none', stroke: col, 'stroke-width': 2.6 }, svg);
+      const at = v => dD * 1e-9 > 0 && isFinite(dD) ? Math.ceil(v / dD - 1e-9) : Infinity;
+      rd.push(`<div><b style="color:${col}">${n}</b>: ductility ${eps(T0, c, s).toFixed(2)}, damage ${dD.toFixed(3)} a blow. Hairline at blow ${at(0.3)}, "the crack is opening" at ${at(0.7)}, fracture at ${at(1)}.</div>`);
+    });
+    $('#dRead').innerHTML = rd.join('');
+  }
+  ['dW', 'dB', 'dG', 'dM', 'dT', 'dE', 'dTau'].forEach(i => lit(i, draw));
+  draw();
+})();
+
+/* ======================= 9 · PARTING ======================= */
+(function parting() {
+  const REC = {
+    'mild|1450|peen': { N: 10, end: 'part', h: 1.08, T: 1206, D: 0.32 },
+    'mild|1250|peen': { N: 17, end: 'part', h: 1.19, T: 903, D: 0.31 },
+    'hc|1450|peen': { N: 9, end: 'part', h: null, T: null, D: 0.42 },
+    'hc|1250|peen': { N: 14, end: 'part', h: null, T: 933, D: 0.52 },
+    'mild|1250|face': { N: 80, end: 'none', h: 2.34, T: 544, D: 0.64 },
+    'hc|1250|face': { N: 52, end: 'fracture', h: 2.55, T: 672, D: 1 },
+    'hc|1450|face': { N: 57, end: 'fracture', h: 1.20, T: 423, D: 1 },
+    'mild|1450|face': null,
+  };
+  const ROWS = [['Mild', '1450 K', 'Peen across', 'parts at blow 10, driven through at 1.08 mm'], ['Mild', '1250 K', 'Peen across', 'parts at blow 17'], ['High-carbon', '1250 K', 'Peen across', 'parts at blow 14'], ['Mild', '1250 K', 'Face', 'no break in 80 blows: it flattens into a sheet'], ['High-carbon', '1250 K', 'Face', 'fractures at blow 52, after it has gone black (672 K)']];
+  let steel = 'mild', T0 = 1450, die = 'peen', n = 0, fall = 0, timer = null, fallT = null;
+  const cur = () => REC[`${steel}|${T0}|${die}`];
+  const hAt = (k, rec) => { const he = rec.h == null ? 1.1 : rec.h; return 24 * Math.pow(he / 24, Math.min(k, rec.N) / rec.N); };
+  const hToday = k => Math.max(3, 24 * Math.pow(3 / 24, k / 9));
+  const tAt = (k, rec) => rec.T == null ? null : 293 + (T0 - 293) * Math.pow((rec.T - 293) / (T0 - 293), Math.min(k, rec.N) / rec.N);
+  function scene(svg, h, gone, offcut, sigma) {
+    svg.innerHTML = '';
+    const SX = 1.6, cx = 300, base = 190, VS = 4.5;
+    svgEl('rect', { x: 0, y: base, width: 560, height: 40, fill: '#3a352f' }, svg);
+    svgEl('rect', { x: 0, y: base, width: 560, height: 3, fill: '#6a6258' }, svg);
+    const prof = (a, b) => { const p = []; for (let mm = a; mm <= b; mm += 3) { const th = 24 - (24 - h) * Math.exp(-mm * mm / (2 * sigma * sigma)); p.push([cx + mm * SX, base - th * VS]); } return p; };
+    const left = prof(-170, gone ? -0.5 : 0).concat([[cx + (gone ? -0.5 : 0) * SX, base]]);
+    const lpts = [[cx - 170 * SX, base]].concat(left);
+    svgEl('polygon', { points: lpts.map(p => p.join(',')).join(' '), fill: '#5c6268', stroke: C.steel }, svg);
+    svgEl('rect', { x: 8, y: base - 24 * VS - 6, width: 70, height: 24 * VS + 6, fill: 'none' }, svg);
+    svgEl('rect', { x: 10, y: base - 24 * VS - 2, width: 46, height: 30, fill: '#2f2925', stroke: C.line2, rx: 3 }, svg);
+    svgEl('text', { x: 14, y: base - 24 * VS - 8, class: 'sm' }, svg, 'tongs');
+    const rpts = [[cx + (gone ? 0.5 : 0) * SX, base]].concat(prof(gone ? 0.5 : 0, 150), [[cx + 150 * SX, base]]);
+    if (!gone) { svgEl('polygon', { points: [[cx, base]].concat(prof(0, 150), [[cx + 150 * SX, base]]).map(p => p.join(',')).join(' '), fill: '#5c6268', stroke: C.steel }, svg); }
+    else {
+      const f = offcut, dy = f * 28, dx = f * 18, rot = f * 26;
+      const g = svgEl('g', { transform: `translate(${dx} ${dy}) rotate(${rot} ${cx + 0.5 * SX} ${base})` }, svg);
+      svgEl('polygon', { points: rpts.map(p => p.join(',')).join(' '), fill: heatColor(1300 - f * 500), stroke: C.ember2, 'stroke-width': 1.5, opacity: 1 - f * 0.25 }, g);
+      svgEl('text', { x: cx + 120, y: base - 60 + dy, class: 'sm' }, svg, 'offcut falls, glowing');
+    }
+    return { cx, base, VS, SX };
+  }
+  function drawPeen(svg, t, sigma, label) {
+    const cx = 300, base = 190, VS = 4.5, top = base - t * VS;
+    if (label === 'peen') svgEl('polygon', { points: `${cx - 22},20 ${cx + 22},20 ${cx + 3},${top - 2} ${cx - 3},${top - 2}`, fill: '#7a8087', stroke: C.steel }, svg);
+    else svgEl('rect', { x: cx - 30, y: 20, width: 60, height: top - 22, fill: '#7a8087', stroke: C.steel, opacity: .8 }, svg);
+  }
+  function draw() {
+    const rec = cur(), nMax = rec ? rec.N : 80, s = $('#xN');
+    s.max = nMax; if (n > nMax) n = nMax; s.value = n; out('xNO', n);
+    const sigma = die === 'peen' ? 4.5 : 11;
+    const ht = hToday(n);
+    scene($('#xToday'), ht, false, 0, sigma); drawPeen($('#xToday'), ht, sigma, die);
+    $('#xTodayHud').innerHTML = `<span class="k">blow ${n}</span>${ht.toFixed(2)} mm` + (n >= 9 ? ' · at the 3 mm floor' : '') + (n > 15 ? ' · <b style="color:var(--bad)">this blow does nothing</b>' : '') + (n >= 9 && die === 'peen' ? '<br><span class="k">end</span>a 3 × 48 mm fin, never breaks' : n >= 9 ? '<br><span class="k">end</span>3.00 × 67.89 mm after 119 blows' : '');
+    if (!rec) {
+      scene($('#xPlan'), 24, false, 0, sigma);
+      $('#xPlanHud').innerHTML = '<span class="k">not recorded</span>docs/17 gives no run for mild steel at 1450 K under the face';
+      $('#xRemark').textContent = ''; return;
+    }
+    const ended = n >= rec.N && rec.end !== 'none', h = hAt(n, rec);
+    scene($('#xPlan'), h, ended, fall, sigma);
+    if (!ended) drawPeen($('#xPlan'), h, sigma, die);
+    const T = tAt(n, rec), D = rec.D * n / rec.N;
+    $('#xPlanHud').innerHTML = `<span class="k">blow ${n}</span>${rec.h == null && n >= rec.N ? 'under 1.2 mm' : h.toFixed(2) + ' mm'} · ${T == null ? (n === 0 ? T0 + ' K' : 'heat not recorded') : Math.round(T) + ' K'} · damage ${(Math.min(1, D)).toFixed(2)}` +
+      (n >= rec.N ? `<br><span class="k">end</span>${rec.end === 'part' ? 'parts: the held side stays in the tongs' : rec.end === 'fracture' ? 'fractures (with Real damage)' : 'no break in 80 blows: it flattens into a sheet'}` : '');
+    $('#xRemark').textContent = n < rec.N ? '' : rec.end === 'part' ? 'The tip parts and falls: you drove the peen through.' : rec.end === 'fracture' ? 'It snaps. Worked too cold.' : 'It flattens, but it holds.';
+    $('#xTab').innerHTML = ROWS.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('');
+  }
+  function play() {
+    clearInterval(fallT); const rec = cur();
+    if (rec && rec.end !== 'none' && n >= rec.N) { fall = 0; fallT = setInterval(() => { fall = Math.min(1, fall + 0.08); draw(); if (fall >= 1) clearInterval(fallT); }, 40); }
+  }
+  function step(k) { const rec = cur(); if (!rec) return; const was = n; n = Math.min(rec.N, n + k); fall = 0; draw(); if (n >= rec.N && was < rec.N) play(); }
+  $('#xStrike').addEventListener('click', () => step(1));
+  $('#xAuto').addEventListener('click', () => {
+    if (timer) { clearInterval(timer); timer = null; $('#xAuto').classList.remove('on'); return; }
+    $('#xAuto').classList.add('on');
+    timer = setInterval(() => { const rec = cur(); if (!rec || n >= rec.N) { clearInterval(timer); timer = null; $('#xAuto').classList.remove('on'); return; } step(1); }, 320);
+  });
+  $('#xReset').addEventListener('click', () => { n = 0; fall = 0; clearInterval(fallT); draw(); });
+  lit('xN', () => { const rec = cur(); n = +$('#xN').value; fall = rec && n >= rec.N && rec.end !== 'none' ? 1 : 0; draw(); });
+  const reset = () => { n = 0; fall = 0; clearInterval(fallT); draw(); };
+  segmented($('#xSteel'), d => { steel = d.s; reset(); });
+  segmented($('#xT'), d => { T0 = +d.t; reset(); });
+  segmented($('#xDie'), d => { die = d.d; reset(); });
+  draw();
+})();
+
+/* ======================= 10 · WIDENING ======================= */
+(function widen() {
+  const DIES = [['Face', { al: 30, ac: 38 }, C.ember], ['Peen across (draws)', { al: 10, ac: 32 }, C.blue], ['Peen along (widens)', { al: 32, ac: 10 }, C.ok]];
+  const S = r => clamp(0.14 + 0.36 * r - 0.054 * r * r, 0.1, 0.9);
+  const ratio = (d, w) => Math.min(d.al / Math.min(w, d.ac), 3.3);
+  function draw() {
+    const w = +$('#sW').value; out('sWO', w + ' mm');
+    let svg = $('#sTop'); svg.innerHTML = '';
+    const sc = 2.2;
+    DIES.forEach(([n, d, col], i) => {
+      const y = 12 + i * 84, cy = y + 40, bw = w * 1.1;
+      svgEl('text', { x: 8, y: y + 8, class: 'lbl' }, svg, n);
+      svgEl('rect', { x: 20, y: cy - bw / 2 + 6, width: 520, height: bw, fill: '#5c6268', stroke: C.steel }, svg);
+      const dw = d.al * sc, dh = d.ac * sc / 2 * 1.1;
+      svgEl('rect', { x: 280 - dw / 2, y: cy + 6 - dh / 2, width: dw, height: dh, fill: 'rgba(255,122,47,.25)', stroke: col, 'stroke-width': 2 }, svg);
+      const ch = Math.min(dh, bw);
+      svgEl('rect', { x: 280 - dw / 2, y: cy + 6 - ch / 2, width: dw, height: ch, fill: col, opacity: .35 }, svg);
+      svgEl('text', { x: 530, y: y + 8, 'text-anchor': 'end', class: 'sm' }, svg, `along ${d.al} × across ${Math.min(w, d.ac)} mm`);
+    });
+    svg = $('#sChart');
+    const g = plot(svg, { w: 520, h: 300, x: [0, 3.5], y: [0, 1], xt: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], yt: [0, 0.25, 0.5, 0.75, 1], xl: 'contact along ÷ contact across (r)', yl: 'spread share S' });
+    const pts = []; for (let r = 0; r <= 3.5; r += 0.05) pts.push([g.X(r), g.Y(S(Math.min(r, 3.3)))]);
+    svgEl('path', { d: pathOf(pts), fill: 'none', stroke: C.steel, 'stroke-width': 2.4 }, svg);
+    const bars = [];
+    DIES.forEach(([n, d, col]) => {
+      const r = ratio(d, w), s = S(r);
+      svgEl('circle', { cx: g.X(r), cy: g.Y(s), r: 6, fill: col }, svg);
+      svgEl('line', { x1: g.X(r), x2: g.X(r), y1: g.Y(s), y2: g.Y(0), stroke: col, 'stroke-dasharray': '3 3' }, svg);
+      bars.push(`<div class="hbar"><span>${n}</span><span class="track"><i style="width:${s * 100}%;background:${col}"></i></span><span class="v">S ${s.toFixed(2)}</span></div><div class="hint" style="margin:-2px 0 6px 158px">r ${r.toFixed(2)} · ${(s * 100).toFixed(0)} % of the displaced metal goes into width, ${((1 - s) * 100).toFixed(0)} % into length</div>`);
+    });
+    $('#sBars').innerHTML = bars.join('');
+  }
+  lit('sW', draw);
+  const SP = [['Face, today (docs/17 §2.4)', 46.8, 42.1, 33], ['Face, planned', 42.8, 37.0, 45], ['Peen across, planned', 34.1, 24.5, 33], ['Peen along, planned', 64.2, 54.6, 34]];
+  $('#sSpat').innerHTML = `<div class="hint">Mean width of the working stations, guide tip 63.6 mm. Each row: mean width, fit, blows.</div>` + SP.map(([n, w, f, b], i) =>
+    `<div class="hbar" style="grid-template-columns:150px 1fr 170px"><span>${n}</span><span class="track"><i style="width:${w / 70 * 100}%;background:${i === 3 ? C.ok : C.steel}"></i><i style="left:${63.6 / 70 * 100}%;width:2px;background:${C.brass}"></i></span><span class="v">${w} mm · ${f} % · ${b}</span></div>`).join('');
+  draw();
+})();
+
+/* ======================= 11 · PHASES ======================= */
+(function phases() {
+  const P = [
+    ['A', 'Fluidity', 'S', 'about 250 lines', [], 'Hot steel moves more. The strain cap goes, a thin section resists, carbon steepens the curve, and the label and advice use a steel-aware floor.', 0, 70],
+    ['B', 'Widening', 'S–M', 'about 400 lines', ['A'], 'R cycles face, peen across and peen along. The footprint is drawn and the advice names the technique.', 1, 70],
+    ['C', 'Damage, breaking', 'M', 'about 700 lines', ['A', 'B'], 'One damage number per station. A web driven under 1.2 mm parts; the offcut falls. Save version 3.', 2, 70],
+    ['D', 'Die squeeze', 'L', 'about 1,200 lines', ['B', 'C'], 'Angled blows forge a bevel or a wedge. A rigid die meets the high spot first, which removes the cause of the stuck bar in 1a.', 3, 70],
+    ['E', 'Spine resampling', 'L', 'about 800 lines', ['D'], 'The 25 mm station cap goes, so a taper can be drawn to a point. F8, moved out of M3.', 4, 14],
+    ['F', 'Yaw', 'M–L', 'about 600 lines', ['D'], 'The bar swings across the anvil: drawing across the horn and over the edges.', 4, 134],
+  ];
+  const svg = $('#phStage'); svg.innerHTML = '';
+  const defs = svgEl('defs', {}, svg);
+  const mk = svgEl('marker', { id: 'ah', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto' }, defs);
+  svgEl('path', { d: 'M0 0 L10 5 L0 10 z', fill: C.muted }, mk);
+  const pos = {}; P.forEach(p => pos[p[0]] = { x: 14 + p[6] * 188, y: p[7] });
+  const W = 150, H = 84;
+  const arrow = (a, b, kind) => {
+    const A = pos[a], B = pos[b]; let d;
+    if (kind === 'low') d = `M${A.x + W / 2} ${A.y + H} C ${A.x + W / 2} ${A.y + H + 60}, ${B.x + W / 2} ${B.y + H + 60}, ${B.x + W / 2} ${B.y + H + 2}`;
+    else if (B.y === A.y) d = `M${A.x + W} ${A.y + H / 2} L ${B.x - 3} ${B.y + H / 2}`;
+    else d = `M${A.x + W} ${A.y + H / 2} C ${A.x + W + 30} ${A.y + H / 2}, ${B.x - 30} ${B.y + H / 2}, ${B.x - 3} ${B.y + H / 2}`;
+    svgEl('path', { d, fill: 'none', stroke: C.muted, 'stroke-width': 1.6, 'marker-end': 'url(#ah)' }, svg);
+  };
+  P.forEach(p => p[4].forEach(n => { if (!(p[0] === 'C' && n === 'A') && !(p[0] === 'D' && n === 'B')) arrow(n, p[0]); }));
+  arrow('A', 'C', 'low'); arrow('B', 'D', 'low');
+  P.forEach(([id, name, size, lines, needs, desc]) => {
+    const { x, y } = pos[id];
+    const g = svgEl('g', { style: 'cursor:pointer' }, svg);
+    svgEl('rect', { x, y, width: W, height: H, rx: 10, fill: '#241f1b', stroke: size.includes('L') ? C.bad : size === 'M' ? C.warn : C.ok, 'stroke-width': 1.6 }, g);
+    svgEl('text', { x: x + 12, y: y + 24, class: 'lbl', style: 'font-size:14px;font-weight:600' }, g, id + ' · ' + name);
+    svgEl('text', { x: x + 12, y: y + 46 }, g, 'size ' + size);
+    svgEl('text', { x: x + 12, y: y + 62, class: 'sm' }, g, lines);
+    svgEl('text', { x: x + 12, y: y + 77, class: 'sm' }, g, 'Needs: ' + (needs.length ? needs.join(', ') : 'nothing'));
+    g.addEventListener('mouseenter', () => { $('#phHud').innerHTML = `<b>${id} · ${name}</b> ${sz(size)} · ${lines} · needs ${needs.join(', ') || 'nothing'}<br>${desc}`; });
+  });
+  $('#phHud').innerHTML = '<b>A to C</b> need no rewrite and are about 1,350 lines. D is the large M2 rewrite. Hover a phase.';
+})();
+
+/* ======================= 12 · DECISIONS ======================= */
+[
+  ['1 · Breaking and Real damage', 'Split them.', ['Always on: driving a tool through the bar parts it (that is cutting, and M4 builds on it), and the marks, warnings and sound.', 'With Real damage on: fracture when damage reaches 1. With it off, damage stops at 1 and only shows.'], ['Breaking for everyone whatever the setting', 'Breaking only with Real damage']],
+  ['2 · Order', 'Part 1, then A, B and C, then D, E and F.', ['Each its own PR, with a replay after Part 1 and after C.'], ['Breaking (A–C) before the replay fixes', 'Stopping after A–C to replan D–F']],
+  ['3 · High-carbon working floor', 'Ac1, 1000 K (727 °C), cooling band to 1075 K.', ['A high-carbon blade gets about 55 % of the forging time a mild one gets from the same heat: 12.7 s against 22.9 s.', 'One function, forgeFloorK(C), serves the label, the cold-blow flag and the damage.'], ['1060 K (about 40 %)', 'The ABS rule for 1084: no forging below 815 °C, 1088 K']],
+  ['4 · Auto-finish after a quench', 'Finish without the grip.', ['The remark says "H adds a grip"; F keeps today\'s grip.'], ['Keep the grip', 'Finish only with F']],
+].forEach(([t, pick, why, rej]) => {
+  const d = document.createElement('div'); d.className = 'decide';
+  d.innerHTML = `<h3>${t} <span class="tag ok">Decided</span></h3><p><b>${pick}</b></p><ul>${why.map(w => `<li>${w}</li>`).join('')}</ul><div class="hint" style="margin-top:8px">Rejected: ${rej.join('; ')}.</div>`;
+  $('#decCards').appendChild(d);
+});
+[
+  ['Real damage on by default?', 'No', 'The warnings ship first; decide after a playtest'],
+  ['The offcut', 'Falls as a prop; cannot be picked up until M8 brings more than one piece', 'One workpiece in the store and the save'],
+  ['Which side is kept', 'The side in the tongs', 'What trim and the saw do'],
+  ['Turning the peen', 'R cycles face, peen across, peen along', 'One key, no new control'],
+  ['Hammer angle for a taper', 'Mirrors the tongs\' tilt', 'A manual control can come later'],
+  ['F8 out of M3', 'Yes, as phase E', 'It needs no curved centreline, and M3 gets simpler'],
+  ['Save version 3 in phase C', 'Yes: crack ← 0.3 × crack', 'Old cracks (up to 0.89) would part at the next blow under the new law'],
+  ['Outline points', 'Stay at 16', '24 means a save migration; only if phase D\'s measurement fails'],
+  ['Strike time budget', '1 ms a blow, allocation-free clip', 'The prototype\'s squeeze, scaled to a full blow, comes to about 0.8 ms; a blow lands at most every 0.3 s'],
+  ['Hearth draw', 'Resets on each bury', 'One wrong scroll cost the sword player three heats'],
+  ['Fix C (no set-down below the line)', 'Waits for phase D', 'It moves an S1 threshold'],
+].forEach(r => { $('#defRows').insertAdjacentHTML('beforeend', `<tr><td>${r[0]}</td><td>${r[1]}</td><td style="color:var(--muted)">${r[2]}</td></tr>`); });
+</script>
+</body>
+</html>
