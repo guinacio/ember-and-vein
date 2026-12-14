@@ -249,6 +249,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     const view = effects.active().hud(frameNow());
     hud.setResult(active ? resultLine(store.location(), store.piece().status, forge.lengthM(piece.shape)) : null);
     hud.setAnvil(view.anvil);
+    hud.setHeat(view.heat ?? null);
     hud.setPrompt(view.prompt);
     hud.setReticle(view.reticle);
     hud.setCharge(view.charge01);

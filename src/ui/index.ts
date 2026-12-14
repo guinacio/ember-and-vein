@@ -333,6 +333,8 @@ export const createHud: CreateHud = (root) => {
       detail.font = '19px monospace';
       detail.fillText(cut?.after.length ? 'END VIEW' : 'AT AIM', 74, 121);
     },
+    // Replay fix H1 (docs/16) draws the hearth's heat strip here; until then it shows nothing.
+    setHeat() {},
     setPrompt: onChange<string | null>((text) => {
       // Keep the old words while the prompt fades out.
       if (text) prompt.textContent = text;
