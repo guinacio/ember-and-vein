@@ -149,6 +149,13 @@ export const dipLiftM = (depthM: number | null | undefined, medium: DipMedium, l
 /** Q1: each dip starts as deep as the tongs allow, as each bury does (`buryInHearth`). */
 export const dipFull = (state: HandsState): HandsState => (state.quenchDepthM === null || state.quenchDepthM === undefined ? state : { ...state, quenchDepthM: null });
 
+/**
+ * docs/18 review: the dip a save was written at (`SaveGame.hold`), back in the hand on load, so the first placement,
+ * the rig and the prompt hold the bar as it was left. No hold (an older save, or not in a bath) is a full dip.
+ */
+export const holdDip = (state: HandsState, hold: { quenchDepthM: number | null } | undefined): HandsState =>
+  hold?.quenchDepthM === null || hold?.quenchDepthM === undefined ? dipFull(state) : { ...state, quenchDepthM: hold.quenchDepthM };
+
 /** Push the bar deeper (positive) or lift it (negative) in the bath. A dip back at full depth is a full dip again. */
 export function slideInDip(state: HandsState, deltaM: number, medium: DipMedium, lengthM: number, biteM = 0): HandsState {
   const full = fullDipM(medium, lengthM, biteM);
