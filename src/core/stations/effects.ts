@@ -50,25 +50,37 @@ export function createEffects(
    * on its own timer, so this may name one already gone: clearing it again is harmless (`Hud.remark('')`).
    */
   let shownKey: string | undefined;
-  /** The batch being applied carries a remark about what the bar rests on (a hung blow's advice). */
+  /**
+   * The batch being applied brings advice about what the bar rests on that will be on screen after it (a hung
+   * blow's): its remark will be shown, or its key is the one already up. Advice held back by its cooldown does not
+   * count, or a stale remark would outlive the blow that landed (review C3).
+   */
   let freshSupportAdvice = false;
+
+  /** The key said these same words less than its interval ago. A different reason under the key is news (A2). */
+  const heldBack = (key: string, text: string): boolean => {
+    const last = cooldowns.get(key);
+    return !!last && last.untilS > ports.timeS() && last.text === text;
+  };
 
   /** Shows `text`, unless its key said the same words less than `everyS` ago. */
   const remark = (text: string, key?: string, everyS = 20) => {
     if (key !== undefined) {
-      const last = cooldowns.get(key);
-      // A different reason under the same key is news: it is not held back (docs/16 A2).
-      if (last && last.untilS > ports.timeS() && last.text === text) return;
+      if (heldBack(key, text)) return;
       cooldowns.set(key, { untilS: ports.timeS() + everyS, text });
     }
     ports.remark(text);
     shownKey = text ? key : undefined;
   };
 
-  /** Takes the keyed remark on screen down, and lets its key speak again at once. */
-  const clearShown = () => {
+  /**
+   * Takes the keyed remark on screen down. `forget` also lets its key speak again at once: only for a landed blow,
+   * which proves the advice wrong. A move keeps the cooldown, so the same words re-sent in that frame (a rule that
+   * still reads where the piece was) stay held back (review C9).
+   */
+  const clearShown = (forget: boolean) => {
     if (shownKey === undefined) return;
-    cooldowns.delete(shownKey);
+    if (forget) cooldowns.delete(shownKey);
     shownKey = undefined;
     ports.remark('');
   };
@@ -89,7 +101,7 @@ export function createEffects(
       case 'move':
         store.move(effect.to, effect.plunge);
         // The piece is somewhere else: advice keyed to where it was is moot.
-        clearShown();
+        clearShown(false);
         return null;
       case 'strike': {
         const snapshot = sim.latest();
@@ -111,7 +123,7 @@ export function createEffects(
         if (setDown) remark(setDown.text, setDown.key, setDown.everyS);
         // docs/16 A2: a blow that landed proves the advice about what the bar rests on stale. Take it down, unless
         // the blow said something of its own (it is on screen instead) or the same frame brings fresh advice.
-        if (effect.blow.energyJ > 0 && !freshSupportAdvice && shownKey !== undefined && SUPPORT_REMARK_KEYS.has(shownKey)) clearShown();
+        if (effect.blow.energyJ > 0 && !freshSupportAdvice && shownKey !== undefined && SUPPORT_REMARK_KEYS.has(shownKey)) clearShown(true);
         return null;
       }
       case 'remove':
@@ -153,7 +165,8 @@ export function createEffects(
     lit: () => lit,
     apply(effects, frame) {
       let next: StationId | null = null;
-      freshSupportAdvice = effects.some((e) => e.type === 'remark' && e.key !== undefined && SUPPORT_REMARK_KEYS.has(e.key));
+      freshSupportAdvice = effects.some((e) => e.type === 'remark' && e.key !== undefined && SUPPORT_REMARK_KEYS.has(e.key)
+        && (e.key === shownKey || !heldBack(e.key, e.text)));
       for (const effect of effects) next = applyOne(effect) ?? next;
       if (next === null || next === active.id) return;
       const from = active;

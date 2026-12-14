@@ -16,6 +16,7 @@ import type { Grip } from '../contracts/workpiece';
 import { newContact, slabSpans, solveContact, strikeSupport, type StrikeSupport } from './contact';
 import { otherEnd } from './grip';
 import { HAMMERING } from './hammering';
+import { isSquareRoll } from './hands';
 import { REACH } from './pose';
 
 const N = BILLET.stations;
@@ -77,6 +78,11 @@ export interface WayOutAdvice {
   way: WayOut;
   /** The tong end is up: the later ways are judged with the bar levelled first. */
   levelFirst: boolean;
+  /**
+   * The bar is off square (review C1): the first Q only squares it, so turning it over from here takes a Q more.
+   * X squares it too, so after a level it needs no word. Judged on the roll the hand asks for, as Q is.
+   */
+  squareFirst: boolean;
 }
 
 const trial = newContact();
@@ -84,6 +90,7 @@ const trial = newContact();
 /**
  * The first way out that puts the aim at `at` (a station, the same piece of metal whichever end is held) on the
  * anvil, judged by the solver itself. At most four solves; call it only for a blow that cannot reach the anvil.
+ * `rollRad` is the roll the bar is shown and struck at, `rollTargetRad` the one the hand asks for, which Q reads.
  */
 export function wayOut(
   shape: Readonly<BilletShape>,
@@ -92,23 +99,26 @@ export function wayOut(
   rollRad: number,
   anvil: AnvilGeometry,
   at: number,
+  rollTargetRad = rollRad,
 ): WayOutAdvice {
   const works = (g: Readonly<Grip>, p: Readonly<BarPose>, roll: number) =>
     onAnvil(strikeSupport(shape, g, p, solveContact(shape, g, p, roll, anvil, trial), at));
-  // X levels the tilt and squares the roll; Q from square turns a quarter.
-  const square = Math.round(rollRad / QUARTER) * QUARTER;
+  // X levels the tilt and squares the roll; Q squares an off-square bar, and turns a square one a quarter.
+  const square = Math.round(rollTargetRad / QUARTER) * QUARTER;
   const levelFirst = pose.tiltRad > 0;
+  const squareFirst = !isSquareRoll(rollTargetRad);
+  const advice = (way: WayOut): WayOutAdvice => ({ way, levelFirst, squareFirst });
   const level: BarPose = { ...pose, tiltRad: 0 };
   const base = levelFirst ? level : pose;
   const roll = levelFirst ? square : rollRad;
-  if (levelFirst && works(grip, level, square)) return { way: 'level', levelFirst };
-  if (works(grip, base, square + Math.PI)) return { way: 'turnOver', levelFirst };
-  if (base.x < REACH.x[1] && works(grip, { ...base, x: REACH.x[1] }, roll)) return { way: 'slideHeel', levelFirst };
+  if (levelFirst && works(grip, level, square)) return advice('level');
+  if (works(grip, base, square + Math.PI)) return advice('turnOver');
+  if (base.x < REACH.x[1] && works(grip, { ...base, x: REACH.x[1] }, roll)) return advice('slideHeel');
   // Taken by the other end, an aim inside the new bite is moved clear of the jaws (`moveAim`): not this station.
   const length = slabSpans(shape, grip, near, far);
   const clearOfJaws = length - (near[at]! + far[at]!) / 2 > grip.fromEndM + HAMMERING.jawClearM;
-  if (clearOfJaws && works(otherEnd(grip), base, roll)) return { way: 'otherEnd', levelFirst };
-  return { way: 'dressEnd', levelFirst };
+  if (clearOfJaws && works(otherEnd(grip), base, roll)) return advice('otherEnd');
+  return advice('dressEnd');
 }
 
 /** The prop in words, as the subject of a sentence: "The end", or a high spot short of it. */

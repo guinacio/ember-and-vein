@@ -234,6 +234,35 @@ describe('stale remarks about what the bar rests on (docs/16 A2)', () => {
     t.apply([{ type: 'move', to: 'held' }]);
     expect(remarks(t.log)).toEqual([`remark:${LIFTED}`, 'remark:', 'remark:Scaled over.', 'remark:', 'remark:The magnet hangs slack.']);
   });
+
+  it('a hung blow whose own advice is held back by its cooldown still takes a dead blow\'s remark down (review C3)', () => {
+    const t = setup(hot());
+    const propped: StationEffect = { type: 'remark', key: SUPPORT_REMARK.propped, everyS: 12, text: 'The end holds the bar up, so this part is forged in the air — dress it.' };
+    t.apply([landed, propped]);
+    t.advance(1);
+    t.apply([dead, unsupported(AIR)]);
+    t.advance(1);
+    // Hung again within 12 s: the same advice waits out its cooldown, so it cannot replace "Nothing under the bar".
+    t.apply([landed, propped]);
+    expect(remarks(t.log).at(-1)).toBe('remark:');
+  });
+
+  it('a move takes the line down but keeps its cooldown, so the same words re-sent that frame stay held back (review C9)', () => {
+    // As narrate does after E at the hearth, or roam's quench watch on the frame the piece leaves the oil: the
+    // rule still reads where the piece was and sends its keyed advice again, after the move.
+    const t = setup(hot(), 'anvil');
+    const sparks: StationEffect = { type: 'remark', key: 'nearBurn', everyS: 10, text: 'A few bright sparks fly — pull it out.' };
+    t.apply([sparks]);
+    t.advance(1);
+    t.apply([{ type: 'move', to: 'held' }, sparks]);
+    t.apply([{ type: 'move', to: 'anvil' }]);
+    t.apply([sparks]);
+    expect(remarks(t.log)).toEqual(['remark:A few bright sparks fly — pull it out.', 'remark:']);
+    // Its interval over, it may be said again.
+    t.advance(10);
+    t.apply([sparks]);
+    expect(remarks(t.log).at(-1)).toBe('remark:A few bright sparks fly — pull it out.');
+  });
 });
 
 describe('set-down remarks (playtest S1)', () => {

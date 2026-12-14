@@ -46,15 +46,17 @@ export const SUPPORT_REMARK_KEYS: ReadonlySet<string> = new Set(Object.values(SU
  * levelling alone lays the aim down: the right mouse button only tilts, and with a prop under the free end no tilt
  * in reach lays the middle down (the replay's sword).
  */
-function wayOutWords({ way, levelFirst }: WayOutAdvice, prop: Readonly<Prop> | null): string {
+function wayOutWords({ way, levelFirst, squareFirst }: WayOutAdvice, prop: Readonly<Prop> | null): string {
   const first = levelFirst ? 'level it (X), then ' : '';
   const end = !prop || prop.fromFreeEndM <= PROP_AT_END_M;
+  // Off square, the first Q only squares the bar (review C1). X squares it as well, so a level needs no Q.
+  const square = squareFirst ? 'square it (Q), ' : '';
   switch (way) {
     case 'level': return 'lower them: X levels the bar, or hold the right mouse button and move the mouse toward you';
-    case 'turnOver': return `${first}turn it over (Q twice) and it lies flat`;
+    case 'turnOver': return `${levelFirst ? first : squareFirst ? 'square it (Q), then ' : ''}turn it over (Q twice) and it lies flat`;
     case 'slideHeel': return `${first}hold D to slide the bar toward the heel until ${end ? 'the end' : 'that spot'} hangs past the face`;
     case 'otherEnd': return `${first}take the other end in the tongs (tap G)`;
-    case 'dressEnd': return `dress it: strike ${end ? 'the end' : 'the high spot'} flat, turn it over (Q twice), strike it again`;
+    case 'dressEnd': return `dress it: ${square}strike ${end ? 'the end' : 'the high spot'} flat, turn it over (Q twice), strike it again`;
   }
 }
 
@@ -397,6 +399,7 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
       const from = pose;
       pose = resolvePose(pose, delta, ctx);
       if (pose.x !== from.x && slidOff(ctx, from, pose, stationAt(facts.shape, hammer.aimM))) {
+        // Slid along off everything under the aim, and still off after the push across: A or D brings it back.
         effects.push({
           type: 'remark', key: SUPPORT_REMARK.slideOff, everyS: 8, text: SLIDE_OFF_REMARK[pose.x > from.x ? 'heel' : 'horn'],
         });
@@ -426,7 +429,7 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     // forged in the air beside its prop. The trials solve into their own contact; this blow's is left as it is.
     const advise = () => {
       const prop = propOf(facts.shape, grip, contact, at);
-      return { prop, advice: wayOut(facts.shape, grip, pose, hands.rollRad, facts.anvil, at) };
+      return { prop, advice: wayOut(facts.shape, grip, pose, hands.rollRad, facts.anvil, at, hands.rollTargetRad) };
     };
     if (!supported) {
       const text = unsupportedRemark(support, supportKind(contact.support[at]!), () => {
@@ -442,14 +445,20 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
   return done({ ...state, hammer, hands, pose, regrip, sighting, lastHit }, effects);
 }
 
-/** The aim at station `at` had something under it before a slide from `from` to `to`, and has nothing after. */
+/**
+ * The slide along the anvil, from `from` to `to`, took the aim at station `at` off everything under it. Judged on
+ * the move along alone (`resolvePose` moves x first, so that pose is `{ ...from, x: to.x }`): a push across with W
+ * or S that takes the bar off the face's side is not A or D's doing (review C4). The final pose must be off too.
+ */
 function slidOff(ctx: Readonly<PoseContext>, from: Readonly<BarPose>, to: Readonly<BarPose>, at: number): boolean {
   const off = (pose: Readonly<BarPose>) => {
     const support = strikeSupport(ctx.shape, ctx.grip, pose, solveContact(ctx.shape, ctx.grip, pose, ctx.rollRad, ctx.anvil, slideTrial), at);
     return support === 'air' || support === 'none';
   };
+  const along: BarPose = { ...from, x: to.x };
   // Usually the aim is still on something after the slide, and one solve settles it.
-  return off(to) && !off(from);
+  if (!off(along) || off(from)) return false;
+  return (along.z === to.z && along.tiltRad === to.tiltRad) || off(to);
 }
 const slideTrial = newContact();
 
