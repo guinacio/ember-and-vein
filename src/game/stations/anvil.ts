@@ -172,7 +172,15 @@ export interface AnvilState {
   cut: CutSettings | null;
   /** Energy of the last blow that landed (J); 0 after a cut, a blow that only knocked the bar, or fresh stock. */
   lastHit: number;
+  /**
+   * Q and X pressed while the hammer was coming down, in order. The bar holds still from release to impact, and a
+   * key's press lasts one frame, so they wait here and turn the bar right after the blow lands.
+   */
+  queued: readonly RollTap[];
 }
+
+/** A tongs-hand key that turns the bar: Q (square, or a quarter turn) or X (square and level). */
+type RollTap = 'quarter' | 'level';
 
 export interface AnvilIntents {
   /** E: lift the bar off the anvil. */
@@ -255,7 +263,7 @@ const FACE_REMARK: Record<HammerKind, string> = { face: 'The flat face.', peen: 
 const END_REMARK = { tang: 'You take the tang end in the tongs.', tip: 'You take the tip end in the tongs.' } as const;
 
 export const newAnvil = (hammer: HammerState, hands: HandsState): AnvilState =>
-  ({ hammer, hands, pose: { ...ANVIL_HOME }, regrip: null, sighting: false, cut: null, lastHit: 0 });
+  ({ hammer, hands, pose: { ...ANVIL_HOME }, regrip: null, sighting: false, cut: null, lastHit: 0, queued: [] });
 
 /** Station `i` holding the point `atM` metres from the tang. */
 export function stationAt(shape: Readonly<BilletShape>, atM: number): number {
@@ -293,7 +301,7 @@ function resolveTap(state: AnvilState, intents: AnvilIntents, grip: Readonly<Gri
 export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: AnvilFacts): AnvilStep {
   if (intents.take) {
     return {
-      state: { ...state, cut: null, regrip: null, sighting: false },
+      state: { ...state, cut: null, regrip: null, sighting: false, queued: [] },
       effects: [{ type: 'move', to: 'held' }, { type: 'enter', station: 'roam' }],
       cut: 'keep',
       camera: { anvilFocus: false, watchHearth: false },
@@ -335,11 +343,18 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
       { type: 'remark', text: decorativeGrip ? 'Wood and brass grip.' : 'Bare metal.' },
     );
   }
-  let { hammer, hands, pose, regrip, lastHit } = state;
+  let { hammer, hands, pose, regrip, lastHit, queued } = state;
   let grip: Readonly<Grip> = facts.grip;
   const sighting = intents.sight;
+  // Q and X this frame, after any pressed during the last downswing, in the order they came (Q before X in a frame).
+  const taps: RollTap[] = [...queued];
+  if (intents.quarter) taps.push('quarter');
+  if (intents.level) taps.push('level');
   // From release through impact the bar, the roll and the aim stay as they are: the blow lands where it was shown.
-  if (hammer.phase !== 'down') {
+  // A Q or X pressed then is kept for after the blow rather than lost with its one-frame press.
+  if (hammer.phase === 'down') queued = taps;
+  else {
+    queued = [];
     const fine = intents.fine ? HANDLING.fine : 1;
     const mouseFree = !intents.tilting && !intents.angling && !intents.regrip;
 
@@ -382,12 +397,14 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     if (grip !== facts.grip) hammer = moveAim(hammer, 0, facts.lengthM, grip);
 
     hands = rollBy(hands, intents.rollNotches * HANDLING.rollRadPerNotch);
-    if (intents.quarter) hands = snapQuarter(hands);
     let tilt = intents.tilting ? -intents.dy * HANDLING.tiltRadPerPx * fine : 0;
-    if (intents.level) {
-      hands = squareUp(hands);
-      hammer = { ...hammer, tiltRad: 0 };
-      tilt = -pose.tiltRad;
+    for (const tap of taps) {
+      if (tap === 'quarter') hands = snapQuarter(hands);
+      else {
+        hands = squareUp(hands);
+        hammer = { ...hammer, tiltRad: 0 };
+        tilt = -pose.tiltRad;
+      }
     }
     const delta: BarPose = {
       x: intents.slideX * HANDLING.slideXMps * fine * facts.dtS,
@@ -442,7 +459,7 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
       effects.push({ type: 'remark', key: SUPPORT_REMARK.propped, everyS: 12, text: hungRemark(advice, prop) });
     }
   }
-  return done({ ...state, hammer, hands, pose, regrip, sighting, lastHit }, effects);
+  return done({ ...state, hammer, hands, pose, regrip, sighting, lastHit, queued }, effects);
 }
 
 /**

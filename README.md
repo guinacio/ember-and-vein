@@ -57,7 +57,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | W / S | Push the bar away from you / draw it toward you across the face |
 | A / D | Slide the bar along the face: A to the left, toward the horn, D to the right, toward the heel |
 | Wheel | Roll the bar in the tongs, 10° a notch |
-| Q | Square the bar, then turn it a quarter at a time |
+| Q | Square the bar, then turn it a quarter at a time. Pressed as the hammer falls, Q or X waits until the blow lands |
 | Hold right mouse + move up or down | Tilt the bar |
 | Hold Z + move left or right | Angle the hammer, up to 30° either way |
 | Shift | Slows the aim, the slides, the tilt and the hammer angle to a quarter |
