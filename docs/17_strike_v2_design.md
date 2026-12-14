@@ -1,6 +1,6 @@
 # Strike v2 and material failure: design
 
-Status: written on 2026-12-13 against `main` at `4411a7d` and approved with the plan that schedules it, [16 · Replay fixes, strike v2 and material failure](./16_replay_fixes_and_strike_v2_plan.md), which records the decisions. Phases A (fluidity) and B (widening) are implemented; C to F are not yet. The measurements and prototypes below are from `4411a7d`, before any phase.
+Status: written on 2026-12-13 against `main` at `4411a7d` and approved with the plan that schedules it, [16 · Replay fixes, strike v2 and material failure](./16_replay_fixes_and_strike_v2_plan.md), which records the decisions. Phases A (fluidity), B (widening) and C (damage and parting) are implemented; D to F are not yet. The measurements and prototypes below are from `4411a7d`, before any phase, except where marked as built (§4.3).
 
 How to read the evidence:
 
@@ -287,7 +287,7 @@ Prototype, the user's test with the real thermal model (90 J, one blow a second,
 
 That is the behaviour the user described. The peen driven into one spot goes through in 9 to 17 blows. A flat face flattens mild steel into a sheet that does not break. High-carbon steel hammered on after it has gone black breaks.
 
-**Measured as built (phase C on the phase A and B law, high-carbon floor 1000 K).** These come from the real worker and the forge, at 90 J, one blow a second, aimed at 0.2 m. "Whole span" means the anvil carries the free span (coverage 0.2 to 1, a bar lying flat); "spot" means only the struck spot is on the anvil (coverage 0.6 to 0.75). Volume drift at the part is under 1e-8 in every row. The harness is in `C:/tmp/evdesign/phc-measure/`.
+**Measured as built (phase C on the phase A and B law, high-carbon floor 1000 K).** These come from the real worker and the forge, at 90 J, one blow a second, aimed at 0.2 m. "Whole span" means the anvil carries the free span (coverage 0.2 to 1, a bar lying flat); "spot" means only the struck spot is on the anvil (coverage 0.6 to 0.75). Volume drift at the part is under 1e-8 in every row. The harness was a throwaway, like the measurements in §2.
 
 | Steel | Start | Die | Whole span | Spot only |
 | --- | --- | --- | --- | --- |
