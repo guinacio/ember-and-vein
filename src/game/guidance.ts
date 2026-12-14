@@ -7,12 +7,14 @@
  * across the bar about three quarters into length (it draws), and the peen along the bar about three quarters
  * sideways (it spreads); R cycles the three. A quarter turn (Q) hands the next blow to the other axis, and a section
  * that has gone thinner or narrower than the guide can be given some back only at the other dimension's cost. Under the
- * peen (either way), a web driven under 1.2 mm parts (strike v2 phase C), so near that the line says so first.
+ * peen (either way), a web driven under 1.2 mm parts (strike v2 phase C): when the next blow could do it, the line says
+ * so first, with a guide or without one. And when the next full blow at the power key in use would carry the station
+ * past the guide, the line says to strike lighter before it names a die or a turn (round 4 playtest).
  */
 import { coolingBandK, forgeFloorK } from '../contracts/constants';
 import { GUIDE_MARKS, type GuideMark } from '../contracts/presentation';
 import type { Lie } from './lie';
-import type { HammerDie } from './hammering';
+import { blowEnergyJ, POWER_CAPS, type HammerDie, type PowerKey } from './hammering';
 
 /** The numbers for one station; mirrors `StationCompare` in the forge. */
 export interface GuideNumbers {
@@ -95,7 +97,24 @@ export interface AdviceFacts {
    * as the forge's spread rule gives them for the bar's width there (strike v2 phase B). Omitted: `STOCK_SPREAD`.
    */
   spread?: DieSpread;
+  /** The power key the next blow is held to (1–3, `POWER_CAPS`). Omitted, 3: the full swing. */
+  power?: PowerKey;
+  /**
+   * The thinnest section along the blow (m) among the stations the die reaches at the aim (`core/stations/nextBlow`).
+   * Omitted, the aim station's own, from `numbers`.
+   */
+  webM?: number;
+  /**
+   * The guide's errors at the aim after one full blow at each power key, and after a tap (the least blow, a short
+   * wind-up), struck as the bar lies now with the die in hand: trial blows through the forge
+   * (`core/stations/nextBlow`). The line reads the key in use and the lighter ones. Omitted, it never says to strike
+   * lighter.
+   */
+  afterBlow?: Partial<Record<LighterBlow, { thicknessErrM: number; widthErrM: number }>>;
 }
+
+/** A lighter blow the line can ask for: a power key, or a tap (the least blow: a short wind-up). */
+export type LighterBlow = PowerKey | 'tap';
 
 /** Spread shares by die: the part of a blow's squeeze that goes into width, 0..1. */
 export interface DieSpread { face: number; peenAlong: number }
@@ -140,12 +159,65 @@ function pressesTo(from: HammerDie, to: HammerDie): string {
   return n === 0 ? '' : n === 1 ? 'R' : 'R twice';
 }
 
+/** The peen, turned across the bar or along it: the dies a web can be driven through under. */
+export type PeenDie = Exclude<HammerDie, 'face'>;
+
 /**
- * Strike v2 phase C (docs/17 §4.6): under a narrow die (the peen across or along the bar) a station this thin along
- * the blow is a hair from parting; the forge parts it at 1.2 mm (`PART.throughM`, which game may not import).
+ * Strike v2 phase C (docs/17 §4.6), round 4 playtest: the thickest web under the peen (m, along the blow) that ONE
+ * blow at each power key's full swing drives under the forge's parting thickness (1.2 mm, `PART.throughM`), hot. A
+ * web this thin or thinner is a hair from parting: the next blow at that key could part it. Measured through the forge
+ * by `tests/parting-web.test.ts`, which holds this table to its measure (game may not import the forge). It is well
+ * under the 3 mm a hammer finishes (`STRIKE.minThicknessM`): near the end a blow thins a web less and less, so even
+ * a full 90 J blow on a 3.5 mm web leaves it well over 1.2 mm.
  */
-export const PARTING_NEAR_M = 0.0025;
+export const PARTING_WEB_M: Record<PowerKey, Record<PeenDie, number>> = {
+  1: { peenAcross: 0.0017, peenAlong: 0.0014 },
+  2: { peenAcross: 0.0017, peenAlong: 0.0017 },
+  3: { peenAcross: 0.0017, peenAlong: 0.0018 },
+};
 export const PARTING_ADVICE = 'A hair from parting here.';
+
+/** Whether the next blow with `hammer`, at power key `power`, could drive a web `webM` thick (m) through. */
+export function partingNear(hammer: HammerDie, webM: number, power: PowerKey = 3): boolean {
+  return hammer !== 'face' && webM <= PARTING_WEB_M[power][hammer];
+}
+
+/**
+ * The one line Freehand shows (round 4 playtest: the peen-breaker played without a guide and was never warned):
+ * the parting warning, under the peen either way, when the next blow at the key in use could part the web.
+ */
+export function freehandAdvice(facts: { hammer: HammerDie; webM: number; power?: PowerKey }): string | null {
+  return partingNear(facts.hammer, facts.webM, facts.power) ? PARTING_ADVICE : null;
+}
+
+/** Whether a blow takes an axis past the guide: from over it to more than the tolerance under, or the other way. */
+function goesPast(errM: number, afterM: number, tolM: number): boolean {
+  return (errM > 0 && afterM < -tolM) || (errM < 0 && afterM > tolM);
+}
+
+/**
+ * The lighter blow to ask for, when a full blow at the key in use would carry the station past the guide on either
+ * axis (`afterBlow`): the heaviest lighter key whose full blow does not, else a tap, the least blow there is. Null when
+ * the full blow does not go past (round 4 playtest: at 90 J the line flipped between too wide and too narrow).
+ */
+function lighterBlow(n: GuideNumbers, facts: AdviceFacts): LighterBlow | null {
+  const power = facts.power ?? 3;
+  const past = (after: { thicknessErrM: number; widthErrM: number } | undefined) => !!after &&
+    (goesPast(n.thicknessErrM, after.thicknessErrM, toleranceM(n.targetThicknessM))
+      || goesPast(n.widthErrM, after.widthErrM, toleranceM(n.targetWidthM)));
+  if (!past(facts.afterBlow?.[power])) return null;
+  for (let key = power - 1; key >= 1; key--) {
+    const after = facts.afterBlow?.[key as PowerKey];
+    if (after && !past(after)) return key as PowerKey;
+  }
+  return 'tap';
+}
+
+/** The line that asks for a lighter blow: the key to press, or a tap; and why. */
+export function lighterAdvice(blow: LighterBlow, power: PowerKey): string {
+  const why = `a full ${Math.round(blowEnergyJ(POWER_CAPS[power]))} J one goes past the guide here`;
+  return blow === 'tap' ? `Tap it, a short wind-up: ${why}` : `Press ${blow} for a lighter blow: ${why}`;
+}
 
 /**
  * Words for the heat; they take the advice line's place. Below the forging heat a blow still lands and moves the
@@ -187,7 +259,7 @@ export function adviceFor(facts: AdviceFacts | null): string | null {
   const flat = struck === 'thickness';
   // The section along the blow: the guide's thickness flat, its width on edge. Under the peen, near the parting web.
   const along = flat ? n.targetThicknessM + n.thicknessErrM : n.targetWidthM + n.widthErrM;
-  if (hammer !== 'face' && along <= PARTING_NEAR_M) return PARTING_ADVICE;
+  if (partingNear(hammer, facts.webM ?? along, facts.power)) return PARTING_ADVICE;
   if (facts.heat === 'cooling') return HEAT_ADVICE.cooling;
   const mark = markOf(n);
   // The face up when the guide's thickness, or its width, is struck: the words follow the title (round 3).
@@ -205,6 +277,11 @@ export function adviceFor(facts: AdviceFacts | null): string | null {
     // The width back by the die that spreads most for the thickness it costs.
     return `${mmOf(n.widthErrM)} too narrow here: ${spreadBy(hammer, flat, T)}, but only by thinning it`;
   }
+  // Still work to do on the axis struck as the bar lies, but a full blow would go past the guide: lighter first, before
+  // any die or turn. (Struck on an axis with nothing to lose, the line's turn is the answer, not a lighter blow.)
+  const excess = flat ? n.thicknessErrM > toleranceM(n.targetThicknessM) : n.widthErrM > toleranceM(n.targetWidthM);
+  const lighter = excess ? lighterBlow(n, facts) : null;
+  if (lighter) return lighterAdvice(lighter, facts.power ?? 3);
 
   const worst = Math.max(n.thicknessErrM, n.widthErrM);
   const tip = facts.tipwardWork ? '; start nearer the tip' : '';

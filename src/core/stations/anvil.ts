@@ -19,17 +19,20 @@ import { compareStation, fit, guideBounds, patterns } from '../../forge/patterns
 import { sectionCentre, sectionScale } from '../../forge/shape';
 import type { BilletShape } from '../../contracts/billet';
 import {
-  boundaryAt, newContact, newRolledSection, patchAcross, pointOnBar, rollStation, solveContact,
-  strikeSupport, supportKind, type StrikeSupport, surfaceAcross, surfaceUnder, touchSpan, type RolledSection,
+  boundaryAt, newContact, newRolledSection, patchAcross, pointOnBar, rollStation, solveContact, strikeMovesMetal,
+  strikeRest, strikeSupport, supportKind, type StrikeSupport, surfaceAcross, surfaceUnder, touchSpan, type RolledSection,
 } from '../../game/contact';
 import { fromHeld } from '../../game/grip';
 import {
-  FACE_HALF_WIDTH_M, hammerDie, newHammer, PEEN_YAW_RAD, rebaseAim, swingAngle, type HammerDie,
+  blowEnergyJ, FACE_HALF_WIDTH_M, hammerDie, newHammer, PEEN_YAW_RAD, POWER_CAPS, powerKeyOf, rebaseAim, swingAngle,
+  type HammerDie, type PowerKey,
 } from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
 import { lieOf, type Lie } from '../../game/lie';
 import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
-import { adviceFor, fitText, heatTier, markIndex, markOf, stationStatus, type DieSpread } from '../../game/guidance';
+import {
+  adviceFor, fitText, freehandAdvice, heatTier, markIndex, markOf, stationStatus, type AdviceFacts, type DieSpread,
+} from '../../game/guidance';
 import { promptFor } from '../../game/session';
 import {
   holdsRoll, materialRoll, newAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
@@ -37,7 +40,9 @@ import {
 import type { createBilletRig } from '../billetRig';
 import type { createHammerRig } from '../hammerRig';
 import type { Input } from '../input';
+import { blowMaterial } from '../workpiece';
 import type { Hands } from './hands';
+import { trialBlow, webUnderDie } from './nextBlow';
 import type { StationController, StationFrame } from './station';
 
 export interface AnvilDeps {
@@ -338,20 +343,34 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       ? `   ·   fit ${match!.toFixed(1)}% → ${percent(fit(cut.shape, pattern)).toFixed(1)}%` : '';
     const cutStats = cut && (cut.blocked ??
       `${trim ? (cut.start*100).toFixed(1)+' cm left' : Math.round(cut.depth*100)+'% depth'}   ·   ${(cut.removed*1e6).toFixed(2)} cm³ removed${forecast}`);
-    // F1/F2: the line for the station at the aim; the handle, a cut preview and a finished piece have none.
+    // F1/F2: the line for the station at the aim; the handle, a cut preview and a finished piece have none. Freehand
+    // shows one line, the parting warning (round 4).
     const here = compares[i];
-    const advice = pattern && here && !cut && !finished
-      ? adviceFor({
+    const die = hammerDie(hammer);
+    const power = powerKeyOf(hammer.limit01);
+    const blowRoll = materialRoll(piece.grip, rollRad);
+    const webM = die === 'face' ? Infinity : webUnderDie(shape, hammer.aimM, dieOf('peen', hammer.yawRad).alongM, blowRoll);
+    let advice: string | undefined;
+    if (pattern && here && !cut && !finished) {
+      const facts: AdviceFacts = {
         numbers: here,
         // The quarter asked for, as the title reads it: the two never disagree while the roll eases (round 3).
         struck: side === 'width' ? 'width' : 'thickness',
         lie,
-        hammer: hammerDie(hammer),
+        hammer: die,
         heat: heatTier(temp, carbonPct),
         tipwardWork: marks.slice(i + 1).some((m) => m === 'thick' || m === 'wide' || m === 'thickWide'),
         spread: adviceSpread(here.targetWidthM + here.widthErrM, supportKind(contact.support[i]!) === 'horn'),
-      }) ?? undefined
-      : undefined;
+        power,
+        webM,
+      };
+      // Only where the line could ask for a lighter blow: work still to do, at a working heat.
+      const mark = marks[i];
+      if (facts.heat === 'ok' && (mark === 'thick' || mark === 'wide' || mark === 'thickWide')) {
+        facts.afterBlow = afterBlows(piece, snapshot, pattern, i, power, blowRoll);
+      }
+      advice = adviceFor(facts) ?? undefined;
+    } else if (!pattern && !cut && !finished) advice = freehandAdvice({ hammer: die, webM, power }) ?? undefined;
     const tip = piece.grip.end === 'tip';
     const order = piece.grip.end === 'tang' ? (n: number) => n : (n: number) => shape.ds.length - 1 - n;
     return {
@@ -376,6 +395,32 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       // Round 3: the 3D bar turns end for end held by the tip (billetRig); the strip follows it.
       mirrored: tip,
     };
+  };
+
+  /**
+   * What one full blow at each key up to `power`, and a tap, would leave of the guide at station `i`, struck now as
+   * the hammer stands (aim, die, the bar's roll, what it rests on): trial blows through the forge on a copy of the bar.
+   * Empty where the blow would not reach the forge (nothing under the bar there).
+   */
+  const afterBlows = (
+    piece: Readonly<Workpiece>, snapshot: SimSnapshot, pattern: NonNullable<Workpiece['guide']>, i: number,
+    power: PowerKey, blowRoll: number,
+  ): AdviceFacts['afterBlow'] => {
+    const { shape, grip } = piece;
+    const { hammer } = state;
+    if (!strikeMovesMetal(strikeSupport(shape, grip, state.pose, contact, i))) return {};
+    const material = blowMaterial(snapshot);
+    const out: NonNullable<AdviceFacts['afterBlow']> = {};
+    const rest = strikeRest(contact, grip);
+    for (const blow of ['tap', 1, 2, 3] as const) {
+      if (blow !== 'tap' && blow > power) break;
+      const after = trialBlow(shape, material, {
+        atM: hammer.aimM, rollRad: blowRoll, energyJ: blowEnergyJ(blow === 'tap' ? 0 : POWER_CAPS[blow]),
+        hammer: hammer.kind, die: { yawRad: hammer.yawRad }, rest,
+      }, STEELS[piece.steel].carbonPct, pattern, i);
+      if (after) out[blow] = after;
+    }
+    return out;
   };
 
   const debugContact = (piece: Readonly<Workpiece>) => {

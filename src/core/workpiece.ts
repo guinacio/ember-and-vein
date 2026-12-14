@@ -51,6 +51,15 @@ export function remapFinish(finish: Uint8Array, source: Uint8Array, slots?: Uint
  */
 export type BlowState = BilletMaterialState & { phases?: Partial<Pick<SteelPhases, 'grain' | 'martensite'>> };
 
+/** The material a blow meets, from the worker's state: the same for a blow and for a trial of one (`nextBlow`). */
+export function blowMaterial(state: BlowState): BilletMaterialState {
+  return {
+    surfaceK: state.surfaceK, coreK: state.coreK, workHardening: state.workHardening,
+    crack: state.crack, burn: state.burn,
+    grain: state.phases?.grain ?? state.grain, martensite: state.phases?.martensite ?? state.martensite,
+  };
+}
+
 export interface WorkpieceStore {
   piece(): Readonly<Workpiece>;
   location(): PieceLocation;
@@ -105,12 +114,7 @@ export function createWorkpieceStore(): WorkpieceStore {
     strike(state, blow) {
       const holes = piece.holes;
       const through = holes?.map((hole) => isThrough(piece.shape, hole));
-      const material: BilletMaterialState = {
-        surfaceK: state.surfaceK, coreK: state.coreK, workHardening: state.workHardening,
-        crack: state.crack, burn: state.burn,
-        grain: state.phases?.grain ?? state.grain, martensite: state.phases?.martensite ?? state.martensite,
-      };
-      const result = forge.applyStrike(piece.shape, material, blow, STEELS[piece.steel].carbonPct);
+      const result = forge.applyStrike(piece.shape, blowMaterial(state), blow, STEELS[piece.steel].carbonPct);
       // A hot blow leaves a hole round, but its depth follows the metal: through stays through, blind stays inside.
       if (holes?.length) piece.holes = holesAfterStrike(holes, piece.shape, through!);
       if (result.peakStrain > 0) setStatus({ worked: true });

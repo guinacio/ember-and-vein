@@ -131,7 +131,8 @@ A blow squeezes the side you strike, and the metal leaves by the short way out o
 2. Strike, `Q`, strike: a few blows on the flat, a quarter turn, then blows on the edge. The flat blows thin the bar and widen it; the edge blows bring the width back and thicken it a little. Alternating draws a taper without spreading it.
 3. Knock the width back on the edge when it spreads. A part that is too wide is struck on the edge; a part that is too thick is struck flat.
 4. Press `R` for the cross-peen across the bar to draw faster while the part is far from the guide. `R` again turns it along the bar to spread a part that is too narrow, though only by thinning it; `R` once more returns to the flat face to dress it.
-5. Stop at “leave it”: past the guide, nothing a blow does takes the metal back without taking something else.
+5. Go lighter near the guide. When a full blow at the power key in use (`1`, `2`, `3`: 30, 60 or 90 J) would carry the part past the guide, the line says so before it names a die or a turn: “Press 2 for a lighter blow: a full 90 J one goes past the guide here”, or, when even `1` would, “Tap it, a short wind-up”. The game works this out by trying the blow on a copy of the bar.
+6. Stop at “leave it”: past the guide, nothing a blow does takes the metal back without taking something else.
 
 ### Cracks and breaks
 
@@ -143,7 +144,7 @@ Part of each blow's strain pulls a free surface apart. Spreading a thin, wide se
 
 The bar parts in two ways:
 
-- **Driven through.** Under the cross-peen, either way round, a spot hammered thinner than 1.2 mm parts: you cut it. This happens whatever the Real damage setting. The advice line warns “A hair from parting here” from about 2.5 mm.
+- **Driven through.** Under the cross-peen, either way round, a spot hammered thinner than 1.2 mm parts: you cut it. This happens whatever the Real damage setting. The advice line warns “A hair from parting here” when the next blow could part the web under the peen, with a guide or in Freehand. That depends on the power key and on which way the peen is turned: from 1.7 mm with the peen across at any key, and with the peen along from 1.4 mm at `1`, 1.7 mm at `2` and 1.8 mm at `3`. Near the end a blow thins a web less and less, so a full 90 J blow cannot drive even a 3.5 mm web through; that is why the warning comes so late. It reads the thinnest web the peen reaches, not only the spot under the aim.
 - **Snapped.** With **Real damage** on, a crack that reaches its end breaks the bar. With it off, the remark says “That would have broken it” and the bar holds.
 
 Either way the tongs keep their side, and the rest falls to the floor and cools there, glowing. A break so near the tongs that nothing would be left to hold is refused.

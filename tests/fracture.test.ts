@@ -7,7 +7,7 @@ import { forge } from '../src/forge';
 import { extentAlong, stationAt } from '../src/forge/bench';
 import { bendDamage, coldDuctility, damageOf, ductility, hotDuctility, tension } from '../src/forge/fracture';
 import { FRACTURE, PART, STRIKE } from '../src/forge/tuning';
-import { PARTING_NEAR_M } from '../src/game/guidance';
+import { PARTING_WEB_M } from '../src/game/guidance';
 
 const N = BILLET.stations;
 const MILD = STEELS.mild.carbonPct;
@@ -203,8 +203,11 @@ describe('parting (docs/17 §4.3–4.4)', () => {
     expect(result.partCause).toBe('through');
   });
 
-  it('the advice warns before the web parts: its "near" is above the forge\'s parting thickness', () => {
-    expect(PARTING_NEAR_M).toBeGreaterThan(PART.throughM);
-    expect(PARTING_NEAR_M).toBeLessThan(STRIKE.minThicknessM);
+  it("the advice warns before the web parts: every key's web is above the parting thickness, under 3 mm", () => {
+    // The table itself is measured in tests/parting-web.test.ts.
+    for (const key of [1, 2, 3] as const) for (const web of Object.values(PARTING_WEB_M[key])) {
+      expect(web).toBeGreaterThan(PART.throughM);
+      expect(web).toBeLessThan(STRIKE.minThicknessM);
+    }
   });
 });

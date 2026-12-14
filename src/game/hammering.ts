@@ -27,6 +27,21 @@ export const FACE_HALF_WIDTH_M: Record<HammerKind, number> = { face: 0.019, peen
  */
 export const PEEN_YAW_RAD = { across: 0, along: Math.PI / 2 } as const;
 
+/** The power keys: 1, 2 and 3 hold a blow to a share of the full swing (`HammerState.limit01`). */
+export type PowerKey = 1 | 2 | 3;
+export const POWER_CAPS: Record<PowerKey, number> = { 1: 0.2, 2: 0.6, 3: 1 };
+
+/** A blow's energy at a share `energy01` of the full swing (J): 15 J for a tap, 90 J for the full swing. */
+export const blowEnergyJ = (energy01: number): number =>
+  STRIKE_ENERGY_J.light + (STRIKE_ENERGY_J.heavy - STRIKE_ENERGY_J.light) * energy01;
+
+/** The key whose cap is nearest `limit01`. */
+export function powerKeyOf(limit01: number): PowerKey {
+  let best: PowerKey = 3;
+  for (const key of [1, 2, 3] as const) if (Math.abs(POWER_CAPS[key] - limit01) < Math.abs(POWER_CAPS[best] - limit01)) best = key;
+  return best;
+}
+
 /** The three dies `R` cycles through, in order. */
 export type HammerDie = 'face' | 'peenAcross' | 'peenAlong';
 
@@ -122,7 +137,7 @@ export function stepHammer(state: HammerState, dtS: number): { state: HammerStat
   }
   if (state.phase === 'down' && t >= HAMMERING.downswingS) {
     const energy01 = state.charge01;
-    const energyJ = STRIKE_ENERGY_J.light + (STRIKE_ENERGY_J.heavy - STRIKE_ENERGY_J.light) * energy01;
+    const energyJ = blowEnergyJ(energy01);
     return { state: { ...state, phase: 'recoil', t: 0 }, impact: { energyJ, energy01 } };
   }
   if (state.phase === 'recoil' && t >= HAMMERING.recoilS) {

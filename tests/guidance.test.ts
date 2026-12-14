@@ -7,11 +7,12 @@ import { compareStation, dimensions, fit, patterns, profile, reachableTarget } f
 import { at, sectionArea } from '../src/forge/shape';
 import { STRIKE } from '../src/forge/tuning';
 import {
-  adviceFor, DONE, PARTING_ADVICE, PARTING_NEAR_M, fitText, guideAwayRemark, guideRemark, HEAT_ADVICE, markAt, markIndex, markOf, nextGuide, stationStatus, toleranceM,
+  adviceFor, DONE, freehandAdvice, lighterAdvice, PARTING_ADVICE, PARTING_WEB_M, partingNear, fitText, guideAwayRemark, guideRemark, HEAT_ADVICE, markAt, markIndex, markOf, nextGuide, stationStatus, toleranceM,
   type AdviceFacts, type GuideNumbers,
 } from '../src/game/guidance';
 import { adviceSpread } from '../src/core/stations/anvil';
-import { PEEN_YAW_RAD, type HammerDie } from '../src/game/hammering';
+import { blowEnergyJ, PEEN_YAW_RAD, POWER_CAPS, type HammerDie, type PowerKey } from '../src/game/hammering';
+import { trialBlow } from '../src/core/stations/nextBlow';
 import { greedySmith, hotState } from './helpers/smith';
 
 const N = BILLET.stations;
@@ -562,44 +563,180 @@ describe('the line keeps the die in hand while it can still meet the need (revie
     });
 });
 
-describe('a hair from parting (strike v2 phase C, docs/17 §4.6)', () => {
-  // A blade guide 2 mm thick here, the bar 2.4 mm: 0.4 mm too thick, which the line would otherwise ask the peen across
-  // to draw (it is under the dressing threshold, so the face is named).
-  const thin = { targetThicknessM: 0.002, thicknessErrM: 0.0004, targetWidthM: 0.03, widthErrM: 0 };
+describe('the line asks for a lighter blow before a full one goes past the guide (round 4, item 3)', () => {
+  const STRIKE_AS = (die: HammerDie) => ({ hammer: die === 'face' ? 'face' as const : 'peen' as const,
+    die: { yawRad: die === 'peenAlong' ? PEEN_YAW_RAD.along : PEEN_YAW_RAD.across } });
 
-  it('under the peen, either way, a web at 2.5 mm or less along the blow says so, whatever the guide asks', () => {
-    for (const hammer of ['peenAcross', 'peenAlong'] as const) {
+  /**
+   * A player who keeps the full swing (key 3, 90 J) and follows the line at one station from the stock: the die it
+   * names, the turn it asks for, and a lighter key when it asks for one (then kept). The line is given what the anvil
+   * gives it: the key in use, and what a full blow at each key would leave there, from trial blows through the forge
+   * (`core/stations/nextBlow`). Returns the dies struck, the keys, and each blow's axis errors before it.
+   */
+  function followKeeping90(pattern: Pattern, i: number) {
+    const bar = forge.createStock(STOCK);
+    const centre = () => bar.ds.slice(0, i).reduce((x, d) => x + d, 0) + bar.ds[i]! / 2;
+    let die: HammerDie = 'face', power: PowerKey = 3, changes = 0, thickWide = false;
+    const trail: HammerDie[] = [], keys: PowerKey[] = [], lines: string[] = [];
+    const width: number[] = [], thickness: number[] = [];
+    for (let blow = 0; blow < 60; blow++) {
+      const n = compareStation(bar, pattern, i)!;
+      const mark = markOf(n);
+      if (mark === 'done' || mark === 'cut' || mark === 'thin') break;
+      const struck = mark === 'thick' ? 'thickness' : mark === 'wide' ? 'width' : (thickWide = !thickWide) ? 'thickness' : 'width';
+      const rollRad = struck === 'thickness' ? 0 : Math.PI / 2;
+      const afterBlow: AdviceFacts['afterBlow'] = {};
+      for (const key of ['tap', 1, 2, 3] as const) {
+        if (key !== 'tap' && key > power) break;
+        afterBlow[key] = trialBlow(bar, hotState(1250),
+          { atM: centre(), rollRad, energyJ: blowEnergyJ(key === 'tap' ? 0 : POWER_CAPS[key]), ...STRIKE_AS(die) },
+          STOCK.carbonPct, pattern, i)!;
+      }
+      const line: string = adviceFor({
+        numbers: n, struck, lie: null, hammer: die, heat: 'ok', tipwardWork: false,
+        spread: adviceSpread(n.targetWidthM + n.widthErrM, false), power, afterBlow,
+      })!;
+      lines.push(`${line}   [t ${(n.thicknessErrM * 1000).toFixed(1)} w ${(n.widthErrM * 1000).toFixed(1)}, key ${power}, ${die}]`);
+      const lighter = /^Press (\d) for a lighter blow/.exec(line);
+      if (lighter) power = Number(lighter[1]) as PowerKey;
+      // A tap is one short wind-up: the least blow, this once.
+      const tap = /^Tap it/.test(line);
+      const named: HammerDie = /the peen along the bar/.test(line) ? 'peenAlong' : /the peen across the bar/.test(line) ? 'peenAcross'
+        : /the face/.test(line) ? 'face' : die;
+      if (named !== die) changes++;
+      die = named;
+      trail.push(die);
+      keys.push(power);
+      thickness.push(n.thicknessErrM - Math.sign(n.thicknessErrM) * Math.min(Math.abs(n.thicknessErrM), toleranceM(n.targetThicknessM)));
+      width.push(n.widthErrM - Math.sign(n.widthErrM) * Math.min(Math.abs(n.widthErrM), toleranceM(n.targetWidthM)));
+      forge.applyStrike(bar, hotState(1250),
+        { atM: centre(), rollRad, energyJ: blowEnergyJ(tap ? 0 : POWER_CAPS[power]), ...STRIKE_AS(die) }, STOCK.carbonPct);
+    }
+    return { changes, trail, keys, lines, thickness, width, mark: markOf(compareStation(bar, pattern, i)) };
+  }
+
+  /**
+   * How many times an axis error, outside its tolerance, changes sign: too narrow to too wide, or back. One is a single
+   * crossing (the line's own "strike flat, then knock the width back" goes wide on purpose); two is ping-pong.
+   */
+  const flips = (errors: number[]) => {
+    const signs = errors.filter((e) => e !== 0).map(Math.sign);
+    return signs.slice(1).filter((s, k) => s !== signs[k]).length;
+  };
+
+  it.each([['Short sword', 24], ['Paddle', 44]] as const)(
+    '%s station %s at 90 J: at most two die changes, no ping-pong, and it gets there', (pattern, i) => {
+      const run = followKeeping90(pattern, i);
+      const why = run.lines.join('\n');
+      expect(run.changes, why).toBeLessThanOrEqual(2);
+      // No ping-pong: an axis that crossed the guide never comes back across it.
+      expect(flips(run.width), why).toBeLessThanOrEqual(1);
+      expect(flips(run.thickness), why).toBeLessThanOrEqual(1);
+      expect(run.mark, why).toBe('done');
+    });
+
+  it('names the key, and only when a full blow at the key in use would go past', () => {
+    const run = followKeeping90('Short sword', 24);
+    // Before: at 90 J the station went from 0.6 mm too thick to 0.6 mm too thin and 2 mm too wide, then to 8 mm narrow.
+    expect(run.lines.some((l) => /^Press [12] for a lighter blow: a full 90 J one goes past the guide here /.test(l)), run.lines.join('\n')).toBe(true);
+    expect(run.keys.at(-1)).toBeLessThan(3);
+    // Far from the guide a full blow never goes past: the first lines are the dies, at 90 J.
+    expect(run.lines[0]).not.toMatch(/lighter/);
+    expect(run.keys[0]).toBe(3);
+  });
+
+  it('says nothing of power without trials, at key 1, or when the blow struck has nothing to lose on its axis', () => {
+    const n = { thicknessErrM: 0.0006, widthErrM: -0.0002, targetThicknessM: 0.006, targetWidthM: 0.03, unreachable: false };
+    const past = { 1: { thicknessErrM: 0, widthErrM: 0.0001 }, 2: { thicknessErrM: -0.0002, widthErrM: 0.0004 },
+      3: { thicknessErrM: -0.0006, widthErrM: 0.002 } };
+    const base = { numbers: n, struck: 'thickness' as const, lie: null, hammer: 'face' as const, heat: 'ok' as const, tipwardWork: false };
+    expect(adviceFor({ ...base, power: 3, afterBlow: past })).toBe(lighterAdvice(2, 3));
+    expect(lighterAdvice(2, 3)).toBe('Press 2 for a lighter blow: a full 90 J one goes past the guide here');
+    // Key 2 also goes past: key 1. Every key goes past: a tap, the least blow there is.
+    expect(adviceFor({ ...base, power: 3, afterBlow: { ...past, 2: past[3] } })).toBe(lighterAdvice(1, 3));
+    expect(adviceFor({ ...base, power: 3, afterBlow: { 1: past[3], 2: past[3], 3: past[3] } })).toBe(lighterAdvice('tap', 3));
+    expect(adviceFor({ ...base, power: 1, afterBlow: { 1: past[3], tap: past[1] } })).toBe('Tap it, a short wind-up: a full 30 J one goes past the guide here');
+    expect(adviceFor({ ...base, power: 3 })).not.toMatch(/lighter|Tap/);
+    expect(adviceFor({ ...base, power: 1, afterBlow: past })).not.toMatch(/lighter|Tap/);
+    // On edge the width is struck, and it is not too wide: the turn is the answer, not a lighter blow.
+    expect(adviceFor({ ...base, struck: 'width', power: 3, afterBlow: past })).not.toMatch(/lighter/);
+    // Heat and parting still come first.
+    expect(adviceFor({ ...base, heat: 'cold', power: 3, afterBlow: past })).toBe(HEAT_ADVICE.cold);
+  });
+});
+
+describe('a hair from parting (strike v2 phase C, docs/17 §4.6; round 4, item 2)', () => {
+  // A blade guide 2 mm thick here, the bar 1.5 mm: under every key's parting web but the lightest along the bar.
+  const thin = { targetThicknessM: 0.002, thicknessErrM: -0.0005, targetWidthM: 0.03, widthErrM: 0 };
+  const PEENS = ['peenAcross', 'peenAlong'] as const;
+
+  it('under the peen, either way, a web the next full blow could part says so, whatever the guide asks', () => {
+    for (const hammer of PEENS) {
       expect(adviceFor(facts({ hammer, numbers: thin }))).toBe(PARTING_ADVICE);
-      expect(adviceFor(facts({ hammer, numbers: { ...thin, thicknessErrM: 0.0005 } }))).toBe(PARTING_ADVICE);
-      // On the guide, or past it: still a hair from parting.
-      expect(adviceFor(facts({ hammer, numbers: { ...thin, thicknessErrM: 0 } }))).toBe(PARTING_ADVICE);
+      // Too thick against a thinner guide, or on it: still a hair from parting.
+      expect(adviceFor(facts({ hammer, numbers: { ...thin, targetThicknessM: 0.001, thicknessErrM: 0.0005 } }))).toBe(PARTING_ADVICE);
     }
   });
 
-  it('reads the section along the blow: on edge, the width', () => {
-    const edge = { targetThicknessM: 0.002, thicknessErrM: 0, targetWidthM: 0.0024, widthErrM: 0 };
-    expect(adviceFor(facts({ hammer: 'peenAcross', struck: 'width', numbers: edge }))).toBe(PARTING_ADVICE);
-    // Flat, the thickness is struck: 2 mm, a hair from parting too. A 6 mm thickness struck flat is not.
-    expect(adviceFor(facts({ hammer: 'peenAcross', struck: 'thickness', numbers: { ...edge, targetThicknessM: 0.006 } })))
-      .not.toBe(PARTING_ADVICE);
-    expect(adviceFor(facts({ hammer: 'peenAcross', struck: 'width', numbers: { ...edge, targetWidthM: 0.03 } })))
-      .not.toBe(PARTING_ADVICE);
+  it("warns at each key's own web, from the table the forge measures (tests/parting-web.test.ts)", () => {
+    for (const power of [1, 2, 3] as const) {
+      for (const hammer of PEENS) {
+        const at = PARTING_WEB_M[power][hammer];
+        const web = (m: number) => ({ ...thin, thicknessErrM: m - thin.targetThicknessM });
+        expect(adviceFor(facts({ hammer, power, numbers: web(at) }))).toBe(PARTING_ADVICE);
+        expect(adviceFor(facts({ hammer, power, numbers: web(at + 0.0001) }))).not.toBe(PARTING_ADVICE);
+        expect(partingNear(hammer, at, power)).toBe(true);
+        expect(partingNear(hammer, at + 0.0001, power)).toBe(false);
+      }
+    }
+    // The lightest key along the bar does not part 1.5 mm; the full swing does. Omitted, the key is the full swing.
+    expect(adviceFor(facts({ hammer: 'peenAlong', power: 1, numbers: thin }))).not.toBe(PARTING_ADVICE);
+    expect(partingNear('peenAlong', 0.0015)).toBe(partingNear('peenAlong', 0.0015, 3));
   });
 
-  it('the face never says it, and a thicker web is advised as before', () => {
+  it('reads the web the die reaches when it is given, not only the station at the aim', () => {
+    const aim = { ...thin, thicknessErrM: 0.0004 };
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: aim }))).not.toBe(PARTING_ADVICE);
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: aim, webM: 0.0015 }))).toBe(PARTING_ADVICE);
+  });
+
+  it('reads the section along the blow: on edge, the width', () => {
+    const edge = { targetThicknessM: 0.002, thicknessErrM: 0, targetWidthM: 0.0015, widthErrM: 0 };
+    expect(adviceFor(facts({ hammer: 'peenAcross', struck: 'width', numbers: edge }))).toBe(PARTING_ADVICE);
+    // Flat, the thickness is struck: 2 mm, which no blow parts.
+    expect(adviceFor(facts({ hammer: 'peenAcross', struck: 'thickness', numbers: edge }))).not.toBe(PARTING_ADVICE);
+  });
+
+  it('the face never says it, and a web a blow cannot part is advised as before', () => {
     expect(adviceFor(facts({ hammer: 'face', numbers: thin }))).not.toBe(PARTING_ADVICE);
-    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: { ...thin, thicknessErrM: 0.0006 } }))).not.toBe(PARTING_ADVICE);
-    expect(PARTING_NEAR_M).toBe(0.0025);
+    expect(partingNear('face', 0.0013)).toBe(false);
+    // The old 2.5 mm: no key parts it in one blow, so the line gives the guide's advice.
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: { ...thin, thicknessErrM: 0.0005 } }))).not.toBe(PARTING_ADVICE);
   });
 
   it('too cold comes first, then the parting warning, then the cooling words (review of strike v2 C, item 3)', () => {
     // In the cooling band a hot web still parts: the warning is not hidden behind "strike now".
-    for (const hammer of ['peenAcross', 'peenAlong'] as const) {
+    for (const hammer of PEENS) {
       expect(adviceFor(facts({ hammer, numbers: thin, heat: 'cooling' }))).toBe(PARTING_ADVICE);
-      // Too cold, a blow moves nothing and parts nothing by driving through: reheat.
+      // Too cold, a blow moves little and may crack: reheat comes first.
       expect(adviceFor(facts({ hammer, numbers: thin, heat: 'cold' }))).toBe(HEAT_ADVICE.cold);
     }
     // Under the face a thin web is not a hair from parting: cooling says cooling.
     expect(adviceFor(facts({ hammer: 'face', numbers: thin, heat: 'cooling' }))).toBe(HEAT_ADVICE.cooling);
+  });
+});
+
+describe('Freehand shows the parting warning too (round 4, item 2a)', () => {
+  it('under either peen, when the next blow at the key in use could part the web, and nothing else', () => {
+    for (const hammer of ['peenAcross', 'peenAlong'] as const) {
+      for (const power of [1, 2, 3] as const) {
+        const at = PARTING_WEB_M[power][hammer];
+        expect(freehandAdvice({ hammer, webM: at, power })).toBe(PARTING_ADVICE);
+        expect(freehandAdvice({ hammer, webM: at + 0.0001, power })).toBeNull();
+      }
+      expect(freehandAdvice({ hammer, webM: 0.0013 })).toBe(PARTING_ADVICE);
+      expect(freehandAdvice({ hammer, webM: 0.024 })).toBeNull();
+    }
+    expect(freehandAdvice({ hammer: 'face', webM: 0.0013 })).toBeNull();
   });
 });
