@@ -1,6 +1,6 @@
 # Replay fixes, strike v2 and material failure
 
-Status: approved on 2026-12-13, against `main` at `4411a7d`; see [Decisions](#decisions). Parent plan: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md). Follows the [playtest fixes](./15_playtest_fixes_plan.md). The full strike design is in [17 · Strike v2 design](./17_strike_v2_design.md). Visual companion: [16_replay_fixes_and_strike_v2_plan.html](./16_replay_fixes_and_strike_v2_plan.html).
+Status: approved on 2026-12-13, against `main` at `4411a7d`; see [Decisions](#decisions). Part 1 implemented on 2026-12-14, with the [replay round 3](#replay-round-3-and-its-follow-ups) follow-ups; Part 2 under way. Parent plan: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md). Follows the [playtest fixes](./15_playtest_fixes_plan.md). The full strike design is in [17 · Strike v2 design](./17_strike_v2_design.md). Visual companion: [16_replay_fixes_and_strike_v2_plan.html](./16_replay_fixes_and_strike_v2_plan.html).
 
 ## What the replay found
 
@@ -81,6 +81,22 @@ Not now: a finite hot zone over the tuyère (H2). `Placement` already supports i
 | U6 | The title card gains the missing rows and two new groups, "At the vise" and "At the grindstone". A test ties its keys to the README's controls tables, so the two cannot drift. | S–M |
 
 The harness gets two fixes, outside the repo: hide a faded prompt, and wait one frame between key taps.
+
+### Replay round 3 and its follow-ups
+
+Four Sonnet players replayed Part 1 on 2026-12-14; the sword player's report failed to parse. Each rated it 3/5, and none finished the piece they set out to make. They praised the heat strip, the magnet, the oil and water quench ("still hardening, leave it in"; a knife at 60 HRC in oil, a chisel at 65 HRC in water) and the guide's advice. Nobody raised the bar off the anvil or the heat treatment again. The follow-ups fixed what Part 1 left:
+
+| | Found | Fix |
+| --- | --- | --- |
+| R1 | The quench's verdict was missed: the knife was lifted before it, and the chisel's was not kept. | A piece lifted before its verdict is watched in hand and says it when it settles. The result line under a finished piece gives its settled hardness. |
+| R2 | "Still hardening" at 90 °C. | The verdict waits until less than 1 HRC of hardening is still to come, projected by the sim's own martensite law, not for the rise to slow. |
+| R3 | Prompts stayed after a Backspace reset; P did nothing away from the anvil, and cycled blind. | A faded prompt empties itself; the scrap's ask replaces the station's hints; P answers away from the anvil and names the next guide. |
+| R4 | After `Q Q` the advice said to slide the bar, not that it stood on its edge; a `Q` during the downswing was lost; which face was up was unclear. | A way out that lays an on-edge bar flat; `Q` and `X` wait for the blow to land; the strip's title says "bar flat" or "bar on edge", and the advice uses the same words. |
+| R5 | The anvil strip kept the tip on the right after `G`. | The strip is drawn mirrored when the tip is held, with a notch at the tip. |
+
+Checked and not a bug: Realistic pace heats 3–4× slower than Workshop (2.8× with the fire just lit, 4.1× from a settled one), and burning builds damage that crumbles under the hammer with Real damage on. The explorer read cracks, not burn. An adversarial review of the follow-ups confirmed nine more defects, all fixed with regression tests.
+
+Left for later: the grindstone does nothing and says nothing in the wrong quarter-turn or at a slow treadle; the saw and drill are slow and their progress cannot be seen; temper colours run fast; the plate's "scaled over" can disagree with the bar.
 
 ## Part 2 · Strike v2: M2 with fluidity and breaking
 
