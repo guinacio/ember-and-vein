@@ -147,11 +147,18 @@ function pressesTo(from: HammerDie, to: HammerDie): string {
 export const PARTING_NEAR_M = 0.0025;
 export const PARTING_ADVICE = 'A hair from parting here.';
 
-/** Words for the heat; they take the advice line's place, since striking steel that will not move teaches nothing. */
+/**
+ * Words for the heat; they take the advice line's place. Below the forging heat a blow still lands and moves the
+ * metal, only less, and it may crack the steel: the words say that, not that it will not move (round 4 playtest:
+ * "too cold to move" read as a refusal, and players never found the cold-crack band).
+ */
 export const HEAT_ADVICE: Record<Exclude<HeatTier, 'ok'>, string> = {
   cooling: 'Cooling: strike now, then reheat',
-  cold: 'Too cold to move here: reheat before striking',
+  cold: 'Too cold here: it moves little and may crack. Reheat',
 };
+
+/** Said after a blow below the steel's forging heat (`StrikeResult.cold`), keyed `cold`, at most every 8 s. */
+export const COLD_BLOW_REMARK = 'A dead clink. Too cold: it moves little and may crack — back to the coals.';
 
 const FLIP: Record<Lie, Lie> = { flat: 'edge', edge: 'flat' };
 const STRIKE: Record<Lie, string> = { flat: 'strike flat', edge: 'strike the edge' };

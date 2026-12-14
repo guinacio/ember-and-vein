@@ -10,6 +10,7 @@ import type { StationController, StationFrame } from '../src/core/stations/stati
 import { createWorkpieceStore } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { planCut } from '../src/forge/cut';
+import { COLD_BLOW_REMARK, HEAT_ADVICE } from '../src/game/guidance';
 import { setDownRemark, SUPPORT_REMARK } from '../src/game/stations/anvil';
 import { createSimCore } from '../src/sim/simCore';
 
@@ -124,9 +125,29 @@ describe('effects applier', () => {
     t.advance(8.1);
     t.apply([blow]);
     expect(t.log.filter((line) => line.startsWith('remark:'))).toEqual([
-      'remark:A dead clink. Too cold to move — back to the coals.',
-      'remark:A dead clink. Too cold to move — back to the coals.',
+      `remark:${COLD_BLOW_REMARK}`,
+      `remark:${COLD_BLOW_REMARK}`,
     ]);
+  });
+
+  it('a cold blow still moves the metal, and neither the remark nor the advice says it moved nothing (round 4)', () => {
+    // The forge never refuses a cold blow: it flags it and moves the metal, less.
+    const t = setup(createSimCore().snapshot());
+    const before = forge.volumeM3(t.store.piece().shape);
+    const shape = t.store.piece().shape.section.slice();
+    t.apply([{ type: 'strike', energy01: 1, blow: { atM: .2, rollRad: 0, energyJ: 90, hammer: 'face' } }]);
+    const strike = t.sent.find((c) => c.type === 'strike') as Extract<SimCommand, { type: 'strike' }>;
+    expect(Math.max(...strike.strain)).toBeGreaterThan(0);
+    expect(t.store.piece().shape.section).not.toEqual(shape);
+    expect(forge.volumeM3(t.store.piece().shape)).toBeCloseTo(before, 12);
+    expect(t.log).toContain(`remark:${COLD_BLOW_REMARK}`);
+    // So the words must not read as a refusal; they name the risk instead.
+    const refusal = /moved? nothing|won'?t move|will not move|does not move|doesn'?t move|too cold to move|refus/i;
+    for (const words of [COLD_BLOW_REMARK, HEAT_ADVICE.cold]) {
+      expect(words).not.toMatch(refusal);
+      expect(words).toMatch(/crack/);
+      expect(words).toMatch(/reheat|coals|fire/i);
+    }
   });
 
   it('holds a keyed remark back for its cooldown, and never an unkeyed one', () => {

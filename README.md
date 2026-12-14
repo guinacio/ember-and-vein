@@ -137,7 +137,7 @@ A blow squeezes the side you strike, and the metal leaves by the short way out o
 
 Part of each blow's strain pulls a free surface apart. Spreading a thin, wide section under the face pulls at its edges, and thinning a neck between fatter parts pulls it along the bar.
 
-- **Heat.** Hot steel takes a great deal of this; steel worked below its forging heat takes little. That heat is about 850 K (577 °C) for mild steel and 1000 K (727 °C) for high-carbon.
+- **Heat.** Hot steel takes a great deal of this; steel worked below its forging heat takes little. That heat is about 850 K (577 °C) for mild steel and 1000 K (727 °C) for high-carbon. Below it a blow still lands and moves the metal, only less, and it is where cracks grow fastest. The game says so: “A dead clink. Too cold: it moves little and may crack — back to the coals.” The advice line reads “Too cold here: it moves little and may crack. Reheat”.
 - **Condition.** Blue heat, work hardening, burning, coarse grain and martensite all take more away.
 - **Healing.** A little of the damage heals in the fire. Past that, a crack shows on the bar, starting at its thin edges, and a remark says so. A cracked bar rings dead under the hammer.
 

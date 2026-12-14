@@ -7,6 +7,7 @@ import type { SimClient } from '../simClient';
 import type { StationEffect, StationId } from '../../contracts/station';
 import { forge } from '../../forge';
 import type { BreakRemark } from '../../game/breaking';
+import { COLD_BLOW_REMARK } from '../../game/guidance';
 import { setDownRemark, stationAt, SUPPORT_REMARK_KEYS } from '../../game/stations/anvil';
 import type { WorkpieceStore } from '../workpiece';
 import { breakAfterStrike } from './breaks';
@@ -135,7 +136,7 @@ export function createEffects(
           crackDelta: result.damage,
         });
         ports.landed(effect.blow, effect.energy01, result);
-        if (result.cold) remark('A dead clink. Too cold to move — back to the coals.', 'cold', 8);
+        if (result.cold) remark(COLD_BLOW_REMARK, 'cold', 8);
         // Playtest S1: the blow bent the bar down onto the anvil, or could not. Said after the clink, so it shows.
         const setDown = setDownRemark(effect.blow, result, station, lengthM);
         if (setDown) remark(setDown.text, setDown.key, setDown.everyS);
