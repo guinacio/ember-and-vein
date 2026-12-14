@@ -1,6 +1,6 @@
 # Bench, heat and anvil follow-ups
 
-Status: planned on 2026-12-14 against `main` at `9362f95`, after strike v2 phases A to C (#12, #13, #14). Six decisions are open; see [Decisions](#decisions). Parent plan: [16 · Replay fixes, strike v2 and material failure](./16_replay_fixes_and_strike_v2_plan.md) ("left for later"). Visual companion: [18_bench_and_heat_followups_plan.html](./18_bench_and_heat_followups_plan.html).
+Status: planned on 2026-12-14 against `main` at `9362f95`, after strike v2 phases A to C (#12, #13, #14). Its six decisions were taken the same day; see [Decisions](#decisions). Parent plan: [16 · Replay fixes, strike v2 and material failure](./16_replay_fixes_and_strike_v2_plan.md) ("left for later"). Visual companion: [18_bench_and_heat_followups_plan.html](./18_bench_and_heat_followups_plan.html).
 
 ## Where it comes from
 
@@ -58,13 +58,15 @@ A forged bar is never flat. With a 1 mm bend or wave beside the aim, the wheel g
 
 ## Decisions
 
-| | Question | Recommended |
+Decided by the user on 2026-12-14: the recommended option everywhere except V2.
+
+| | Question | Decided |
 | --- | --- | --- |
 | Q1 | No partial-dip quench: a chisel cannot be hardened at the edge only. The sim already supports any depth. | The wheel sets the dip depth at the tub and the oil pot, as at the hearth (Part B, M) |
 | Q3 | The plate touches only 6 to 36 cm from the tongs, so a sword's tip can never be tempered, and the result line keeps the untempered tip's hardness. | A long bar lies with its last 30 cm on the plate, as the oil pot already slides it back; the result line shows a range (Part B, M) |
 | T1 | Temper colours run fast: after a working heat the plate sits at 270 to 480 °C and straw holds about 3 s; lifting does not stop the colours. | A lead cue ("golden straw · bronze in 3 s") and "dip it in the tub to stop the colours" on lifting a hot piece; the physics stay (Part B, S) |
 | H4 | Heating took the agents about 200 bellows clicks: the handle strokes only while the button is held (0.36 s for a full stroke), and nothing says so. | One press commits a full stroke; fast clicking still meets the cold blast (Part B, S) |
-| V2 | Filing, sawing and drilling a bar at 420 to 580 °C bite at the full rate, with no word that heat draws the tool's temper. | A remark warns and the tool still cuts (Part A, S) |
+| V2 | Filing, sawing and drilling a bar at 420 to 580 °C bite at the full rate, with no word that heat draws the tool's temper. | **The tools skate** above 300 °C under the band, as they do on steel past their hardness, and say why. The stones and the grindstone still cut. Recommended was a remark only (Part A, S) |
 | U1 | After G the aim lands by the jaws, often 35 mm over the step, and the strip's ends are unlabelled. | G slides the bar toward the heel just enough to put the aim on the anvil; the strip's ends are labelled "tang" and "tip" (Part C, M) |
 
 ## Contract changes
