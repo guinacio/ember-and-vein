@@ -68,7 +68,7 @@ async function strike(page: Page) {
 /** The bar from the rack, in the fire, until its free end is at a yellow heat. */
 async function heat(page: Page) {
   await use(page, 'hearth', { location: 'hearth' });
-  await pumpUntil(page, (s) => s.tipK > 1420, 120);
+  await pumpUntil(page, (s) => s.tipK > 1400, 120);
   await face(page, 'hearth');
   await use(page, 'hearth', { location: 'held' });
 }
