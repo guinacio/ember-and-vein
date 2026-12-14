@@ -113,7 +113,7 @@ These edits are a game abstraction available at any temperature. They affect the
 
 ### Reading the work
 
-The coloured strip is a side view of the bar. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim; along the underside, green marks where the bar rests on the anvil and dashed brown where there is a gap. The inset labelled **AT AIM** shows the rotated cross-section there over the anvil's top, with the contact patch in green and the hammer's face in white, and the line below the strip says what is under the aim. The numbers show the current or last blow, selected power limit and surface temperature at the aim point.
+The coloured strip is a side view of the bar. Once the bar at your aim is plainly wider than it is thick, or thicker than wide, its title says which way it lies: **bar flat** or **bar on edge**. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim; along the underside, green marks where the bar rests on the anvil and dashed brown where there is a gap. The inset labelled **AT AIM** shows the rotated cross-section there over the anvil's top, with the contact patch in green and the hammer's face in white, and the line below the strip says what is under the aim. The numbers show the current or last blow, selected power limit and surface temperature at the aim point.
 
 **Freehand** starts with plain stock. The selected hammer face changes how broadly a hit spreads and how much the bar lengthens. A hit on one face can move a section away from the dashed line, which marks the original axis of the bar.
 

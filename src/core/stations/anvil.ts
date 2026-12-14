@@ -24,6 +24,7 @@ import {
 import { fromHeld } from '../../game/grip';
 import { FACE_HALF_WIDTH_M, newHammer, swingAngle } from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
+import { lieOf, type Lie } from '../../game/lie';
 import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
 import { adviceFor, fitText, markIndex, markOf, stationStatus, type HeatTier } from '../../game/guidance';
 import { promptFor } from '../../game/session';
@@ -82,6 +83,16 @@ export function workability(tempK: number, guideStatus: string | null): string {
 export function heatTier(tempK: number): HeatTier {
   return tempK < TEMP_K.plasticFloor ? 'cold' : tempK < COOLING_BAND_K ? 'cooling' : 'ok';
 }
+
+const LIE_WORDS: Record<Lie, string> = { flat: 'bar flat', edge: 'bar on edge' };
+
+/**
+ * The strip's title: the side of the bar it shows, and which face is up at the aim when the section makes it plain
+ * (round 3: the chisel player struck nine blows on the wrong face, and "Width" alone did not say). `lie` is null for
+ * a section near square, the stock's, so a fresh bar reads as before.
+ */
+export const stripTitle = (side: 'width' | 'height', lie: Lie | null): string =>
+  `${side === 'width' ? 'Width' : 'Side view'}${lie ? `  ·  ${LIE_WORDS[lie]}` : ''}`;
 
 /**
  * Words for the cross-section caption. `prop`, for a `lifted` station, is the rest toward the free end that holds
@@ -328,7 +339,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const order = piece.grip.end === 'tang' ? (n: number) => n : (n: number) => shape.ds.length - 1 - n;
     return {
       name: cut ? `Cut   /   ${cut.mode}    ·    1 Bevel   2 Slope   3 Trim`
-        : `${side === 'width' ? 'Width' : 'Side view'}   /   P  ·  ${mode}     /     ${hammer.kind === 'face' ? 'Flat face' : 'Cross-peen'}`,
+        : `${stripTitle(side, lieOf(shape, piece.grip, i, hands.state.rollTargetRad))}   /   P  ·  ${mode}     /     ${hammer.kind === 'face' ? 'Flat face' : 'Cross-peen'}`,
       stats: cutStats ?? `[1–3] ${current} / ${limit} J   ·   ${Math.round(temp - 273.15)}°C   ·   ${status}`,
       section: outline(shape, tip, sample, scale),
       cut: cut ? {

@@ -1,5 +1,6 @@
 /**
  * The fit's change on the anvil panel (playtest F1): "(+1.2)" is what the blow just struck did, and nothing else.
+ * And the panel's title says which face is up (round 3).
  * The anvil controller runs against a stand-in world, billet rig and hammer, with the engine's frame order played:
  * step, its effects through the one applier, pose, then the HUD.
  */
@@ -51,8 +52,10 @@ function rig(tempK = 1250) {
   { station: 'anvil', lit: true });
 
   const mouse = { pressed: false, released: false, dx: 0 };
+  /** Keys pressed this frame. */
+  const keys = new Set<string>();
   const input = {
-    pressed: () => false, held: () => false, down: () => false, look: () => ({ dx: mouse.dx, dy: 0 }),
+    pressed: (code: string) => keys.has(code), held: () => false, down: () => false, look: () => ({ dx: mouse.dx, dy: 0 }),
     rightPressed: () => false, rightHeld: () => false, wheelDelta: () => 0, wheel: () => 0 as const,
     leftPressed: () => mouse.pressed, leftReleased: () => mouse.released, leftHeld: () => false,
   };
@@ -70,6 +73,7 @@ function rig(tempK = 1250) {
     effects.apply(step.effects, frame);
     mouse.pressed = mouse.released = false;
     mouse.dx = 0;
+    keys.clear();
     anvil.pose(frame());
     const hud = anvil.hud(frame());
     t += DT;
@@ -80,6 +84,11 @@ function rig(tempK = 1250) {
     /** Moves the aim along the bar by mouse travel (px); the stand-in camera looks straight along the anvil. */
     aim(px: number) {
       mouse.dx = px;
+      return tick();
+    },
+    /** A key pressed for one frame (`KeyQ`); the HUD of that frame. */
+    press(code: string) {
+      keys.add(code);
       return tick();
     },
     /** A full-power blow at the aim; the HUD of the frame it landed on. */
@@ -145,5 +154,27 @@ describe('the fit change on the anvil panel', () => {
     const pass = abrade(r.store.piece().shape, { fromM: 0.15, toM: 0.28, nu: 1, nv: 0, depthM: 0.001, minEdgeM: 0 });
     r.store.remove(pass.shape, pass.source, pass.slots);
     expect(change(r.tick())).toBeNull();
+  });
+});
+
+/** The strip's title, before the guide and the hammer. */
+const title = (hud: StationHud): string | undefined => hud.anvil?.name.split('   /   ')[0];
+
+describe('the strip title says which face is up (round 3 item 3)', () => {
+  it('nothing on the square stock; "bar flat" once blows make it plainly wide; "bar on edge" the frame Q turns it', () => {
+    const r = rig();
+    expect(title(r.tick())).toBe('Side view');
+    // Flat blows at the aim thin the bar and widen it, until it is 1.3 times as wide as it is thick there.
+    let hud = r.tick();
+    for (let blows = 0; blows < 40 && title(hud) === 'Side view'; blows++) hud = r.blow();
+    expect(title(hud)).toBe('Side view  ·  bar flat');
+    // Q: the title reads off the roll asked for, so it names the edge while the bar is still turning on screen (this
+    // stand-in engine never eases the shown roll, which stays flat).
+    hud = r.press('KeyQ');
+    expect((r.anvil.debugState() as { bar: { rollRad: number } }).bar.rollRad).toBe(0);
+    expect(title(hud)).toBe('Width  ·  bar on edge');
+    // X squares the roll and keeps the edge up; Q lays it on its other face.
+    expect(title(r.press('KeyX'))).toBe('Width  ·  bar on edge');
+    expect(title(r.press('KeyQ'))).toBe('Side view  ·  bar flat');
   });
 });
