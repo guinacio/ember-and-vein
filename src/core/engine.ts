@@ -11,7 +11,7 @@ import type { StationEffect, StationId } from '../contracts/station';
 import type { GraphicsQuality, InteractableId } from '../contracts/world';
 import { createAudio } from '../audio';
 import { forge } from '../forge';
-import { restingBellows, stepBellows } from '../game/bellows';
+import { BELLOWS_NOTE, restingBellows, stepBellows } from '../game/bellows';
 import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
 import { hardnessReading, resultHRC } from '../game/quench';
 import { discardPrompt, stepDiscard, type DiscardState } from '../game/discard';
@@ -191,7 +191,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       autosave.flush();
     } else if (!greeted) {
       greeted = true;
-      effects.apply([{ type: 'remark', text: 'A note on the bellows post: “Pump slow and steady till the heart turns white-gold.”' }], frameNow);
+      effects.apply([{ type: 'remark', text: BELLOWS_NOTE }], frameNow);
     }
   });
 

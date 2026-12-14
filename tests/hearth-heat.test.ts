@@ -15,7 +15,8 @@ import { newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { TANG_GRIP } from '../src/game/grip';
 import { buryInHearth, HEARTH_HELD_M, hearthStandOffM, JAW_CLEAR_M, lengthInFireM, restingHands } from '../src/game/hands';
-import { alongLength, drawRemark, hearthPrompt, heatLabel, heatName } from '../src/game/heat';
+import { BELLOWS_NOTE } from '../src/game/bellows';
+import { alongLength, drawRemark, FORGING_HEAT_K, hearthPrompt, heatLabel, heatName } from '../src/game/heat';
 import {
   stationSpan, COOLED_REMARK, LEAVE_IN_REMARK, LIFTED_GLOWING_REMARK, LIFTED_HARDENING_REMARK, STILL_HARDENING_REMARK,
 } from '../src/game/quench';
@@ -40,12 +41,42 @@ describe('heat names and the hearth label', () => {
     expect(heatName(1531, 1560)).toBe('too hot');
   });
 
-  it('reads like "orange · tip 1010 °C · middle 640 °C"', () => {
+  it('reads like "orange · tip 1010 °C · middle 640 °C · forging heat"', () => {
     const strip = new Float32Array(N).fill(C(500));
     strip[N >> 1] = C(640);
     strip[N - 1] = C(1010);
-    expect(heatLabel(strip, 1620)).toBe('orange · tip 1010 °C · middle 640 °C');
-    expect(heatLabel(strip, 1620, 'tang')).toBe('orange · tang 1010 °C · middle 640 °C');
+    expect(heatLabel(strip, 1620)).toBe('orange · tip 1010 °C · middle 640 °C · forging heat');
+    expect(heatLabel(strip, 1620, 'tang')).toBe('orange · tang 1010 °C · middle 640 °C · forging heat');
+  });
+
+  // docs/18 U13: the hearth said a colour and temperatures but never that the bar was ready, and the bellows note's
+  // "white-gold" read as the bar's target, 10 K short of too hot for high-carbon steel.
+  it('says "forging heat" from orange at the free end up to the too-hot band, and not otherwise', () => {
+    const strip = (endK: number) => {
+      const s = new Float32Array(N).fill(C(500));
+      s[N - 1] = endK;
+      return s;
+    };
+    expect(FORGING_HEAT_K).toBe(1170);
+    expect(heatName(FORGING_HEAT_K - 1)).toBe('cherry');
+    expect(heatName(FORGING_HEAT_K)).toBe('orange');
+    expect(heatLabel(strip(1200), 1560)).toMatch(/ · forging heat$/);
+    expect(heatLabel(strip(1100), 1560)).not.toContain('forging heat');
+    // White-gold is still forging heat for mild steel (burns at 1620 K)...
+    expect(heatLabel(strip(1529), 1620)).toBe('white-gold · tip 1260 °C · middle 500 °C · forging heat');
+    // ...but within NEAR_BURN_K of high-carbon's 1560 K it is too hot, and only that.
+    const tooHot = heatLabel(strip(1531), 1560);
+    expect(tooHot).toMatch(/^too hot · /);
+    expect(tooHot).not.toContain('forging heat');
+    // A hot spot further up does not make a cold free end ready.
+    const spot = strip(C(700));
+    spot[N >> 1] = 1300;
+    expect(heatLabel(spot, 1620)).not.toContain('forging heat');
+  });
+
+  it('the bellows note sends the coals to white-gold and the bar to orange to yellow', () => {
+    expect(BELLOWS_NOTE).toBe(
+      "A note on the bellows post: “Pump slow and steady till the coals' heart glows white-gold; the bar is ready at orange to yellow.”");
   });
 
   it('lays the stations out evenly along the length, from the tongs', () => {
@@ -199,7 +230,7 @@ describe('the roam controller at the hearth', () => {
     const heat = roam.hud(frame({ location: 'hearth', target: null, sim })).heat as HeatReadout;
     expect(heat.strip).toHaveLength(N);
     expect(heat.strip[N - 1]).toBeCloseTo(C(1010), 3);
-    expect(heat.label).toBe(`orange · tip 1010 °C · middle ${Math.round((1000 - 273.15) / 10) * 10} °C`);
+    expect(heat.label).toBe(`orange · tip 1010 °C · middle ${Math.round((1000 - 273.15) / 10) * 10} °C · forging heat`);
     expect(heat.inFire01).toBeCloseTo((STOCK.lengthM - HEARTH_HELD_M) / STOCK.lengthM, 6);
     hands.state = { ...hands.state, hearthDrawM: 0.05 };
     expect((roam.hud(frame({ location: 'hearth', target: 'hearth', sim })).heat as HeatReadout).inFire01)

@@ -1,5 +1,12 @@
 /** Single-action leather bellows: air is delivered only while the handle travels down. */
 
+/**
+ * Said once, the first time the game is resumed. docs/18 U13: the white-gold is the coals' heart, not the bar's target,
+ * which is orange to yellow (the hearth label's "forging heat").
+ */
+export const BELLOWS_NOTE =
+  "A note on the bellows post: “Pump slow and steady till the coals' heart glows white-gold; the bar is ready at orange to yellow.”";
+
 export const BELLOWS = {
   /** Handle travel per second, in full strokes. */
   pressRate: 2.8,

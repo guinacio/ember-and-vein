@@ -22,7 +22,7 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 1. Walk with `W A S D` and look with the mouse. Face the hearth and press `E` to light it.
 2. Take a bar from the rack with `E`. Return to the hearth and press `E` to put it in the coals.
 3. Face the bellows or keep looking at the bar in the hearth. Hold `Shift` at the hearth for a closer view. Press and release the left mouse button in a steady rhythm. Each downward stroke delivers a puff of air. Holding the button down leaves the handle at the bottom.
-4. When the bar glows orange, take it with `E` and set it on the anvil with `E`. The camera moves closer and the mouse now aims the hammer.
+4. When the bar glows orange (the heat line at the hearth adds "forging heat"), take it with `E` and set it on the anvil with `E`. The camera moves closer and the mouse now aims the hammer.
 5. Try a light hit, then a stronger one nearby. Watch the outline against the dashed centreline. Press `Q` twice to flip the work. If the bar cools, take it back to the hearth. Reheating preserves the shape.
 6. Press `P` to pick a guide. The row of colour under the strip shows what each part of the bar still needs, and the line under it says how to strike where you aim ([Reading the work](#reading-the-work), [Drawing a taper](#drawing-a-taper)).
 7. Press `F` at the anvil when you like the result. You can also let a worked piece finish, as bare metal, by quenching it in the tub or the oil pot: it finishes when the quench says how hard it came out, in the bath or in hand if you lift it out before then (or, for a piece the quench does not harden, once it is below about 220 °C); `H` at the anvil adds the grip. Take it with `E`, inspect with `I`, and display it on the rack or keep shaping it.
