@@ -21,7 +21,7 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 
 1. Walk with `W A S D` and look with the mouse. Face the hearth and press `E` to light it.
 2. Take a bar from the rack with `E`. Return to the hearth and press `E` to put it in the coals.
-3. Face the bellows or keep looking at the bar in the hearth. Hold `Shift` at the hearth for a closer view. Press and release the left mouse button in a steady rhythm. Each downward stroke delivers a puff of air. Holding the button down leaves the handle at the bottom.
+3. Face the bellows or keep looking at the bar in the hearth. Hold `Shift` at the hearth for a closer view. Click the left mouse button in a slow, steady rhythm, about once a second. Each click is a full downward stroke and delivers a puff of air; holding the button down leaves the handle at the bottom. Clicking as fast as the handle can travel blows more air than the coals can burn, and the fire cools.
 4. When the bar glows orange (the heat line at the hearth adds "forging heat"), take it with `E` and set it on the anvil with `E`. The camera moves closer and the mouse now aims the hammer.
 5. Try a light hit, then a stronger one nearby. Watch the outline against the dashed centreline. Press `Q` twice to flip the work. If the bar cools, take it back to the hearth. Reheating preserves the shape.
 6. Press `P` to pick a guide. The row of colour under the strip shows what each part of the bar still needs, and the line under it says how to strike where you aim ([Reading the work](#reading-the-work), [Drawing a taper](#drawing-a-taper)).
@@ -35,7 +35,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | --- | --- |
 | W A S D / mouse | Walk / look around |
 | E | Use the targeted station, take the bar or set it down |
-| Left mouse at the bellows or with the bar in the hearth | Press and release to pump |
+| Left mouse at the bellows or with the bar in the hearth | Click to pump: each click is a full stroke |
 | Hold Shift while looking at the bar in the hearth | Zoom in to watch the metal heat up |
 | Wheel with the bar in the hearth | Scrolling down draws it back, scrolling up pushes it deeper again, a centimetre a notch. It never goes deeper than where it rests, and each time it goes into the coals it starts at full depth. The tongs keep about 10 cm of an ordinary bar out of the fire, and half the free length of a short one (never less than their jaws); held well up the bar, slide the tongs toward its end at the anvil (`G`) to put more in |
 | Backspace twice within 3 s | Discard the current piece and put fresh stock of the same steel on the rack. The guide you chose stays |

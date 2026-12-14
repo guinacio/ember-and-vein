@@ -55,6 +55,9 @@ export function use(state: SessionState, target: InteractableId | null): { state
   return { state: { ...state, location: action.type === 'take' ? 'held' : action.at }, action };
 }
 
+/** docs/18 H4: each click is a whole stroke (`stepBellows`), so the rhythm is all the smith has to keep. */
+export const BELLOWS_PROMPT = 'LMB — pump the bellows: each click is a full stroke; keep a slow, steady rhythm';
+
 const PLACE_PROMPT: Record<Station, string> = {
   hearth: 'E — bury the bar in the coals',
   anvil: 'E — lay it on the anvil',
@@ -71,7 +74,7 @@ export function promptFor(state: SessionState, target: InteractableId | null, fi
     const finish = finished ? 'H grip   ·   F remove finish' : 'F finish';
     return `LMB strike   ·   A / D slide along   ·   W / S push across   ·   Wheel roll   ·   Q square   ·   RMB tilt   ·   Z angle   ·   X level   ·   R face   ·   G grip   ·   V sight   ·   P guide   ·   C cut   ·   ${finish}   ·   E take`;
   }
-  if (target === 'bellows') return 'press and release LMB in a steady rhythm';
+  if (target === 'bellows') return BELLOWS_PROMPT;
   const action = actionFor(state, target);
   if (!action) return null;
   if (action.type === 'ignite') return 'E — strike flint into the kindling';

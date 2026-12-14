@@ -22,16 +22,28 @@ export interface BellowsState {
   position01: number;
   /** Smoothed delivery, as in the sim 'airflow' command. */
   flow01: number;
+  /**
+   * docs/18 H4: a press commits the downstroke. The handle goes on down to the bottom whatever the hold; only once it
+   * is there does letting go (or holding on) matter.
+   */
+  stroking: boolean;
 }
 
-export const restingBellows: BellowsState = { position01: 0, flow01: 0 };
+export const restingBellows: BellowsState = { position01: 0, flow01: 0, stroking: false };
 
+/**
+ * One frame of the bellows. `pressing` is the hand on the lever (LMB held). A press starts a full downstroke that
+ * finishes even if the button comes up at once (an 80 ms click is a whole stroke, not a fifth of one); at the bottom
+ * the handle stays down while held and rises once let go. Clicking as fast as the handle can travel, about 1.56
+ * strokes/s, still delivers more air than the coals can burn: the sim's cold blast.
+ */
 export function stepBellows(state: BellowsState, pressing: boolean, dtS: number): BellowsState {
-  const position01 = pressing
+  const down = pressing || state.stroking;
+  const position01 = down
     ? Math.min(1, state.position01 + BELLOWS.pressRate * dtS)
     : Math.max(0, state.position01 - BELLOWS.riseRate * dtS);
   const delivered = Math.max(0, position01 - state.position01);
   const decay = Math.exp(-dtS / BELLOWS.smoothingS);
   const flow01 = state.flow01 * decay + (delivered * BELLOWS.flowPerStrokeRate) / BELLOWS.smoothingS;
-  return { position01, flow01: flow01 < 0.005 ? 0 : flow01 };
+  return { position01, flow01: flow01 < 0.005 ? 0 : flow01, stroking: down && position01 < 1 };
 }
