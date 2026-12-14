@@ -438,7 +438,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
           ?? pointOnBar(piece.shape, piece.grip, state.pose, rollRad, heldY, state.hammer.aimM, centre);
         if (hit) {
           point.set(hit.x, hit.y, hit.z).add(origin);
-          hammerRig.pose(point, swingAngle(state.hammer), state.hammer.kind, state.hammer.tiltRad);
+          hammerRig.pose(point, swingAngle(state.hammer), state.hammer.kind, state.hammer.tiltRad, state.hammer.yawRad);
         } else hammerRig.hide();
       } else hammerRig.hide();
       return 'anvil';
