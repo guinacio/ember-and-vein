@@ -41,6 +41,15 @@ export const GRIND = {
   maxTiltRad: (80 * Math.PI) / 180,
   /** The hands hold this much of the held end (m): the wheel cannot reach it. */
   heldM: 0.04,
+  /**
+   * Grinding sparks (docs/18 G4), which show where the wheel bites: thrown about this often (s), this many a second
+   * at full wheel speed pressed light and dry; bearing down throws more, and a wet wheel only a few. They are hot
+   * swarf, drawn at `sparkK` whatever the bar's heat.
+   */
+  sparkEveryS: 0.1,
+  sparksPerS: 60,
+  sparksWet: 0.15,
+  sparkK: 1600,
 } as const;
 
 export interface GrindState {
@@ -62,6 +71,9 @@ export interface GrindState {
   /** Friction heat not yet sent (J), and for how long it has gathered (s). */
   heatJ: number;
   heatS: number;
+  /** Sparks owed but not yet thrown, and for how long they have gathered (s). */
+  sparksOwed: number;
+  sparkS: number;
 }
 
 export interface GrindIntents {
@@ -73,7 +85,8 @@ export interface GrindIntents {
   /** Shift: bear down, and fine aim and tilt. */
   fine: boolean;
   alongPx: number;
-  tilt: -1 | 0 | 1;
+  /** Wheel notches this frame, signed: each tilts the piece one step. */
+  tilt: number;
   turn: 0 | 1 | 2;
   /** T: fill the trough from the bucket. */
   fill: boolean;
@@ -104,6 +117,8 @@ export interface GrindStep {
   work: GrindWork | null;
   /** Friction heat to put into the band this frame. */
   heat: { fromM: number; toM: number; joules: number } | null;
+  /** Sparks to throw off the rim at the bite this frame (0 most frames). */
+  sparks: number;
   sound: BenchSound | null;
   camera: { anvilFocus: boolean; watchHearth: boolean };
 }
@@ -124,7 +139,7 @@ export function frictionW(speed01: number, bearing: boolean, wet: boolean): numb
 export function newGrind(lengthM: number): GrindState {
   return {
     aimM: clamp(lengthM - 0.04, GRIND.heldM, lengthM), turns: 0, tiltRad: 0, treadle: restingTreadle, water01: 0,
-    pressing: false, pendingM: 0, pendingS: 0, heatJ: 0, heatS: 0, ...EMPTY_SPAN,
+    pressing: false, pendingM: 0, pendingS: 0, heatJ: 0, heatS: 0, sparksOwed: 0, sparkS: 0, ...EMPTY_SPAN,
   };
 }
 
@@ -132,9 +147,9 @@ export function newGrind(lengthM: number): GrindState {
 export function stepGrind(state: GrindState, intents: GrindIntents, facts: GrindFacts): GrindStep {
   if (intents.take) {
     return {
-      state: { ...state, pressing: false, pendingM: 0, pendingS: 0, heatJ: 0, heatS: 0 },
+      state: { ...state, pressing: false, pendingM: 0, pendingS: 0, heatJ: 0, heatS: 0, sparksOwed: 0, sparkS: 0 },
       effects: [{ type: 'move', to: 'held' }, { type: 'enter', station: 'roam' }],
-      work: null, heat: null, sound: null, camera: { anvilFocus: false, watchHearth: false },
+      work: null, heat: null, sparks: 0, sound: null, camera: { anvilFocus: false, watchHearth: false },
     };
   }
   const effects: StationEffect[] = [];
@@ -162,6 +177,7 @@ export function stepGrind(state: GrindState, intents: GrindIntents, facts: Grind
 
   let work: GrindWork | null = null;
   let heat: GrindStep['heat'] = null;
+  let sparks = 0;
   const cutting = pressing && speed01 > 0.02 && facts.hasSnapshot;
   if (cutting) {
     const hard = facts.hardnessHRC > GRIND.hardHRC ? 0.5 : 1;
@@ -185,8 +201,15 @@ export function stepGrind(state: GrindState, intents: GrindIntents, facts: Grind
       next.heatJ = 0;
       next.heatS = 0;
     }
+    next.sparksOwed += GRIND.sparksPerS * Math.min(1, speed01) * (bearing ? 2.2 : 1) * (wet ? GRIND.sparksWet : 1) * facts.dtS;
+    next.sparkS += facts.dtS;
+    if (next.sparkS >= GRIND.sparkEveryS) {
+      sparks = Math.floor(next.sparksOwed);
+      next.sparksOwed -= sparks;
+      next.sparkS = 0;
+    }
   } else if (!pressing) {
-    next.pendingM = next.pendingS = next.heatJ = next.heatS = 0;
+    next.pendingM = next.pendingS = next.heatJ = next.heatS = next.sparksOwed = next.sparkS = 0;
     Object.assign(next, EMPTY_SPAN);
   }
   if (pressing && speed01 <= 0.02) {
@@ -199,7 +222,7 @@ export function stepGrind(state: GrindState, intents: GrindIntents, facts: Grind
   const sound: BenchSound | null = speed01 > 0.01
     ? { tool: 'grind', speed01: Math.min(1, speed01), bite01: cutting ? (bearing ? 1 : 0.6) : 0, hardnessHRC: facts.hardnessHRC, wet }
     : null;
-  return { state: next, effects, work, heat, sound, camera: FOCUS };
+  return { state: next, effects, work, heat, sparks, sound, camera: FOCUS };
 }
 
 /**
@@ -217,4 +240,4 @@ export function idleGrind(state: GrindState, awayS: number): GrindState {
 
 /** Leaving the wheel or losing focus: stop pressing; the wheel keeps turning. */
 export const releaseGrind = (state: GrindState): GrindState =>
-  ({ ...state, ...EMPTY_SPAN, pressing: false, pendingM: 0, pendingS: 0, heatJ: 0, heatS: 0 });
+  ({ ...state, ...EMPTY_SPAN, pressing: false, pendingM: 0, pendingS: 0, heatJ: 0, heatS: 0, sparksOwed: 0, sparkS: 0 });

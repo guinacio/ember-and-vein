@@ -31,7 +31,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BenchProps, BenchTool, FloorBox, Pose } from '../contracts/world';
 import { alongSegment, bevelBox, boxUV, StaticBatch, taperTube, trs } from './kit';
 import { timber } from './architecture';
-import { TILES, type SmithyMaterials } from './materials';
+import { createTroughWater, TILES, type SmithyMaterials } from './materials';
 import { mulberry32 } from './rng';
 import { addBlob } from './props';
 
@@ -400,8 +400,9 @@ function buildGrindstone(mats: SmithyMaterials): Grindstone {
   buildInto(pitman, 'grindstone:pitman', pb);
   group.add(pitman);
 
-  // Water in the trough.
-  const water = new Mesh(new PlaneGeometry(TROUGH.outerX - 2 * TROUGH.wall, TROUGH.outerZ - 2 * TROUGH.wall).rotateX(-Math.PI / 2), mats.water);
+  // Water in the trough: its own still, rough water, not the quench tub's (docs/18 G4).
+  const water = new Mesh(
+    new PlaneGeometry(TROUGH.outerX - 2 * TROUGH.wall, TROUGH.outerZ - 2 * TROUGH.wall).rotateX(-Math.PI / 2), createTroughWater(mats.water));
   water.name = 'bench:grindstone:water';
   water.position.set(TROUGH.x, WATER_Y.empty, TROUGH.z);
   water.receiveShadow = true;

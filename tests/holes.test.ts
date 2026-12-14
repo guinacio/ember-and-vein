@@ -9,7 +9,7 @@ import { abrade, sever, toolNormal } from '../src/forge/bench';
 import { planCut } from '../src/forge/cut';
 import {
   acrossOf, DRILL_M_PER_TURN, HOLE_WALL_M, holeAtM, holeBlocked, holeTip, holeView, isThrough, locate, normalAngle,
-  drillReadout, parseHoles, planDrill, remapHoles, throughDepthM,
+  drillReadout, holeCount, parseHoles, planDrill, remapHoles, throughDepthM,
 } from '../src/game/holes';
 
 const N = BILLET.stations;
@@ -92,8 +92,8 @@ describe('drill plan', () => {
     const UP = normalAngle(Math.PI / 2);
     expect(planDrill(shape, [through], 0.1, UP, 0.005)).toEqual({ blocked: 'That hole is through.' });
     expect(planDrill(shape, [blind], 0.1, UP, 0.005)).toEqual({ blocked: 'Drill that hole from the face it was started on.' });
-    expect(planDrill(shape, [blind], 0.1, 0, 0.005)).toEqual({ blocked: 'Too near another hole.' });
-    expect(planDrill(shape, [through], 0.103, DOWN, 0.005)).toEqual({ blocked: 'Too near another hole.' });
+    expect(planDrill(shape, [blind], 0.1, 0, 0.005)).toEqual({ blocked: 'Too near another hole: move 6.5 mm further from it.' });
+    expect(planDrill(shape, [through], 0.103, DOWN, 0.005)).toEqual({ blocked: 'Too near another hole: move 3.5 mm further from it.' });
     expect('start' in planDrill(shape, [through], 0.1 + 0.0051 + HOLE_WALL_M, DOWN, 0.005)).toBe(true);
   });
 });
@@ -372,7 +372,7 @@ describe('drill readout', () => {
     const holes = [begun(0.1, 0.0007)];
     const plan = planDrill(blade, holes, 0.1, DOWN, 0.005);
     expect(plan).toEqual({ index: 0 });
-    expect(drillReadout(blade, holes, plan)).toEqual({ work: '5 mm hole · 0.7 / 6.0 mm deep', count: '1 hole (0 through)' });
+    expect(drillReadout(blade, holes, plan)).toEqual({ work: '5 mm hole · 0.7 / 6.0 mm deep', count: '1 started, none through' });
     // One full turn of the brace in stock: 0.4 of 24 mm.
     const stock = forge.createStock(STOCK);
     const one = [{ ...holeAt(0.1), depthM: DRILL_M_PER_TURN }];
@@ -396,18 +396,38 @@ describe('drill readout', () => {
     expect(isThrough(stock, holes[0]!)).toBe(false);
     const plan = planDrill(stock, holes, 0.1, DOWN, 0.005);
     expect(plan).toEqual({ index: 0 });
-    expect(drillReadout(stock, holes, plan)).toEqual({ work: '5 mm hole · 23.9 / 24.0 mm deep', count: '1 hole (0 through)' });
+    expect(drillReadout(stock, holes, plan)).toEqual({ work: '5 mm hole · 23.9 / 24.0 mm deep', count: '1 started, none through' });
   });
 
   it('a hole that is through says so, and is counted as through', () => {
     const holes = [begun(0.1, 0.006), begun(0.2, 0.0012, 0.003)];
-    expect(drillReadout(blade, holes, planDrill(blade, holes, 0.1, DOWN, 0.005))).toEqual({ work: 'That hole is through.', count: '2 holes (1 through)' });
+    expect(drillReadout(blade, holes, planDrill(blade, holes, 0.1, DOWN, 0.005))).toEqual({ work: 'That hole is through.', count: '1 through · 1 started' });
     expect(drillReadout(blade, holes, planDrill(blade, holes, 0.2, DOWN, 0.003)).work).toBe('3 mm hole · 1.2 / 6.0 mm deep');
   });
 
   it('shows why the bit cannot go here', () => {
     const holes = [begun(0.1, 0.002)];
-    expect(drillReadout(blade, holes, planDrill(blade, holes, 0.105, DOWN, 0.005))).toEqual({ work: 'Too near another hole.', count: '1 hole (0 through)' });
+    expect(drillReadout(blade, holes, planDrill(blade, holes, 0.105, DOWN, 0.005))).toEqual({ work: 'Too near another hole: move 1.5 mm further from it.', count: '1 started, none through' });
     expect(drillReadout(blade, [], planDrill(blade, [], 0.001, DOWN, 0.005)).work).toBe('Too near the end of the bar');
+  });
+
+  // D1b (docs/18): a 0.9 mm dimple counted as "1 hole (0 through)", and the refusal did not say how far to move.
+  it('counts through holes apart from bores only started', () => {
+    const through = (atM: number) => begun(atM, 0.006), started = (atM: number) => begun(atM, 0.0009);
+    expect(holeCount(blade, [])).toBe('no holes');
+    expect(holeCount(blade, [started(0.1)])).toBe('1 started, none through');
+    expect(holeCount(blade, [started(0.1), started(0.12), started(0.14)])).toBe('3 started, none through');
+    expect(holeCount(blade, [through(0.1)])).toBe('1 through');
+    expect(holeCount(blade, [through(0.1), through(0.12)])).toBe('2 through');
+    expect(holeCount(blade, [through(0.1), started(0.12), started(0.14), started(0.16)])).toBe('1 through · 3 started');
+  });
+
+  it('says how far to move off a hole: 3 mm from a 5 mm hole with the 5 mm bit is 3.5 mm short', () => {
+    const holes = [begun(0.1, 0.0009)];
+    expect(planDrill(blade, holes, 0.103, DOWN, 0.005)).toEqual({ blocked: 'Too near another hole: move 3.5 mm further from it.' });
+    // The 3 mm bit needs 1 mm less: 2.5 + 1.5 + 1.5 - 3.
+    expect(planDrill(blade, holes, 0.097, DOWN, 0.003)).toEqual({ blocked: 'Too near another hole: move 2.5 mm further from it.' });
+    // Moving the distance read is enough.
+    expect('start' in planDrill(blade, holes, 0.103 + 0.0035, DOWN, 0.005)).toBe(true);
   });
 });

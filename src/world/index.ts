@@ -246,8 +246,8 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
       const anchor = billetAnchors.anvil.position;
       surface.uHotBar.value.set(anchor.x + centreM, anchor.z, halfLengthM, intensity);
     },
-    burstSparks(at: Vector3, count: number, tempK: number) {
-      effects.burstSparks(at, count, tempK);
+    burstSparks(at: Vector3, count: number, tempK: number, direction?: Vector3) {
+      effects.burstSparks(at, count, tempK, direction);
     },
     dropOffcut: (offcut, barWorld) => offcuts.drop(offcut, barWorld),
   };
