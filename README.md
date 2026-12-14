@@ -133,7 +133,7 @@ A blow squeezes the side you strike and sends half of that squeeze into the othe
 4. Press `R` for the cross-peen to draw faster while the part is far from the guide, then switch back to the flat face to dress it.
 5. Stop at “leave it”: past the guide, nothing a blow does takes the metal back without taking something else.
 
-**Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when quenched below about 220 °C in the tub or the oil pot. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece and resets its settings. There is no undo: the save holds only the current piece, so a discarded piece is gone.
+**Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when quenched below about 220 °C in the tub or the oil pot. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece for fresh stock and resets its settings; the guide you chose stays. There is no undo: the save holds only the current piece, so a discarded piece is gone.
 
 ### Hardening and tempering
 
