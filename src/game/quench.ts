@@ -80,6 +80,12 @@ export interface HardnessReading {
   hardestHRC: number;
   /** The hardest it will be once cooled on (HRC): `hardestHRC` plus the hardening still to come. */
   settledHRC: number;
+  /**
+   * docs/18 Q3: the softest of the hardened stations (martensite at least half) once cooled on (HRC), so a temper or a
+   * dry-ground patch shows beside the hardest. `settledHRC` when no station has hardened. Always set by
+   * `hardnessReading`; optional so a reading built by hand reads as one even piece.
+   */
+  softestHRC?: number;
 }
 
 /** What the quench reads now, over the same stations. */
@@ -157,6 +163,28 @@ export const LIFTED_GLOWING_REMARK = 'Out of the bath too soon: part of it is st
 export const LIFTED_ABOVE_MS_REMARK = 'Out of the bath above the hardening point: it goes on hardening in the air, and may come out less hard.';
 export const LIFTED_HARDENING_REMARK = 'Out of the bath below the hardening point: it finishes hardening in the air.';
 
+const underCm = (m: number) => `${Math.max(0, Math.round(m * 100))} cm under`;
+
+/**
+ * docs/18 Q1: what the wheel says at the tub or the oil pot: how much is under now, or why it did not move. `deltaM`
+ * is the change asked for (positive deeper), `movedM` the change made, `underM` the bar under the bath now.
+ */
+export function dipRemark(deltaM: number, movedM: number, underM: number): string | null {
+  if (deltaM === 0) return null;
+  if (Math.abs(movedM) > 1e-9) return movedM > 0 ? `Deeper: ${underCm(underM)}.` : `Lifted: ${underCm(underM)}.`;
+  return deltaM > 0 ? `That is as deep as the tongs allow: ${underCm(underM)}.` : `That is as shallow as it goes: ${underCm(underM)}.`;
+}
+
+/**
+ * docs/18 Q1: the tub's and the oil pot's prompt with the bar in a tip-first dip: the wheel directions that move it
+ * (up deeper, down lifts it, as at the hearth) and how much is under.
+ */
+export function dipHint(underM: number, canDeeper: boolean, canLift: boolean): string {
+  const wheel = canDeeper && canLift ? 'Wheel up — deeper, down — lift it'
+    : canDeeper ? 'Wheel up — deeper' : canLift ? 'Wheel down — lift it' : null;
+  return [wheel, underCm(underM)].filter(Boolean).join('   ·   ');
+}
+
 /**
  * The stations whose middles lie within `from01..to01` of the bar's length (fractions from the tang, as a
  * `Placement` gives them), by the stations' lengths `ds`: forging stretches stations, so an index fraction would not do.
@@ -177,16 +205,26 @@ export function stationSpan(ds: ArrayLike<number>, from01: number, to01: number)
   return { first, last };
 }
 
-/** The quench's memory of the piece going in. `area` is each station's cross-section (m²). */
-export function quenchEntry(s: QuenchStations, area: ArrayLike<number>, span: StationSpan, steel: SteelPoints): QuenchEntry {
+/**
+ * The quench's memory of the piece going in. `area` is each station's cross-section (m²).
+ *
+ * docs/18 Q2: `restored` is a piece a loaded save left in the bath, read part way through its quench. The save cannot
+ * know how it went in, so no station counts as late (cooled in the bath is not cooled before it); any station under
+ * the bath still holding live austenite makes it a hardening quench, so its verdict is still said.
+ */
+export function quenchEntry(
+  s: QuenchStations, area: ArrayLike<number>, span: StationSpan, steel: SteelPoints, restored = false,
+): QuenchEntry {
   const late = new Uint8Array(s.surfaceK.length);
   let hardening = false, minArea = Infinity, maxArea = 0;
   for (let i = span.first; i <= span.last; i++) {
     const tK = s.surfaceK[i]!;
     if (s.austenite[i]! >= AUSTENITIZED01 || tK >= HOT_ENTRY_K) hardening = true;
-    // Review C5: austenite now, not at its peak this cycle. A hardened piece keeps its peak (retained austenite never
-    // ends the cycle) and its count, so a re-dip, or a dip after the plate, would otherwise read as late.
-    if (s.austenite[i]! >= LIVE_AUSTENITE01 && tK < steel.ac1K && s.incubation[i]! >= LATE_INCUBATION) {
+    if (restored) {
+      if (s.austenite[i]! >= LIVE_AUSTENITE01) hardening = true;
+    } else if (s.austenite[i]! >= LIVE_AUSTENITE01 && tK < steel.ac1K && s.incubation[i]! >= LATE_INCUBATION) {
+      // Review C5: austenite now, not at its peak this cycle. A hardened piece keeps its peak (retained austenite never
+      // ends the cycle) and its count, so a re-dip, or a dip after the plate, would otherwise read as late.
       late[i] = 1;
       hardening = true;
     }
@@ -198,16 +236,25 @@ export function quenchEntry(s: QuenchStations, area: ArrayLike<number>, span: St
 
 /** Round 3b: the hardness of stations `span`, and whether it has settled (`HardnessReading`). */
 export function hardnessReading(
-  s: Pick<QuenchedStations, 'surfaceK' | 'austenite' | 'hardnessHRC' | 'settledHRC'>, span: StationSpan, steel: SteelPoints,
+  s: Pick<QuenchedStations, 'surfaceK' | 'austenite' | 'martensite' | 'hardnessHRC' | 'settledHRC'>, span: StationSpan,
+  steel: SteelPoints,
 ): HardnessReading {
-  let settled = true, hardestHRC = -Infinity, settledHRC = -Infinity;
+  let settled = true, hardestHRC = -Infinity, settledHRC = -Infinity, softestHRC = Infinity;
   for (let i = span.first; i <= span.last; i++) {
     if (s.austenite[i]! >= LIVE_AUSTENITE01 && s.surfaceK[i]! > steel.msK - SETTLE_K) settled = false;
     hardestHRC = Math.max(hardestHRC, s.hardnessHRC[i]!);
     settledHRC = Math.max(settledHRC, s.settledHRC[i]!);
+    if (s.martensite[i]! >= HARDENED_MARTENSITE01) softestHRC = Math.min(softestHRC, s.settledHRC[i]!);
   }
-  return { settled, hardestHRC, settledHRC };
+  return { settled, hardestHRC, settledHRC, softestHRC: Number.isFinite(softestHRC) ? softestHRC : settledHRC };
 }
+
+/** docs/18 Q3: a station counts as hardened, for the softest of the hardened, from this share of martensite. */
+export const HARDENED_MARTENSITE01 = 0.5;
+
+/** docs/18 Q3: the result line's range, hardest and softest of the hardened, or null until settled (`resultHRC`). */
+export const resultRange = (r: HardnessReading): { hardestHRC: number; softestHRC: number } | null =>
+  (r.settled ? { hardestHRC: r.settledHRC, softestHRC: r.softestHRC ?? r.settledHRC } : null);
 
 /**
  * Round 3b: the hardness the result line gives, or null while the piece has not settled (still hot from the fire,

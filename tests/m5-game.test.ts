@@ -207,12 +207,18 @@ describe('where the plate and the oil touch a drawn-out bar (M5 review)', () => 
   const L = STOCK.lengthM * 1.6;
 
   it('the plate heats only the metal lying on it, measured from the held end, for either grip', () => {
+    // docs/18 Q3: a bar longer than the plate slides back along it, so its last 30 cm (the free end) lie on it.
+    const span = PLATE_CONTACT_M.toM - PLATE_CONTACT_M.fromM;
     const tang = placementFor('plate', 0, TANG_GRIP, L);
-    expect(tang.from01).toBeCloseTo(PLATE_CONTACT_M.fromM / L, 9);
-    expect(tang.to01).toBeCloseTo(PLATE_CONTACT_M.toM / L, 9);
+    expect(tang.from01).toBeCloseTo(1 - span / L, 9);
+    expect(tang.to01).toBe(1);
     const tip = placementFor('plate', 0, { end: 'tip', fromEndM: 0 }, L);
-    expect(tip.from01).toBeCloseTo(1 - PLATE_CONTACT_M.toM / L, 9);
-    expect(tip.to01).toBeCloseTo(1 - PLATE_CONTACT_M.fromM / L, 9);
+    expect(tip.from01).toBe(0);
+    expect(tip.to01).toBeCloseTo(span / L, 9);
+    // A bar no longer than the plate lies as it always has, from 6 cm past the tongs.
+    const atPlate = placementFor('plate', 0, TANG_GRIP, PLATE_CONTACT_M.toM);
+    expect(atPlate.from01).toBeCloseTo(PLATE_CONTACT_M.fromM / PLATE_CONTACT_M.toM, 9);
+    expect(atPlate.to01).toBe(1);
     // Stock shorter than the plate lies on it to the end.
     expect(placementFor('plate', 0, TANG_GRIP, 0.3).to01).toBe(1);
   });

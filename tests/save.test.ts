@@ -3,13 +3,15 @@ import { describe, expect, it } from 'vitest';
 import type { BilletMaterialState } from '../src/contracts/billet';
 import { BILLET, STOCK } from '../src/contracts/constants';
 import { SAVE_VERSION, type SaveGame, type SaveStore } from '../src/contracts/save';
-import { beginLoad, createAutosave, createIndexedDbSaves, createMemorySaves, loadWithin } from '../src/core/save';
+import {
+  beginLoad, createAutosave, createIndexedDbSaves, createMemorySaves, FAST_SAVE_ABOVE_K, loadWithin, savesFast,
+} from '../src/core/save';
 import { createWorkpieceStore, newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { planCut } from '../src/forge/cut';
 import { maxBiteM } from '../src/game/grip';
 import { toSave, parseSave } from '../src/game/save';
-import type { Workpiece } from '../src/contracts/workpiece';
+import type { PieceLocation, Workpiece } from '../src/contracts/workpiece';
 import { createSimCore } from '../src/sim/simCore';
 
 const N = BILLET.stations;
@@ -435,6 +437,67 @@ describe('autosave', () => {
     idle.advance(60);
     idle.auto.tick(false);
     expect(idle.saved).toHaveLength(0);
+  });
+
+  // docs/18 Q2 (regression): nothing changes the store during a quench, so the newest save of a piece 9 s into the oil
+  // was the one made a second after it went in, and a reload brought back the piece as it went in.
+  it('saves every second while the piece changes on its own, and every ten again once it does not', () => {
+    const r = rig();
+    r.advance(1);
+    r.auto.tick(true, true);
+    expect(r.saved).toHaveLength(1);
+    r.advance(0.5);
+    r.auto.tick(true, true);
+    expect(r.saved).toHaveLength(1);
+    r.advance(0.5);
+    r.auto.tick(true, true);
+    expect(r.saved).toHaveLength(2);
+    // Out of the bath and cold: back to every ten seconds.
+    r.advance(5);
+    r.auto.tick(true, false);
+    expect(r.saved).toHaveLength(2);
+    r.advance(5);
+    r.auto.tick(true, false);
+    expect(r.saved).toHaveLength(3);
+    // Never while inactive, however fast.
+    r.advance(30);
+    r.auto.tick(false, true);
+    expect(r.saved).toHaveLength(3);
+  });
+
+  it('replaying the oil, a lift at 9 s and a reload at 9.6 s leaves a save no older than a second', () => {
+    const r = rig();
+    let location: PieceLocation = 'held';
+    const hot = new Float32Array(48).fill(1150);
+    const savedAt: number[] = [];
+    let t = 0;
+    const frames = (untilS: number) => {
+      for (; t < untilS - 1e-9; t += 1 / 60) {
+        r.advance(1 / 60);
+        const before = r.saved.length;
+        r.auto.tick(true, savesFast(location, hot));
+        if (r.saved.length > before) savedAt.push(t);
+      }
+    };
+    location = 'oil';
+    r.auto.changed();
+    frames(9);
+    location = 'held';
+    r.auto.changed();
+    frames(9.6);
+    expect(9.6 - savedAt.at(-1)!).toBeLessThanOrEqual(1);
+  });
+
+  it('counts the quenches, the plate and a bar above 400 K as changing on its own', () => {
+    const cold = new Float32Array(48).fill(300);
+    for (const at of ['tub', 'oil', 'plate'] as const) expect(savesFast(at, cold)).toBe(true);
+    expect(savesFast('rack', cold)).toBe(false);
+    expect(savesFast('held', null)).toBe(false);
+    const warm = cold.slice();
+    warm[47] = FAST_SAVE_ABOVE_K + 1;
+    expect(savesFast('held', warm)).toBe(true);
+    warm[47] = FAST_SAVE_ABOVE_K - 1;
+    expect(savesFast('held', warm)).toBe(false);
   });
 
   it('flush saves at once', () => {

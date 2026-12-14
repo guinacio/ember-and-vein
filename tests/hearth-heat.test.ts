@@ -14,8 +14,9 @@ import type { StationFrame } from '../src/core/stations/station';
 import { newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { TANG_GRIP } from '../src/game/grip';
-import { buryInHearth, HEARTH_HELD_M, lengthInFireM, restingHands } from '../src/game/hands';
-import { alongLength, drawRemark, hearthPrompt, heatLabel, heatName } from '../src/game/heat';
+import { buryInHearth, HEARTH_HELD_M, hearthStandOffM, JAW_CLEAR_M, lengthInFireM, restingHands } from '../src/game/hands';
+import { BELLOWS_NOTE } from '../src/game/bellows';
+import { alongLength, drawRemark, FORGING_HEAT_K, hearthPrompt, heatLabel, heatName } from '../src/game/heat';
 import {
   stationSpan, COOLED_REMARK, LEAVE_IN_REMARK, LIFTED_GLOWING_REMARK, LIFTED_HARDENING_REMARK, STILL_HARDENING_REMARK,
 } from '../src/game/quench';
@@ -40,12 +41,42 @@ describe('heat names and the hearth label', () => {
     expect(heatName(1531, 1560)).toBe('too hot');
   });
 
-  it('reads like "orange · tip 1010 °C · middle 640 °C"', () => {
+  it('reads like "orange · tip 1010 °C · middle 640 °C · forging heat"', () => {
     const strip = new Float32Array(N).fill(C(500));
     strip[N >> 1] = C(640);
     strip[N - 1] = C(1010);
-    expect(heatLabel(strip, 1620)).toBe('orange · tip 1010 °C · middle 640 °C');
-    expect(heatLabel(strip, 1620, 'tang')).toBe('orange · tang 1010 °C · middle 640 °C');
+    expect(heatLabel(strip, 1620)).toBe('orange · tip 1010 °C · middle 640 °C · forging heat');
+    expect(heatLabel(strip, 1620, 'tang')).toBe('orange · tang 1010 °C · middle 640 °C · forging heat');
+  });
+
+  // docs/18 U13: the hearth said a colour and temperatures but never that the bar was ready, and the bellows note's
+  // "white-gold" read as the bar's target, 10 K short of too hot for high-carbon steel.
+  it('says "forging heat" from orange at the free end up to the too-hot band, and not otherwise', () => {
+    const strip = (endK: number) => {
+      const s = new Float32Array(N).fill(C(500));
+      s[N - 1] = endK;
+      return s;
+    };
+    expect(FORGING_HEAT_K).toBe(1170);
+    expect(heatName(FORGING_HEAT_K - 1)).toBe('cherry');
+    expect(heatName(FORGING_HEAT_K)).toBe('orange');
+    expect(heatLabel(strip(1200), 1560)).toMatch(/ · forging heat$/);
+    expect(heatLabel(strip(1100), 1560)).not.toContain('forging heat');
+    // White-gold is still forging heat for mild steel (burns at 1620 K)...
+    expect(heatLabel(strip(1529), 1620)).toBe('white-gold · tip 1260 °C · middle 500 °C · forging heat');
+    // ...but within NEAR_BURN_K of high-carbon's 1560 K it is too hot, and only that.
+    const tooHot = heatLabel(strip(1531), 1560);
+    expect(tooHot).toMatch(/^too hot · /);
+    expect(tooHot).not.toContain('forging heat');
+    // A hot spot further up does not make a cold free end ready.
+    const spot = strip(C(700));
+    spot[N >> 1] = 1300;
+    expect(heatLabel(spot, 1620)).not.toContain('forging heat');
+  });
+
+  it('the bellows note sends the coals to white-gold and the bar to orange to yellow', () => {
+    expect(BELLOWS_NOTE).toBe(
+      "A note on the bellows post: “Pump slow and steady till the coals' heart glows white-gold; the bar is ready at orange to yellow.”");
   });
 
   it('lays the stations out evenly along the length, from the tongs', () => {
@@ -157,10 +188,33 @@ describe('the roam controller at the hearth', () => {
 
   it('a bar too short to draw back says so, and its prompt has no wheel', () => {
     const { roam, frame } = roamRig();
-    const piece = { ...newPiece(), shape: forge.createStock({ ...STOCK, lengthM: 0.12 }) };
+    // docs/18 H2: 6 cm, so that even the jaws' 3.5 cm stand-off leaves no more than 3 cm in the coals.
+    const piece = { ...newPiece(), shape: forge.createStock({ ...STOCK, lengthM: 0.06 }) };
     expect(remarks(roam.step(frame({ location: 'hearth', target: 'hearth', piece, wheel: 1 })).effects))
       .toEqual(['Too short to draw back: 3 cm in the coals.']);
     expect(roam.hud(frame({ location: 'hearth', target: 'hearth', piece })).prompt).not.toContain('Wheel');
+  });
+
+  // docs/18 H2 (regression): a bar sawn to 17 cm, its bite clamped to 6.8 cm up, went only 3 cm into the fire: the
+  // tongs kept a stock bar's 10.5 cm out of the coals, and the wheel said only "as deep as the tongs allow".
+  it('a short sawn bar goes in as far as the tongs\' jaws allow, and the limit says how to put more in', () => {
+    const lengthM = 0.1698, biteM = 0.068;
+    const grip = { ...TANG_GRIP, fromEndM: biteM };
+    expect(lengthInFireM(0, lengthM, biteM)).toBeGreaterThanOrEqual(0.05);
+    expect((1 - placementFor('hearth', 0, grip, lengthM).from01) * lengthM).toBeCloseTo(lengthInFireM(0, lengthM, biteM), 12);
+    expect(hearthStandOffM(lengthM, biteM)).toBeGreaterThanOrEqual(JAW_CLEAR_M);
+    // Ordinary bars keep today's depth.
+    expect(placementFor('hearth', 0, TANG_GRIP, 0.3).from01).toBeCloseTo(0.35, 12);
+    expect(lengthInFireM(0, 0.3)).toBeCloseTo(0.195, 12);
+    expect(hearthStandOffM(0.3, 0.05)).toBe(HEARTH_HELD_M);
+
+    const { roam, frame } = roamRig();
+    const piece = { ...newPiece(), shape: forge.createStock({ ...STOCK, lengthM }), grip };
+    expect(remarks(roam.step(frame({ location: 'hearth', target: 'hearth', piece, wheel: -1 })).effects)).toEqual([
+      'That is as deep as the tongs allow: 5 cm in the coals. To put more in, slide the tongs toward the end of the bar: hold G at the anvil.',
+    ]);
+    // Held at the very end there is nothing to slide: the limit says only that.
+    expect(drawRemark(-0.01, 0, 0.195, 0.165, 0)).toBe('That is as deep as the tongs allow: 20 cm in the coals.');
   });
 
   it('the hearth prompt names the direction and the length in the fire', () => {
@@ -176,7 +230,7 @@ describe('the roam controller at the hearth', () => {
     const heat = roam.hud(frame({ location: 'hearth', target: null, sim })).heat as HeatReadout;
     expect(heat.strip).toHaveLength(N);
     expect(heat.strip[N - 1]).toBeCloseTo(C(1010), 3);
-    expect(heat.label).toBe(`orange · tip 1010 °C · middle ${Math.round((1000 - 273.15) / 10) * 10} °C`);
+    expect(heat.label).toBe(`orange · tip 1010 °C · middle ${Math.round((1000 - 273.15) / 10) * 10} °C · forging heat`);
     expect(heat.inFire01).toBeCloseTo((STOCK.lengthM - HEARTH_HELD_M) / STOCK.lengthM, 6);
     hands.state = { ...hands.state, hearthDrawM: 0.05 };
     expect((roam.hud(frame({ location: 'hearth', target: 'hearth', sim })).heat as HeatReadout).inFire01)
@@ -218,7 +272,9 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     const sim = hotBar('highCarbon', 1100);
     const step = roam.step(frame({ location: 'oil', target: 'oil', sim }));
     expect(step.effects).toContainEqual({ type: 'remark', key: 'quenchLeaveIn', everyS: 8, text: expect.stringMatching(/still above the hardening point/) });
-    expect(roam.hud(frame({ location: 'oil', target: 'oil', sim })).prompt).toBe('E — take the bar in the tongs   ·   hottest 830 °C');
+    // docs/18 Q1: a full dip of stock puts 21 cm under; the wheel can only lift it.
+    expect(roam.hud(frame({ location: 'oil', target: 'oil', sim })).prompt)
+      .toBe('E — take the bar in the tongs   ·   Wheel down — lift it   ·   21 cm under   ·   hottest 830 °C');
     expect(roam.hud(frame({ location: 'held', target: 'tub', sim })).prompt).toContain('·   hottest 830 °C');
   });
 

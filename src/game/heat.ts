@@ -5,21 +5,26 @@
 import { TEMP_K } from '../contracts/constants';
 import { NEAR_BURN_K } from './narration';
 
+/** docs/18 U13: the bar is ready to forge from orange up (the cherry-to-orange bound of `COLOURS`), K. */
+export const FORGING_HEAT_K = 1170;
+
 /** The forge colours, coolest first, each up to (not including) its `belowK`; white-gold above the last. */
 const COLOURS: readonly { belowK: number; name: string }[] = [
   { belowK: TEMP_K.faintRed, name: 'black' },
   { belowK: 980, name: 'dull red' },
-  { belowK: 1170, name: 'cherry' },
+  { belowK: FORGING_HEAT_K, name: 'cherry' },
   { belowK: 1370, name: 'orange' },
   { belowK: 1520, name: 'yellow' },
 ];
+
+const TOO_HOT = 'too hot';
 
 /**
  * The colour a smith calls this heat: black, dull red, cherry, orange, yellow, white-gold, and "too hot" within
  * `NEAR_BURN_K` of the burn point (a wider band than the sparks warning's `SPARKS_K`).
  */
 export function heatName(tempK: number, burnK = Infinity): string {
-  if (tempK > burnK - NEAR_BURN_K) return 'too hot';
+  if (tempK > burnK - NEAR_BURN_K) return TOO_HOT;
   return COLOURS.find((c) => tempK < c.belowK)?.name ?? 'white-gold';
 }
 
@@ -28,14 +33,17 @@ export const roundedC = (tempK: number): number => Math.round((tempK - 273.15) /
 
 /**
  * The hearth label: the colour of the hottest part, then the free end and the middle, e.g.
- * "orange · tip 1010 °C · middle 640 °C". `strip` runs from the tongs to the free end; `freeEnd` names that end.
+ * "orange · tip 1010 °C · middle 640 °C · forging heat". `strip` runs from the tongs to the free end; `freeEnd` names
+ * that end. docs/18 U13: "forging heat" once the free end is at orange or above and nothing is too hot.
  */
 export function heatLabel(strip: ArrayLike<number>, burnK: number, freeEnd: 'tip' | 'tang' = 'tip'): string {
   let hottest = -Infinity;
   for (let i = 0; i < strip.length; i++) hottest = Math.max(hottest, strip[i]!);
   const end = strip[strip.length - 1]!;
   const middle = strip[strip.length >> 1]!;
-  return `${heatName(hottest, burnK)} · ${freeEnd} ${roundedC(end)} °C · middle ${roundedC(middle)} °C`;
+  const name = heatName(hottest, burnK);
+  const ready = end >= FORGING_HEAT_K && name !== TOO_HOT ? ' · forging heat' : '';
+  return `${name} · ${freeEnd} ${roundedC(end)} °C · middle ${roundedC(middle)} °C${ready}`;
 }
 
 /**
@@ -84,14 +92,21 @@ export function hearthPrompt(hold?: HearthHold): string {
     .filter(Boolean).join(SEP);
 }
 
+/** docs/18 H2: from this bite (m) the tongs hold enough bar out of the fire that sliding them down is worth saying. */
+export const BITE_HINT_M = 0.01;
+
 /**
  * What the wheel says when it turns at the hearth: the new length in the coals, or why the bar did not move.
- * `deltaM` is the draw asked for (positive draws back), `movedM` the draw it made, `maxDrawM` the furthest back it goes.
+ * `deltaM` is the draw asked for (positive draws back), `movedM` the draw it made, `maxDrawM` the furthest back it
+ * goes, `biteM` how far up the bar the tongs bite: at the deepest, a bite well up the bar is why no more goes in.
  */
-export function drawRemark(deltaM: number, movedM: number, inFireM: number, maxDrawM: number): string | null {
+export function drawRemark(deltaM: number, movedM: number, inFireM: number, maxDrawM: number, biteM = 0): string | null {
   if (deltaM === 0) return null;
   const inCoals = `${cm(inFireM)} in the coals`;
   if (movedM !== 0) return movedM > 0 ? `Drawn back: ${inCoals}.` : `Pushed in: ${inCoals}.`;
-  if (deltaM < 0) return `That is as deep as the tongs allow: ${inCoals}.`;
+  if (deltaM < 0) {
+    const slide = biteM >= BITE_HINT_M ? ' To put more in, slide the tongs toward the end of the bar: hold G at the anvil.' : '';
+    return `That is as deep as the tongs allow: ${inCoals}.${slide}`;
+  }
   return maxDrawM > 0 ? `That is as far back as it goes: ${inCoals}.` : `Too short to draw back: ${inCoals}.`;
 }

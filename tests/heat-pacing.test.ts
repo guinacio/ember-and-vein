@@ -4,9 +4,10 @@ import { BILLET, burnPointK, STEELS } from '../src/contracts/constants';
 import { BELLOWS, restingBellows, stepBellows, type BellowsState } from '../src/game/bellows';
 import { TANG_GRIP } from '../src/game/grip';
 import { followRise, narrate, type HeatFacts, type HeatRise } from '../src/game/narration';
-import { placementFor } from '../src/game/session';
+import { BELLOWS_PROMPT, placementFor, promptFor } from '../src/game/session';
 import { stockSummary } from '../src/sim/geometry';
 import { SimEngine } from '../src/sim/simCore';
+import { bedTargetK } from '../src/sim/hearth';
 import { ANVIL, HEARTH, PLATE } from '../src/sim/tuning';
 import { bladeSummary } from './helpers/heatTreat';
 
@@ -276,5 +277,87 @@ describe('replay fix B1: the sparks warn ahead of a bar heading for its burn poi
     const mild = bladeInFire(0.9, 120, { carbonPct: STEELS.mild.carbonPct });
     expect(mild.burnt).toBe(false);
     expect(mild.sparksAtS).toEqual([]);
+  });
+});
+
+// docs/18 H4 (regression): the handle travelled only while the button was held, so an 80 ms click was a fifth of a
+// stroke. Played that way, a cold fire took a mild bar to orange in 85 s or more, and never to 1300 K.
+describe('H4: a click is a full bellows stroke', () => {
+  /** Air delivered (the flow's integral over `seconds`) by one press held `holdS` from a raised handle. */
+  const airFrom = (holdS: number, seconds = 30) => {
+    let b = restingBellows, air = 0;
+    for (let t = 0; t < seconds; t += DT) {
+      b = stepBellows(b, t < holdS - 1e-9, DT);
+      air += b.flow01 * DT;
+    }
+    return { air, b };
+  };
+
+  it('the bellows prompt says a click is a full stroke', () => {
+    expect(promptFor({ location: 'held', lit: true }, 'bellows')).toBe(BELLOWS_PROMPT);
+    expect(BELLOWS_PROMPT).toBe('LMB — pump the bellows: each click is a full stroke; keep a slow, steady rhythm');
+  });
+
+  it('an 80 ms click delivers the same air as a full press, and the handle comes back up', () => {
+    const full = airFrom(1 / BELLOWS.pressRate + DT);
+    const click = airFrom(0.08);
+    expect(click.air).toBeCloseTo(full.air, 6);
+    expect(click.b).toMatchObject({ position01: 0, stroking: false });
+    // Held at the bottom it stays there until let go, as before.
+    let b = restingBellows;
+    for (let t = 0; t < 2; t += DT) b = stepBellows(b, true, DT);
+    expect(b).toMatchObject({ position01: 1, stroking: false });
+    expect(stepBellows(b, false, DT).position01).toBeLessThan(1);
+  });
+
+  /** A cold fire lit with a mild stock bar in it at Workshop pace, clicked (80 ms) `perS` times a second. */
+  function clickToOrange(perS: number) {
+    const sim = new SimEngine();
+    sim.handle({ type: 'reset', geometry: stockSummary(), carbonPct: STEELS.mild.carbonPct });
+    sim.handle({ type: 'settings', heatGain: 3.5, realDamage: false });
+    sim.handle({ type: 'ignite' });
+    sim.handle({ type: 'placement', placement: placementFor('hearth', 0, TANG_GRIP, 0.3, 0) });
+    let b = restingBellows, clicks = 0, t = 0, next = 0, until = -1, flowSum = 0, n = 0;
+    while (t < 300 && sim.bar.surfaceK[TIP]! < 1170) {
+      if (t >= next - 1e-9) {
+        clicks++;
+        until = t + 0.08;
+        next = t + 1 / perS;
+      }
+      b = stepBellows(b, t < until - 1e-9, DT);
+      sim.handle({ type: 'airflow', flow01: b.flow01 });
+      sim.step();
+      flowSum += b.flow01;
+      n++;
+      t += DT;
+    }
+    return { clicks, seconds: t, meanFlow: flowSum / n, bedK: sim.hearth.bedK };
+  }
+
+  it('about 31 quick clicks at 0.9 a second take a cold-fire mild bar to orange at Workshop pace', () => {
+    const r = clickToOrange(0.9);
+    expect(r.clicks).toBeGreaterThanOrEqual(28);
+    expect(r.clicks).toBeLessThanOrEqual(34);
+    expect(r.seconds).toBeLessThan(40);
+  });
+
+  it('clicking as fast as the hand can still over-pumps into the cold blast', () => {
+    // At the game's frame rate. Measured: 1.5-4 clicks a second give a flow of 1.08-1.16 (bed target 1400-1560 K,
+    // against 1669 K for a steady 1.2); at 5 a second the 80 ms holds keep the handle at the bottom (1.01).
+    const meanFlow = (perS: number) => {
+      const dt = 1 / 60;
+      let b = restingBellows, sum = 0, n = 0;
+      for (let t = 0; t < 60; t += dt) {
+        b = stepBellows(b, (t % (1 / perS)) < 0.08 - 1e-9, dt);
+        if (t > 30) { sum += b.flow01; n++; }
+      }
+      return sum / n;
+    };
+    for (const perS of [1.5, 2, 3, 4]) {
+      expect(meanFlow(perS)).toBeGreaterThan(HEARTH.peakFlow);
+      expect(bedTargetK(meanFlow(perS))).toBeLessThan(bedTargetK(meanFlow(1.2)) - 100);
+    }
+    expect(meanFlow(5)).toBeGreaterThan(HEARTH.peakFlow);
+    expect(meanFlow(0.9)).toBeLessThan(0.8);
   });
 });

@@ -8,7 +8,7 @@ import type { FloorBox, InteractableId } from '../../contracts/world';
 import type { Grip, PieceLocation, SteelGrade } from '../../contracts/workpiece';
 import { stepPlayer } from '../movement';
 import { freeSpan } from '../grip';
-import { SCALED_OVER_REMARK, scaledAtPlate, type PlateReading } from '../temper';
+import { hardOffRemark, plateRemark, type PlateReading } from '../temper';
 import { FOCUS_STATION, QUENCHES, use } from '../session';
 
 export const LOOK_RAD_PER_PX = 0.0022;
@@ -67,6 +67,8 @@ export interface RoamFacts {
 
 /** How often the scaled-over reminder may repeat while the bar sits on a warm plate. */
 export const SCALED_REMARK_EVERY_S = 25;
+/** docs/18 Q3: the hardened-metal-off-the-plate note is said once a placing, more or less: a minute between. */
+export const HARD_OFF_REMARK_EVERY_S = 60;
 
 export const STEEL_NAMES: Record<SteelGrade, string> = { mild: 'mild steel', highCarbon: 'high-carbon steel' };
 const OTHER_GRADE: Record<SteelGrade, SteelGrade> = { mild: 'highCarbon', highCarbon: 'mild' };
@@ -164,9 +166,11 @@ export function stepRoam(state: RoamState, intents: RoamIntents, facts: RoamFact
       effects.push(flat ? { type: 'move', to: location, plunge: 'flat' } : { type: 'move', to: location });
     }
   }
-  if (location === 'plate' && facts.temper && scaledAtPlate(facts.temper)) {
-    effects.push({ type: 'remark', key: 'scaledPlate', everyS: SCALED_REMARK_EVERY_S, text: SCALED_OVER_REMARK });
-  }
+  const plateWords = location === 'plate' && facts.temper ? plateRemark(facts.temper) : null;
+  if (plateWords) effects.push({ type: 'remark', key: 'scaledPlate', everyS: SCALED_REMARK_EVERY_S, text: plateWords });
+  // Q3: colours can show, but hardened metal hangs off the plate where they will not temper it.
+  const hardOff = !plateWords && location === 'plate' && facts.temper ? hardOffRemark(facts.temper) : null;
+  if (hardOff) effects.push({ type: 'remark', key: 'hardOffPlate', everyS: HARD_OFF_REMARK_EVERY_S, text: hardOff });
   // Laying the bar on the anvil (or in the vise, or at the grindstone) hands the smith to that station.
   const focus = FOCUS_STATION[location];
   if (focus) {

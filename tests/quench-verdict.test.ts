@@ -138,14 +138,14 @@ describe('reading the stations under the quench', () => {
       settledHRC: [62, 34, 64, 61],
     };
     expect(quenchNow(s, [0.01, 0.01, 0.01, 0.01], { first: 0, last: 3 }, late, STEEL))
-      .toEqual({ hottestK: 900, hardestHRC: 63, settledHRC: 64, lateSoftM: 0.01, settled: false });
+      .toEqual({ hottestK: 900, hardestHRC: 63, settledHRC: 64, softestHRC: 64, lateSoftM: 0.01, settled: false });
   });
 
   it('is settled once no station holding live austenite is above Ms − 60 K, whatever the heat of the rest (3b)', () => {
     const read = (surfaceK: number[], austenite: number[]) => hardnessReading(
-      { surfaceK, austenite, hardnessHRC: [22, 60, 60], settledHRC: [22, 62, 62] }, { first: 0, last: 2 }, STEEL);
+      { surfaceK, austenite, martensite: [0, 0.9, 0.9], hardnessHRC: [22, 60, 60], settledHRC: [22, 62, 62] }, { first: 0, last: 2 }, STEEL);
     // Hot from the fire: its austenite reads as 22 HRC, but it is not settled, so the result line gives no number.
-    expect(read([1100, 340, 340], [1, 0.1, 0.1])).toEqual({ settled: false, hardestHRC: 60, settledHRC: 62 });
+    expect(read([1100, 340, 340], [1, 0.1, 0.1])).toEqual({ settled: false, hardestHRC: 60, settledHRC: 62, softestHRC: 62 });
     expect(resultHRC(read([1100, 340, 340], [1, 0.1, 0.1]))).toBeNull();
     // A hot station with no live austenite left (tempered, or turned soft) does not hold it up.
     expect(resultHRC(read([700, 340, 340], [0.1, 0.1, 0.1]))).toBe(62);
