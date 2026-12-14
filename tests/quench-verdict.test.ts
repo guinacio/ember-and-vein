@@ -10,7 +10,7 @@ import { restingBellows, stepBellows } from '../src/game/bellows';
 import { TANG_GRIP } from '../src/game/grip';
 import {
   COOLED_REMARK, LEAVE_IN_REMARK, quenchEntry, quenchHeatTail, quenchNow, quenchVerdict, SETTLE_K, stationSpan,
-  type QuenchEntry, type QuenchVerdictKind,
+  type QuenchEntry, type QuenchNow, type QuenchVerdictKind,
 } from '../src/game/quench';
 import { placementFor } from '../src/game/session';
 import { criticalK } from '../src/sim/phases';
@@ -21,19 +21,18 @@ const DT = 0.05;
 const HIGH = criticalK(STEELS.highCarbon.carbonPct);
 const STEEL = { ac1K: HIGH.ac1, msK: HIGH.ms };
 
-const entry = (patch: Partial<QuenchEntry> = {}): QuenchEntry => ({
-  hardening: true, keptAustenite01: 1, thinnestK: 1100, thinnestAustenite01: 1, thickEnd: true, ...patch,
-});
-const now = (hottestK: number, hardestHRC = 62.4) => ({ hottestK, hardestHRC });
+const entry = (patch: Partial<QuenchEntry> = {}): QuenchEntry => ({ hardening: true, late: new Uint8Array(N), thickEnd: true, ...patch });
+const now = (hottestK: number, hardestHRC = 62.4, late: Partial<QuenchNow> = {}): QuenchNow =>
+  ({ hottestK, hardestHRC, lateSoftM: 0, ...late });
 
 describe('the quench verdict rule', () => {
-  it('a blade that lost its austenite before it went in is told so from the start', () => {
-    const late = entry({ keptAustenite01: 0.25 });
-    expect(quenchVerdict(late, now(1000), STEEL)).toEqual({ kind: 'cooled', text: COOLED_REMARK });
-    expect(quenchVerdict(late, now(350), STEEL)!.kind).toBe('cooled');
-    // Fully turned to pearlite (its peak forgotten), the thinnest section below Ac1 says the same.
-    expect(quenchVerdict(entry({ thinnestK: 950, thinnestAustenite01: 0 }), now(1000), STEEL)!.kind).toBe('cooled');
+  it('a blade that went in late is told why as soon as 2 cm of it has turned soft', () => {
+    // The thin blade turned to pearlite while the thick end is still hot.
+    const soft = now(900, 51, { lateSoftM: 0.12 });
+    expect(quenchVerdict(entry(), soft, STEEL)).toEqual({ kind: 'cooled', text: COOLED_REMARK });
     expect(COOLED_REMARK).toMatch(/^Part of the blade had cooled below critical heat before it went in/);
+    // Not for a station at the edge of the fire.
+    expect(quenchVerdict(entry(), { ...soft, lateSoftM: 0.012 }, STEEL)!.kind).toBe('leaveIn');
   });
 
   it('says to leave it in until the hottest station under the quench passes the hardening point', () => {
@@ -47,10 +46,12 @@ describe('the quench verdict rule', () => {
     expect(quenchVerdict(entry(), now(HIGH.ms - 1), STEEL)).toBeNull();
     expect(quenchVerdict(entry(), now(HIGH.ms - SETTLE_K - 1, 62.4), STEEL)).toEqual({ kind: 'hard', text: 'Hard: about 62 HRC at the edge.' });
     expect(quenchVerdict(entry(), now(340, 44.2), STEEL)!.text).toBe('Only partly hardened: about 44 HRC at its hardest.');
+    expect(quenchVerdict(entry(), now(340, 12), STEEL)!.text).toBe('It stayed soft.');
   });
 
   it('says nothing about a quench that was never going to harden (a cold dip after tempering)', () => {
-    expect(quenchVerdict(entry({ hardening: false, thinnestK: 500, thinnestAustenite01: 0 }), now(400), STEEL)).toBeNull();
+    expect(quenchVerdict(entry({ hardening: false }), now(400), STEEL)).toBeNull();
+    expect(quenchVerdict(entry({ hardening: false }), now(340, 58), STEEL)).toBeNull();
   });
 
   it('the tub and oil prompts carry the hottest heat, in °C', () => {
@@ -59,7 +60,7 @@ describe('the quench verdict rule', () => {
 });
 
 describe('reading the stations under the quench', () => {
-  it('finds the span by the stations\' lengths, not their count', () => {
+  it('finds the span by the lengths of the stations, not their count', () => {
     // A drawn-out end: the last 8 stations are three times as long as the rest, so they are 0.24 of 0.64 m.
     const ds = Array.from({ length: N }, (_, i) => (i >= N - 8 ? 0.03 : 0.01));
     const span = stationSpan(ds, 0.63, 1);
@@ -68,24 +69,30 @@ describe('reading the stations under the quench', () => {
     expect(stationSpan(ds, 0, 1)).toEqual({ first: 0, last: N - 1 });
   });
 
-  it('remembers the austenite kept, and the thinnest section nearest the free end', () => {
-    const n = 6;
+  it('marks the stations that held austenite but sat below Ac1 long enough for pearlite to start', () => {
     const s = {
-      surfaceK: [600, 1100, 1100, 1000, 900, 1050],
-      austenite: [0, 1, 1, 0.3, 0.2, 1],
-      peakAustenite: [0, 1, 1, 1, 1, 1],
+      // In the fire's heat; below Ac1 a while (twice); below Ac1 a moment; never austenitized; intercritical mild.
+      surfaceK: [1100, 934, 934, 990, 600, 1030],
+      austenite: [1, 0.92, 0.92, 1, 0, 0.6],
+      peakAustenite: [1, 1, 1, 1, 0, 1],
+      incubation: [0, 2.1, 2.1, 0.1, 0, 0],
     };
-    const area = [6e-4, 6e-4, 2e-4, 2e-4, 2e-4, 6e-4];
-    const e = quenchEntry(s, area, { first: 0, last: n - 1 });
-    expect(e).toMatchObject({ hardening: true, thinnestK: 900, thinnestAustenite01: 0.2, thickEnd: true });
-    expect(e.keptAustenite01).toBeCloseTo(0.2, 9);
-    // Held at the tip, the free end is station 0: the thinnest nearest it is station 2.
-    expect(quenchEntry(s, area, { first: 0, last: n - 1 }, false).thinnestK).toBe(1100);
+    const area = [6e-4, 2e-4, 2e-4, 2e-4, 6e-4, 6e-4];
+    const e = quenchEntry(s, area, { first: 0, last: 5 }, STEEL);
+    expect(e.hardening).toBe(true);
+    expect([...e.late]).toEqual([0, 1, 1, 0, 0, 0]);
+    expect(e.thickEnd).toBe(true);
+    // A cold dip after tempering: the cycle that hardened it has ended, so its peak austenite is forgotten.
+    const dip = { ...s, austenite: new Array(6).fill(0), peakAustenite: new Array(6).fill(0), surfaceK: new Array(6).fill(500) };
+    expect(quenchEntry(dip, area, { first: 0, last: 5 }, STEEL).hardening).toBe(false);
   });
 
-  it('reads the hottest and the hardest station now', () => {
-    const s = { surfaceK: [800, 500, 400, 900], hardnessHRC: [20, 60, 63, 30] };
-    expect(quenchNow(s, { first: 1, last: 2 })).toEqual({ hottestK: 500, hardestHRC: 63 });
+  it('reads the hottest and the hardest station now, and how much of the late part came out soft', () => {
+    const late = entry({ late: Uint8Array.from([0, 1, 1, 0]) });
+    const s = {
+      surfaceK: [800, 420, 400, 900], hardnessHRC: [20, 33, 63, 30], austenite: [1, 0.1, 0.1, 1], martensite: [0, 0.1, 0.8, 0],
+    };
+    expect(quenchNow(s, [0.01, 0.01, 0.01, 0.01], { first: 0, last: 3 }, late)).toEqual({ hottestK: 900, hardestHRC: 63, lateSoftM: 0.01 });
   });
 });
 
@@ -134,12 +141,13 @@ function knifeQuench(entryTipK: number) {
   const oil = placementFor('oil', 0, TANG_GRIP, L);
   const span = stationSpan(g.ds, oil.from01, oil.to01);
   const atEntry = sim.snapshot();
-  const e = quenchEntry({ surfaceK: atEntry.surfaceK, ...atEntry.phases }, g.area, span);
+  const e = quenchEntry({ surfaceK: atEntry.surfaceK, ...atEntry.phases }, g.area, span, STEEL);
   sim.handle({ type: 'placement', placement: oil });
   const said = new Map<QuenchVerdictKind, { atS: number; text: string }>();
   for (let s = DT; s <= 90; s += DT) {
     tick(false);
-    const v = quenchVerdict(e, quenchNow(sim.snapshot(), span), STEEL);
+    const snap = sim.snapshot();
+    const v = quenchVerdict(e, quenchNow({ ...snap.phases, surfaceK: snap.surfaceK, hardnessHRC: snap.hardnessHRC }, g.ds, span, e), STEEL);
     if (v && !said.has(v.kind)) said.set(v.kind, { atS: s, text: v.text });
   }
   const blade = Array.from(sim.snapshot().hardnessHRC).slice(14, 38);
@@ -150,8 +158,9 @@ describe('the knife replay (round 2, docs/16 Q1)', () => {
   it('quenched late, after waiting for the thick end, the blade is soft and the quench says why', () => {
     const late = knifeQuench(1060);
     expect(late.bladeHRC).toBeLessThan(40);
-    expect([...late.said.keys()]).toEqual(['cooled']);
-    expect(late.said.get('cooled')!.atS).toBeLessThan(0.1);
+    // Told to leave it in at first, then why it stayed soft as soon as the thin blade has settled, never "Hard".
+    expect([...late.said.keys()]).toEqual(['leaveIn', 'cooled']);
+    expect(late.said.get('cooled')!.atS).toBeLessThan(5);
   });
 
   it('quenched promptly, the blade hardens and the quench says how hard, close to the final number', () => {

@@ -220,15 +220,21 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     expect(roam.hud(frame({ location: 'held', target: 'tub', sim })).prompt).toContain('·   hottest 830 °C');
   });
 
-  it('a blade that lost its austenite before it went in is told so once', () => {
+  it('a blade that sat below critical heat before it went in is told why once it turns soft, once a quench', () => {
     const { roam, frame } = roamRig();
     const piece = { ...newPiece('highCarbon'), shape: forge.createStock(STOCK) };
-    const sim = hotBar('highCarbon', 950, 0.2);
-    expect(remarks(roam.step(frame({ location: 'tub', target: 'tub', piece, sim })).effects)).toEqual([COOLED_REMARK]);
-    expect(remarks(roam.step(frame({ location: 'tub', target: 'tub', piece, sim })).effects)).toEqual([]);
+    // As the round-2 knife went in: below Ac1, still mostly austenite, its count toward pearlite well along.
+    const sim = hotBar('highCarbon', 934, 0.92);
+    sim.phases.incubation.fill(2.1);
+    const tub = () => remarks(roam.step(frame({ location: 'tub', target: 'tub', piece, sim })).effects);
+    expect(tub()).toEqual([expect.stringMatching(/still above the hardening point/)]);
+    sim.bar.surfaceK.fill(700);
+    sim.phases.austenite.fill(0.1);
+    expect(tub()).toEqual([COOLED_REMARK]);
+    expect(tub()).toEqual([]);
     // Taken out and quenched again, it is a new quench.
     roam.step(frame({ location: 'held', target: 'tub', piece, sim }));
-    expect(remarks(roam.step(frame({ location: 'tub', target: 'tub', piece, sim })).effects)).toEqual([COOLED_REMARK]);
+    expect(tub()).toEqual([COOLED_REMARK]);
   });
 
   it('once hard, says how hard, once', () => {

@@ -88,13 +88,15 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
     if (!QUENCHES.includes(location)) quench = null;
     if (!QUENCHES.includes(location) || !snapshot) return [];
     const span = spanUnder(frame);
+    const { ac1, ms } = criticalK(STEELS[piece.steel].carbonPct);
+    const steel = { ac1K: ac1, msK: ms };
     if (quench?.at !== location) {
       const stations = { surfaceK: snapshot.surfaceK, ...snapshot.phases };
-      const entry = quenchEntry(stations, forge.summarize(piece.shape).area, span, piece.grip.end === 'tang');
-      quench = { at: location, entry, said: new Set() };
+      quench = { at: location, entry: quenchEntry(stations, forge.summarize(piece.shape).area, span, steel), said: new Set() };
     }
-    const { ac1, ms } = criticalK(STEELS[piece.steel].carbonPct);
-    const verdict = quenchVerdict(quench.entry, quenchNow(snapshot, span), { ac1K: ac1, msK: ms });
+    const now = quenchNow({ ...snapshot.phases, surfaceK: snapshot.surfaceK, hardnessHRC: snapshot.hardnessHRC }, piece.shape.ds, span,
+      quench.entry);
+    const verdict = quenchVerdict(quench.entry, now, steel);
     if (!verdict || quench.said.has(verdict.kind)) return [];
     // "Leave it in" repeats while the thick end cools; the others are said once a quench.
     if (verdict.kind === 'leaveIn') return [{ type: 'remark', key: 'quenchLeaveIn', everyS: LEAVE_IN_EVERY_S, text: verdict.text }];
