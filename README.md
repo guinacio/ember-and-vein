@@ -62,7 +62,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | Hold Z + move left or right | Angle the hammer, up to 30° either way |
 | Shift | Slows the aim, the slides, the tilt and the hammer angle to a quarter |
 | X | Level: bar flat, hammer square, roll squared |
-| G | Tap to take the other end in the tongs. Hold and move left or right to slide the tongs up the bar |
+| G | Tap to take the other end in the tongs. The aim stays on the same metal; if that leaves it hanging over the step, the bar slides toward the heel just far enough to lie on the face. Hold and move left or right to slide the tongs up the bar |
 | Hold V | Sight down the bar in the cross-section view |
 | R | Cycle the hammer: face, cross-peen across the bar (draws), cross-peen along the bar (spreads) |
 | P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand. The remark names the guide now drawn and the next one. With the bar anywhere but on the anvil, `P` says how to get it there |

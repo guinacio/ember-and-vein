@@ -23,7 +23,7 @@ import {
   type HammerDie, type HammerState,
 } from '../hammering';
 import { rollBy, rollSettled, snapQuarter, squareUp, turnBar, type HandsState } from '../hands';
-import { ANVIL_HOME, resolvePose, type PoseContext } from '../pose';
+import { ANVIL_HOME, REACH, resolvePose, type PoseContext } from '../pose';
 
 export const AIM_M_PER_PX = 0.0005;
 
@@ -273,6 +273,13 @@ export const DIE_REMARK: Record<HammerDie, string> = {
   peenAlong: 'The cross-peen, along the bar: it spreads.',
 };
 const END_REMARK = { tang: 'You take the tang end in the tongs.', tip: 'You take the tip end in the tongs.' } as const;
+/** The same, when the tap also slid the bar toward the heel to lay the aim on the face (docs/18 U1). */
+export const END_REMARK_SET_DOWN = {
+  tang: 'You take the tang end in the tongs and set it back on the face.',
+  tip: 'You take the tip end in the tongs and set it back on the face.',
+} as const;
+/** Bisections for the least slide onto the face: 0.75 m of reach to well under a millimetre. */
+const SLIDE_BISECTIONS = 14;
 
 export const newAnvil = (hammer: HammerState, hands: HandsState): AnvilState =>
   ({ hammer, hands, pose: { ...ANVIL_HOME }, regrip: null, sighting: false, cut: null, lastHit: 0, queued: [] });
@@ -319,7 +326,7 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
       camera: { anvilFocus: false, watchHearth: false },
     };
   }
-  const tap = resolveTap(state, intents, facts.grip);
+  let tap = resolveTap(state, intents, facts.grip);
   const done = (next: AnvilState, effects: StationEffect[] = [], cut: AnvilStep['cut'] = 'keep'): AnvilStep =>
     ({ state: next, effects: [...tap.effects, ...effects], cut, camera: FOCUS });
   const heldBefore = facts.grip;
@@ -327,6 +334,14 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
   if (tap.grip !== heldBefore) {
     facts = { ...facts, grip: tap.grip };
     state = { ...state, hammer: moveAim(state.hammer, 0, facts.lengthM, tap.grip) };
+    // The aim stays on the same metal, now by the jaws: over the step at the home pose (docs/18 U1). Set it on the face.
+    const ctx: PoseContext = { shape: facts.shape, grip: tap.grip, rollRad: state.hands.rollRad, anvil: facts.anvil };
+    const onFace = slideOntoFace(ctx, state.pose, stationAt(facts.shape, state.hammer.aimM));
+    if (onFace) {
+      state = { ...state, pose: onFace };
+      const said: StationEffect = { type: 'remark', text: END_REMARK_SET_DOWN[tap.grip.end] };
+      tap = { ...tap, effects: tap.effects.map((e) => (e.type === 'remark' ? said : e)) };
+    }
   }
 
   if (state.cut && (intents.cut || intents.cancel)) return done({ ...state, cut: null });
@@ -548,6 +563,33 @@ function slidOff(ctx: Readonly<PoseContext>, from: Readonly<BarPose>, to: Readon
   return (along.z === to.z && along.tiltRad === to.tiltRad) || off(to);
 }
 const slideTrial = newContact();
+
+/**
+ * After G takes the other end (docs/18 U1): the aim keeps to the same metal, so it often lands by the jaws, and at the
+ * home pose that stretch hangs over the step, 35 mm below the face. When the aim at station `at` is dead over the step
+ * or the horn, the pose slid toward the heel by the least amount that puts it on the anvil (bisected on `onAnvil`
+ * between `pose.x` and the reach's heel end, then resolved); null when the aim is not dead there, or no slide in reach
+ * lays it down. A prop over the face is left to the remark's way out (`wayOut`, whose `otherEnd` this never undoes:
+ * it acts only where the aim is over the step or the horn).
+ */
+function slideOntoFace(ctx: Readonly<PoseContext>, pose: Readonly<BarPose>, at: number): BarPose | null {
+  const solve = (x: number) => {
+    const p = { ...pose, x };
+    const contact = solveContact(ctx.shape, ctx.grip, p, ctx.rollRad, ctx.anvil, slideTrial);
+    return { support: strikeSupport(ctx.shape, ctx.grip, p, contact, at), kind: supportKind(contact.support[at]!) };
+  };
+  const here = solve(pose.x);
+  if (strikeMovesMetal(here.support) || (here.kind !== 'step' && here.kind !== 'horn')) return null;
+  let lo = pose.x, hi: number = REACH.x[1];
+  if (!(hi > lo) || !onAnvil(solve(hi).support)) return null;
+  for (let n = 0; n < SLIDE_BISECTIONS; n++) {
+    const mid = (lo + hi) / 2;
+    if (onAnvil(solve(mid).support)) hi = mid;
+    else lo = mid;
+  }
+  const slid = resolvePose(pose, { x: hi - pose.x, z: 0, tiltRad: 0 }, ctx);
+  return slid.x > pose.x && onAnvil(solve(slid.x).support) ? slid : null;
+}
 
 function editCut(state: AnvilState, intents: AnvilIntents, facts: AnvilFacts): AnvilStep {
   const { cut } = state;
