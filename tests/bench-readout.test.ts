@@ -21,6 +21,8 @@ import { stationAt, toolNormal } from '../src/forge/bench';
 import { projectRange } from '../src/forge/section';
 import { locate } from '../src/game/holes';
 import { TOOLS } from '../src/game/stations/vise';
+import { STRIP_W, TIP_MARK_W } from '../src/ui/anvilDraw';
+import { fakeHud } from './helpers/fakeHud';
 
 const N = BILLET.stations;
 const DT = 1 / 60;
@@ -466,7 +468,9 @@ describe('the readout memory', () => {
 });
 
 describe('the grindstone strip', () => {
-  it('mirrored, reverses edges, profile, heat and aim, and leaves the tip cap out', () => {
+  // docs/18 review: the grindstone strip reversed its own arrays and never set `mirrored`, so the HUD's new end labels
+  // said 'tang' over the tip. It now keeps every array tang-first, as the contract has it, and lets the HUD flip it.
+  it('mirrored, keeps every array tang-first, tip cap and all, and says so with `mirrored`', () => {
     const piece = blade();
     // An uneven bar: unequal slabs, a thinner tip end and an old tapered tip.
     piece.shape.ds[0]! *= 2;
@@ -478,26 +482,20 @@ describe('the grindstone strip', () => {
     const view = { name: 'n', stats: 's', aimM: 0.1, rollRad: 0, power: 0.4 };
     const plain = benchReadout(piece, billet, snapshot, view);
     const mirrored = benchReadout(piece, billet, snapshot, { ...view, mirror: true });
+    expect(plain.mirrored).toBeUndefined();
+    expect(mirrored.mirrored).toBe(true);
     expect(plain.cap).toBeDefined();
-    expect(mirrored.cap).toBeUndefined();
-    expect(mirrored.aim).toBeCloseTo(1 - plain.aim, 12);
-    expect(mirrored.edges).toHaveLength(N + 1);
-    mirrored.edges.forEach((edge, k) => expect(edge).toBeCloseTo(1 - plain.edges[N - k]!, 12));
-    expect(mirrored.edges[0]).toBeCloseTo(0, 12);
-    expect(mirrored.edges[1]! - mirrored.edges[0]!).toBeCloseTo(plain.edges[N]! - plain.edges[N - 1]!, 12);
-    expect(mirrored.top).toEqual([...plain.top].reverse());
-    expect(mirrored.bottom).toEqual([...plain.bottom].reverse());
-    expect(mirrored.top[0]).toBeCloseTo(plain.top[0]! / 2, 9);
-    expect(Array.from(mirrored.heat)).toEqual(Array.from(plain.heat).reverse());
+    expect({ ...mirrored, mirrored: undefined }).toEqual({ ...plain, mirrored: undefined });
+    // Tang first: the thin, tapered tip is the last station, the wide first slab the first.
+    expect(mirrored.top[N - 1]).toBeCloseTo(plain.top[0]! / 2, 9);
+    expect(mirrored.edges[1]! - mirrored.edges[0]!).toBeGreaterThan(mirrored.edges[N]! - mirrored.edges[N - 1]!);
+    expect(mirrored.heat[0]).toBe(300);
     // The snapshot is the worker's: untouched.
     expect(snapshot.surfaceK[0]).toBe(300);
     expect(plain.heat).toBe(snapshot.surfaceK);
-    // The section at the aim and the rest are the same.
-    expect(mirrored.section).toEqual(plain.section);
-    expect(mirrored).toMatchObject({ name: 'n', stats: 's', power: 0.4 });
   });
 
-  it('mirrors the holes and the kerf with the rest of the strip', () => {
+  it('keeps the holes and the kerf tang-first too', () => {
     const piece = newPiece();
     piece.holes = [{ ...locate(piece.shape, 0.2), axisRad: 1.5 * Math.PI, acrossM: 0, diameterM: 0.005, depthM: 0.006 }];
     const billet = billetOf(() => piece) as never;
@@ -505,15 +503,35 @@ describe('the grindstone strip', () => {
     const plain = benchReadout(piece, billet, snapshotOf(0), view);
     const mirrored = benchReadout(piece, billet, snapshotOf(0), { ...view, mirror: true });
     expect(plain.holes).toEqual([{ at: expect.closeTo(0.2 / 0.3, 2), through: false, depth01: expect.closeTo(0.25, 6) }]);
-    expect(mirrored.holes![0]!.at).toBeCloseTo(1 - plain.holes![0]!.at, 12);
-    expect(mirrored.holes![0]).toMatchObject({ through: false, depth01: plain.holes![0]!.depth01 });
+    expect(mirrored.holes).toEqual(plain.holes);
     expect(plain.kerf).toEqual({ at: expect.closeTo(0.05 / 0.3, 6), depth01: 0.5 });
-    expect(mirrored.kerf).toEqual({ at: expect.closeTo(1 - 0.05 / 0.3, 6), depth01: 0.5 });
-    // At the grindstone, the controller's own readout mirrors them too.
+    expect(mirrored.kerf).toEqual(plain.kerf);
+    // At the grindstone the controller's own readout is the same, flagged mirrored; at the vise it is not.
     const r = rig(createGrindstone, piece);
-    expect(r.tick().hud.anvil!.holes![0]!.at).toBeCloseTo(1 - plain.holes![0]!.at, 12);
+    const anvil = r.tick().hud.anvil!;
+    expect(anvil.mirrored).toBe(true);
+    expect(anvil.holes![0]!.at).toBeCloseTo(plain.holes![0]!.at, 12);
+    expect(rig(createVise, piece).tick().hud.anvil!.mirrored).toBeUndefined();
   });
 
+  // docs/18 review: on the HUD the grindstone's ends were labelled tang left, tip right, over a strip drawn tip left.
+  it('on the HUD, labels the grindstone strip tip left and the vise strip tang left, and notches the tip end', () => {
+    const mirror = `-1,0,0,1,${STRIP_W},0`;
+    for (const [make, words, transform] of [[createGrindstone, ['tip', 'tang'], mirror], [createVise, ['tang', 'tip'], 'identity']] as const) {
+      const { calls, hud, ends } = fakeHud();
+      const readout = rig(make).tick().hud.anvil!;
+      hud.setAnvil(readout);
+      expect(ends(), readout.name).toEqual(words);
+      // The heat cells are drawn tang-first in the strip's own frame, flipped at the grindstone: the hot tip on the left.
+      const heat = calls.filter((c) => c.op === 'fillRect' && c.args[3] === 94);
+      expect(heat).toHaveLength(N);
+      expect(heat.every((c) => c.transform === transform), readout.name).toBe(true);
+      // The tip notch at the bar's tip end (x = 796 in its own frame), under the same transform.
+      const notch = calls.find((c) => c.op === 'lineTo' && c.args[1] === TIP_MARK_W)!;
+      expect(notch.args[0]).toBeCloseTo(796, 6);
+      expect(notch.transform).toBe(transform);
+    }
+  });
   it('says where the wheel touches, in words', () => {
     expect(contactText(0.133, 0.3)).toBe('contact 133 mm from tang · 167 mm to tip');
     expect(contactText(0.3, 0.3)).toBe('contact 300 mm from tang · 0 mm to tip');
@@ -521,6 +539,8 @@ describe('the grindstone strip', () => {
 });
 
 describe('the grindstone readout', () => {
+  /** Where the aim marker lands across the strip as drawn, 0 at the left: the HUD flips a mirrored readout. */
+  const onScreen = (anvil: NonNullable<StationHud['anvil']>) => (anvil.mirrored ? 1 - anvil.aim : anvil.aim);
   /** Treads the wheel up to speed, as tests/grindstone-controller.test.ts does. */
   const spinUp = (r: ReturnType<typeof rig>, seconds = 6) => {
     let t = 0;
@@ -540,22 +560,23 @@ describe('the grindstone readout', () => {
     const { hud } = r.tick();
     // A fresh bar meets the wheel 4 cm from its tip.
     expect(stats(hud)).toContain('contact 260 mm from tang · 40 mm to tip');
-    expect(hud.anvil!.aim).toBeCloseTo(0.04 / 0.3, 6);
-    // The hot end of the gradient (the tip) is the first cell of the strip.
-    expect(hud.anvil!.heat[0]).toBe(300 + N - 1);
-    expect(hud.anvil!.heat[N - 1]).toBe(300);
+    // Tang-first like every readout, flagged so the HUD flips it: on screen the marker is 4 cm from the left end.
+    expect(hud.anvil!.mirrored).toBe(true);
+    expect(onScreen(hud.anvil!)).toBeCloseTo(0.04 / 0.3, 6);
+    expect(hud.anvil!.heat[0]).toBe(300);
+    expect(hud.anvil!.heat[N - 1]).toBe(300 + N - 1);
   });
 
   it('moves the marker the way the mouse goes', () => {
     const r = rig(createGrindstone);
-    const start = r.tick().hud.anvil!.aim;
+    const start = onScreen(r.tick().hud.anvil!);
     r.mouse.dx = 100;
     const right = r.tick().hud;
-    expect(right.anvil!.aim).toBeGreaterThan(start);
+    expect(onScreen(right.anvil!)).toBeGreaterThan(start);
     expect(stats(right)).toContain('contact 220 mm from tang · 80 mm to tip');
     r.mouse.dx = -50;
-    const left = r.tick().hud.anvil!.aim;
-    expect(left).toBeLessThan(right.anvil!.aim);
+    const left = onScreen(r.tick().hud.anvil!);
+    expect(left).toBeLessThan(onScreen(right.anvil!));
     expect(left).toBeGreaterThan(start);
   });
 
