@@ -9,7 +9,7 @@
 import type { BenchSound } from '../../contracts/presentation';
 import type { StationEffect } from '../../contracts/station';
 import { FINISH, type FinishLevel } from '../../contracts/workpiece';
-import { DRILL_BITS_M, DRILL_M_PER_TURN } from '../holes';
+import { DRILL_BITS_M, DRILL_M_PER_TURN, THROUGH_TOL_M } from '../holes';
 import { restingStroke, stepStroke, type StrokeState } from '../stroke';
 
 export type ViseTool = 'saw' | 'file' | 'drawFile' | 'drill' | 'coarseStone' | 'fineStone' | 'strop';
@@ -242,7 +242,8 @@ export function stepVise(state: ViseState, intents: ViseIntents, facts: ViseFact
     } else if (next.tool === 'saw') {
       const kerf = next.kerf && kerfAtM(next) === next.kerf.atM ? next.kerf : { atM: next.aimM, depthM: 0 };
       const depthM = kerf.depthM + spec.biteM * push * factor * bear;
-      if (depthM >= facts.throughM) {
+      // The same tolerance as a bore: whole strokes that reach the far face exactly land a hair short in float32.
+      if (depthM >= facts.throughM - THROUGH_TOL_M) {
         const keep = next.clampM <= kerf.atM ? 'tang' : 'tip';
         const keptM = keep === 'tang' ? kerf.atM : facts.lengthM - kerf.atM;
         if (keptM < VISE.minKeptM) {

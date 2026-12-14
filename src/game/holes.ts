@@ -85,7 +85,14 @@ export function throughDepthM(shape: BilletShape, hole: Hole): number {
   return tOut - tIn;
 }
 
-export const isThrough = (shape: BilletShape, hole: Hole) => hole.depthM >= throughDepthM(shape, hole) - 1e-9;
+/**
+ * How near the far face a bore or a saw cut counts as through (m): the one tolerance for both. The outline is
+ * float32, so whole strokes that reach the depth exactly land up to a few nanometres short of the chord (2e-10 m on
+ * 24 mm stock, 1.5e-9 m on 32 mm), and the bit would never be said to break through (D2).
+ */
+export const THROUGH_TOL_M = 1e-6;
+
+export const isThrough = (shape: BilletShape, hole: Hole) => hole.depthM >= throughDepthM(shape, hole) - THROUGH_TOL_M;
 
 /** Holes tang first, as the contract keeps them. */
 export const sortHoles = (holes: Hole[]): Hole[] => holes.sort((a, b) => a.station - b.station || a.along01 - b.along01);
@@ -268,7 +275,7 @@ export function holeView(shape: BilletShape, hole: Hole): HoleView {
   const cu = shape.offset[2 * i]! + hole.acrossM * au, cv = shape.offset[2 * i + 1]! + hole.acrossM * av;
   const [tIn, tOut] = chordAlong(shape, i, hole.axisRad, hole.acrossM);
   const eu = cu + du * tIn, ev = cv + dv * tIn;
-  const through = hole.depthM >= tOut - tIn - 1e-9;
+  const through = hole.depthM >= tOut - tIn - THROUGH_TOL_M;
   return {
     entry: [holeAtM(shape, hole), ev, eu], axis: [0, dv, du], radiusM: hole.diameterM / 2,
     depthM: Math.min(hole.depthM, tOut - tIn), through,

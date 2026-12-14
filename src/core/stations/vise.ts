@@ -7,7 +7,7 @@ import type { BenchTool, SmithyWorld } from '../../contracts/world';
 import type { Hole, Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { extentAlong, sever, stationAt, toolNormal } from '../../forge/bench';
-import { DRILL_BITS_M, drillReadout, holeTip, normalAngle, planDrill, throughDepthM } from '../../game/holes';
+import { DRILL_BITS_M, drillReadout, holeTip, isThrough, normalAngle, planDrill, throughDepthM } from '../../game/holes';
 import { bandOf, fitVise, kerfAtM, newVise, releaseVise, rollOf, stepVise, TOOLS, type ViseIntents, type ViseState, type ViseTool, type ViseWork } from '../../game/stations/vise';
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
@@ -109,8 +109,12 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
     const hole = 'index' in plan ? holes[plan.index]! : (holes.push({ ...plan.start }), holes.at(-1)!);
     const through = throughDepthM(piece.shape, hole);
     hole.depthM = Math.min(through, hole.depthM + work.depthM);
+    // `isThrough`'s tolerance, as `planDrill` reads it: a strict test missed whole strokes landing a hair short of the
+    // float32 chord, and the hole was then through with nothing said. Said once: a through hole blocks the bit.
+    const broke = isThrough(piece.shape, hole);
+    if (broke) hole.depthM = through;
     const effects: StationEffect[] = [{ type: 'holes', holes }];
-    if (hole.depthM >= through) effects.push({ type: 'remark', text: `The bit breaks through · ${hole.diameterM * 1000} mm hole.` });
+    if (broke) effects.push({ type: 'remark', text: `The bit breaks through · ${hole.diameterM * 1000} mm hole.` });
     return effects;
   };
 

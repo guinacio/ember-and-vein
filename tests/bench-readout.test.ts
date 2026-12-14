@@ -281,6 +281,54 @@ describe('the vise readout', () => {
     expect(stats(r.tick().hud)).toContain('5 mm hole · 0.8 / 24.0 mm deep   ·   1 hole (0 through)');
   });
 
+  // D2 (docs/18): whole strokes reach the float32 chord a hair short, so the strict test in the controller never said
+  // the bit broke through (planDrill already called the hole through), and the saw needed one stroke more.
+  describe('says the bit breaks through when whole strokes reach the far face exactly', () => {
+    const drillThrough = (piece: Workpiece, strokes: number, quarterTurn = false) => {
+      const r = rig(createVise, piece);
+      if (quarterTurn) r.press('KeyQ');
+      r.press('Digit3');
+      const said: string[] = [];
+      for (let k = 0; k < strokes; k++) {
+        for (const effect of r.stroke()) if (effect.type === 'remark') said.push(effect.text);
+      }
+      return { said, stats: stats(r.tick().hud), r };
+    };
+    const BROKE = 'The bit breaks through · 5 mm hole.';
+
+    it('24 mm stock: 60 full turns', () => {
+      const { said, stats: line, r } = drillThrough(newPiece(), 60);
+      expect(said.filter((text) => text === BROKE)).toHaveLength(1);
+      expect(line).toContain('1 hole (1 through)');
+      // The bit is blocked now: more turns say nothing more about breaking through.
+      for (const effect of r.stroke()) expect(effect.type === 'remark' && effect.text).not.toBe(BROKE);
+    });
+
+    it('a 6 mm blade: 15 full turns', () => {
+      const { said } = drillThrough(blade(), 15);
+      expect(said.filter((text) => text === BROKE)).toHaveLength(1);
+    });
+
+    it('a 32 mm chord, where float32 lands 1.5 nm short: 80 full turns', () => {
+      const wide = (): Workpiece => ({ ...newPiece(), shape: forge.createStock({ ...STOCK, widthM: 0.032, thicknessM: 0.01 }) });
+      const { said, stats: line } = drillThrough(wide(), 80, true);
+      expect(line).toContain('1 hole (1 through)');
+      expect(said.filter((text) => text === BROKE)).toHaveLength(1);
+    });
+
+    it('the saw goes through 24 mm in 20 full strokes, as its readout counts them', () => {
+      const r = rig(createVise);
+      r.press('Digit1');
+      const landed: StationEffect[] = [];
+      for (let k = 0; k < 19; k++) landed.push(...r.stroke());
+      expect(landed.some(isRemove)).toBe(false);
+      expect(stats(r.tick().hud)).toContain('cut 22.8 mm');
+      const last = r.stroke();
+      expect(last.some(isRemove)).toBe(true);
+      expect(last.some((e) => e.type === 'remark' && e.text === 'Sawn through · 20.0 cm kept.')).toBe(true);
+    });
+  });
+
   it('keeps the strip up while the worker answers a file stroke, for half a second at most', () => {
     // A stroke's own cut: the strip is there on the frame the metal comes off, with no snapshot behind it.
     const r = rig(createVise);
