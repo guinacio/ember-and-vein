@@ -231,7 +231,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       billet.showHeat(snapshot);
       const heat = heatFacts(snapshot, burnPointK(store.carbonPct()), heatRise);
       heatRise = heat.rise;
-      effects.apply(narrate(heat.facts, store.location(), piece.status), frameNow);
+      effects.apply(narrate(heat.facts, store.location()), frameNow);
       // Bright metal scales over in the fire.
       const scaled = scaleOver(store.piece().surface.finish, snapshot.surfaceK);
       if (scaled) effects.apply([{ type: 'surface', finish: scaled }], frameNow);

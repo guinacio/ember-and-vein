@@ -9,7 +9,7 @@ import { canSwapStock, freeEndPull, STEEL_NAMES, stepRoam } from '../../game/sta
 import { buryInHearth, hearthDrawFor, lengthInFireM, maxHearthDrawM, slideInHearth } from '../../game/hands';
 import { alongLength, drawRemark, hearthPrompt, heatLabel, type HearthHold } from '../../game/heat';
 import {
-  quenchEntry, quenchHeatTail, quenchNow, quenchVerdict, stationSpan, type QuenchEntry, type QuenchVerdictKind,
+  newQuenchWatch, quenchEntry, quenchHeatTail, quenchNow, stationSpan, stepQuench, type QuenchWatch,
 } from '../../game/quench';
 import { placementFor, promptFor, QUENCHES } from '../../game/session';
 import { plateReading, plateTail, SCALED_BELOW01, type PlateReading } from '../../game/temper';
@@ -22,8 +22,6 @@ import type { StationController, StationFrame } from './station';
 
 /** Wheel toward you (down) draws the bar back out of the coals; away from you (up) pushes it deeper. */
 const HEARTH_M_PER_NOTCH = 0.01;
-/** How often "leave it in" may repeat while the thick end cools (s). */
-const LEAVE_IN_EVERY_S = 8;
 
 export interface RoamDeps {
   world: SmithyWorld;
@@ -36,8 +34,8 @@ export interface RoamDeps {
 
 export function createRoam({ world, player, billet, hands, findTarget }: RoamDeps): StationController {
   let pumping = false;
-  /** Q1: the quench the piece is in, what it was like going in, and which verdicts have been said. */
-  let quench: { at: PieceLocation; entry: QuenchEntry; said: Set<QuenchVerdictKind> } | null = null;
+  /** Q1: the quench the piece is in, what it was like going in, what has been said and the hardness of late. */
+  let quench: { at: PieceLocation; watch: QuenchWatch } | null = null;
 
   /** The temper plate under the piece this frame, or undefined away from the plate or before a snapshot. */
   const plateOf = (frame: StationFrame): PlateReading | undefined => frame.location === 'plate' && frame.snapshot
@@ -82,7 +80,10 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
     return stationSpan(frame.piece.shape.ds, from01, to01);
   };
 
-  /** Q1: remember the piece as it goes into a quench, then say why it came out hard or soft. */
+  /**
+   * Q1: remember the piece as it goes into a quench, then say why it came out hard or soft, and finish a worked piece
+   * with the last word (C8). Taken out before then, the quench is forgotten: no verdict and no finish.
+   */
   const watchQuench = (frame: StationFrame): StationEffect[] => {
     const { location, snapshot, piece } = frame;
     if (!QUENCHES.includes(location)) quench = null;
@@ -92,16 +93,15 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
     const steel = { ac1K: ac1, msK: ms };
     if (quench?.at !== location) {
       const stations = { surfaceK: snapshot.surfaceK, ...snapshot.phases };
-      quench = { at: location, entry: quenchEntry(stations, forge.summarize(piece.shape).area, span, steel), said: new Set() };
+      quench = { at: location, watch: newQuenchWatch(quenchEntry(stations, forge.summarize(piece.shape).area, span, steel)) };
     }
     const now = quenchNow({ ...snapshot.phases, surfaceK: snapshot.surfaceK, hardnessHRC: snapshot.hardnessHRC }, piece.shape.ds, span,
-      quench.entry);
-    const verdict = quenchVerdict(quench.entry, now, steel);
-    if (!verdict || quench.said.has(verdict.kind)) return [];
-    // "Leave it in" repeats while the thick end cools; the others are said once a quench.
-    if (verdict.kind === 'leaveIn') return [{ type: 'remark', key: 'quenchLeaveIn', everyS: LEAVE_IN_EVERY_S, text: verdict.text }];
-    quench.said.add(verdict.kind);
-    return [{ type: 'remark', text: verdict.text }];
+      quench.watch.entry);
+    let maxSurfaceK = -Infinity;
+    for (const k of snapshot.surfaceK) maxSurfaceK = Math.max(maxSurfaceK, k);
+    const out = stepQuench(quench.watch, now, { tick: snapshot.tick, maxSurfaceK, status: piece.status }, steel);
+    quench.watch = out.watch;
+    return out.effects;
   };
 
   /** H1: the bar's heat while it lies in the hearth, from the tongs to the free end, evenly along its length. */
@@ -173,7 +173,8 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
       // H1: a bar buried in the coals goes in at full depth, before this frame's placement reads the draw.
       if (effects.some((e) => e.type === 'move' && e.to === 'hearth')) hands.state = buryInHearth(hands.state);
       if (frame.location === 'hearth' && frame.target === 'hearth') effects.push(...wheelInHearth(frame));
-      effects.push(...watchQuench(frame));
+      // C9: not on the frame the piece leaves: `frame.location` is still the quench, and "leave it in" would follow it out.
+      if (!effects.some((e) => e.type === 'move')) effects.push(...watchQuench(frame));
       pumping = out.state.pumping;
       return { effects, pumping, walkSpeed: out.walkSpeed, camera: out.camera };
     },

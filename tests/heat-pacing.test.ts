@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest';
 import { BILLET, burnPointK, STEELS } from '../src/contracts/constants';
 import { BELLOWS, restingBellows, stepBellows, type BellowsState } from '../src/game/bellows';
-import type { PieceStatus } from '../src/contracts/workpiece';
 import { TANG_GRIP } from '../src/game/grip';
 import { followRise, narrate, type HeatFacts, type HeatRise } from '../src/game/narration';
 import { placementFor } from '../src/game/session';
@@ -223,7 +222,7 @@ function bladeInFire(rate: number, seconds: number, opts: BladeOptions = {}) {
       bedMarginK: snap.bedK - burnK,
     };
     const t = (i + 1) * DT;
-    if (narrate(facts, 'hearth', FORGING).some((e) => e.type === 'remark' && e.key === 'nearBurn')) sparksAtS.push(t);
+    if (narrate(facts, 'hearth').some((e) => e.type === 'remark' && e.key === 'nearBurn')) sparksAtS.push(t);
     if (snap.burning && burntAtS === null) burntAtS = t;
     burnt ||= snap.burning;
     maxK = Math.max(maxK, hottestK);
@@ -235,8 +234,6 @@ interface BladeOptions {
   carbonPct?: number;
   geometry?: ReturnType<typeof bladeSummary>;
 }
-
-const FORGING: PieceStatus = { worked: true, finished: false, decorativeGrip: false };
 
 describe('replay fix B2: the burn point 1640 − 100·C (docs/16)', () => {
   it('puts mild steel at 1620 K and high-carbon at 1560 K', () => {
