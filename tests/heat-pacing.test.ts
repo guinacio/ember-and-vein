@@ -2,7 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { BILLET, burnPointK, STEELS } from '../src/contracts/constants';
 import { BELLOWS, restingBellows, stepBellows, type BellowsState } from '../src/game/bellows';
+import type { PieceStatus } from '../src/contracts/workpiece';
 import { TANG_GRIP } from '../src/game/grip';
+import { followRise, narrate, type HeatFacts, type HeatRise } from '../src/game/narration';
 import { placementFor } from '../src/game/session';
 import { stockSummary } from '../src/sim/geometry';
 import { SimEngine } from '../src/sim/simCore';
@@ -197,22 +199,44 @@ describe('F5: the bellows and the bed', () => {
  * A high-carbon 30 × 4 mm blade buried at full depth (as `placementFor` puts it) in a bed settled at `rate`
  * strokes/s, pumped at that rate for `seconds`: whether any station passed its burn point, and the hottest surface.
  */
-function bladeInFire(rate: number, seconds: number) {
+function bladeInFire(rate: number, seconds: number, opts: BladeOptions = {}) {
+  const carbonPct = opts.carbonPct ?? STEELS.highCarbon.carbonPct;
   const sim = new SimEngine();
-  sim.handle({ type: 'reset', geometry: bladeSummary(), carbonPct: STEELS.highCarbon.carbonPct });
+  sim.handle({ type: 'reset', geometry: opts.geometry ?? bladeSummary(), carbonPct });
   sim.handle({ type: 'settings', heatGain: 3.5, realDamage: false });
   sim.handle({ type: 'ignite' });
   const smith = new Smith(sim, rate);
   for (let i = 0; i < 60 / DT; i++) smith.tick(true);
   sim.handle({ type: 'placement', placement: placementFor('hearth', 0, TANG_GRIP, 0.3, 0) });
-  let burnt = false, maxK = 0;
+  const burnK = burnPointK(carbonPct);
+  let burnt = false, maxK = 0, rise: HeatRise | null = null;
+  let burntAtS: number | null = null;
+  /** When the sparks warning would be said (B1), each read as the engine reads it, by its time in the fire. */
+  const sparksAtS: number[] = [];
   for (let i = 0; i < seconds / DT; i++) {
     smith.tick(true);
-    burnt ||= sim.snapshot().burning;
-    maxK = Math.max(maxK, ...sim.bar.surfaceK);
+    const snap = sim.snapshot();
+    const hottestK = Math.max(...snap.surfaceK);
+    rise = followRise(rise, snap.generation, snap.tick, hottestK);
+    const facts: HeatFacts = {
+      burning: snap.burning, maxSurfaceK: hottestK, marginK: hottestK - burnK, riseKps: rise.riseKps,
+      bedMarginK: snap.bedK - burnK,
+    };
+    const t = (i + 1) * DT;
+    if (narrate(facts, 'hearth', FORGING).some((e) => e.type === 'remark' && e.key === 'nearBurn')) sparksAtS.push(t);
+    if (snap.burning && burntAtS === null) burntAtS = t;
+    burnt ||= snap.burning;
+    maxK = Math.max(maxK, hottestK);
   }
-  return { burnt, maxK };
+  return { burnt, maxK, burntAtS, sparksAtS };
 }
+
+interface BladeOptions {
+  carbonPct?: number;
+  geometry?: ReturnType<typeof bladeSummary>;
+}
+
+const FORGING: PieceStatus = { worked: true, finished: false, decorativeGrip: false };
 
 describe('replay fix B2: the burn point 1640 − 100·C (docs/16)', () => {
   it('puts mild steel at 1620 K and high-carbon at 1560 K', () => {
@@ -225,5 +249,35 @@ describe('replay fix B2: the burn point 1640 − 100·C (docs/16)', () => {
     expect(steady.burnt).toBe(false);
     expect(steady.maxK).toBeLessThan(burnPointK(STEELS.highCarbon.carbonPct));
     expect(bladeInFire(1.3, 120).burnt).toBe(true);
+  });
+});
+
+// Measured (lookahead 3 s, sparks band 20 K): pumped at 1.3 strokes/s the 30 × 4 blade burns 10.8 s into the heat
+// and hears the sparks at 5.4 s; at 1.1, 15.85 s and 10.25 s. At a steady 0.9 it settles 29 K short of the burn
+// point, with the bed 29 K short too, and hears nothing in the whole heat.
+describe('replay fix B1: the sparks warn ahead of a bar heading for its burn point', () => {
+  it.each([1.3, 1.1])('a high-carbon blade pumped at %d strokes/s hears it at least 2 s before it burns', (rate) => {
+    const { burntAtS, sparksAtS } = bladeInFire(rate, 40);
+    expect(burntAtS).not.toBeNull();
+    expect(sparksAtS.length).toBeGreaterThan(0);
+    expect(burntAtS! - sparksAtS[0]!).toBeGreaterThanOrEqual(2);
+    // And not before the bar is past orange: it is a warning, not a greeting.
+    expect(burntAtS! - sparksAtS[0]!).toBeLessThan(8);
+  });
+
+  it('a high-carbon blade at a steady 0.9 strokes/s never hears it, in the first 30 s or after', () => {
+    const steady = bladeInFire(0.9, 120);
+    expect(steady.burnt).toBe(false);
+    expect(steady.sparksAtS).toEqual([]);
+  });
+
+  it('nor does a 1 mm one, which heats fast enough to fool a straight-line forecast: the bed caps it', () => {
+    expect(bladeInFire(0.9, 60, { geometry: bladeSummary(0.03, 0.001) }).sparksAtS).toEqual([]);
+  });
+
+  it('mild steel at a steady 0.9 strokes/s never hears it', () => {
+    const mild = bladeInFire(0.9, 120, { carbonPct: STEELS.mild.carbonPct });
+    expect(mild.burnt).toBe(false);
+    expect(mild.sparksAtS).toEqual([]);
   });
 });

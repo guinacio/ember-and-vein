@@ -15,8 +15,8 @@ const COLOURS: readonly { belowK: number; name: string }[] = [
 ];
 
 /**
- * The colour a smith calls this heat: black, dull red, cherry, orange, yellow, white-gold, and "too hot" as close to
- * the burn point as the sparks warning (`NEAR_BURN_K`).
+ * The colour a smith calls this heat: black, dull red, cherry, orange, yellow, white-gold, and "too hot" within
+ * `NEAR_BURN_K` of the burn point (a wider band than the sparks warning's `SPARKS_K`).
  */
 export function heatName(tempK: number, burnK = Infinity): string {
   if (tempK > burnK - NEAR_BURN_K) return 'too hot';
