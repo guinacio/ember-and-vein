@@ -10,9 +10,12 @@ function rig() {
   const grind = createGrindstone({ world: world as never, billet: {} as never, sound: () => {} });
   let pedal = false, fill = false;
   const scroll = { notches: 0, shift: false };
+  /** Space pressed and let go between two frames: never held at a frame, but down for one (input.ts `down`). */
+  const tap = { on: false };
   const input = {
-    pressed: (key: string) => key === 'KeyT' && fill,
+    pressed: (key: string) => (key === 'KeyT' && fill) || (key === 'Space' && tap.on),
     held: (key: string) => (key === 'Space' && pedal) || (key === 'ShiftLeft' && scroll.shift),
+    down: (key: string) => key === 'Space' && (pedal || tap.on),
     leftHeld: () => false,
     look: () => ({ dx: 0, dy: 0 }),
     wheelDelta: () => scroll.notches,
@@ -44,8 +47,26 @@ function rig() {
     scroll.notches = 0;
   };
   const tiltDeg = () => ((grind.debugState!() as { grindTiltRad: number }).grindTiltRad * 180) / Math.PI;
-  return { grind, frame, pedalFor, fillTrough, wheel, trough, shown, piece, scroll, scrollFor, tiltDeg, now: () => t };
+  /** Taps Space once every `everyFrames` frames for `seconds`, each tap shorter than a frame. */
+  const tapFor = (seconds: number, everyFrames: number) => {
+    for (let k = 0; k < seconds * 60; k++, t += 1 / 60) {
+      tap.on = k % everyFrames === 0;
+      grind.step(frame(t));
+    }
+    tap.on = false;
+  };
+  return { grind, frame, pedalFor, fillTrough, tapFor, wheel, trough, shown, piece, scroll, scrollFor, tiltDeg, now: () => t };
 }
+
+// G1 (docs/18): the treadle read `held('Space')`, so a tap that went down and up between two frames trod nothing.
+describe('the treadle', () => {
+  it('counts a tap shorter than a frame as a frame trodden', () => {
+    const r = rig();
+    r.grind.enter(r.frame(0), 'roam');
+    r.tapFor(3, 6);
+    expect(r.wheel()).toBeGreaterThan(0.05);
+  });
+});
 
 // G3 (docs/18): the tilt read `input.wheel()`, one step per scroll gesture (160 ms quiet window), so three quick
 // notches tilted 5°, not 15°. It now counts every notch.

@@ -87,8 +87,8 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 
 | Input | At the grindstone |
 | --- | --- |
-| Space, pressed and released in a rhythm | Tread the pedal. The wheel runs down by itself and under load |
-| Hold left mouse / Shift + left mouse | Press the piece to the wheel / bear down |
+| Space, pressed and released in a rhythm, about as long down as up | Tread the pedal. The wheel runs down by itself and under load |
+| Hold left mouse / Shift + left mouse | Press the piece to the wheel / bear down. The wheel rides the highest metal under it: on a bent or wavy bar the readout names the high spot it is grinding and how far below it the aim lies, until the wheel reaches the aim |
 | Mouse left or right | Move the piece across the wheel. Shift slows it. The strip is drawn as you see the bar, tip on the left, and its marker follows the mouse; the readout says where the wheel touches |
 | Wheel / Shift + wheel | Tilt the piece against the wheel, 5° / 1° a notch. Tilted, the readout gives the bevel's width and the thickness left at the edge |
 | Q / X | Turn the piece a quarter turn / over in the hands |

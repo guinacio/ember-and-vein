@@ -4,13 +4,14 @@
  */
 import * as THREE from 'three';
 import { BILLET } from '../../contracts/constants';
+import type { BilletShape } from '../../contracts/billet';
 import type { AnvilReadout } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
 import type { StationEffect } from '../../contracts/station';
 import type { FinishLevel, Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import {
-  abrade, bevelsMeet, edgeThickness, edgeWidth, flatWidth, readoutEdge, stationsIn, supportOf, toolNormal, workedEdge,
+  abrade, bevelsMeet, edgeThickness, edgeWidth, flatWidth, readoutEdge, stationAt, stationsIn, supportOf, toolNormal, workedEdge,
 } from '../../forge/bench';
 import { crossSection } from '../../forge/shape';
 import { edgeGrade, withToolFinish } from '../../game/finish';
@@ -40,6 +41,64 @@ export function barDirection(bar: BarPose, u: number, v: number, out: THREE.Vect
 const basis = new THREE.Matrix4();
 const ax = new THREE.Vector3(), ay = new THREE.Vector3(), az = new THREE.Vector3();
 
+/** Where a flat tool bears on the bar (G1): it rides the highest metal under it, not the aim. */
+export interface Bite {
+  /** The station with the highest support along the tool normal under the band: the one the tool bears on. */
+  station: number;
+  /** That support, in the bar frame (m). */
+  highM: number;
+  /** How far the aim's station lies below it (m): 0 when the tool bears at the aim. */
+  gapM: number;
+  /** From the aim to the middle of the bite's slab (m), positive toward the tip. */
+  alongM: number;
+}
+
+/** Supports this close to the highest (m) count as level with it: a bar ground flat bears at the aim. */
+const LEVEL_M = 1e-6;
+
+/**
+ * Where a flat tool with outward normal (nu, nv) over [fromM, toM] bears: the band's high point, as `abrade` cuts
+ * to it and `toolPose` lays the tool on it, and how far the aim at `aimM` lies below it. A forged bar is never flat,
+ * so a wheel 24 mm across can grind a bend beside the aim for tens of seconds before it reaches the aim. Null for an
+ * empty band.
+ */
+export function biteOf(shape: BilletShape, fromM: number, toM: number, nu: number, nv: number, aimM = (fromM + toM) / 2): Bite | null {
+  const aim = stationAt(shape, aimM);
+  let station = -1, highM = -Infinity, aimHighM = -Infinity;
+  for (const { station: i } of stationsIn(shape, fromM, toM)) {
+    const support = supportOf(shape, i, nu, nv);
+    if (support > highM) {
+      highM = support;
+      station = i;
+    }
+    if (i === aim) aimHighM = support;
+  }
+  if (station < 0) return null;
+  const hasAim = Number.isFinite(aimHighM);
+  if (hasAim && highM - aimHighM <= LEVEL_M) station = aim;
+  let start = 0;
+  for (let i = 0; i < station; i++) start += shape.ds[i]!;
+  return { station, highM, gapM: hasAim ? Math.max(0, highM - aimHighM) : 0, alongM: start + shape.ds[station]! / 2 - aimM };
+}
+
+/**
+ * A bite in words, in tip and tang words because the grindstone's strip is mirrored: where it lies from the aim
+ * (`9 mm toward the tip`) and how far below it the aim is (`0.6 mm`; hundredths under a tenth).
+ */
+export function biteWords(bite: Bite): { where: string; gap: string } {
+  const gapMm = bite.gapM * 1000;
+  return {
+    where: `${Math.round(Math.abs(bite.alongM) * 1000)} mm toward the ${bite.alongM >= 0 ? 'tip' : 'tang'}`,
+    gap: `${gapMm.toFixed(gapMm < 0.1 ? 2 : 1)} mm`,
+  };
+}
+
+/** The bite in the stats line: `wheel on a high spot 9 mm toward the tip · aim 0.6 mm below`. */
+export function highSpotText(tool: string, bite: Bite): string {
+  const { where, gap } = biteWords(bite);
+  return `${tool} on a high spot ${where} · aim ${gap} below`;
+}
+
 /**
  * Pose of a tool at the high point of the band, its face normal along (nu, nv), stroking across the bar (or along
  * it), advanced by its stroke travel and sunk by `sinkM` (a saw in its kerf).
@@ -53,9 +112,7 @@ export function toolPose(bar: BarPose, piece: Readonly<Workpiece>, band: { fromM
     // A point given in the bar frame (the brace's bit, where its hole goes).
     position = barPoint(bar, opts.at.x, opts.at.u, opts.at.v, new THREE.Vector3());
   } else {
-    let high = -Infinity;
-    for (const { station } of stationsIn(shape, band.fromM, band.toM)) high = Math.max(high, supportOf(shape, station, nu, nv));
-    if (!Number.isFinite(high)) high = 0;
+    const high = biteOf(shape, band.fromM, band.toM, nu, nv)?.highM ?? 0;
     const reach = high - opts.sinkM;
     position = barPoint(bar, (band.fromM + band.toM) / 2, nu * reach, nv * reach, new THREE.Vector3());
   }
@@ -99,16 +156,20 @@ export function hardestIn(piece: Readonly<Workpiece>, snapshot: SimSnapshot | nu
   return hardest;
 }
 
-/** A tool pass as effects: the new shape, then the tool's finish on the faces it made. Null if it took nothing. */
+/**
+ * A tool pass as effects: the new shape, then the tool's finish on the faces it made (none if it took nothing).
+ * `touched` and `limitedAt` are the stations it took metal from and those it rode over at its edge limit.
+ */
 export function passEffects(piece: Readonly<Workpiece>, pass: {
   fromM: number; toM: number; depthM: number; rollRad: number; tiltRad: number; minEdgeM: number; finish: FinishLevel;
-}): { effects: StationEffect[]; removedM3: number; limited: boolean } {
+}): { effects: StationEffect[]; removedM3: number; limited: boolean; touched: number[]; limitedAt: number[] } {
   const [nu, nv] = toolNormal(pass.rollRad, pass.tiltRad);
   const result = abrade(piece.shape, {
     fromM: pass.fromM, toM: pass.toM, nu, nv, depthM: pass.depthM, minEdgeM: pass.minEdgeM,
     edgeDir: workedEdge(pass.rollRad, pass.tiltRad),
   });
-  if (result.touched.length === 0) return { effects: [], removedM3: 0, limited: result.limited.length > 0 };
+  const stations = { touched: result.touched, limitedAt: result.limited };
+  if (result.touched.length === 0) return { effects: [], removedM3: 0, limited: result.limited.length > 0, ...stations };
   const finish = withToolFinish(remapFinish(piece.surface.finish, result.source, result.slots), result.slots, pass.finish);
   const effects: StationEffect[] = [
     { type: 'remove', shape: result.shape, source: result.source, slots: result.slots },
@@ -119,7 +180,7 @@ export function passEffects(piece: Readonly<Workpiece>, pass: {
   if (edgeDir && result.touched.some((i) => bevelsMeet(piece.shape.section, result.shape.section, i, edgeDir))) {
     effects.push({ type: 'remark', text: MEET_REMARK, key: 'meet', everyS: 30 });
   }
-  return { effects, removedM3: result.removedM3, limited: result.limited.length > 0 };
+  return { effects, removedM3: result.removedM3, limited: result.limited.length > 0, ...stations };
 }
 
 export const MEET_REMARK = 'The bevels meet: the flat on the edge is gone.';

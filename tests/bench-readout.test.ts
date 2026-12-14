@@ -10,7 +10,7 @@ import type { SimSnapshot } from '../src/contracts/sim';
 import type { StationEffect } from '../src/contracts/station';
 import { FINISH, type Workpiece } from '../src/contracts/workpiece';
 import {
-  benchReadout, contactText, createReadoutMemory, edgeAt, edgeText, MEET_REMARK, passEffects, READOUT_HOLD_S,
+  benchReadout, biteOf, contactText, createReadoutMemory, highSpotText, edgeAt, edgeText, MEET_REMARK, passEffects, READOUT_HOLD_S,
 } from '../src/core/stations/bench';
 import { createGrindstone } from '../src/core/stations/grindstone';
 import type { StationController, StationHud } from '../src/core/stations/station';
@@ -28,11 +28,11 @@ const deg = (d: number) => (d * Math.PI) / 180;
 const blade = (): Workpiece => ({ ...newPiece(), shape: forge.createStock({ ...STOCK, widthM: 0.03, thicknessM: 0.006 }) });
 
 /** A snapshot with a heat gradient along the bar, so a reversed strip can be told from a plain one. */
-function snapshotOf(generation: number): SimSnapshot {
+function snapshotOf(generation: number, hardnessHRC = 20): SimSnapshot {
   return {
     generation,
     surfaceK: Float32Array.from({ length: N }, (_, i) => 300 + i),
-    hardnessHRC: new Float32Array(N).fill(20),
+    hardnessHRC: new Float32Array(N).fill(hardnessHRC),
   } as SimSnapshot;
 }
 
@@ -56,10 +56,10 @@ const isRemove = (e: StationEffect) => e.type === 'remove';
  * A station controller with the engine's part played: effects change the piece, and a `remove` leaves no snapshot
  * until the worker answers, `latency` frames later (Infinity: it never does).
  */
-function rig(make: (deps: never) => StationController, start: Workpiece = newPiece()) {
+function rig(make: (deps: never) => StationController, start: Workpiece = newPiece(), hardnessHRC = 20) {
   let piece = start;
   let generation = 0;
-  let snapshot: SimSnapshot | null = snapshotOf(generation);
+  let snapshot: SimSnapshot | null = snapshotOf(generation, hardnessHRC);
   let waiting = 0;
   let t = 0;
   const pose = { position: new Vector3(), quaternion: new Quaternion() };
@@ -70,6 +70,7 @@ function rig(make: (deps: never) => StationController, start: Workpiece = newPie
   const input = {
     pressed: (key: string) => pressed.has(key),
     held: (key: string) => held.has(key),
+    down: (key: string) => held.has(key) || pressed.has(key),
     leftHeld: () => mouse.left,
     look: () => ({ dx: mouse.dx, dy: 0 }),
     // Scroll travel in notches this frame, as input.ts gives it; the bench stations no longer read `wheel()`.
@@ -89,7 +90,7 @@ function rig(make: (deps: never) => StationController, start: Workpiece = newPie
     },
     /** One frame: the worker, the step and its effects, then the HUD. */
     tick(): { effects: StationEffect[]; hud: StationHud } {
-      if (!snapshot && --waiting < 0) snapshot = snapshotOf(++generation);
+      if (!snapshot && --waiting < 0) snapshot = snapshotOf(++generation, hardnessHRC);
       const { effects } = controller.step(frame());
       for (const effect of effects) {
         if (effect.type === 'remove') {
@@ -540,5 +541,109 @@ describe('the grindstone readout', () => {
     expect(r.tick().hud.anvil).not.toBeNull();
     r.controller.reset(newPiece());
     expect(r.tick().hud.anvil).toBeNull();
+  });
+});
+
+// G1, G2 (docs/18): the wheel rides the highest metal in its 24 mm band, and the readout looked at the aim only. With
+// a 1 mm bend beside the aim it read "bevel 0.0 mm" for tens of seconds while the bend was being ground, and the
+// players took Shift for the switch that makes the wheel cut.
+describe('the grindstone names the high spot it rides', () => {
+  /** A uniform 32 x 4.6 mm blade, bent `bendMm` up (v) two stations toward the tip from a fresh bar's aim. */
+  const sword = (bendMm = 0): Workpiece => {
+    const shape = forge.createStock({ ...STOCK, widthM: 0.032, thicknessM: 0.0046 });
+    const aim = stationAt(shape, forge.lengthM(shape) - 0.04);
+    shape.offset[2 * (aim + 2) + 1]! += bendMm / 1000;
+    return { ...newPiece(), shape };
+  };
+  const HIGH = /wheel on a high spot (\d+) mm toward the tip · aim (\d\.\d+) mm below/;
+  /** Tilted 15°, spun up, then pressed light while treading, `each` frame until it returns true or `seconds` pass. */
+  function grind(r: ReturnType<typeof rig>, seconds: number, each: (out: { effects: StationEffect[]; hud: StationHud }, t: number) => boolean | void) {
+    let k = 0;
+    const tread = () => {
+      if ((k++ * DT) % 0.85 < 0.4) r.held.add('Space');
+      else r.held.delete('Space');
+    };
+    r.wheel(3);
+    r.run(6, tread);
+    r.mouse.left = true;
+    let done = false;
+    for (let f = 0; f < seconds / DT && !done; f++) {
+      tread();
+      done = each(r.tick(), f * DT) === true;
+    }
+  }
+  it('finds where a flat tool bears: the aim on a level bar, the bend beside it otherwise', () => {
+    const [nu, nv] = toolNormal(0, deg(15));
+    const level = sword(0).shape;
+    const aim = stationAt(level, 0.26);
+    expect(biteOf(level, 0.248, 0.272, nu, nv, 0.26)).toMatchObject({ station: aim, gapM: 0 });
+    const bent = sword(0).shape;
+    bent.offset[2 * (aim - 2) + 1]! += 0.0005;
+    const bite = biteOf(bent, 0.248, 0.272, nu, nv, 0.26)!;
+    expect(bite.station).toBe(aim - 2);
+    expect(bite.gapM).toBeCloseTo(0.0005 * nv, 9);
+    expect(bite.alongM).toBeLessThan(0);
+    expect(highSpotText('wheel', bite)).toMatch(/^wheel on a high spot \d+ mm toward the tang · aim 0\.5 mm below$/);
+    expect(highSpotText('wheel', { ...bite, gapM: 0.00004 })).toMatch(/aim 0\.04 mm below$/);
+  });
+
+  const highRemarks = (effects: StationEffect[]) =>
+    effects.filter((e): e is Remark => e.type === 'remark' && e.key === 'high');
+
+  it('names the bend the wheel is grinding and says the aim is untouched, until the aim is reached', () => {
+    const r = rig(createGrindstone, sword(1));
+    const before: { stats: string[]; remarks: Remark[] } = { stats: [], remarks: [] };
+    const after: { stats: string[]; remarks: Remark[] } = { stats: [], remarks: [] };
+    let reachedAt = -1;
+    grind(r, 60, ({ effects, hud }, t) => {
+      if (reachedAt < 0 && bevelMm(hud) > 0) reachedAt = t;
+      const into = reachedAt < 0 ? before : after;
+      into.stats.push(stats(hud));
+      into.remarks.push(...highRemarks(effects));
+      return reachedAt >= 0 && t > reachedAt + 3;
+    });
+    expect(reachedAt, 'the wheel reached the aim').toBeGreaterThan(1);
+    // While the aim still read bevel 0.0, the stats named the high spot: the middle of the bent slab, two stations
+    // toward the tip from the aim.
+    const named = before.stats.filter((line) => line.includes('bevel 0.0 mm') && HIGH.test(line));
+    expect(named.length).toBeGreaterThan(before.stats.length / 2);
+    const [, mm, gap] = HIGH.exec(named[0]!)!;
+    const { shape } = sword();
+    const bent = stationAt(shape, 0.26) + 2;
+    const middle = shape.ds.slice(0, bent).reduce((a, b) => a + b, 0) + shape.ds[bent]! / 2;
+    expect(Number(mm)).toBe(Math.round((middle - 0.26) * 1000));
+    expect(Number(gap)).toBeGreaterThan(0.8);
+    // And the remark said so, with the way to take it faster while the gap was large.
+    expect(before.remarks.length).toBeGreaterThan(0);
+    expect(before.remarks[0]!.text).toMatch(/^The wheel is grinding a high spot \d+ mm toward the tip; the aim, \d\.\d mm lower, is not touched yet\. Shift bears down/);
+    expect(before.remarks[0]).toMatchObject({ key: 'high', everyS: 12 });
+    // Once the aim is ground, both go.
+    expect(after.stats.filter((line) => line.includes('high spot'))).toEqual([]);
+    expect(after.remarks).toEqual([]);
+  }, 30_000);
+
+  it('never names a high spot on a uniform blade', () => {
+    const r = rig(createGrindstone, sword(0));
+    const lines: string[] = [], remarks: Remark[] = [];
+    grind(r, 8, ({ effects, hud }) => {
+      lines.push(stats(hud));
+      remarks.push(...highRemarks(effects));
+    });
+    expect(bevelMm(r.tick().hud)).toBeGreaterThan(0.3);
+    expect(lines.filter((line) => line.includes('high spot'))).toEqual([]);
+    expect(remarks).toEqual([]);
+  });
+
+  // G2: light grinding works on hardened steel; no hidden Shift threshold.
+  it('grinds a bevel on a 61 HRC blade light, without Shift', () => {
+    const r = rig(createGrindstone, sword(0), 61);
+    const speeds: number[] = [];
+    grind(r, 20, () => {
+      speeds.push((r.controller.debugState!() as { wheel01: number }).wheel01);
+    });
+    const mean = speeds.reduce((a, b) => a + b, 0) / speeds.length;
+    expect(mean).toBeGreaterThan(0.4);
+    expect(mean).toBeLessThan(0.75);
+    expect(bevelMm(r.tick().hud)).toBeGreaterThanOrEqual(1);
   });
 });
