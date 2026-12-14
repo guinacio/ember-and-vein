@@ -1,13 +1,14 @@
 /**
  * Temper colours as the smith can read them (docs/15 R4). Pure: no DOM, no three.js, no render import.
  * Colours are thin oxide films that only bare steel shows (render's `temperGate`): a face brighter than the forge
- * finish, or a fresh cut or trimmed end. The plate touches a fixed span of the bar, so the smith needs to know
- * whether that span is bright before the colours can tell them anything.
+ * finish, or a fresh cut or trimmed end. The plate touches a fixed length of the bar (`plateContactM`), so the smith
+ * needs to know whether that span is bright before the colours can tell them anything.
  */
 import type { BilletShape } from '../contracts/billet';
 import { BILLET, PLATE_CONTACT_M, SIM, TEMP_K } from '../contracts/constants';
 import { FINISH, type Grip, type SurfaceState } from '../contracts/workpiece';
 import { heldWindow } from './grip';
+import { HARDENED_MARTENSITE01 } from './quench';
 
 /**
  * The film's names. The lower bounds are `TEMPER_BANDS` in render, copied because the rules cannot import it;
@@ -45,6 +46,8 @@ export interface PlateReading {
    * the plate is told apart from a bar scaled all over. A sawn end face alone is not a strip and does not count.
    */
   brightOff: number;
+  /** docs/18 Q3: the length (m) of hardened metal (martensite at least half) off the plate, which it cannot temper. */
+  hardOffM: number;
 }
 
 /** A plate warmer than this over ambient is doing something to the bar. */
@@ -54,6 +57,23 @@ export const SCALED_BELOW01 = 0.05;
 
 const N = BILLET.stations;
 const R = BILLET.radial;
+
+/**
+ * docs/18 Q3: where the plate touches the bar, in metres from the held end. A bar up to PLATE_CONTACT_M.toM long lies
+ * as it always has (6-36 cm); a longer one slides back along the plate, as the oil pot slides a long bar back, so its
+ * last 30 cm lie on it and the tip of a long blade can be tempered. The heat (`placementFor`), the reading and the rig
+ * all take the plate from here.
+ */
+export function plateContactM(lengthM: number): { fromM: number; toM: number } {
+  const { fromM, toM } = PLATE_CONTACT_M;
+  return lengthM > toM ? { fromM: lengthM - (toM - fromM), toM: lengthM } : { fromM, toM };
+}
+
+/** The same span as fractions from the tang, mirrored with the tip in the tongs. */
+export function plateWindow(grip: Readonly<Grip>, lengthM: number): { from01: number; to01: number } {
+  const { fromM, toM } = plateContactM(lengthM);
+  return heldWindow(grip, fromM, toM, lengthM);
+}
 
 /** A station with a face brighter than the forge finish, or a cut facet: bare metal that can show a colour. */
 export function brightFace(shape: BilletShape, surface: Readonly<SurfaceState>, i: number): boolean {
@@ -69,18 +89,19 @@ export function brightFace(shape: BilletShape, surface: Readonly<SurfaceState>, 
  */
 export function plateReading(
   shape: BilletShape, surface: Readonly<SurfaceState>, grip: Readonly<Grip>,
-  oxide01: ArrayLike<number>, plateK: number,
+  oxide01: ArrayLike<number>, plateK: number, martensite01?: ArrayLike<number>,
 ): PlateReading {
   let length = 0;
   for (let i = 0; i < N; i++) length += shape.ds[i]!;
-  const { from01, to01 } = heldWindow(grip, PLATE_CONTACT_M.fromM, PLATE_CONTACT_M.toM, length);
+  const { from01, to01 } = plateWindow(grip, length);
   const from = from01 * length, to = to01 * length;
-  let on = 0, bright = 0, brightOff = 0, oxideAll = 0, oxideBright = 0, x = 0;
+  let on = 0, bright = 0, brightOff = 0, hardOffM = 0, oxideAll = 0, oxideBright = 0, x = 0;
   for (let i = 0; i < N; i++) {
     const centre = x + shape.ds[i]! / 2;
     x += shape.ds[i]!;
     if (centre < from || centre > to) {
       if (brightFace(shape, surface, i)) brightOff++;
+      if ((martensite01?.[i] ?? 0) >= HARDENED_MARTENSITE01) hardOffM += shape.ds[i]!;
       continue;
     }
     on++;
@@ -89,8 +110,23 @@ export function plateReading(
       || brightFace(shape, surface, i);
     if (bare) { bright++; oxideBright += oxide01[i] ?? 0; }
   }
-  if (on === 0) return { bright01: 0, oxide01: 0, plateK, brightOff };
-  return { bright01: bright / on, oxide01: bright > 0 ? oxideBright / bright : oxideAll / on, plateK, brightOff };
+  if (on === 0) return { bright01: 0, oxide01: 0, plateK, brightOff, hardOffM };
+  return { bright01: bright / on, oxide01: bright > 0 ? oxideBright / bright : oxideAll / on, plateK, brightOff, hardOffM };
+}
+
+/** Less hardened metal than this (m) off the plate is not worth a word. */
+export const HARD_OFF_MIN_M = 0.02;
+
+/**
+ * docs/18 Q3: hardened metal off the plate stays as hard as the quench left it. After Q3 the part off the plate is
+ * always the held side, so the words say so; they do not suggest G, which puts that end in the tongs.
+ */
+export const HARD_OFF_PLATE_REMARK = 'Hardened metal near the tongs hangs off the plate — it will not temper there.';
+
+/** What the plate says about hardened metal it cannot reach, or null (none worth a word, or a cold plate). */
+export function hardOffRemark(reading: PlateReading): string | null {
+  const warm = reading.plateK > TEMP_K.ambient + WARM_PLATE_K;
+  return warm && reading.hardOffM >= HARD_OFF_MIN_M ? HARD_OFF_PLATE_REMARK : null;
 }
 
 /** True when the plate is warm and the metal on it is scaled over: no colour will show there. */

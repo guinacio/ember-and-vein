@@ -91,7 +91,8 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
 
   /** The temper plate under the piece this frame, or undefined away from the plate or before a snapshot. */
   const plateOf = (frame: StationFrame): PlateReading | undefined => frame.location === 'plate' && frame.snapshot
-    ? plateReading(frame.piece.shape, frame.piece.surface, frame.piece.grip, frame.snapshot.oxide01, frame.snapshot.plateK)
+    ? plateReading(frame.piece.shape, frame.piece.surface, frame.piece.grip, frame.snapshot.oxide01, frame.snapshot.plateK,
+      frame.snapshot.phases.martensite)
     : undefined;
   /** docs/18 T1: the film's pace on the plate, for the bar it was measured on; null off the plate. */
   let film: { generation: number; pace: FilmPace } | null = null;

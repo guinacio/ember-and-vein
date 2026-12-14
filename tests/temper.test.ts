@@ -78,28 +78,29 @@ describe('the plate reading', () => {
   });
 
   it('puts the colour and the plate heat in the prompt tail', () => {
-    expect(plateTail({ bright01: 1, oxide01: 0.25, plateK: 513.15, brightOff: 0 })).toBe('golden straw · plate 240 °C');
-    expect(plateTail({ bright01: 1, oxide01: 0.02, plateK: 313.15, brightOff: 0 })).toBe('no colour yet · plate 40 °C');
+    expect(plateTail({ bright01: 1, oxide01: 0.25, plateK: 513.15, brightOff: 0, hardOffM: 0 })).toBe('golden straw · plate 240 °C');
+    expect(plateTail({ bright01: 1, oxide01: 0.02, plateK: 313.15, brightOff: 0, hardOffM: 0 })).toBe('no colour yet · plate 40 °C');
   });
 
   // Regression (GPU harness, 2026-12-13): a strip ground on a bar still at 517 °C ran past blue on the plate, and
   // the tail said "no colour yet", telling the player to wait for a colour that cannot come back.
   it('says the colours have run once the film is past grey-blue, not that none has come yet', () => {
-    expect(plateTail({ bright01: 1, oxide01: FILM_GONE, plateK: 547.15, brightOff: 0 })).toBe('past blue: the colours have run · plate 274 °C');
-    expect(plateTail({ bright01: 1, oxide01: 1.4, plateK: 547.15, brightOff: 0 })).toMatch(/^past blue/);
-    expect(plateTail({ bright01: 1, oxide01: FILM_FROM, plateK: 547.15, brightOff: 0 })).toMatch(/^no colour yet/);
+    expect(plateTail({ bright01: 1, oxide01: FILM_GONE, plateK: 547.15, brightOff: 0, hardOffM: 0 })).toBe('past blue: the colours have run · plate 274 °C');
+    expect(plateTail({ bright01: 1, oxide01: 1.4, plateK: 547.15, brightOff: 0, hardOffM: 0 })).toMatch(/^past blue/);
+    expect(plateTail({ bright01: 1, oxide01: FILM_FROM, plateK: 547.15, brightOff: 0, hardOffM: 0 })).toMatch(/^no colour yet/);
   });
 
   it('counts a plate as warm only well above ambient', () => {
-    const scaled = { bright01: 0, oxide01: 0.2, brightOff: 0 };
+    const scaled = { bright01: 0, oxide01: 0.2, brightOff: 0, hardOffM: 0 };
     expect(scaledAtPlate({ ...scaled, plateK: TEMP_K.ambient + 5 })).toBe(false);
     expect(scaledAtPlate({ ...scaled, plateK: 500 })).toBe(true);
-    expect(scaledAtPlate({ bright01: 1, oxide01: 0.2, plateK: 500, brightOff: 0 })).toBe(false);
+    expect(scaledAtPlate({ bright01: 1, oxide01: 0.2, plateK: 500, brightOff: 0, hardOffM: 0 })).toBe(false);
   });
 });
 
-// docs/18 T2 (regression): on a 41.8 cm bar the plate covers 6-36 cm from the tongs. A strip ground bright on the
-// outer 4 cm lies past it, and the plate said "the working end is scaled over" about a bar with a bright working end.
+// docs/18 T2 (regression): on a 41.8 cm bar the plate covered 6-36 cm from the tongs. A strip ground bright on the
+// outer 4 cm lay past it, and the plate said "the working end is scaled over" about a bar with a bright working end.
+// Q3 now lays a long bar's free end on the plate, so a strip off it lies on the held side: the words still apply there.
 describe('a bright strip off the plate (T2)', () => {
   const TIP_GRIP = { end: 'tip', fromEndM: 0 } as const;
   const bar = (lengthM: number, strip: 'tip' | 'tang' | 'none') => {
@@ -115,19 +116,30 @@ describe('a bright strip off the plate (T2)', () => {
   const oxide = new Float32Array(N).fill(0.25);
   const warm = TEMP_K.ambient + 250;
 
-  it('reads "off the plate", not "scaled over", for a long bar bright only past the plate, with either grip', () => {
-    const tipStrip = bar(0.418, 'tip');
-    const held = plateReading(tipStrip.shape, tipStrip.surface, TANG_GRIP, oxide, warm);
-    expect(held.bright01).toBe(0);
-    expect(held.brightOff).toBeGreaterThan(0);
-    expect(plateRemark(held)).toBe(OFF_PLATE_REMARK);
-    // G puts the tip in the tongs: the strip is still off the plate, so the words never suggest it.
-    const flipped = plateReading(tipStrip.shape, tipStrip.surface, TIP_GRIP, oxide, warm);
-    expect(flipped.bright01).toBe(0);
-    expect(plateRemark(flipped)).toBe(OFF_PLATE_REMARK);
-    expect(OFF_PLATE_REMARK).not.toMatch(/\bG\b/);
+  it('reads "off the plate", not "scaled over", for a bar bright only off the plate, with either grip', () => {
+    for (const lengthM of [0.3, 0.418]) {
+      // Bright only by the tongs, held by the tang...
+      const tangStrip = bar(lengthM, 'tang');
+      const held = plateReading(tangStrip.shape, tangStrip.surface, TANG_GRIP, oxide, warm);
+      expect(held.bright01).toBe(0);
+      expect(held.brightOff).toBeGreaterThan(0);
+      expect(plateRemark(held)).toBe(OFF_PLATE_REMARK);
+      // ...and by the tongs, held by the tip (where G puts a smith who ground the tip).
+      const tipStrip = bar(lengthM, 'tip');
+      const flipped = plateReading(tipStrip.shape, tipStrip.surface, TIP_GRIP, oxide, warm);
+      expect(flipped.bright01).toBe(0);
+      expect(plateRemark(flipped)).toBe(OFF_PLATE_REMARK);
+    }
+    expect(OFF_PLATE_REMARK).not.toMatch(/G/);
     expect(OFF_PLATE_REMARK).toBe(
       'The bright strip lies off the plate — no colour will show there. Stone or grind a strip on the part that lies on it.');
+  });
+
+  it('Q3: the strip that lay past the plate on a 41.8 cm bar now lies on it and shows its colour', () => {
+    const tipStrip = bar(0.418, 'tip');
+    const r = plateReading(tipStrip.shape, tipStrip.surface, TANG_GRIP, oxide, warm);
+    expect(r.bright01).toBeGreaterThan(SCALED_BELOW01);
+    expect(plateRemark(r)).toBeNull();
   });
 
   it('still reads "scaled over" for a bar scaled all over, or with only a sawn end face bare', () => {
@@ -157,7 +169,7 @@ describe('a bright strip off the plate (T2)', () => {
     const out = stepRoam(start, idle, {
       dtS: 1 / 60, location: 'plate', lit: true, target: null, colliders: [],
       walkBounds: { minX: -3, maxX: 3, minZ: -3, maxZ: 3 },
-      temper: { bright01: 0, oxide01: 0.2, plateK: 520, brightOff: 3 },
+      temper: { bright01: 0, oxide01: 0.2, plateK: 520, brightOff: 3, hardOffM: 0 },
     });
     expect(out.effects).toContainEqual(expect.objectContaining({ type: 'remark', key: 'scaledPlate', text: OFF_PLATE_REMARK }));
     expect(out.effects.some((e) => e.type === 'remark' && e.text === SCALED_OVER_REMARK)).toBe(false);
@@ -177,15 +189,15 @@ describe('the scaled-over remark', () => {
   const remark = (e: StationEffect[]) => e.filter((x) => x.type === 'remark');
 
   it('is said at a warm plate under a scaled working end, keyed so it repeats at most once per interval', () => {
-    const [r] = remark(roam({ temper: { bright01: 0, oxide01: 0.2, plateK: 520, brightOff: 0 } }).effects) as Extract<StationEffect, { type: 'remark' }>[];
+    const [r] = remark(roam({ temper: { bright01: 0, oxide01: 0.2, plateK: 520, brightOff: 0, hardOffM: 0 } }).effects) as Extract<StationEffect, { type: 'remark' }>[];
     expect(r).toMatchObject({ text: SCALED_OVER_REMARK, key: 'scaledPlate' });
     expect(r!.everyS).toBeGreaterThan(5);
   });
 
   it('is silent when the strip is bright, when the plate is cold, and away from the plate', () => {
-    expect(remark(roam({ temper: { bright01: 1, oxide01: 0.2, plateK: 520, brightOff: 0 } }).effects)).toEqual([]);
-    expect(remark(roam({ temper: { bright01: 0, oxide01: 0, plateK: TEMP_K.ambient, brightOff: 0 } }).effects)).toEqual([]);
-    expect(remark(roam({ location: 'held', temper: { bright01: 0, oxide01: 0.2, plateK: 520, brightOff: 0 } }).effects)).toEqual([]);
+    expect(remark(roam({ temper: { bright01: 1, oxide01: 0.2, plateK: 520, brightOff: 0, hardOffM: 0 } }).effects)).toEqual([]);
+    expect(remark(roam({ temper: { bright01: 0, oxide01: 0, plateK: TEMP_K.ambient, brightOff: 0, hardOffM: 0 } }).effects)).toEqual([]);
+    expect(remark(roam({ location: 'held', temper: { bright01: 0, oxide01: 0.2, plateK: 520, brightOff: 0, hardOffM: 0 } }).effects)).toEqual([]);
     expect(remark(roam({}).effects)).toEqual([]);
   });
 
@@ -204,7 +216,7 @@ describe('the scaled-over remark', () => {
     });
     const stations = { roam: fake('roam'), anvil: fake('anvil'), inspect: fake('inspect'), vise: fake('vise'), grindstone: fake('grindstone') };
     const effects = createEffects(ports, stations, { station: 'roam', lit: true });
-    const frame = () => roam({ temper: { bright01: 0, oxide01: 0.2, plateK: 520, brightOff: 0 } }).effects;
+    const frame = () => roam({ temper: { bright01: 0, oxide01: 0.2, plateK: 520, brightOff: 0, hardOffM: 0 } }).effects;
     for (t = 0; t < 10; t += 1) effects.apply(frame(), () => ({}) as StationFrame);
     expect(said).toEqual([SCALED_OVER_REMARK]);
     t = 60;

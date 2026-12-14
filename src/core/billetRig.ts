@@ -17,6 +17,7 @@ import { solveContact } from '../game/contact';
 import { fromHeld } from '../game/grip';
 import { holeView } from '../game/holes';
 import { ANVIL_HOME } from '../game/pose';
+import { plateContactM } from '../game/temper';
 import { createBilletView, drawnDamage } from '../render';
 import type { WorkpieceStore } from './workpiece';
 
@@ -64,13 +65,14 @@ const OIL_ENTRY_M = IMMERSION_FROM.oil * STOCK.lengthM;
 
 /**
  * The span of the bar, from the tang, that lies on the temper plate; null elsewhere. The plate touches it from the
- * held end (PLATE_CONTACT_M), so with the tip in the tongs that span is mirrored. On the anvil the contact solver
- * (M1) seats the bar instead.
+ * held end (`plateContactM`: a long bar's last 30 cm, docs/18 Q3), so with the tip in the tongs that span is mirrored.
+ * On the anvil the contact solver (M1) seats the bar instead.
  */
 function restingSpan(location: PieceLocation, grip: Readonly<Grip>, lengthM: number): { fromM: number; toM: number } | null {
   if (location !== 'plate') return null;
-  const a = fromHeld(grip, lengthM, PLATE_CONTACT_M.fromM);
-  const b = fromHeld(grip, lengthM, PLATE_CONTACT_M.toM);
+  const contact = plateContactM(lengthM);
+  const a = fromHeld(grip, lengthM, contact.fromM);
+  const b = fromHeld(grip, lengthM, contact.toM);
   return { fromM: Math.min(a, b), toM: Math.max(a, b) };
 }
 
@@ -246,6 +248,11 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       if (location === 'hearth' && hold.hearthDrawM) {
         // Drawn back out of the fire along the bar.
         root.position.add(scratch.set(-hold.hearthDrawM, 0, 0).applyQuaternion(anchor.quaternion));
+      }
+      if (location === 'plate') {
+        // docs/18 Q3: a long bar slides back along the plate so its last 30 cm lie on it, as it does in the oil.
+        const back = plateContactM(length).fromM - PLATE_CONTACT_M.fromM;
+        if (back > 0) root.position.addScaledVector(axis.set(1, 0, 0).applyQuaternion(anchor.quaternion), -back);
       }
       if (location === 'oil') {
         // A drawn-out bar slides back up its own axis so only its last OIL_REACH_M goes under: the tip stays off the pot floor.

@@ -79,8 +79,8 @@ describe('the plate lead (T1)', () => {
     expect(nextColour(0.05, 0.01)).toEqual({ name: 'pale straw', inS: 5 });
     expect(nextColour(0.9, 0.05)).toEqual({ name: 'past blue', inS: 2 });
     expect(nextColour(1.2, 0.05)).toBeNull();
-    expect(plateTail({ bright01: 1, oxide01: 0.25, plateK: 753.15, brightOff: 0 }, 0.01)).toBe('golden straw · bronze in 5 s · plate 480 °C');
-    expect(plateTail({ bright01: 1, oxide01: 0.25, plateK: 753.15, brightOff: 0 }, null)).toBe('golden straw · plate 480 °C');
+    expect(plateTail({ bright01: 1, oxide01: 0.25, plateK: 753.15, brightOff: 0, hardOffM: 0 }, 0.01)).toBe('golden straw · bronze in 5 s · plate 480 °C');
+    expect(plateTail({ bright01: 1, oxide01: 0.25, plateK: 753.15, brightOff: 0, hardOffM: 0 }, null)).toBe('golden straw · plate 480 °C');
   });
 });
 
@@ -134,7 +134,7 @@ describe('the plate in the roam controller (T1)', () => {
   });
 
   it('is not said of a scaled bar, which shows no colours to run', () => {
-    expect(plateLiftRemark({ bright01: 0, oxide01: 0.3, plateK: 750, brightOff: 0 }, 700)).toBeNull();
-    expect(plateLiftRemark({ bright01: 1, oxide01: 0.3, plateK: 750, brightOff: 0 }, 700)).toBe(LIFT_HOT_REMARK);
+    expect(plateLiftRemark({ bright01: 0, oxide01: 0.3, plateK: 750, brightOff: 0, hardOffM: 0 }, 700)).toBeNull();
+    expect(plateLiftRemark({ bright01: 1, oxide01: 0.3, plateK: 750, brightOff: 0, hardOffM: 0 }, 700)).toBe(LIFT_HOT_REMARK);
   });
 });

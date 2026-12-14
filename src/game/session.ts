@@ -1,12 +1,13 @@
 /** Where the bar is, what `E` does about it, and what that means for the heat solver. */
-import { IMMERSION_FROM, OIL_REACH_M, PLATE_CONTACT_M, STOCK } from '../contracts/constants';
+import { IMMERSION_FROM, OIL_REACH_M, STOCK } from '../contracts/constants';
 import type { Placement } from '../contracts/sim';
 import type { StationId } from '../contracts/station';
 import type { InteractableId } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
-import { freeSpan, heldWindow, TANG_GRIP } from './grip';
+import { freeSpan, TANG_GRIP } from './grip';
 import { hearthHeldOutM } from './hands';
 import { hearthPrompt } from './heat';
+import { plateWindow } from './temper';
 
 /** The piece's location (contracts/workpiece.ts). */
 export type BilletLocation = PieceLocation;
@@ -117,9 +118,9 @@ export function placementFor(
   if (medium === 'oil') held01 = Math.max(held01, 1 - OIL_REACH_M / lengthM);
   const placement: Placement = {
     medium,
-    // The plate is a fixed size: it touches only the metal lying on it.
+    // The plate is a fixed size: it touches only the metal lying on it (a long bar's last 30 cm, docs/18 Q3).
     ...(medium === 'plate'
-      ? heldWindow(grip, PLATE_CONTACT_M.fromM, PLATE_CONTACT_M.toM, lengthM)
+      ? plateWindow(grip, lengthM)
       : medium === 'anvil' && anvilSpan !== undefined
         // An empty span is no contact: the whole bar cools in the air.
         ? { from01: anvilSpan?.from01 ?? 0, to01: anvilSpan?.to01 ?? 0 }

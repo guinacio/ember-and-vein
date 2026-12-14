@@ -80,6 +80,12 @@ export interface HardnessReading {
   hardestHRC: number;
   /** The hardest it will be once cooled on (HRC): `hardestHRC` plus the hardening still to come. */
   settledHRC: number;
+  /**
+   * docs/18 Q3: the softest of the hardened stations (martensite at least half) once cooled on (HRC), so a temper or a
+   * dry-ground patch shows beside the hardest. `settledHRC` when no station has hardened. Always set by
+   * `hardnessReading`; optional so a reading built by hand reads as one even piece.
+   */
+  softestHRC?: number;
 }
 
 /** What the quench reads now, over the same stations. */
@@ -208,16 +214,25 @@ export function quenchEntry(
 
 /** Round 3b: the hardness of stations `span`, and whether it has settled (`HardnessReading`). */
 export function hardnessReading(
-  s: Pick<QuenchedStations, 'surfaceK' | 'austenite' | 'hardnessHRC' | 'settledHRC'>, span: StationSpan, steel: SteelPoints,
+  s: Pick<QuenchedStations, 'surfaceK' | 'austenite' | 'martensite' | 'hardnessHRC' | 'settledHRC'>, span: StationSpan,
+  steel: SteelPoints,
 ): HardnessReading {
-  let settled = true, hardestHRC = -Infinity, settledHRC = -Infinity;
+  let settled = true, hardestHRC = -Infinity, settledHRC = -Infinity, softestHRC = Infinity;
   for (let i = span.first; i <= span.last; i++) {
     if (s.austenite[i]! >= LIVE_AUSTENITE01 && s.surfaceK[i]! > steel.msK - SETTLE_K) settled = false;
     hardestHRC = Math.max(hardestHRC, s.hardnessHRC[i]!);
     settledHRC = Math.max(settledHRC, s.settledHRC[i]!);
+    if (s.martensite[i]! >= HARDENED_MARTENSITE01) softestHRC = Math.min(softestHRC, s.settledHRC[i]!);
   }
-  return { settled, hardestHRC, settledHRC };
+  return { settled, hardestHRC, settledHRC, softestHRC: Number.isFinite(softestHRC) ? softestHRC : settledHRC };
 }
+
+/** docs/18 Q3: a station counts as hardened, for the softest of the hardened, from this share of martensite. */
+export const HARDENED_MARTENSITE01 = 0.5;
+
+/** docs/18 Q3: the result line's range, hardest and softest of the hardened, or null until settled (`resultHRC`). */
+export const resultRange = (r: HardnessReading): { hardestHRC: number; softestHRC: number } | null =>
+  (r.settled ? { hardestHRC: r.settledHRC, softestHRC: r.softestHRC ?? r.settledHRC } : null);
 
 /**
  * Round 3b: the hardness the result line gives, or null while the piece has not settled (still hot from the fire,
