@@ -115,7 +115,9 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     remark: (text) => hud.remark(text),
     flint: () => audio.flint(),
     landed(blow, energy01, result) {
-      audio.strike({ tempK: result.tempAtHitK, energy01, cold: result.cold });
+      // A cracked bar rings dead: the crack at the struck station, from the latest snapshot (before this blow's damage).
+      const crack01 = sim.latest()?.crack[billet.stationAt(blow.atM)] ?? 0;
+      audio.strike({ tempK: result.tempAtHitK, energy01, cold: result.cold, crack01 });
       cameraRig.kick(energy01);
       if (result.tempAtHitK > TEMP_K.cherry - 100) {
         billet.surfacePoint(blow.atM, hands.state.rollRad, point);
@@ -123,6 +125,12 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       }
     },
     newPiece: () => hands.reset(),
+    // A piece fell off the bar, which still shows whole: drop it from where it parted, snap now, clatter on landing.
+    offcut(o) {
+      billet.mesh.updateWorldMatrix(true, false);
+      const { fallS } = world.dropOffcut(o, billet.mesh.matrixWorld);
+      audio.offcut({ tempK: o.tempK, lengthM: o.lengthM, fallS });
+    },
     realDamage: () => settings.current().realDamage,
   }, stations, { station: FOCUS_STATION[store.location()] ?? 'roam', lit: saved?.sim.hearth.lit ?? false });
 
@@ -157,6 +165,11 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       out.push({ type: 'remark', text: `Graphics · ${quality}` });
     }
     if (input.pressed('F3')) showDebug = !showDebug;
+    // Dev (F3 on): F8 drops the last 30 % of the bar as an offcut, to see the prop without the break flow.
+    if (showDebug && input.pressed('F8')) {
+      const length = forge.lengthM(store.piece().shape);
+      out.push({ type: 'offcut', atM: length * 0.7, end: 'tip', lengthM: length * 0.3, areaM2: 0.024 * 0.024, tempK: 1300 });
+    }
     // P picks a guide at the anvil, the only place one is drawn; anywhere else it says so rather than do nothing.
     const away = input.pressed('KeyP') ? guideAwayRemark(effects.active().id) : null;
     if (away) out.push({ type: 'remark', text: away });
