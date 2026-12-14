@@ -40,6 +40,11 @@ export interface PlateReading {
   /** Mean oxide over those stations (over all of them when none is bright). */
   oxide01: number;
   plateK: number;
+  /**
+   * docs/18 T2: stations off the plate with a bright face (stoned, ground or cut), so a bright strip that lies past
+   * the plate is told apart from a bar scaled all over. A sawn end face alone is not a strip and does not count.
+   */
+  brightOff: number;
 }
 
 /** A plate warmer than this over ambient is doing something to the bar. */
@@ -50,7 +55,18 @@ export const SCALED_BELOW01 = 0.05;
 const N = BILLET.stations;
 const R = BILLET.radial;
 
-/** Which stations lie on the plate (their centres inside the contact span), and which of them are bare metal. */
+/** A station with a face brighter than the forge finish, or a cut facet: bare metal that can show a colour. */
+export function brightFace(shape: BilletShape, surface: Readonly<SurfaceState>, i: number): boolean {
+  for (let s = 0; s < R; s++) {
+    if ((surface.finish[i * R + s] ?? 0) > FINISH.forged || (shape.cutEdges?.[i * R + s] ?? 0) !== 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Which stations lie on the plate (their centres inside the contact span), which of them are bare metal, and how
+ * many stations off the plate have a bright face.
+ */
 export function plateReading(
   shape: BilletShape, surface: Readonly<SurfaceState>, grip: Readonly<Grip>,
   oxide01: ArrayLike<number>, plateK: number,
@@ -59,30 +75,44 @@ export function plateReading(
   for (let i = 0; i < N; i++) length += shape.ds[i]!;
   const { from01, to01 } = heldWindow(grip, PLATE_CONTACT_M.fromM, PLATE_CONTACT_M.toM, length);
   const from = from01 * length, to = to01 * length;
-  let on = 0, bright = 0, oxideAll = 0, oxideBright = 0, x = 0;
+  let on = 0, bright = 0, brightOff = 0, oxideAll = 0, oxideBright = 0, x = 0;
   for (let i = 0; i < N; i++) {
     const centre = x + shape.ds[i]! / 2;
     x += shape.ds[i]!;
-    if (centre < from || centre > to) continue;
+    if (centre < from || centre > to) {
+      if (brightFace(shape, surface, i)) brightOff++;
+      continue;
+    }
     on++;
     oxideAll += oxide01[i] ?? 0;
-    let bare = (i === N - 1 && shape.trimmed === true) || (i === 0 && shape.trimmedTang === true);
-    for (let s = 0; s < R && !bare; s++) {
-      bare = (surface.finish[i * R + s] ?? 0) > FINISH.forged || (shape.cutEdges?.[i * R + s] ?? 0) !== 0;
-    }
+    const bare = (i === N - 1 && shape.trimmed === true) || (i === 0 && shape.trimmedTang === true)
+      || brightFace(shape, surface, i);
     if (bare) { bright++; oxideBright += oxide01[i] ?? 0; }
   }
-  if (on === 0) return { bright01: 0, oxide01: 0, plateK };
-  return { bright01: bright / on, oxide01: bright > 0 ? oxideBright / bright : oxideAll / on, plateK };
+  if (on === 0) return { bright01: 0, oxide01: 0, plateK, brightOff };
+  return { bright01: bright / on, oxide01: bright > 0 ? oxideBright / bright : oxideAll / on, plateK, brightOff };
 }
 
-/** True when the plate is warm and the working end is scaled over: no colour will show. */
+/** True when the plate is warm and the metal on it is scaled over: no colour will show there. */
 export function scaledAtPlate(reading: PlateReading): boolean {
   return reading.plateK > TEMP_K.ambient + WARM_PLATE_K && reading.bright01 < SCALED_BELOW01;
 }
 
 export const SCALED_OVER_REMARK =
   'The working end is scaled over: no colour will show. Stone or grind a strip bright first.';
+
+/**
+ * docs/18 T2: the bar has a bright strip, but none of it lies on the plate (on a bar longer than the plate, past its
+ * far edge). It does not suggest G: that puts the other end in the tongs, still off the plate.
+ */
+export const OFF_PLATE_REMARK =
+  'The bright strip lies off the plate — no colour will show there. Stone or grind a strip on the part that lies on it.';
+
+/** What the plate says about a bar on it that can show no colour, or null when it can (or the plate is cold). */
+export function plateRemark(reading: PlateReading): string | null {
+  if (!scaledAtPlate(reading)) return null;
+  return reading.brightOff > 0 ? OFF_PLATE_REMARK : SCALED_OVER_REMARK;
+}
 
 /** What the tail says once the film has grown past grey-blue: waiting will not bring a colour back. */
 export const COLOURS_RUN = 'past blue: the colours have run';
