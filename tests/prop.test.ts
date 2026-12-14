@@ -228,6 +228,49 @@ describe('the r3 knife: struck on its edge, the end props it on both edges but n
   });
 });
 
+describe('a Q or X pressed in the downswing: the advice is for the bar as they leave it (round 3b item 1)', () => {
+  /** Wind up and release, press `keys` one per frame while the hammer comes down, then the impact frame. */
+  const blowThen = (anvil: AtTheAnvil, keys: Partial<AnvilIntents>[]) => {
+    anvil.step({ press: true });
+    for (let t = 0; t < HAMMERING.windUpS + .05; t += 1 / 60) anvil.step({});
+    anvil.step({ release: true });
+    for (const k of keys) {
+      anvil.step(k, { dtS: .001 });
+      expect(anvil.state.hammer.phase).toBe('down');
+    }
+    return anvil.step({}, { dtS: HAMMERING.downswingS }).effects;
+  };
+
+  it('click then Q on the knife on edge: the blow is dead, but the Q lays it flat, so no "lay it flat (Q)"', () => {
+    const knife = knifeOnEdge();
+    const anvil = atTheAnvil(knife);
+    const impact = blowThen(anvil, [{ quarter: true }]);
+    // The blow lands on the roll it was released at: on edge, dead.
+    expect(strikeOf(impact).blow.energyJ).toBe(0);
+    expect(remarkOf(impact)).toBeUndefined();
+    // The next frame turns it flat, onto the anvil, as the silence promised.
+    anvil.step({});
+    expect(anvil.state.hands.rollTargetRad).toBeCloseTo(knife.rollRad + Math.PI / 2, 12);
+    expect(onAnvil(anvil.support())).toBe(true);
+  });
+
+  it('click then Q Q: the queue stands it on its other edge, and the words are for that edge', () => {
+    const knife = knifeOnEdge();
+    const anvil = atTheAnvil(knife);
+    const impact = blowThen(anvil, [{ quarter: true }, { quarter: true }]);
+    expect(remarkOf(impact)).toMatchObject({
+      key: SUPPORT_REMARK.unsupported,
+      text: 'The end holds the bar up off the face while the bar stands on its edge — lay it flat (Q).',
+    });
+    anvil.step({});
+    expect(anvil.state.hands.rollTargetRad).toBeCloseTo(knife.rollRad + Math.PI, 12);
+    expect(anvil.support()).toBe('lifted');
+    // Following the words from where the queue left it: one Q, onto the anvil.
+    anvil.take({ way: 'layFlat', levelFirst: false, squareFirst: false, onEdge: true });
+    expect(onAnvil(anvil.support())).toBe(true);
+  });
+});
+
 describe('the way out is the one the keys give (seeded)', () => {
   /** A small deterministic generator (mulberry32). */
   const rng = (seed: number) => () => {

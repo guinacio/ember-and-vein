@@ -306,6 +306,8 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const seen = materialRoll(piece.grip, rollRad);
     const cos = Math.cos(seen), sin = Math.sin(seen);
     const side = quarterTurnsOf(hands.state) % 2 ? 'width' : 'height';
+    // Which face is up at the aim, for the title and the advice alike, from the roll asked for (round 3).
+    const lie = lieOf(shape, piece.grip, i, hands.state.rollTargetRad);
     for (let j = 0; j < shape.ds.length; j++) {
       edges.push(edges[j]! + shape.ds[j]! / length);
       const { min, max } = billet.extent(j, rollRad);
@@ -329,7 +331,9 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const advice = pattern && here && !cut && !finished
       ? adviceFor({
         numbers: here,
-        struck: Math.abs(cos) >= Math.abs(sin) ? 'thickness' : 'width',
+        // The quarter asked for, as the title reads it: the two never disagree while the roll eases (round 3).
+        struck: side === 'width' ? 'width' : 'thickness',
+        lie,
         hammer: hammer.kind,
         heat: heatTier(temp),
         tipwardWork: marks.slice(i + 1).some((m) => m === 'thick' || m === 'wide' || m === 'thickWide'),
@@ -339,7 +343,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const order = piece.grip.end === 'tang' ? (n: number) => n : (n: number) => shape.ds.length - 1 - n;
     return {
       name: cut ? `Cut   /   ${cut.mode}    ·    1 Bevel   2 Slope   3 Trim`
-        : `${stripTitle(side, lieOf(shape, piece.grip, i, hands.state.rollTargetRad))}   /   P  ·  ${mode}     /     ${hammer.kind === 'face' ? 'Flat face' : 'Cross-peen'}`,
+        : `${stripTitle(side, lie)}   /   P  ·  ${mode}     /     ${hammer.kind === 'face' ? 'Flat face' : 'Cross-peen'}`,
       stats: cutStats ?? `[1–3] ${current} / ${limit} J   ·   ${Math.round(temp - 273.15)}°C   ·   ${status}`,
       section: outline(shape, tip, sample, scale),
       cut: cut ? {

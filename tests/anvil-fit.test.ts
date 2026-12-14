@@ -74,6 +74,8 @@ function rig(tempK = 1250) {
     mouse.pressed = mouse.released = false;
     mouse.dx = 0;
     keys.clear();
+    // The engine eases the shown roll after the step, before the pose.
+    hands.settle(DT);
     anvil.pose(frame());
     const hud = anvil.hud(frame());
     t += DT;
@@ -168,13 +170,47 @@ describe('the strip title says which face is up (round 3 item 3)', () => {
     let hud = r.tick();
     for (let blows = 0; blows < 40 && title(hud) === 'Side view'; blows++) hud = r.blow();
     expect(title(hud)).toBe('Side view  ·  bar flat');
-    // Q: the title reads off the roll asked for, so it names the edge while the bar is still turning on screen (this
-    // stand-in engine never eases the shown roll, which stays flat).
+    // Q: the title reads off the roll asked for, so it names the edge while the bar is still turning on screen.
     hud = r.press('KeyQ');
-    expect((r.anvil.debugState() as { bar: { rollRad: number } }).bar.rollRad).toBe(0);
+    const shown = (r.anvil.debugState() as { bar: { rollRad: number } }).bar.rollRad;
+    expect(shown).toBeGreaterThan(0);
+    expect(shown).toBeLessThan(Math.PI / 4);
     expect(title(hud)).toBe('Width  ·  bar on edge');
     // X squares the roll and keeps the edge up; Q lays it on its other face.
     expect(title(r.press('KeyX'))).toBe('Width  ·  bar on edge');
     expect(title(r.press('KeyQ'))).toBe('Side view  ·  bar flat');
+  });
+});
+
+/**
+ * The face the advice line says is up now: "strike flat" means it lies flat, "Q, then strike the edge" means a
+ * quarter turn stands it on edge, so it lies flat now. Null when the line names no face.
+ */
+const adviceLie = (hud: StationHud): 'flat' | 'edge' | null => {
+  const said = /(Q, then )?strike (flat|the edge)/.exec(hud.anvil?.advice ?? '');
+  if (!said) return null;
+  const face = said[2] === 'flat' ? 'flat' : 'edge';
+  return said[1] ? (face === 'flat' ? 'edge' : 'flat') : face;
+};
+const titleLie = (hud: StationHud): 'flat' | 'edge' | null =>
+  /bar (flat|on edge)/.exec(title(hud) ?? '')?.[1] === 'flat' ? 'flat' : /bar on edge/.test(title(hud) ?? '') ? 'edge' : null;
+
+describe('the advice line and the title mean the same face by "flat" (round 3b item 2)', () => {
+  it('struck on edge from the stock until the section is oblong: both say it lies flat, and both follow the Q', () => {
+    // The chisel player's nine blows: a Knife guide, Q once, then the face again and again on what was the edge.
+    const r = rig();
+    r.store.setGuide('Knife');
+    r.press('KeyQ');
+    let hud = r.tick();
+    for (let blows = 0; blows < 40 && titleLie(hud) === null; blows++) hud = r.blow();
+    // Edge blows narrowed the guide's width and thickened it: the thickness is now the broad face, and it is up.
+    expect(title(hud)).toBe('Width  ·  bar flat');
+    expect(hud.anvil?.advice).toMatch(/Q, then strike the edge/);
+    expect(adviceLie(hud)).toBe('flat');
+    // Q: the title says it is on edge, and the advice strikes it as it lies.
+    hud = r.press('KeyQ');
+    expect(titleLie(hud)).toBe('edge');
+    expect(adviceLie(hud)).toBe('edge');
+    expect(hud.anvil?.advice).not.toMatch(/Q, then/);
   });
 });

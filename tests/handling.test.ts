@@ -20,7 +20,7 @@ import { ANVIL_HOME, canHold, REACH, resolvePose, strain, type PoseContext } fro
 import { placementFor } from '../src/game/session';
 import type { StationEffect } from '../src/contracts/station';
 import {
-  CUT_NEEDS_TANG, HANDLING, holdsRoll, newAnvil, SLIDE_OFF_REMARK, stationAt, stepAnvil, SUPPORT_REMARK,
+  CUT_NEEDS_TANG, HANDLING, holdsRoll, newAnvil, releaseAnvil, SLIDE_OFF_REMARK, stationAt, stepAnvil, SUPPORT_REMARK,
   type AnvilFacts, type AnvilIntents, type AnvilState,
 } from '../src/game/stations/anvil';
 import { ANVIL_GEOMETRY, BAR_POSES } from '../src/world/layout';
@@ -348,6 +348,26 @@ describe('anvil rule: handling', () => {
     expect(xThenQ.pose.tiltRad).toBe(0);
     // E leaves the anvil with nothing waiting.
     expect(run(run(swinging, { quarter: true }).state, { take: true }).state.queued).toEqual([]);
+  });
+
+  it('Esc or a lost focus in the downswing drops a queued Q: nothing turns the bar on the way back (round 3b item 3)', () => {
+    const down = run(run(start(), { press: true }).state, { release: true }).state;
+    const waiting = run(down, { quarter: true }, { dtS: .001 }).state;
+    expect(waiting.queued).toEqual(['quarter']);
+    const released = releaseAnvil(waiting);
+    expect(released.queued).toEqual([]);
+    // Back at the anvil, the first frame turns nothing: no key was pressed.
+    expect(run(released, {}).state.hands.rollTargetRad).toBe(waiting.hands.rollTargetRad);
+  });
+
+  it('P in the downswing shows the guide at once, and leaves the blow alone (round 3b item 4)', () => {
+    const down = run(run(start(), { press: true }).state, { release: true }).state;
+    const step = run(down, { guide: true }, { dtS: .001 });
+    expect(step.effects).toContainEqual({ type: 'guide', guide: GUIDES[0] });
+    expect(step.effects.some((e) => e.type === 'remark')).toBe(true);
+    expect(step.state.hammer.phase).toBe('down');
+    expect(step.state.pose).toEqual(down.pose);
+    expect(step.state.hands).toEqual(down.hands);
   });
 });
 

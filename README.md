@@ -125,7 +125,7 @@ The coloured strip is a side view of the bar. Once the bar at your aim is plainl
 
 ### Drawing a taper
 
-A blow squeezes the side you strike and sends half of that squeeze into the other side and half into length; the cross-peen sends four fifths into length. That is why a flat bar struck only on its flat face grows into a spatula. The advice line follows this method:
+A blow squeezes the side you strike and sends half of that squeeze into the other side and half into length; the cross-peen sends four fifths into length. That is why a flat bar struck only on its flat face grows into a spatula. In the advice, as in the strip's title, flat means the broad face is up and the edge means the narrow one: a bar struck on edge until it is thicker than wide is told to strike the edge to thin it. The advice line follows this method:
 
 1. Work from the tip back, so each blow draws metal along toward a part you have not worked yet.
 2. Strike, `Q`, strike: a few blows on the flat, a quarter turn, then blows on the edge. The flat blows thin the bar and widen it; the edge blows bring the width back and thicken it a little. Alternating draws a taper without spreading it.
