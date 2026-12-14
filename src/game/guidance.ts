@@ -384,12 +384,15 @@ const PLACE_WORD: Record<Exclude<PieceLocation, 'anvil' | 'held' | 'vise' | 'gri
 /**
  * `P` pressed with the bar anywhere but on the anvil, where the guide is drawn: the way there from where the piece is
  * (docs/18 U4: standing at the anvil with the bar in the tongs, "Guides are picked at the anvil" read as false). On
- * the anvil, null: the anvil answers P itself.
+ * the anvil, null: the anvil answers P itself. `inspecting`: the bar is held up close in the inspect view, where I or E
+ * first ends the inspection before E can lay it down (docs/18 review).
  */
-export function guideAwayRemark(location: PieceLocation): string | null {
+export function guideAwayRemark(location: PieceLocation, inspecting = false): string | null {
   switch (location) {
     case 'anvil': return null;
-    case 'held': return 'Lay the bar on the anvil (E), then P picks a guide.';
+    case 'held': return inspecting
+      ? 'Put the bar down from inspecting (I or E), lay it on the anvil (E), then P picks a guide.'
+      : 'Lay the bar on the anvil (E), then P picks a guide.';
     case 'vise': case 'grindstone': return 'Take the piece out (E) and lay it on the anvil: P picks a guide there.';
     default: return `Take the bar from the ${PLACE_WORD[location]} and lay it on the anvil: P picks a guide there.`;
   }
