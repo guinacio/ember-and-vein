@@ -9,6 +9,7 @@ import { TANG_GRIP } from '../src/game/grip';
 import { HAMMERING, newHammer } from '../src/game/hammering';
 import { restingHands } from '../src/game/hands';
 import { followRise, narrate, resultLine, SPARKS_LOOKAHEAD_S, type HeatFacts } from '../src/game/narration';
+import { newQuenchWatch, stepQuench } from '../src/game/quench';
 import { newAnvil, stepAnvil, releaseAnvil, type AnvilFacts, type AnvilIntents, type AnvilState } from '../src/game/stations/anvil';
 import { inspectStart, stepInspect } from '../src/game/stations/inspect';
 import { stepRoam, type RoamFacts, type RoamIntents, type RoamState } from '../src/game/stations/roam';
@@ -256,43 +257,38 @@ describe('inspect rule', () => {
 
 describe('narration', () => {
   const hot = { burning: false, maxSurfaceK: 1200 };
-  it('finishes a worked piece quenched cold, once, as bare metal: H adds the grip (replay fix U1)', () => {
+  it('never finishes a piece itself: the quench does, with its verdict (review C8)', () => {
     const cold = { burning: false, maxSurfaceK: 400 };
-    expect(narrate(cold, 'tub', status({ worked: true }))).toEqual([
-      { type: 'status', patch: { finished: true, decorativeGrip: false } },
-      { type: 'remark', text: 'Finished. Press I to inspect the piece in hand. H adds a grip at the anvil.' },
-    ]);
-    expect(narrate(cold, 'tub', status())).toEqual([]);
-    expect(narrate(cold, 'tub', status({ worked: true, finished: true }))).toEqual([]);
-    expect(narrate(hot, 'tub', status({ worked: true }))).toEqual([]);
+    expect(narrate(cold, 'tub')).toEqual([]);
+    expect(narrate(cold, 'oil')).toEqual([]);
   });
 
   it('warns about burning on a cooldown', () => {
-    expect(narrate({ ...hot, burning: true }, 'hearth', status())).toEqual([
+    expect(narrate({ ...hot, burning: true }, 'hearth')).toEqual([
       { type: 'remark', key: 'burning', everyS: 12, text: 'White sparks leap from the coals — the iron is burning!' },
     ]);
   });
 
   it('warns a few sparks before burning, and of coarsening grain before that (replay fix B1)', () => {
     const near = { ...hot, maxSurfaceK: 1545, marginK: -15 };
-    expect(narrate(near, 'hearth', status())).toEqual([
+    expect(narrate(near, 'hearth')).toEqual([
       { type: 'remark', key: 'nearBurn', everyS: 10, text: 'A few bright sparks fly — pull it out.' },
     ]);
-    expect(narrate(near, 'held', status()).map((e) => e.type === 'remark' && e.key)).toEqual(['nearBurn']);
-    expect(narrate({ ...near, marginK: -20 }, 'hearth', status())).toEqual([]);
+    expect(narrate(near, 'held').map((e) => e.type === 'remark' && e.key)).toEqual(['nearBurn']);
+    expect(narrate({ ...near, marginK: -20 }, 'hearth')).toEqual([]);
     const coarse = { ...hot, maxSurfaceK: 1450, marginK: -110, growingGrain: 2.2 };
-    expect(narrate(coarse, 'hearth', status())).toEqual([
+    expect(narrate(coarse, 'hearth')).toEqual([
       { type: 'remark', key: 'coarseGrain', everyS: 20, text: 'Too hot to forge well — the grain is coarsening.' },
     ]);
-    expect(narrate({ ...coarse, growingGrain: 2 }, 'hearth', status())).toEqual([]);
+    expect(narrate({ ...coarse, growingGrain: 2 }, 'hearth')).toEqual([]);
     // One warning at a time, the most urgent: burning, then the sparks, then the grain.
-    expect(narrate({ ...coarse, marginK: -10 }, 'hearth', status()).map((e) => e.type === 'remark' && e.key)).toEqual(['nearBurn']);
-    expect(narrate({ ...coarse, marginK: 5, burning: true }, 'hearth', status()).map((e) => e.type === 'remark' && e.key)).toEqual(['burning']);
+    expect(narrate({ ...coarse, marginK: -10 }, 'hearth').map((e) => e.type === 'remark' && e.key)).toEqual(['nearBurn']);
+    expect(narrate({ ...coarse, marginK: 5, burning: true }, 'hearth').map((e) => e.type === 'remark' && e.key)).toEqual(['burning']);
   });
 
   it('warns ahead of a bar heading fast for its burn point, as far as the bed allows (replay fix B1)', () => {
     const keys = (facts: HeatFacts, at: PieceLocation = 'hearth') =>
-      narrate(facts, at, status()).map((e) => e.type === 'remark' && e.key);
+      narrate(facts, at).map((e) => e.type === 'remark' && e.key);
     // 300 K short, rising 101 K/s: it would pass the burn point within the 3 s lookahead.
     const rising = { ...hot, maxSurfaceK: 1260, marginK: -300, riseKps: 101, bedMarginK: 120 };
     expect(SPARKS_LOOKAHEAD_S).toBe(3);
@@ -324,7 +320,10 @@ describe('narration', () => {
   });
 
   it('a bar that has cooled from finishing the U1 way keeps its finish and reads as bare metal', () => {
-    const [patch] = narrate({ burning: false, maxSurfaceK: 400 }, 'oil', status({ worked: true }));
+    const watch = newQuenchWatch({ hardening: false, late: new Uint8Array(1), thickEnd: false });
+    const now = { hottestK: 400, hardestHRC: 10, lateSoftM: 0 };
+    const steel = { ac1K: 1000, msK: 724 };
+    const [patch] = stepQuench(watch, now, { tick: 1, maxSurfaceK: 400, status: status({ worked: true }) }, steel).effects;
     const after = { ...status({ worked: true }), ...(patch as Extract<typeof patch, { type: 'status' }>).patch };
     expect(resultLine('oil', after, .3)).toBe('Finished  ·  30.0 cm  ·  Bare metal');
   });

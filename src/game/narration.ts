@@ -1,5 +1,5 @@
 /** What the smithy says about the piece whatever station has the smith's hands. Pure rules. */
-import { SIM, TEMP_K } from '../contracts/constants';
+import { SIM } from '../contracts/constants';
 import type { StationEffect } from '../contracts/station';
 import type { PieceLocation, PieceStatus } from '../contracts/workpiece';
 
@@ -66,19 +66,16 @@ export const SPARKS_LOOKAHEAD_S = 3;
 export const BURNING_REMARK = 'White sparks leap from the coals — the iron is burning!';
 export const NEAR_BURN_REMARK = 'A few bright sparks fly — pull it out.';
 export const COARSE_GRAIN_REMARK = 'Too hot to forge well — the grain is coarsening.';
-/** U1: the quench finishes a worked piece as bare metal; the grip is the smith's choice. */
-export const QUENCH_FINISHED_REMARK = 'Finished. Press I to inspect the piece in hand. H adds a grip at the anvil.';
 
 /** Where the piece is quenched: the tub, or (M5) the oil pot. */
 const QUENCHED_IN: readonly PieceLocation[] = ['tub', 'oil'];
 
 /**
  * The heat warnings, from the most urgent: burning, then a few sparks just short of the burn point or heading for it
- * fast (`nearBurn`), then grain
- * coarsening (B1). At most one a frame, each keyed so it repeats only on its interval. And a worked piece quenched
- * cold counts as finished, as bare metal (U1).
+ * fast (`nearBurn`), then grain coarsening (B1). At most one a frame, each keyed so it repeats only on its interval.
+ * (A quench finishes a worked piece through the quench's own watch, `stepQuench`, with its verdict: review C8.)
  */
-export function narrate(heat: HeatFacts, location: PieceLocation, status: Readonly<PieceStatus>): StationEffect[] {
+export function narrate(heat: HeatFacts, location: PieceLocation): StationEffect[] {
   const effects: StationEffect[] = [];
   if (heat.burning) {
     effects.push({ type: 'remark', key: 'burning', everyS: 12, text: BURNING_REMARK });
@@ -86,10 +83,6 @@ export function narrate(heat: HeatFacts, location: PieceLocation, status: Readon
     effects.push({ type: 'remark', key: 'nearBurn', everyS: 10, text: NEAR_BURN_REMARK });
   } else if ((heat.growingGrain ?? 1) > COARSE_GRAIN) {
     effects.push({ type: 'remark', key: 'coarseGrain', everyS: 20, text: COARSE_GRAIN_REMARK });
-  }
-  const quenched = QUENCHED_IN.includes(location) && heat.maxSurfaceK < TEMP_K.ambient + 200;
-  if (status.worked && !status.finished && quenched) {
-    effects.push({ type: 'status', patch: { finished: true, decorativeGrip: false } }, { type: 'remark', text: QUENCH_FINISHED_REMARK });
   }
   return effects;
 }
