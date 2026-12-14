@@ -129,7 +129,7 @@ describe('the replay sword: the end it was struck on edge props the whole bar (d
     expect(strikeOf(anvil.blow()).blow.energyJ).toBe(STRIKE_ENERGY_J.heavy);
   });
 
-  it('the caption names the prop instead of blaming the tongs: "Lifted 4 mm: the end holds it up"', () => {
+  it('the caption names the prop instead of blaming the tongs: "Lifted 6 mm: the end holds it up"', () => {
     const sword = swordAt17();
     const contact = sword.contact();
     const at = stationAt(sword.shape, 0.1745);
@@ -138,7 +138,8 @@ describe('the replay sword: the end it was struck on edge props the whole bar (d
     const piece = { shape: sword.shape, grip: sword.grip };
     const prop = captionProp(piece, sword.pose, contact, at, kind, support);
     expect(prop).toMatchObject({ station: N - 1, fromFreeEndM: 0 });
-    expect(supportLabel(kind, contact.clearanceM[at]!, support, prop)).toBe('Lifted 4 mm: the end holds it up');
+    // 6 mm with the die the game sends (4 mm in the replay, before strike v2).
+    expect(supportLabel(kind, contact.clearanceM[at]!, support, prop)).toBe('Lifted 6 mm: the end holds it up');
     // With the tong end raised the tongs do hold it up: the old words stand.
     expect(captionProp(piece, { ...sword.pose, tiltRad: .05 }, contact, at, kind, support)).toBeNull();
   });
@@ -147,7 +148,7 @@ describe('the replay sword: the end it was struck on edge props the whole bar (d
 describe('the replay chisel: a bulb at the end, a neck hung beside it (docs/16 A1)', () => {
   it('where the bar lies flat no turn, slide or regrip lays it down, so the advice is to dress the end', () => {
     const chisel = chiselAt18();
-    // Lifted a face width from the bulb, where the bar lies flat (26.8 mm across, 18.6 tall): dress the end.
+    // Lifted a face width from the bulb, where the bar lies flat (25.8 mm across, 19.0 tall): dress the end.
     const lifted = atTheAnvil(chisel, 0.27);
     expect(chisel.support(0.27)).toBe('lifted');
     expect(remarkOf(lifted.blow())).toMatchObject({
@@ -158,8 +159,8 @@ describe('the replay chisel: a bulb at the end, a neck hung beside it (docs/16 A
 
   it('the neck beside the bulb stands on its edge: the advice names the edge and Q lays it down (round 3)', () => {
     const chisel = chiselAt18();
-    // Hung 4.2 mm beside the bulb: the blow still lands, forged in the air, and says why on its own key. The neck is
-    // 10.0 mm across and 14.4 tall there, on its edge, and a quarter turn lays it on the anvil.
+    // Hung 3.3 mm beside the bulb: the blow still lands, forged in the air, and says why on its own key. The neck is
+    // 11.6 mm across and 16.1 tall there, on its edge, and a quarter turn lays it on the anvil.
     const hung = atTheAnvil(chisel, 0.2915);
     expect(chisel.support(0.2915)).toBe('hung');
     const at = stationAt(chisel.shape, 0.2915);
@@ -179,16 +180,16 @@ describe('the replay chisel: a bulb at the end, a neck hung beside it (docs/16 A
 
   it('dressing the end as advised (three blows, Q twice, three blows, Q twice) brings the bar back down onto its body', () => {
     const chisel = chiselAt18();
-    // The bulb holds the tongs 16.6 mm up (15.7 mm before strike v2 phase A's flow law and friction hill).
-    expect(chisel.contact().heldY * 1000).toBeCloseTo(16.58, 1);
+    // The bulb holds the tongs 16.3 mm up (15.7 mm in the replay, before strike v2's flow law and dies).
+    expect(chisel.contact().heldY * 1000).toBeCloseTo(16.33, 1);
     for (let side = 0; side < 2; side++) {
       chisel.aimM = chisel.length - 0.004;
       for (let n = 0; n < 3; n++) expect(onAnvil(chisel.blow().support)).toBe(true);
       chisel.q(2);
     }
-    // 12.00 mm is the stock's half thickness: the bar lies on its body again, the neck, still on its edge, touching
-    // 0.4 mm proud of that line (exactly 12.00 before strike v2's flow law).
-    expect(chisel.contact().heldY * 1000).toBeCloseTo(12.375, 2);
+    // From 16.3 mm down to 13.0: 12.00 mm is the stock's half thickness, and the bar lies on its body again but for
+    // the neck, still on its edge, touching 1.0 mm proud of that line (exactly 12.00 in the replay, before strike v2).
+    expect(chisel.contact().heldY * 1000).toBeCloseTo(13.041, 2);
     expect(chisel.support(0.2915)).toBe('touching');
   });
 });
