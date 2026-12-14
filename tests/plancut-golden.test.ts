@@ -2,7 +2,9 @@
  * Golden outputs of `planCut`, recorded before the section operations moved to forge/section.ts.
  * The comparison is bit-exact: each typed array is stored as a SHA-256 digest of its raw bytes, and
  * scalars keep NaN, infinities and -0. The digests were checked against a full byte dump of the
- * original outputs before that dump was replaced, to keep the fixture small. Regenerate only for an intended behaviour change:
+ * original outputs before that dump was replaced, to keep the fixture small. Re-recorded for strike v2 phase A, which
+ * changed the struck bars the cuts are planned on (the stock cases did not move). Regenerate only for an intended
+ * behaviour change:
  *   GOLDEN_WRITE=1 npx vitest run tests/plancut-golden.test.ts
  */
 import { createHash } from 'node:crypto';

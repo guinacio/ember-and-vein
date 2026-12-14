@@ -448,7 +448,7 @@ describe('anvil rule: blows use the pose as shown', () => {
     const out = blow(askew);
     expect(out.effects).toEqual([{
       type: 'strike', energy01: 1,
-      blow: { atM: askew.hammer.aimM, rollRad: .29, energyJ: STRIKE_ENERGY_J.heavy, hammer: 'face', rest: expect.anything() },
+      blow: { atM: askew.hammer.aimM, rollRad: .29, energyJ: STRIKE_ENERGY_J.heavy, hammer: 'face', die: { yawRad: 0 }, rest: expect.anything() },
     }]);
   });
 
@@ -730,7 +730,9 @@ describe('anvil rule: blows use the pose as shown', () => {
       if (strike?.type === 'strike') forge.applyStrike(shape, material, strike.blow, STOCK.carbonPct);
       state = run(out.state, { quarter: true }, f).state;
     }
-    expect(forge.lengthM(shape) / length0).toBeGreaterThan(1.1);
+    // ×1.125 before strike v2 phase B. The face now spreads a bar by its contact patch, and a bar drawn narrower than
+    // the face spreads more and lengthens less under it (×1.091); the peen across the bar is the die that draws.
+    expect(forge.lengthM(shape) / length0).toBeGreaterThan(1.08);
   });
 
   it('the playtest dead end: a tip flattened on one face and turned over is set down by the first blow, and the blows after it land (S1)', () => {

@@ -1,6 +1,6 @@
 # Strike v2 and material failure: design
 
-Status: design for review, written on 2026-12-13 against `main` at `4411a7d`. Nothing in it is implemented yet. The plan that schedules it is [16 · Replay fixes, strike v2 and material failure](./16_replay_fixes_and_strike_v2_plan.md), which lists the decisions still open.
+Status: written on 2026-12-13 against `main` at `4411a7d` and approved with the plan that schedules it, [16 · Replay fixes, strike v2 and material failure](./16_replay_fixes_and_strike_v2_plan.md), which records the decisions. Phases A (fluidity) and B (widening) are implemented; C to F are not yet. The measurements and prototypes below are from `4411a7d`, before any phase.
 
 How to read the evidence:
 

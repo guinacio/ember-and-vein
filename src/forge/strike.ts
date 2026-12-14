@@ -16,12 +16,24 @@
  *   over the heel end or the step edge sets a shoulder, and the blow's energy goes into the metal that is carried;
  * - over the horn the bar spreads: less of the strain goes into length.
  * A bar lying flat, every station under the hammer touching, is struck exactly as without `rest`.
+ *
+ * Strike v2 phase A (docs/17 §3): each station resists with its flow stress at the blow's strain rate (the hammer's
+ * speed over the station's thickness), times the friction hill of the die's contact patch, so a thin section under a
+ * wide die resists and the last millimetres come slowly. A blow is flagged cold below the steel's working floor,
+ * `forgeFloorK(carbonPct)`.
+ *
+ * Strike v2 phase B (docs/17 §5.1): with `StrikeInput.die.yawRad` the share `a` is no longer fixed per hammer. Each
+ * station's comes from its contact patch (`dies.ts`): the die's length along the bar over its width across, cut to
+ * the bar's width and, along the horn, to the horn's strip. The face on 24 mm stock lands on the old 0.5; the peen
+ * across the bar draws (a 0.72), turned along it it spreads (a 0.26), and a wide bar spreads less under the face.
+ * Without a die (or a yaw) a blow keeps the fixed shares of `HAMMERS`.
  */
 import type { BilletMaterialState, BilletShape, StrikeInput, StrikeRest, StrikeResult } from '../contracts/billet';
-import { TEMP_K } from '../contracts/constants';
+import { forgeFloorK } from '../contracts/constants';
 import { SUPPORT_KINDS } from '../contracts/handling';
 import { setDown } from './bend';
-import { stationFlowPa } from './flow';
+import { dieOf, dieSpread, frictionHill } from './dies';
+import { stationFlowPa, strikeStrainRate } from './flow';
 import { projectRange } from './section';
 import { N, R, at, meanArea, minWidth, recentre, stationCentres } from './shape';
 import { HAMMERS, STRIKE, SUPPORT } from './tuning';
@@ -33,6 +45,7 @@ const centres = new Float64Array(N);
 const weights = new Float64Array(N);
 const mapped = new Float64Array(R * 2);
 const gaps = new Float64Array(N);
+const widths = new Float64Array(N);
 const HORN = SUPPORT_KINDS.indexOf('horn');
 
 /** `rest` when it describes this bar (arrays of one entry per station), else nothing: the blow is the M1 strike. */
@@ -115,6 +128,18 @@ function limitByThickness(section: Float32Array, i: number, nu: number, nv: numb
   return lo;
 }
 
+/** Station `i`'s extent along (du, dv) (m), without allocating. */
+function extentAlong(section: Float32Array, i: number, du: number, dv: number): number {
+  let low = Infinity, high = -Infinity;
+  const base = at(i, 0);
+  for (let j = 0; j < R; j++) {
+    const d = section[base + j * 2]! * du + section[base + j * 2 + 1]! * dv;
+    if (d < low) low = d;
+    if (d > high) high = d;
+  }
+  return high - low;
+}
+
 // Lowest projection relative to the section centre in the current hammer frame.
 const underside = (section: Float32Array, i: number, nu: number, nv: number) => projectRange(section, i, nu, nv)[0];
 
@@ -131,16 +156,23 @@ export function applyStrike(
   const tempAtHitK = surfaceAtCentres(state.surfaceK, onBar ? x0 : Math.min(Math.max(x0 || 0, 0), length));
   if (!onBar) return { strain, peakStrain: 0, cold: false, tempAtHitK };
 
-  const cold = tempAtHitK < TEMP_K.plasticFloor;
+  const cold = tempAtHitK < forgeFloorK(carbonPct);
   let energy = Number.isFinite(strike.energyJ) ? Math.max(strike.energyJ, 0) : 0;
   const roll = Number.isFinite(strike.rollRad) ? strike.rollRad : 0;
   const hammer = HAMMERS[strike.hammer] ?? HAMMERS.face;
+  // A die with a yaw: the spread rule. Without one: the fixed shares, as before phase B.
+  const yaw = strike.die?.yawRad;
+  const directed = typeof yaw === 'number' && Number.isFinite(yaw);
+  const die = dieOf(strike.hammer, directed ? yaw : 0);
   let a = hammer.elongation;
-  const sigmaX = hammer.footprintSigmaM;
+  let onHorn = false;
+  const sigmaX = die.footprintSigmaM;
   const cutoff = STRIKE.cutoffSigmas * sigmaX;
-  // Blow axis in (u, v).
+  // Blow axis in (u, v), and t across it.
   const nu = -Math.sin(roll);
   const nv = Math.cos(roll);
+  const tu = nv;
+  const tv = -nu;
   const result: StrikeResult = { strain, peakStrain: 0, cold, tempAtHitK };
 
   // The lower die. Without it every station under the hammer counts as carried, as before.
@@ -165,12 +197,17 @@ export function applyStrike(
         energy = Math.max(0, energy - bend.bendJ);
       }
     }
-    if (rest.support[aim] === HORN) a = hammer.hornElongation;
+    if (rest.support[aim] === HORN) {
+      onHorn = true;
+      a = hammer.hornElongation;
+    }
   }
 
-  // Resistance of the material under the footprint: sum of flow stress * slab volume * weight.
-  // Plastic work of strain e_i = e0 * w_i is sum(sigma_i * V_i * e_i), which must equal the
-  // usable blow energy, so smaller (thinner) and hotter sections take more strain.
+  // Resistance of the material under the footprint: sum of die pressure * slab volume * weight, the die pressure
+  // being the flow stress at the blow's strain rate times the friction hill. Plastic work of strain e_i = e0 * w_i
+  // is sum(p_i * V_i * e_i), which must equal the usable blow energy, so smaller and hotter sections take more
+  // strain, and a section thin under a wide die takes less. The rate reads the energy left after a set-down: the
+  // bend has slowed the hammer by what it took, so a blow that lands forges as a blow of what is left.
   let resistance = 0;
   for (let i = 0; i < N; i++) {
     // The final tapered slab can span more than a hammer footprint.
@@ -186,7 +223,11 @@ export function applyStrike(
       if (carried < 1) w *= carried;
     }
     weights[i] = w;
-    resistance += stationFlowPa(state, i, carbonPct) * meanArea(shape, i) * shape.ds[i]! * w;
+    const h = extentAlong(shape.section, i, nu, nv);
+    widths[i] = extentAlong(shape.section, i, tu, tv);
+    const pressure = stationFlowPa(state, i, carbonPct, strikeStrainRate(energy, h)) *
+      frictionHill(die, widths[i]!, h, onHorn);
+    resistance += pressure * meanArea(shape, i) * shape.ds[i]! * w;
   }
   if (!(energy > 0) || !(resistance > 0)) return result;
   const e0 = (STRIKE.efficiency * energy) / resistance;
@@ -199,7 +240,7 @@ export function applyStrike(
     if (!(e > 1e-9)) continue;
     // A station that is nearly fully drawn out takes the rest of the blow as sideways spread.
     const room = Math.max(0, Math.log(STRIKE.maxStationM / shape.ds[i]!));
-    const share = Math.min(a, room / e);
+    const share = Math.min(directed ? 1 - dieSpread(die, widths[i]!, onHorn) : a, room / e);
     const support = underside(shape.section, i, nu, nv);
     const volume = meanArea(shape, i) * shape.ds[i]!;
     e = limitByThickness(shape.section, i, nu, nv, e, share);

@@ -54,10 +54,35 @@ export function splitRuns(packed: ArrayLike<number>): [number, number][] {
   return runs;
 }
 
-/** Endpoints of the hammer face line in section metres; positive tilt lowers the right-hand side. */
-export function hammerLine(h: { x: number; y: number; halfWidth: number; tiltRad: number }): [number, number, number, number] {
-  const dx = h.halfWidth * Math.cos(h.tiltRad);
-  const dy = h.halfWidth * Math.sin(h.tiltRad);
+/**
+ * Strike v2 phase B: half the width the peen's edge bites across the bar when it is turned along it (m), the 10 mm
+ * contact of the forge's `DIES.peenAlong`.
+ */
+export const PEEN_EDGE_HALF_M = 0.005;
+
+/**
+ * Half the hammer's footprint across the bar (m). The face is round and ignores its yaw. The peen's edge lies across
+ * the bar at yaw 0 (its full half width) and along it at π/2 (only its bite, `PEEN_EDGE_HALF_M`), blending by sin²
+ * of the yaw between, as the forge's dies do.
+ */
+export function footprintHalfWidth(h: { halfWidth: number; kind: string; yawRad?: number }): number {
+  if (h.kind !== 'peen') return h.halfWidth;
+  const s = Math.sin(Number.isFinite(h.yawRad) ? h.yawRad! : 0);
+  return h.halfWidth + (PEEN_EDGE_HALF_M - h.halfWidth) * s * s;
+}
+
+/** The peen is turned along the bar: the section view draws its edge end-on, as a wedge over the footprint. */
+export const peenAlong = (h: { kind: string; yawRad?: number }): boolean =>
+  h.kind === 'peen' && Math.abs(Math.sin(Number.isFinite(h.yawRad) ? h.yawRad! : 0)) > Math.SQRT1_2;
+
+/**
+ * Endpoints of the hammer's footprint line in section metres; positive tilt lowers the right-hand side. Its width is
+ * `footprintHalfWidth`: a peen turned along the bar is a short line.
+ */
+export function hammerLine(h: { x: number; y: number; halfWidth: number; tiltRad: number; kind?: string; yawRad?: number }): [number, number, number, number] {
+  const half = h.kind === undefined ? h.halfWidth : footprintHalfWidth({ halfWidth: h.halfWidth, kind: h.kind, yawRad: h.yawRad });
+  const dx = half * Math.cos(h.tiltRad);
+  const dy = half * Math.sin(h.tiltRad);
   return [h.x - dx, h.y - dy, h.x + dx, h.y + dy];
 }
 

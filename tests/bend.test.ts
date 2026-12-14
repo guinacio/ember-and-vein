@@ -7,7 +7,7 @@ import type { Grip } from '../src/contracts/workpiece';
 import { newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { plasticMomentNm, setDown } from '../src/forge/bend';
-import { flowStressPa } from '../src/forge/flow';
+import { flowStressPa, REF_STRAIN_RATE } from '../src/forge/flow';
 import { STRIKE, SUPPORT } from '../src/forge/tuning';
 import {
   BRIDGE_GAP_M, BRIDGE_SPAN_M, CONTACT_TOL_M, solveContact, STRIKE_CONTACT_M, strikeRest, strikeSupport,
@@ -81,7 +81,8 @@ describe('the lower die in the forge mirrors the contact solver', () => {
 describe('plastic moment', () => {
   it('of a rectangle is σ·b·h²/4 within 1 %, about whichever axis the blow bends it', () => {
     const stock = forge.createStock(STOCK);
-    const sigma = flowStressPa(293, 0, C);
+    // A set-down bends at its own, lower strain rate (strike v2 phase A).
+    const sigma = flowStressPa(293, 0, C, REF_STRAIN_RATE * STRIKE.bendRateShare);
     const square = (sigma * STOCK.widthM * STOCK.thicknessM ** 2) / 4;
     expect(plasticMomentNm(stock, at(293), 20, 0, 1, C) / square).toBeCloseTo(1, 2);
     // 24 mm square stock cold: about 1300 N m, the figure in docs/15.
@@ -111,8 +112,9 @@ describe('set-down: the playtest cantilever (a tip flattened on one face, turned
   it('turned over at the home pose the thin tip stands 21 mm off the face, past its last rest: proud', () => {
     const { contact } = laid(base, TANG_GRIP, Math.PI);
     for (let i = 44; i < N; i++) expect(contact.clearanceM[i]).toBeCloseTo(.021, 4);
-    // The gap is stock thickness less tip thickness: 24 − 3 mm.
-    expect(contact.clearanceM[43]).toBeGreaterThan(.02);
+    // The gap is stock thickness less tip thickness: 24 − 3 mm. Since strike v2 phase A the friction hill slows the
+    // last millimetres, so station 43 is the root of the tip, 5.1 mm thick: 18.9 mm up.
+    expect(contact.clearanceM[43]).toBeGreaterThan(.018);
     expect(contact.clearanceM[36]).toBeLessThan(.0005);
     expect(strikeSupport(base, TANG_GRIP, ANVIL_HOME, contact, N - 1)).toBe('proud');
   });
@@ -169,23 +171,24 @@ describe('set-down: the playtest cantilever (a tip flattened on one face, turned
       const { contact } = laid(shape, TANG_GRIP, Math.PI);
       const gaps = Float64Array.from(contact.clearanceM);
       const out = setDown(shape, at(tempK), 'tang', gaps, N - 1, 0, -1, 1000, C);
-      return { ...out.hinges[0]!, count: out.hinges.length, mp: plasticMomentNm(base, at(tempK), 43, 0, -1, C) };
+      return { ...out.hinges[0]!, count: out.hinges.length, mp: plasticMomentNm(base, at(tempK), 44, 0, -1, C) };
     };
     const hot = hinge(1350);
     expect(hot.count).toBe(1);
-    expect(hot).toMatchObject({ kind: 'cantilever', station: 43 });
-    // The design report's prototype: 0.297 rad, 21.0 mm.
-    expect(hot.angleRad).toBeCloseTo(.297, 2);
+    // At the root of the 3 mm tip. The design report's prototype hinged at 43 and turned 0.297 rad; since strike v2
+    // phase A the 3 mm tip starts a station nearer the end (the friction hill), so the lever is shorter.
+    expect(hot).toMatchObject({ kind: 'cantilever', station: 44 });
+    expect(hot.angleRad).toBeCloseTo(.396, 2);
     expect(hot.dropM).toBeCloseTo(.021, 4);
     expect(hot.workJ).toBeCloseTo(hot.mp * hot.angleRad, 9);
-    // The same bend takes more work the colder the steel: about 0.6, 3.4, 9 and 19 J.
+    // The same bend takes more work the colder the steel: about 0.55, 3.9, 11 and 24 J.
     const work = [1350, 1000, 800, 293].map((k) => hinge(k).workJ);
     expect(work[0]).toBeGreaterThan(.5);
     expect(work[0]).toBeLessThan(.7);
     expect(work[1]! / work[0]!).toBeGreaterThan(4);
     expect(work[2]! / work[1]!).toBeGreaterThan(2);
-    expect(work[3]).toBeGreaterThan(17);
-    expect(work[3]).toBeLessThan(21);
+    expect(work[3]).toBeGreaterThan(21);
+    expect(work[3]).toBeLessThan(26);
   });
 
   it('a cantilever whose end has touched goes on as three-point in the same blow, and lands the station struck', () => {
@@ -198,7 +201,7 @@ describe('set-down: the playtest cantilever (a tip flattened on one face, turned
     expect(out.hinges[1]).toMatchObject({ station: aim });
     expect(out.landed).toBe(true);
     expect(out.bendJ).toBeLessThan(4);
-    expect(out.bendJ).toBeCloseTo((out.hinges[0]!.workJ + out.hinges[1]!.workJ) / STRIKE.efficiency, 9);
+    expect(out.bendJ).toBeCloseTo((out.hinges[0]!.workJ + out.hinges[1]!.workJ) / STRIKE.bendEfficiency, 9);
     const after = solveContact(shape, TANG_GRIP, ANVIL_HOME, Math.PI, A);
     expect(after.clearanceM[aim]).toBeLessThan(1e-5);
     expect(after.clearanceM[N - 1]).toBeLessThan(1e-5);

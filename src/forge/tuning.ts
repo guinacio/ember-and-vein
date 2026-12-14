@@ -1,12 +1,35 @@
 /** Tunable constants for billet deformation. Pure data; no behaviour lives here. */
 import type { HammerKind } from '../contracts/billet';
 
-/** Temperature-dependent flow stress, docs/07 §3.2. */
+/**
+ * Temperature-dependent flow stress, docs/07 §3.2, extended by strike v2 phase A (docs/17 §3):
+ *   σ = σ0 · (1 + carbonGain·C·carbonFade(T)) · (1 + hardeningGain·wh)
+ *         · exp(−decay·(1 + carbonSteepening·max(0, C − carbonRefPct))·t01(T)) · (ε̇/ε̇ref)^m(T)
+ */
 export const FLOW = {
-  /** Room-temperature flow stress of plain iron (Pa), before the carbon term. */
-  sigma0Pa: 320e6,
-  /** Fractional flow-stress increase per carbon percent. */
+  /**
+   * Flow stress at `refK` before the carbon term (Pa). 320 MPa before phase A; raised to 340 so mild steel, whose
+   * carbon term now fades with heat, stays within 6.3 % of the old curve from 850 to 1500 K (+0.9 % at 1200 K).
+   */
+  sigma0Pa: 340e6,
+  /** Fractional flow-stress increase per carbon percent, at full strength (cool steel; see `carbonFade*`). */
   carbonGainPerPct: 0.9,
+  /**
+   * Carbon strengthens cool steel and barely matters in hot austenite: the carbon gain is multiplied by a fade that
+   * is 1 up to `carbonFadeFromK` and falls in a straight line to `carbonFadeHot` at `carbonFadeToK` (docs/17 §3).
+   */
+  carbonFadeFromK: 1000,
+  carbonFadeToK: 1450,
+  carbonFadeHot: 0.25,
+  /**
+   * Carbon steepens the curve: the decay grows by this much per carbon percent above `carbonRefPct` (activation
+   * energy rising with carbon). docs/17 prototyped 0.3, which left high-carbon steel far too soft at a yellow heat
+   * (5.2 against mild 8.7 MPa at 1400 K). Tuned so high-carbon (0.8 %) and mild (0.2 %) cross at 1350 K
+   * (tests/flow.test.ts): high-carbon 1.33 times mild at 1000 K, 0.95 times at 1400 K.
+   */
+  carbonSteepening: 0.0916,
+  /** The carbon the steepening is measured from: mild steel, so mild's curve keeps today's decay. */
+  carbonRefPct: 0.2,
   hardeningGain: 0.45,
   refK: 650,
   spanK: 850,
@@ -14,13 +37,46 @@ export const FLOW = {
   maxT01: 1.15,
   /** Share of the core temperature in the effective deformation temperature (rest is surface). */
   coreWeight: 0.35,
+  /**
+   * Strain-rate sensitivity m(T): `rateMCold` up to `rateColdK`, rising in a straight line to `rateMHot` at
+   * `rateHotK` and level above. The hot value is about 1/n for dislocation climb (n ≈ 5); cool steel barely cares.
+   */
+  rateMCold: 0.02,
+  rateMHot: 0.17,
+  rateColdK: 850,
+  rateHotK: 1250,
+  /** The rate ratio is clamped to this range, so a vanishing section or a creeping bend stays finite. */
+  rateRatioMin: 1e-3,
+  rateRatioMax: 1e3,
 } as const;
 
 export const STRIKE = {
-  /** Share of blow energy that becomes plastic work in the bar (rest goes to anvil, rebound, sound). */
-  efficiency: 0.5,
-  /** Largest log strain a single blow may apply to one station. */
-  maxStrain: 0.25,
+  /**
+   * Share of blow energy that becomes plastic work in the bar (rest goes to anvil, rebound, sound). 0.5 before
+   * phase A; 0.625 since, because the friction hill (`frictionHill`) makes stock under the face take 1.25 times the
+   * pressure, so a face blow on 24 mm stock moves what it did.
+   */
+  efficiency: 0.625,
+  /**
+   * The same share for a set-down bend (bend.ts). A bend has no friction hill to pay, so it keeps the old 0.5: a
+   * set-down costs what it did.
+   */
+  bendEfficiency: 0.5,
+  /**
+   * A set-down bends at this share of the reference strain rate: a hinge turns slower than a blow squeezes, so a
+   * set-down is slightly easier in hot steel (×0.79 at 1250 K and up, ×0.90 at 1000 K, ×0.97 at 850 K).
+   */
+  bendRateShare: 0.25,
+  /**
+   * The hammer's head (kg), for its speed at impact, v = √(2E/m), and so the strain rate v/h. Only ratios of rates
+   * reach the flow law, so it sets no level; 1.5 kg is a strong one-handed hammer (docs/17 §2.2).
+   */
+  hammerMassKg: 1.5,
+  /**
+   * Largest log strain a single blow may apply to one station. 0.25 before phase A, which capped a heavy face blow
+   * from 1400 K and a peen blow from 1200 K, so a hotter bar moved no more (docs/17 §2.1).
+   */
+  maxStrain: 0.35,
   /** No section may become thinner than this in any direction (m). */
   minThicknessM: 0.003,
   /** Footprint weights beyond this many sigmas are zero. */
@@ -41,14 +97,45 @@ export interface HammerProfile {
    * moves across a fuller, so most of the strain widens the bar.
    */
   hornElongation: number;
-  /** Gaussian footprint sigma along the bar (m). */
+}
+
+/** The fixed shares of a blow with no `StrikeInput.die` (the M1 strike); a blow with a die uses `DIES`. */
+export const HAMMERS: Record<HammerKind, HammerProfile> = {
+  face: { elongation: 0.5, hornElongation: 0.2 },
+  peen: { elongation: 0.8, hornElongation: 0.4 },
+};
+
+/** An upper die: the hammer's face, or its peen turned across or along the bar. */
+export interface DieProfile {
+  /** The contact patch's length along the bar (m). */
+  alongM: number;
+  /** Its width across the bar (m); a bar narrower than this is covered across its whole width. */
+  acrossM: number;
+  /** Gaussian footprint sigma along the bar (m): where along the bar the blow's strain falls. */
   footprintSigmaM: number;
 }
 
-export const HAMMERS: Record<HammerKind, HammerProfile> = {
-  face: { elongation: 0.5, hornElongation: 0.2, footprintSigmaM: 0.011 },
-  peen: { elongation: 0.8, hornElongation: 0.4, footprintSigmaM: 0.0045 },
-};
+/**
+ * Strike v2 (docs/17 §3, §5.1): the dies' contact patches. The patch's shorter side is the `c` of the friction hill,
+ * and its aspect sets the spread share (`dies.ts`). The face is a 38 mm round face that bites about 30 mm along a
+ * bar; the peen is a 32 mm edge that bites about 10 mm across it. Turned along the bar the same edge bites 32 mm
+ * along and 10 mm across, so it spreads, and its strain falls over a face-length footprint.
+ */
+export const DIES = {
+  face: { alongM: 0.03, acrossM: 0.038, footprintSigmaM: 0.011 },
+  peenAcross: { alongM: 0.01, acrossM: 0.032, footprintSigmaM: 0.0045 },
+  /** The peen turned a quarter (`StrikeDie.yawRad` π/2): its strain falls over a face-length footprint. */
+  peenAlong: { alongM: 0.032, acrossM: 0.01, footprintSigmaM: 0.0115 },
+} as const satisfies Record<string, DieProfile>;
+
+/**
+ * Strike v2 phase B (docs/17 §5.1): the share of a blow's strain that spreads the bar sideways, from the contact
+ * patch's aspect r = along / across: S = clamp(c0 + c1·r + c2·r², min, max), r capped at `maxRatio`. Metal flows
+ * toward the nearest free surface, so a patch long along the bar sends it across. The form is Tomlinson and
+ * Stringer's spread coefficient for flat-tool forging (quoted from memory in docs/17); the coefficients are tuning.
+ * On 24 mm stock: face 0.51, peen across 0.28, peen along 0.74.
+ */
+export const SPREAD = { c0: 0.14, c1: 0.36, c2: -0.054, maxRatio: 3.3, min: 0.1, max: 0.9 } as const;
 
 /**
  * The lower die (playtest S1 and F7, docs/15): how what the bar rests on bounds a blow. `restM`, `contactM`,
@@ -104,6 +191,13 @@ export const SUPPORT = {
   carriedDepth: 2,
   /** Most plastic hinges one blow forms while it sets the bar down (a cantilever, then three-point hinges). */
   maxHinges: 8,
+  /**
+   * Strike v2 phase B: how wide across the bar the horn bears on it (m). A bar along the horn rests on a strip of its
+   * crown, so the horn is a lower die narrow across, and the contact patch is no wider than this: the bar spreads
+   * (F7) by the same rule as the peen along the bar. About the strip a round horn of a few centimetres' radius
+   * flattens into hot steel.
+   */
+  hornAcrossM: 0.01,
 } as const;
 
 export const MESH = {

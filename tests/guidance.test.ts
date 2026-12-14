@@ -10,6 +10,8 @@ import {
   adviceFor, DONE, fitText, guideAwayRemark, guideRemark, HEAT_ADVICE, markAt, markIndex, markOf, nextGuide, stationStatus, toleranceM,
   type AdviceFacts, type GuideNumbers,
 } from '../src/game/guidance';
+import { adviceSpread } from '../src/core/stations/anvil';
+import { PEEN_YAW_RAD, type HammerDie } from '../src/game/hammering';
 import { greedySmith, hotState } from './helpers/smith';
 
 const N = BILLET.stations;
@@ -223,8 +225,9 @@ describe('game/guidance: marks', () => {
     expect(c.thicknessErrM).toBeGreaterThan(0.005);
     expect(c.widthErrM).toBeLessThan(-0.01);
     expect(markOf(c)).toBe('thick');
+    // It wants more width than the face gives as it thins (strike v2 phase B): the peen along the bar, two R away.
     expect(adviceFor({ numbers: c, struck: 'thickness', hammer: 'face', heat: 'ok', tipwardWork: false }))
-      .toMatch(/^\d+ mm too thick, \d+ mm too narrow here: strike flat: it widens as it thins/);
+      .toMatch(/^\d+ mm too thick, \d+ mm too narrow here: R twice, the peen along the bar, spreads it as it thins/);
   });
 
   it('never calls fresh stock cut work, and calls the handle none', () => {
@@ -297,15 +300,32 @@ describe('game/guidance: advice', () => {
       .toBe('2 mm too thick, 3 mm too wide here: strike the edge, Q, strike flat, in turn');
   });
 
-  it('tells stock too thick and too narrow to strike flat, and leaves the peen out of it', () => {
-    expect(adviceFor(facts({ numbers: { thicknessErrM: 0.013, widthErrM: -0.022, targetThicknessM: 0.011, targetWidthM: 0.046 } })))
-      .toBe('13 mm too thick, 22 mm too narrow here: strike flat: it widens as it thins');
-    expect(adviceFor(facts({ struck: 'width', numbers: { thicknessErrM: 0.013, widthErrM: -0.022, targetThicknessM: 0.011, targetWidthM: 0.046 } })))
-      .toBe('13 mm too thick, 22 mm too narrow here: Q, then strike flat: it widens as it thins');
-    expect(adviceFor(facts({ hammer: 'peen', numbers: { thicknessErrM: 0.013, widthErrM: -0.022, targetThicknessM: 0.011, targetWidthM: 0.046 } })))
-      .toMatch(/; R, then dress it with the face$/);
+  it('tells stock too thick and much too narrow to spread it with the peen along the bar, counting the R presses', () => {
+    const stock = { thicknessErrM: 0.013, widthErrM: -0.022, targetThicknessM: 0.011, targetWidthM: 0.046 };
+    expect(adviceFor(facts({ numbers: stock })))
+      .toBe('13 mm too thick, 22 mm too narrow here: R twice, the peen along the bar, spreads it as it thins');
+    expect(adviceFor(facts({ struck: 'width', numbers: stock })))
+      .toBe('13 mm too thick, 22 mm too narrow here: Q, then R twice, the peen along the bar, spreads it as it thins');
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: stock })))
+      .toBe('13 mm too thick, 22 mm too narrow here: R, the peen along the bar, spreads it as it thins');
+    expect(adviceFor(facts({ hammer: 'peenAlong', numbers: stock })))
+      .toBe('13 mm too thick, 22 mm too narrow here: strike flat: the peen along the bar spreads it as it thins');
+    expect(adviceFor(facts({ hammer: 'peenAlong', struck: 'width', numbers: stock })))
+      .toBe('13 mm too thick, 22 mm too narrow here: Q, then strike flat: the peen along the bar spreads it as it thins');
     expect(adviceFor(facts({ numbers: { thicknessErrM: -0.002, widthErrM: 0.03 } })))
       .toBe('30 mm too wide, 2 mm too thin here: Q, then strike the edge: it thickens as it narrows');
+  });
+
+  it('keeps the face for a station that wants about as much width as the face gives, and leaves the peen out of it', () => {
+    // 14 by 29 mm against 8 by 30: a little width for a lot of thickness.
+    const little = { thicknessErrM: 0.006, widthErrM: -0.001 };
+    expect(adviceFor(facts({ numbers: little }))).toBe('6 mm too thick, 1 mm too narrow here: strike flat: it widens as it thins');
+    expect(adviceFor(facts({ struck: 'width', numbers: little })))
+      .toBe('6 mm too thick, 1 mm too narrow here: Q, then strike flat: it widens as it thins');
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: little })))
+      .toBe('6 mm too thick, 1 mm too narrow here: strike flat: it widens as it thins; R twice, then the face');
+    expect(adviceFor(facts({ hammer: 'peenAlong', numbers: little })))
+      .toBe('6 mm too thick, 1 mm too narrow here: strike flat: it widens as it thins; R, then the face');
   });
 
   it('says leave it where the station matches', () => {
@@ -315,10 +335,16 @@ describe('game/guidance: advice', () => {
   it('does not promise to put back what is over-worked', () => {
     const thin = adviceFor(facts({ numbers: { thicknessErrM: -0.003 } }))!;
     expect(thin).toBe('3 mm too thin here: an edge blow thickens it, but only by narrowing it');
+    // The width back by the die that spreads most for the thickness it costs: the peen along the bar.
     const narrow = adviceFor(facts({ numbers: { widthErrM: -0.006 } }))!;
-    expect(narrow).toBe('6 mm too narrow here: a flat blow widens it, but only by thinning it');
+    expect(narrow).toBe('6 mm too narrow here: R twice, the peen along the bar, spreads it, but only by thinning it');
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: { widthErrM: -0.006 } })))
+      .toBe('6 mm too narrow here: R, the peen along the bar, spreads it, but only by thinning it');
+    expect(adviceFor(facts({ hammer: 'peenAlong', struck: 'width', numbers: { widthErrM: -0.006 } })))
+      .toBe('6 mm too narrow here: Q, then strike flat: the peen along the bar spreads it, but only by thinning it');
+    // The dead end has a way out.
     expect(adviceFor(facts({ numbers: { thicknessErrM: -0.003, widthErrM: -0.006 } })))
-      .toBe('6 mm too thin and narrow here: no blow gives both back');
+      .toBe('6 mm too thin and narrow here: no blow gives both back; cut it back or start a new bar');
   });
 
   it('says the point is cut or ground once a hammer has gone as far as it can, and what is left while it has not', () => {
@@ -328,16 +354,37 @@ describe('game/guidance: advice', () => {
       .toBe('3 mm too thick here: strike flat, then Q and knock the width back on the edge; the rest is cut or ground at the bench');
   });
 
-  it('teaches the taper: from the tip back, and the peen to draw then the face to dress', () => {
+  it('teaches the taper: from the tip back, and the peen across the bar to draw then the face to dress', () => {
     const base = { numbers: { thicknessErrM: 0.006 } };
     expect(adviceFor(facts({ ...base, tipwardWork: true }))).toContain('; start nearer the tip');
     expect(adviceFor(facts({ ...base, tipwardWork: false }))).not.toContain('tip');
     expect(adviceFor(facts({ numbers: { thicknessErrM: 0.006 } }))).toBe(
-      '6 mm too thick here: strike flat, then Q and knock the width back on the edge; R, the cross-peen, draws faster');
-    expect(adviceFor(facts({ numbers: { thicknessErrM: 0.002 } }))).not.toContain('R,');
-    expect(adviceFor(facts({ hammer: 'peen', numbers: { thicknessErrM: 0.006 } }))).not.toContain('R,');
-    expect(adviceFor(facts({ hammer: 'peen', numbers: { thicknessErrM: 0.001 + toleranceM(0.008) } })))
-      .toContain('R, then dress it with the face');
+      '6 mm too thick here: strike flat, then Q and knock the width back on the edge; R, the peen across the bar, draws faster');
+    expect(adviceFor(facts({ numbers: { thicknessErrM: 0.002 } }))).not.toContain('; R');
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: { thicknessErrM: 0.006 } }))).not.toContain('; R');
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: { thicknessErrM: 0.001 + toleranceM(0.008) } })))
+      .toContain('; R twice, then dress it with the face');
+    // The peen along the bar spreads, which no line here wants: back to the peen across, or on to the face.
+    expect(adviceFor(facts({ hammer: 'peenAlong', numbers: { thicknessErrM: 0.006 } })))
+      .toContain('; R twice, the peen across the bar, draws faster');
+    expect(adviceFor(facts({ hammer: 'peenAlong', numbers: { thicknessErrM: 0.002 } })))
+      .toContain('; R, then the face');
+    expect(adviceFor(facts({ hammer: 'peenAlong', numbers: { thicknessErrM: 0.001 + toleranceM(0.008) } })))
+      .toContain('; R, then dress it with the face');
+  });
+
+  it('says dress only for the last millimetre and a half: further off, only the die to change to (review of strike v2 B)', () => {
+    // 6, 4 and 2 mm too thick: not dressing, whichever peen is in hand.
+    for (const thicknessErrM of [0.006, 0.004, 0.002]) {
+      for (const hammer of ['peenAcross', 'peenAlong'] as const) {
+        const line = adviceFor(facts({ hammer, numbers: { thicknessErrM, widthErrM: -0.001 } }))!;
+        expect(line, `${hammer} ${thicknessErrM}`).not.toContain('dress');
+        expect(line, `${hammer} ${thicknessErrM}`).toMatch(/; R( twice)?, then the face$/);
+      }
+    }
+    // Within DRESS_M (1.5 mm) of the guide it is dressing.
+    expect(adviceFor(facts({ hammer: 'peenAlong', numbers: { thicknessErrM: 0.0015 } })))
+      .toBe('2 mm too thick here: strike flat, then Q and knock the width back on the edge; R, then dress it with the face');
   });
 
   it('yields to the heat in the cooling band and when the steel is too cold', () => {
@@ -363,11 +410,15 @@ describe('what each guide can reach by hammering (a fit-greedy smith at working 
   // Measured with one-blow lookahead, flat and on edge, face and peen, 15 to 90 J, at 1200 K. Before F3 the Knife
   // read 67.5 %; the others had nothing out of reach and are unchanged. The Spatula, Paddle and Knife stop short of
   // 100 % because a face blow sends half its strain into length (the width-versus-length limit), not for want of
-  // reach; F3 does not move that.
+  // reach; F3 does not move that. Strike v2 phase A lowered them (Spatula 79.0, Paddle 85.2, Knife 72.6 % before).
+  // Part of it is the lifted strain cap, which lets the heaviest blows on hot thin metal draw further (with the old
+  // 0.25 cap: Spatula 74.9, Knife 70.6 %); the rest is the friction hill, under which a thin wide section resists.
+  // With no die that spreads the bar, the greedy smith lengthens what it cannot widen back. These blows carry no die
+  // (the fixed shares).
   it.each([
-    ['Spatula', 78.5, 80],
-    ['Paddle', 84.5, 86],
-    ['Knife', 72, 74],
+    ['Spatula', 70, 71.5],
+    ['Paddle', 74, 75.5],
+    ['Knife', 68.5, 70],
     ['Short sword', 95, 97],
   ] as const)('%s plateaus at %s to %s %%', (pattern, low, high) => {
     const smith = greedySmith((s) => fit(s, pattern));
@@ -403,8 +454,9 @@ describe('the guide cycle', () => {
 });
 
 describe('advice names the face that is up, as the strip title does (round 3b item 2)', () => {
-  // Too thick and too narrow against the guide: the guide's thickness is to be struck.
-  const numbers = { thicknessErrM: .01, widthErrM: -.02, targetThicknessM: .006, targetWidthM: .04, unreachable: false };
+  // Too thick and too narrow against the guide: the guide's thickness is to be struck. 10 mm narrow, not 20: at 20 the
+  // station wants more spread than the face gives and the line names the peen along the bar (strike v2 phase B).
+  const numbers = { thicknessErrM: .01, widthErrM: -.01, targetThicknessM: .006, targetWidthM: .04, unreachable: false };
   const say = (struck: 'thickness' | 'width', lie: 'flat' | 'edge' | null) =>
     adviceFor({ numbers, struck, lie, hammer: 'face', heat: 'ok', tipwardWork: false })!;
 
@@ -420,4 +472,92 @@ describe('advice names the face that is up, as the strip title does (round 3b it
     expect(say('thickness', 'flat')).toContain(': strike flat: it widens as it thins');
     expect(say('width', 'edge')).toContain(': Q, then strike flat: it widens as it thins');
   });
+
+  it('the peen along the bar in hand: its spread is struck on the face up, in the same words (strike v2 phase B)', () => {
+    // 20 mm narrow: more spread than the face gives, so the line names the peen along the bar.
+    const narrow = { ...numbers, widthErrM: -.02 };
+    const along = (struck: 'thickness' | 'width', lie: 'flat' | 'edge' | null) =>
+      adviceFor({ numbers: narrow, struck, lie, hammer: 'peenAlong', heat: 'ok', tipwardWork: false })!;
+    expect(along('thickness', null)).toContain(': strike flat: the peen along the bar spreads it as it thins');
+    expect(along('thickness', 'edge')).toContain(': strike the edge: the peen along the bar spreads it as it thins');
+    expect(along('width', 'flat')).toContain(': Q, then strike the edge: the peen along the bar spreads it as it thins');
+    // Too narrow and on the guide's thickness: the same words, and the cost.
+    const thin = { ...narrow, thicknessErrM: 0 };
+    expect(adviceFor({ numbers: thin, struck: 'thickness', lie: 'edge', hammer: 'peenAlong', heat: 'ok', tipwardWork: false }))
+      .toBe('20 mm too narrow here: strike the edge: the peen along the bar spreads it, but only by thinning it');
+  });
+});
+
+describe('the line keeps the die in hand while it can still meet the need (review of strike v2 B, item 1)', () => {
+  // 16 mm against 8 thick: ln 2 of thickness to lose. The width a station wants for it, as a share of that log.
+  const wanting = (share: number) => ({ thicknessErrM: 0.008, widthErrM: 0.03 * Math.exp(-share * Math.log(2)) - 0.03 });
+  const ALONG = /the peen along the bar/;
+
+  it('names the peen along only past the midpoint of the two shares, and keeps it down to the share of the face', () => {
+    // The stock's shares: face 0.506, peen along 0.739, midpoint 0.62.
+    expect(adviceFor(facts({ hammer: 'face', numbers: wanting(0.58) }))).not.toMatch(ALONG);
+    expect(adviceFor(facts({ hammer: 'face', numbers: wanting(0.66) }))).toMatch(ALONG);
+    // In hand, the peen along is kept while the face would leave the station wanting more ...
+    expect(adviceFor(facts({ hammer: 'peenAlong', numbers: wanting(0.58) }))).toMatch(ALONG);
+    expect(adviceFor(facts({ hammer: 'peenAlong', numbers: wanting(0.52) }))).toMatch(ALONG);
+    // ... and let go once the face alone gets there.
+    expect(adviceFor(facts({ hammer: 'peenAlong', numbers: wanting(0.48) })))
+      .toBe('8 mm too thick, 8 mm too narrow here: strike flat: it widens as it thins; R, then the face');
+  });
+
+  it('weighs the shares the forge gives at the width there: a face 38 mm across spreads 0.39, so 0.58 is for the peen', () => {
+    const wide = adviceSpread(0.04, false);
+    expect(wide.face).toBeCloseTo(0.391, 3);
+    expect(wide.peenAlong).toBeCloseTo(0.739, 3);
+    expect(adviceFor(facts({ hammer: 'face', numbers: wanting(0.58), spread: wide }))).toMatch(ALONG);
+    expect(adviceFor(facts({ hammer: 'peenAlong', numbers: wanting(0.45), spread: wide }))).toMatch(ALONG);
+    // On the horn's strip the face spreads as the peen along does (0.734 and 0.739): no reason to change.
+    const horn = adviceSpread(0.04, true);
+    expect(adviceFor(facts({ hammer: 'face', numbers: wanting(0.9), spread: horn }))).not.toMatch(ALONG);
+  });
+
+  /**
+   * A player who follows the line at one station from the stock: the die it names each blow, struck through the real
+   * forge with that die's yaw as the anvil sends it, at a working heat. Heavy blows while the station is more than
+   * DRAW_FASTER_M (4 mm) off, light ones (digit 1, about 30 J) for the last of it, as a smith would.
+   */
+  function follow(pattern: Pattern, i: number) {
+    const bar = forge.createStock(STOCK);
+    const centre = () => bar.ds.slice(0, i).reduce((x, d) => x + d, 0) + bar.ds[i]! / 2;
+    let die: HammerDie = 'face', changes = 0, thickWide = false;
+    const trail: HammerDie[] = [];
+    for (let blow = 0; blow < 40; blow++) {
+      const n = compareStation(bar, pattern, i)!;
+      const mark = markOf(n);
+      if (mark === 'done' || mark === 'cut' || mark === 'thin') break;
+      const struck = mark === 'thick' ? 'thickness' : mark === 'wide' ? 'width' : (thickWide = !thickWide) ? 'thickness' : 'width';
+      const line: string = adviceFor({
+        numbers: n, struck, lie: null, hammer: die, heat: 'ok', tipwardWork: false,
+        spread: adviceSpread(n.targetWidthM + n.widthErrM, false),
+      })!;
+      const named: HammerDie = /the peen along the bar/.test(line) ? 'peenAlong' : /the peen across the bar/.test(line) ? 'peenAcross'
+        : /the face/.test(line) ? 'face' : die;
+      if (named !== die) changes++;
+      die = named;
+      trail.push(die);
+      const worst = Math.max(Math.abs(n.thicknessErrM), Math.abs(n.widthErrM));
+      forge.applyStrike(bar, hotState(1250), {
+        atM: centre(), rollRad: struck === 'thickness' ? 0 : Math.PI / 2, energyJ: worst > 0.004 ? 90 : 30,
+        hammer: die === 'face' ? 'face' : 'peen', die: { yawRad: die === 'peenAlong' ? PEEN_YAW_RAD.along : PEEN_YAW_RAD.across },
+      }, STOCK.carbonPct);
+    }
+    return { changes, trail, mark: markOf(compareStation(bar, pattern, i)) };
+  }
+
+  it.each([['Short sword', 24], ['Paddle', 44]] as const)(
+    '%s station %s, too thick and too narrow from the stock: two die changes, not one a blow', (pattern, i) => {
+      const { changes, trail, mark } = follow(pattern, i);
+      // Before: F A F A F A A (Short sword 24) and F A F A F A (Paddle 44), five changes each.
+      expect(trail.length).toBeGreaterThan(4);
+      expect(changes, trail.join(' ')).toBeLessThanOrEqual(2);
+      // Once the line lets the peen along go it does not come back to it.
+      const runs = trail.join(' ').split(/(?:face|peenAcross)/).filter((r) => r.includes('peenAlong'));
+      expect(runs.length, trail.join(' ')).toBe(1);
+      expect(mark).toBe('done');
+    });
 });

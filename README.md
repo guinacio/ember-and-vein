@@ -64,7 +64,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | X | Level: bar flat, hammer square, roll squared |
 | G | Tap to take the other end in the tongs. Hold and move left or right to slide the tongs up the bar |
 | Hold V | Sight down the bar in the cross-section view |
-| R | Switch between the flat face and cross-peen |
+| R | Cycle the hammer: flat face, cross-peen across the bar (draws), cross-peen along the bar (spreads) |
 | P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand. The remark names the guide now drawn and the next one. Away from the anvil, `P` says that guides are picked there |
 | F | Mark any shape finished or reopen it while the hammer is idle |
 | H | Show or hide the decorative grip on a finished piece |
@@ -125,12 +125,12 @@ The coloured strip is a side view of the bar. Once the bar at your aim is plainl
 
 ### Drawing a taper
 
-A blow squeezes the side you strike and sends half of that squeeze into the other side and half into length; the cross-peen sends four fifths into length. That is why a flat bar struck only on its flat face grows into a spatula. In the advice, as in the strip's title, flat means the broad face is up and the edge means the narrow one: a bar struck on edge until it is thicker than wide is told to strike the edge to thin it. The advice line follows this method:
+A blow squeezes the side you strike, and the metal leaves by the short way out of what touches it. On the stock the flat face sends about half of the squeeze into the other side and half into length; on a narrow bar more goes sideways, on a wide one more into length. The cross-peen across the bar sends three fifths to three quarters into length; turned along the bar it sends about three quarters into width. That is why a flat bar struck only on its flat face grows into a spatula. In the advice, as in the strip's title, flat means the broad face is up and the edge means the narrow one: a bar struck on edge until it is thicker than wide is told to strike the edge to thin it. The advice line follows this method:
 
 1. Work from the tip back, so each blow draws metal along toward a part you have not worked yet.
 2. Strike, `Q`, strike: a few blows on the flat, a quarter turn, then blows on the edge. The flat blows thin the bar and widen it; the edge blows bring the width back and thicken it a little. Alternating draws a taper without spreading it.
 3. Knock the width back on the edge when it spreads. A part that is too wide is struck on the edge; a part that is too thick is struck flat.
-4. Press `R` for the cross-peen to draw faster while the part is far from the guide, then switch back to the flat face to dress it.
+4. Press `R` for the cross-peen across the bar to draw faster while the part is far from the guide. `R` again turns it along the bar to spread a part that is too narrow, though only by thinning it; `R` once more returns to the flat face to dress it.
 5. Stop at “leave it”: past the guide, nothing a blow does takes the metal back without taking something else.
 
 **Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically, as bare metal, in the tub or the oil pot: with the quench's word on how hard it came out, or below about 220 °C if the quench does not harden it. The result line under a finished piece in hand or in a quench keeps its hardness, once it has settled (not while it is still hot from the fire or still hardening); `H` at the anvil adds the grip. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece for fresh stock and resets its settings; the guide you chose stays. There is no undo: the save holds only the current piece, so a discarded piece is gone.

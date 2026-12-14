@@ -4,7 +4,7 @@
  * the 3D view and the diagram come from the same numbers.
  */
 import * as THREE from 'three';
-import { BILLET, STRIKE_ENERGY_J, TEMP_K } from '../../contracts/constants';
+import { BILLET, STEELS, STRIKE_ENERGY_J } from '../../contracts/constants';
 import type { BarContact, BarPose } from '../../contracts/handling';
 import type { AnvilReadout, SectionSupport } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
@@ -13,6 +13,7 @@ import type { SmithyWorld } from '../../contracts/world';
 import type { Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { planCut, type CutPlan } from '../../forge/cut';
+import { dieOf, dieSpread } from '../../forge/dies';
 import { surfaceAtM } from '../../forge/strike';
 import { compareStation, fit, guideBounds, patterns } from '../../forge/patterns';
 import { sectionCentre, sectionScale } from '../../forge/shape';
@@ -22,11 +23,11 @@ import {
   strikeSupport, supportKind, type StrikeSupport, surfaceAcross, surfaceUnder, touchSpan, type RolledSection,
 } from '../../game/contact';
 import { fromHeld } from '../../game/grip';
-import { FACE_HALF_WIDTH_M, newHammer, swingAngle } from '../../game/hammering';
+import { FACE_HALF_WIDTH_M, hammerDie, newHammer, PEEN_YAW_RAD, swingAngle, type HammerDie } from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
 import { lieOf, type Lie } from '../../game/lie';
 import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
-import { adviceFor, fitText, markIndex, markOf, stationStatus, type HeatTier } from '../../game/guidance';
+import { adviceFor, fitText, heatTier, markIndex, markOf, stationStatus, type DieSpread } from '../../game/guidance';
 import { promptFor } from '../../game/session';
 import {
   holdsRoll, materialRoll, newAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
@@ -61,27 +62,34 @@ export interface BarProbe {
 }
 
 const IDLE_CAMERA = { anvilFocus: true, watchHearth: false };
+/**
+ * The spread shares the advice weighs for a station struck on the guide's thickness: the face and the peen along the
+ * bar on a bar `widthM` across, as the forge's spread rule gives them (strike v2 phase B), on the horn's strip or not.
+ */
+export function adviceSpread(widthM: number, onHorn: boolean): DieSpread {
+  return {
+    face: dieSpread(dieOf('face'), widthM, onHorn),
+    peenAlong: dieSpread(dieOf('peen', PEEN_YAW_RAD.along), widthM, onHorn),
+  };
+}
+
+/** The die in the panel's title (strike v2 phase B: R cycles three). */
+const DIE_NAME: Record<HammerDie, string> = { face: 'Flat face', peenAcross: 'Peen across', peenAlong: 'Peen along' };
 const SURFACE_NAME: Record<string, string> = {
   face: 'face', nearEdge: 'near edge', farEdge: 'far edge', step: 'step', horn: 'horn',
 };
 
-/** Advice only: the steel is still workable down to TEMP_K.plasticFloor, but it is about to stop being so. */
-export const COOLING_BAND_K = 925;
-
 /**
- * The anvil label for steel at `tempK` under the aim point. Below the plastic floor it is exactly "Too cold"
- * (the e2e reads it); in the band above it the guide status stays and "Cooling, strike now" leads it.
+ * The anvil label for steel of `carbonPct` at `tempK` under the aim point. Below the steel's working floor
+ * (`forgeFloorK`) it is exactly "Too cold" (the e2e reads it); in the cooling band above it (`coolingBandK`) the
+ * guide status stays and "Cooling, strike now" leads it. The advice line reads the same tiers (`heatTier`).
  */
-export function workability(tempK: number, guideStatus: string | null): string {
-  if (tempK < TEMP_K.plasticFloor) return 'Too cold';
+export function workability(tempK: number, guideStatus: string | null, carbonPct: number): string {
+  const tier = heatTier(tempK, carbonPct);
+  if (tier === 'cold') return 'Too cold';
   const status = guideStatus ?? 'Workable';
-  if (tempK >= COOLING_BAND_K) return status;
+  if (tier === 'ok') return status;
   return guideStatus && guideStatus !== 'Workable' ? `Cooling, strike now   ·   ${status}` : 'Cooling, strike now';
-}
-
-/** The tier of heat the advice line yields to: the same two thresholds `workability` reads. */
-export function heatTier(tempK: number): HeatTier {
-  return tempK < TEMP_K.plasticFloor ? 'cold' : tempK < COOLING_BAND_K ? 'cooling' : 'ok';
 }
 
 const LIE_WORDS: Record<Lie, string> = { flat: 'bar flat', edge: 'bar on edge' };
@@ -261,6 +269,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       hammer: {
         x, y: -(Number.isNaN(top) ? rolled.maxV : top),
         halfWidth: FACE_HALF_WIDTH_M[state.hammer.kind], tiltRad: state.hammer.tiltRad, kind: state.hammer.kind,
+        yawRad: state.hammer.yawRad,
       },
     };
   };
@@ -297,7 +306,8 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     // Per station: how it stands against the guide (F1). `none` for the handle and without a guide.
     const compares = pattern ? Array.from(shape.ds, (_, j) => compareStation(shape, pattern, j)) : [];
     const marks = compares.map((c) => markOf(c));
-    const local = workability(temp, pattern ? stationStatus(marks[i] ?? 'none') : null);
+    const carbonPct = STEELS[piece.steel].carbonPct;
+    const local = workability(temp, pattern ? stationStatus(marks[i] ?? 'none') : null, carbonPct);
     const status = !finished ? local : local === 'Too cold' ? 'Finished' : `Finished   ·   ${local}`;
     const edges = [0];
     const top: number[] = [];
@@ -334,16 +344,17 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
         // The quarter asked for, as the title reads it: the two never disagree while the roll eases (round 3).
         struck: side === 'width' ? 'width' : 'thickness',
         lie,
-        hammer: hammer.kind,
-        heat: heatTier(temp),
+        hammer: hammerDie(hammer),
+        heat: heatTier(temp, carbonPct),
         tipwardWork: marks.slice(i + 1).some((m) => m === 'thick' || m === 'wide' || m === 'thickWide'),
+        spread: adviceSpread(here.targetWidthM + here.widthErrM, supportKind(contact.support[i]!) === 'horn'),
       }) ?? undefined
       : undefined;
     const tip = piece.grip.end === 'tip';
     const order = piece.grip.end === 'tang' ? (n: number) => n : (n: number) => shape.ds.length - 1 - n;
     return {
       name: cut ? `Cut   /   ${cut.mode}    ·    1 Bevel   2 Slope   3 Trim`
-        : `${stripTitle(side, lie)}   /   P  ·  ${mode}     /     ${hammer.kind === 'face' ? 'Flat face' : 'Cross-peen'}`,
+        : `${stripTitle(side, lie)}   /   P  ·  ${mode}     /     ${DIE_NAME[hammerDie(hammer)]}`,
       stats: cutStats ?? `[1–3] ${current} / ${limit} J   ·   ${Math.round(temp - 273.15)}°C   ·   ${status}`,
       section: outline(shape, tip, sample, scale),
       cut: cut ? {
@@ -440,7 +451,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
           ?? pointOnBar(piece.shape, piece.grip, state.pose, rollRad, heldY, state.hammer.aimM, centre);
         if (hit) {
           point.set(hit.x, hit.y, hit.z).add(origin);
-          hammerRig.pose(point, swingAngle(state.hammer), state.hammer.kind, state.hammer.tiltRad);
+          hammerRig.pose(point, swingAngle(state.hammer), state.hammer.kind, state.hammer.tiltRad, state.hammer.yawRad);
         } else hammerRig.hide();
       } else hammerRig.hide();
       return 'anvil';
@@ -471,6 +482,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     debugState: () => ({
       aimM: state.hammer.aimM,
       kind: state.hammer.kind,
+      yawRad: state.hammer.yawRad,
       swing: state.hammer.phase,
       charge01: state.hammer.charge01,
       lastHit: state.lastHit,

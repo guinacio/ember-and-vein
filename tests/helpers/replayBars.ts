@@ -12,6 +12,7 @@ import { solveContact, strikeMovesMetal, strikeRest, strikeSupport, touchSpan, t
 import { TANG_GRIP } from '../../src/game/grip';
 import { ANVIL_HOME, resolvePose } from '../../src/game/pose';
 import { placementFor } from '../../src/game/session';
+import { PEEN_YAW_RAD } from '../../src/game/hammering';
 import { HANDLING, materialRoll, stationAt } from '../../src/game/stations/anvil';
 import { createSimCore } from '../../src/sim/simCore';
 import { ANVIL_GEOMETRY } from '../../src/world/layout';
@@ -26,6 +27,11 @@ export class ReplayBar {
   quarter = 0;
   aimM: number;
   hammer: HammerKind = 'face';
+  /**
+   * The head's turn about the vertical, as `cycleDie` sets it: 0 for the face and the peen across the bar
+   * (`PEEN_YAW_RAD.across`), `PEEN_YAW_RAD.along` for the peen turned along it. Sent with every blow, as the game does.
+   */
+  yawRad: number = PEEN_YAW_RAD.across;
   energyJ = 90;
   readonly sim = createSimCore();
   readonly carbonPct: number;
@@ -83,7 +89,11 @@ export class ReplayBar {
     const contact = this.contact();
     const support = strikeSupport(this.shape, this.grip, this.pose, contact, stationAt(this.shape, this.aimM));
     const moves = strikeMovesMetal(support);
-    const blow: StrikeInput = { atM: this.aimM, rollRad: materialRoll(this.grip, this.rollRad), energyJ: moves ? this.energyJ : 0, hammer: this.hammer };
+    // The die goes with every blow, as the anvil rule sends it (strike v2 phase B): the spread follows the patch.
+    const blow: StrikeInput = {
+      atM: this.aimM, rollRad: materialRoll(this.grip, this.rollRad), energyJ: moves ? this.energyJ : 0, hammer: this.hammer,
+      die: { yawRad: this.hammer === 'face' ? 0 : this.yawRad },
+    };
     if (moves) blow.rest = strikeRest(contact, this.grip);
     const s = this.sim.snapshot();
     const result = forge.applyStrike(this.shape, { surfaceK: s.surfaceK, coreK: s.coreK, workHardening: s.workHardening }, blow, this.carbonPct);
@@ -100,8 +110,8 @@ export class ReplayBar {
 
 /**
  * sword-guide r2 at #17: high-carbon, two flat blows, three peen blows, nine peen blows on edge at the end, four
- * turned over; the aim moved to 0.2642 and the bar reheated. The end now stands 4 mm below the bar's line, face
- * down (q2), and the rigid bar rests on it.
+ * turned over; the aim moved to 0.2642 and the bar reheated. The end now stands below the bar's line, face down (q2),
+ * and the rigid bar rests on it: 6 mm up at 0.1745 on the game's die path (4 mm in the replay, before strike v2).
  */
 export function swordAt17(): ReplayBar {
   const s = new ReplayBar('highCarbon');
@@ -148,7 +158,7 @@ export function knifeOnEdge(): ReplayBar {
 
 /**
  * free-chisel r2 at #18: flat blows, blows on edge at the end, peen blows on edge, turned, slid toward the horn,
- * three flat blows forged in the air. A bulb at the end, a thin neck behind it hung 4.6 mm off the face.
+ * three flat blows forged in the air. A bulb at the end, a thin neck behind it hung about 3 mm off the face.
  */
 export function chiselAt18(): ReplayBar {
   const s = new ReplayBar('highCarbon');
@@ -162,7 +172,10 @@ export function chiselAt18(): ReplayBar {
   s.aimM += 0.01;
   for (let k = 0; k < 2; k++) s.blow();
   s.q();
-  for (let k = 0; k < 2; k++) s.blow();
+  // Five on edge, not the replay's two: struck with its die as the game strikes it (strike v2), two leave the neck
+  // near square (12.5 x 14.6 mm) after the four peen blows, and the tests need it on its edge as it stood in the
+  // replay. More peen blows stand it on edge too, but drop it under 3 mm off the face (REACH_FULL_M).
+  for (let k = 0; k < 5; k++) s.blow();
   s.heat(1300);
   s.level();
   s.aimM = s.length;

@@ -14,8 +14,21 @@ export const HAMMERING = {
   maxTiltRad: Math.PI / 6,
 } as const;
 
-/** Half width of each striking face across the bar (m), for the HUD footprint. M2 gives the dies real shapes. */
+/**
+ * Half width of each striking face across the bar (m), for the HUD footprint: the face's 38 mm, the peen's 32 mm
+ * edge as it lies across the bar. Turned along the bar the peen's footprint across is its 10 mm bite, which the HUD
+ * draws from `SectionSupport.hammer.yawRad`. They match the forge's `DIES`.
+ */
 export const FACE_HALF_WIDTH_M: Record<HammerKind, number> = { face: 0.019, peen: 0.016 };
+
+/**
+ * Strike v2 phase B: the peen's turn about the vertical (rad), as `StrikeDie.yawRad`. Across the bar (0) it draws;
+ * along it (π/2) it spreads. The face is round and keeps 0.
+ */
+export const PEEN_YAW_RAD = { across: 0, along: Math.PI / 2 } as const;
+
+/** The three dies `R` cycles through, in order. */
+export type HammerDie = 'face' | 'peenAcross' | 'peenAlong';
 
 export type SwingPhase = 'ready' | 'windup' | 'down' | 'recoil';
 
@@ -26,6 +39,8 @@ export interface HammerState {
   charge01: number;
   limit01: number;
   kind: HammerKind;
+  /** Strike v2 phase B: the head's turn about the vertical (rad), `PEEN_YAW_RAD`; 0 for the face. */
+  yawRad: number;
   /** Aim, metres along the bar from the tang. */
   aimM: number;
   /** M1: aim across the bar (m) from its centre line, + toward the smith. */
@@ -40,6 +55,7 @@ export const newHammer = (barLengthM: number): HammerState => ({
   charge01: 0,
   limit01: 1,
   kind: 'face',
+  yawRad: 0,
   aimM: barLengthM * 0.85,
   acrossM: 0,
   tiltRad: 0,
@@ -63,10 +79,18 @@ export const moveAcross = (state: HammerState, deltaM: number, halfWidthM: numbe
 export const tiltHammer = (state: HammerState, deltaRad: number): HammerState =>
   ({ ...state, tiltRad: Math.max(-HAMMERING.maxTiltRad, Math.min(HAMMERING.maxTiltRad, state.tiltRad + deltaRad)) });
 
-export const swapFace = (state: HammerState): HammerState => ({
-  ...state,
-  kind: state.kind === 'face' ? 'peen' : 'face',
-});
+/** Which of the three dies the hammer presents. */
+export const hammerDie = (state: Readonly<Pick<HammerState, 'kind' | 'yawRad'>>): HammerDie =>
+  state.kind === 'face' ? 'face' : Math.abs(Math.sin(state.yawRad)) > Math.SQRT1_2 ? 'peenAlong' : 'peenAcross';
+
+/** R: face → peen across the bar (draws) → peen along the bar (spreads) → face (docs/16, strike v2 phase B). */
+export function cycleDie(state: HammerState): HammerState {
+  switch (hammerDie(state)) {
+    case 'face': return { ...state, kind: 'peen', yawRad: PEEN_YAW_RAD.across };
+    case 'peenAcross': return { ...state, kind: 'peen', yawRad: PEEN_YAW_RAD.along };
+    case 'peenAlong': return { ...state, kind: 'face', yawRad: 0 };
+  }
+}
 
 export const startWindUp = (state: HammerState): HammerState =>
   state.phase === 'ready' || state.phase === 'recoil' ? { ...state, phase: 'windup', t: 0, charge01: 0 } : state;
