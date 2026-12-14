@@ -202,7 +202,15 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
       const i = billet.stationAt(state.aimM);
       const hrc = hardestIn(piece, snapshot, bandOf(state).fromM, bandOf(state).toM);
       const drill = state.tool === 'drill' ? drillReadout(piece.shape, piece.holes ?? [], drillPlan(piece, state)) : null;
-      const work = state.tool === 'saw' ? `cut ${((state.kerf?.depthM ?? 0) * 1000).toFixed(1)} mm`
+      // S1b: the saw's cut against the metal it has to go through, where the next stroke would land.
+      const [nu, nv] = toolNormal(rollOf(state), 0);
+      const sawAtM = kerfAtM(state);
+      const sawnM = state.kerf && state.kerf.atM === sawAtM ? state.kerf.depthM : 0;
+      const throughM = extentAlong(piece.shape, stationAt(piece.shape, sawAtM), nu, nv);
+      const kerf = state.kerf && state.kerf.depthM > 0
+        ? { atM: state.kerf.atM, depth01: state.kerf.depthM / extentAlong(piece.shape, stationAt(piece.shape, state.kerf.atM), nu, nv) }
+        : undefined;
+      const work = state.tool === 'saw' ? `cut ${(sawnM * 1000).toFixed(1)} / ${(throughM * 1000).toFixed(1)} mm`
         : drill ? `${drill.work}   ·   ${drill.count}`
           : edgeText(edgeAt(piece, i, { rollRad: rollOf(state), tiltRad: state.tiltRad }), TOOL_NOUN[state.tool]);
       const face = finishName(Math.max(...piece.surface.finish.subarray(i * BILLET.radial, (i + 1) * BILLET.radial)));
@@ -213,7 +221,7 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
         anvil: benchReadout(piece, billet, snapshot, {
           name: `Vise   /   ${TOOLS[state.tool].name}   ·   tilt ${degrees(state.tiltRad)}`,
           stats: `${Math.round(hrc)} HRC   ·   ${work}   ·   ${face}   ·   ${Math.round(snapshot.surfaceK[i]! - 273.15)}°C`,
-          aimM: state.aimM, rollRad: shownRoll, power: state.stroke.travel01,
+          aimM: state.aimM, rollRad: shownRoll, power: state.stroke.travel01, kerf,
         }),
       };
     },

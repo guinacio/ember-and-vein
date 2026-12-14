@@ -19,6 +19,7 @@ import { newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { stationAt, toolNormal } from '../src/forge/bench';
 import { projectRange } from '../src/forge/section';
+import { locate } from '../src/game/holes';
 import { TOOLS } from '../src/game/stations/vise';
 
 const N = BILLET.stations;
@@ -307,6 +308,8 @@ describe('the vise readout', () => {
       const { said, stats: line, r } = drillThrough(newPiece(), 60);
       expect(said.filter((text) => text === BROKE)).toHaveLength(1);
       expect(line).toContain('·   1 through   ·');
+      // D1c: the strip's ring for it is filled.
+      expect(r.tick().hud.anvil!.holes).toEqual([expect.objectContaining({ through: true, depth01: 1 })]);
       // The bit is blocked now: more turns say nothing more about breaking through.
       for (const effect of r.stroke()) expect(effect.type === 'remark' && effect.text).not.toBe(BROKE);
     });
@@ -329,11 +332,39 @@ describe('the vise readout', () => {
       const landed: StationEffect[] = [];
       for (let k = 0; k < 19; k++) landed.push(...r.stroke());
       expect(landed.some(isRemove)).toBe(false);
-      expect(stats(r.tick().hud)).toContain('cut 22.8 mm');
+      expect(stats(r.tick().hud)).toContain('cut 22.8 / 24.0 mm');
       const last = r.stroke();
       expect(last.some(isRemove)).toBe(true);
       expect(last.some((e) => e.type === 'remark' && e.text === 'Sawn through · 20.0 cm kept.')).toBe(true);
     });
+  });
+
+  // S1b (docs/18): "cut 6.0 mm" with no depth to go, and no kerf on the strip or the inset.
+  it('shows the saw cut against the metal to go, and the kerf on the strip', () => {
+    const r = rig(createVise);
+    r.press('Digit1');
+    expect(stats(r.tick().hud)).toContain('cut 0.0 / 24.0 mm');
+    expect(r.tick().hud.anvil!.kerf).toBeUndefined();
+    for (let k = 0; k < 5; k++) r.stroke();
+    const { anvil } = r.tick().hud;
+    expect(anvil!.stats).toContain('cut 6.0 / 24.0 mm');
+    expect(anvil!.kerf!.depth01).toBeCloseTo(0.25, 6);
+    // The kerf is at the aim, 0.2 m along a 0.3 m bar.
+    expect(anvil!.kerf!.at).toBeCloseTo(0.2 / 0.3, 6);
+    expect(anvil!.kerf!.at).toBeCloseTo(anvil!.aim, 9);
+  });
+
+  // D1c (docs/18): the strip never showed a hole.
+  it('puts a ring on the strip for each hole, as deep as it goes', () => {
+    const r = rig(createVise);
+    r.press('Digit3');
+    expect(r.tick().hud.anvil!.holes).toBeUndefined();
+    for (let k = 0; k < 6; k++) r.stroke();
+    const [hole, ...rest] = r.tick().hud.anvil!.holes!;
+    expect(rest).toEqual([]);
+    expect(hole!.at).toBeCloseTo(0.2 / 0.3, 2);
+    expect(hole!.through).toBe(false);
+    expect(hole!.depth01).toBeCloseTo(2.4 / 24, 6);
   });
 
   it('keeps the strip up while the worker answers a file stroke, for half a second at most', () => {
@@ -448,6 +479,23 @@ describe('the grindstone strip', () => {
     // The section at the aim and the rest are the same.
     expect(mirrored.section).toEqual(plain.section);
     expect(mirrored).toMatchObject({ name: 'n', stats: 's', power: 0.4 });
+  });
+
+  it('mirrors the holes and the kerf with the rest of the strip', () => {
+    const piece = newPiece();
+    piece.holes = [{ ...locate(piece.shape, 0.2), axisRad: 1.5 * Math.PI, acrossM: 0, diameterM: 0.005, depthM: 0.006 }];
+    const billet = billetOf(() => piece) as never;
+    const view = { name: 'n', stats: 's', aimM: 0.1, rollRad: 0, power: 0, kerf: { atM: 0.05, depth01: 0.5 } };
+    const plain = benchReadout(piece, billet, snapshotOf(0), view);
+    const mirrored = benchReadout(piece, billet, snapshotOf(0), { ...view, mirror: true });
+    expect(plain.holes).toEqual([{ at: expect.closeTo(0.2 / 0.3, 2), through: false, depth01: expect.closeTo(0.25, 6) }]);
+    expect(mirrored.holes![0]!.at).toBeCloseTo(1 - plain.holes![0]!.at, 12);
+    expect(mirrored.holes![0]).toMatchObject({ through: false, depth01: plain.holes![0]!.depth01 });
+    expect(plain.kerf).toEqual({ at: expect.closeTo(0.05 / 0.3, 6), depth01: 0.5 });
+    expect(mirrored.kerf).toEqual({ at: expect.closeTo(1 - 0.05 / 0.3, 6), depth01: 0.5 });
+    // At the grindstone, the controller's own readout mirrors them too.
+    const r = rig(createGrindstone, piece);
+    expect(r.tick().hud.anvil!.holes![0]!.at).toBeCloseTo(1 - plain.holes![0]!.at, 12);
   });
 
   it('says where the wheel touches, in words', () => {

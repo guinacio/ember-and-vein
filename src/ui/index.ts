@@ -2,8 +2,8 @@
 import type { CreateHud, Hud } from '../contracts/presentation';
 import { chargeArc, element, titleCard } from './dom';
 import {
-  adviceLine, BAND_H, BAND_Y, centroid, coalsEdgePx, fitCaption, fitOutlines, hammerLine, peenAlong, HEAT_H, HEAT_W, heatColour, isTouching,
-  lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
+  adviceLine, BAND_H, BAND_Y, centroid, coalsEdgePx, fitCaption, fitOutlines, hammerLine, peenAlong, HEAT_H, HEAT_W, heatColour, holeRings,
+  isTouching, kerfNotch, kerfShadeAtAim, lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
   patchSpanPx, profileRadius, sightAlpha, SLICE_H, SLICE_W, STRIP_H, STRIP_W, TIP_MARK_COLOUR, TIP_MARK_W,
   supportCaption,
   sliceX, sliceY, splitRuns,
@@ -205,6 +205,27 @@ export const createHud: CreateHud = (root) => {
           ctx.stroke();
         }
       }
+      // docs/18 S1b, D1c: the saw's kerf as a dark notch down from the top, and a ring per hole, dark as deep as it goes.
+      const notch = kerfNotch(data, y);
+      if (notch) {
+        ctx.fillStyle = '#1b1714';
+        ctx.fillRect(notch.x - 1.5, notch.top, 3, notch.bottom - notch.top);
+      }
+      for (const ring of holeRings(data, y)) {
+        if (ring.fill01 > 0) {
+          ctx.beginPath();
+          ctx.moveTo(ring.x, ring.y);
+          ctx.arc(ring.x, ring.y, ring.r, -Math.PI / 2, -Math.PI / 2 + ring.fill01 * 2 * Math.PI);
+          ctx.closePath();
+          ctx.fillStyle = '#1b1714';
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, ring.r, 0, 2 * Math.PI);
+        ctx.strokeStyle = '#ffe6ac';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
       if (marks) {
         // The guide band: its own row under the strip, one colour per run of stations, hatched where it is cut work.
         ctx.save();
@@ -365,6 +386,19 @@ export const createHud: CreateHud = (root) => {
         outline(data.section, '#b64229', '#ff7654');
         outline(cut.after, '#687988', '#ffe6ac');
       } else outline(data.section, '#687988', '#ffe6ac');
+      // S1b: at the kerf the section lies in the plane of the cut, sawn from its top down across its full width.
+      const sawn = cut ? 0 : kerfShadeAtAim(data);
+      if (sawn > 0) {
+        detail.save();
+        detail.beginPath();
+        for (let j = 0; j < data.section.length; j += 2) detail.lineTo(74 + (data.section[j] - cx) * zoom, 48 + (data.section[j + 1] - cy) * zoom);
+        detail.closePath();
+        detail.clip();
+        const top = 48 + (y0 - cy) * zoom;
+        detail.fillStyle = 'rgba(27,23,20,.85)';
+        detail.fillRect(0, top, SLICE_W, sawn * (y1 - y0) * zoom);
+        detail.restore();
+      }
       detail.fillStyle = cut?.blocked ? '#ff8762' : '#dec795';
       detail.font = '19px monospace';
       detail.fillText(cut?.after.length ? 'END VIEW' : 'AT AIM', 74, 121);

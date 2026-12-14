@@ -221,6 +221,55 @@ export function stationAtAim(edges: ArrayLike<number>, aim01: number): number {
   return Math.max(0, edges.length - 2);
 }
 
+/** Strip x (px) of a place along the bar, 0..1 in the frame of `aim`, where the aim marker is drawn for it. */
+export const stripX = (at01: number): number => 4 + at01 * 792;
+
+const clamp01 = (value: number): number => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+
+/**
+ * docs/18 S1b: the saw's kerf on the strip, a dark notch at its place from the profile's top down `depth01` of the
+ * bar's height there (the saw cuts down from the face that looks up). `y` maps a height to canvas px, as the strip
+ * does. Null without a kerf, or before the first stroke bites.
+ */
+export function kerfNotch(data: Pick<AnvilReadout, 'kerf' | 'edges' | 'top' | 'bottom'>, y: (height: number) => number):
+  { x: number; top: number; bottom: number } | null {
+  const kerf = data.kerf;
+  if (!kerf || !(kerf.depth01 > 0)) return null;
+  const i = stationAtAim(data.edges, kerf.at);
+  const top = y(data.top[i] ?? 0), base = y(data.bottom[i] ?? 0);
+  return { x: stripX(kerf.at), top, bottom: top + clamp01(kerf.depth01) * (base - top) };
+}
+
+/** The largest hole ring drawn on the strip (px radius). */
+export const HOLE_RING_R = 5;
+
+/**
+ * docs/18 D1c: a ring per hole on the strip, at its place and the middle of the bar's height there, no larger than
+ * the bar is tall. `fill01` is how much of it to fill: all of it through, else how deep the hole goes.
+ */
+export function holeRings(data: Pick<AnvilReadout, 'holes' | 'edges' | 'top' | 'bottom'>, y: (height: number) => number):
+  { x: number; y: number; r: number; fill01: number }[] {
+  return (data.holes ?? []).map((hole) => {
+    const i = stationAtAim(data.edges, hole.at);
+    const top = y(data.top[i] ?? 0), base = y(data.bottom[i] ?? 0);
+    return {
+      x: stripX(hole.at), y: (top + base) / 2,
+      r: Math.max(2.5, Math.min(HOLE_RING_R, Math.abs(base - top) * 0.4)),
+      fill01: hole.through ? 1 : clamp01(hole.depth01),
+    };
+  });
+}
+
+/**
+ * docs/18 S1b: how much of the AT AIM section to shade from its top, when the aim is on the kerf's station: at the
+ * kerf the section lies in the plane of the cut, so the cut is a band across its full width. 0 elsewhere.
+ */
+export function kerfShadeAtAim(data: Pick<AnvilReadout, 'kerf' | 'edges' | 'aim'>): number {
+  const kerf = data.kerf;
+  if (!kerf || stationAtAim(data.edges, kerf.at) !== stationAtAim(data.edges, data.aim)) return 0;
+  return clamp01(kerf.depth01);
+}
+
 /**
  * The advice line the panel shows and the mark that colours its edge: with a guide, or without one (round 4: Freehand
  * shows the parting warning in the same slot, uncoloured); none while a cut is previewed.

@@ -15,6 +15,7 @@ import {
 } from '../../forge/bench';
 import { crossSection, minWidth } from '../../forge/shape';
 import { edgeGrade, withToolFinish } from '../../game/finish';
+import { holeAtM, isThrough, throughDepthM } from '../../game/holes';
 import { remapFinish } from '../workpiece';
 import type { createBilletRig } from '../billetRig';
 
@@ -295,7 +296,11 @@ export const finishName = (level: number) => FINISH_NAMES[level] ?? 'scale';
  * can only draw on its right-hand end, is left out.
  */
 export function benchReadout(piece: Readonly<Workpiece>, billet: ReturnType<typeof createBilletRig>, snapshot: SimSnapshot,
-  view: { name: string; stats: string; aimM: number; rollRad: number; power: number; mirror?: boolean }): AnvilReadout {
+  view: {
+    name: string; stats: string; aimM: number; rollRad: number; power: number; mirror?: boolean;
+    /** The saw's kerf (S1b): where along the bar (m) and how far through, 0..1. */
+    kerf?: { atM: number; depth01: number };
+  }): AnvilReadout {
   const { shape } = piece;
   const length = forge.lengthM(shape);
   const edges = [0], top: number[] = [], bottom: number[] = [];
@@ -312,6 +317,15 @@ export function benchReadout(piece: Readonly<Workpiece>, billet: ReturnType<type
     section: crossSection(shape, i, view.rollRad),
     cap: shape.endScale === undefined ? undefined : billet.extent(shape.ds.length - 1, view.rollRad, shape.endScale),
   };
+  // S1b, D1c: the kerf and the holes along the strip, which the shape itself does not show.
+  if (view.kerf) readout.kerf = { at: view.kerf.atM / length, depth01: Math.max(0, Math.min(1, view.kerf.depth01)) };
+  if (piece.holes?.length) {
+    readout.holes = piece.holes.map((hole) => ({
+      at: holeAtM(shape, hole) / length,
+      through: isThrough(shape, hole),
+      depth01: Math.max(0, Math.min(1, hole.depthM / throughDepthM(shape, hole))),
+    }));
+  }
   if (!view.mirror) return readout;
   return {
     ...readout,
@@ -321,6 +335,8 @@ export function benchReadout(piece: Readonly<Workpiece>, billet: ReturnType<type
     bottom: bottom.reverse(),
     heat: Float32Array.from(snapshot.surfaceK).reverse(),
     cap: undefined,
+    ...(readout.kerf && { kerf: { ...readout.kerf, at: 1 - readout.kerf.at } }),
+    ...(readout.holes && { holes: readout.holes.map((hole) => ({ ...hole, at: 1 - hole.at })) }),
   };
 }
 
