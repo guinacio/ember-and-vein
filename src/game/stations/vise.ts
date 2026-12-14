@@ -55,6 +55,13 @@ export const VISE = {
   bearDown: 1.6,
   /** A push shorter than this fraction of a stroke does nothing. */
   minPush01: 0.05,
+  /**
+   * Hotter than this under the band (K, 300 °C), a hardened tool skates: a file's, a saw's or a bit's temper draws
+   * above about 200–300 °C, so a smith lets the work cool first. The stones and the strop do not care.
+   */
+  hotK: 573,
+  /** Seconds between repeats of the too-hot remark. */
+  hotEveryS: 6,
 } as const;
 
 /** 1 below 30 HRC, falling to 0 at the tool's limit: the file test. */
@@ -113,6 +120,8 @@ export interface ViseFacts {
   throughM: number;
   /** Drill: why a hole cannot be drilled at the work point, or null. */
   drillBlocked: string | null;
+  /** Hottest surface under the tool (K); missing reads as cold. */
+  hottestK?: number;
 }
 
 export type ViseWork =
@@ -137,6 +146,13 @@ const SKATE: Partial<Record<ViseTool, string>> = {
   file: 'The file skates. This steel is hard.',
   drawFile: 'The file skates. This steel is hard.',
   drill: 'The bit skids. This steel is hard.',
+};
+/** V2: what a hardened tool would do to itself on hot steel, and the cure. */
+const TOO_HOT: Partial<Record<ViseTool, string>> = {
+  saw: "Too hot to saw: it would draw the saw's temper. Let it cool, or cool it in the tub.",
+  file: "Too hot to file: it would draw the file's temper. Let it cool, or cool it in the tub.",
+  drawFile: "Too hot to file: it would draw the file's temper. Let it cool, or cool it in the tub.",
+  drill: "Too hot to drill: it would draw the bit's temper. Let it cool, or cool it in the tub.",
 };
 
 export const rollOf = (state: Pick<ViseState, 'turns'>) => (state.turns * Math.PI) / 2;
@@ -228,7 +244,10 @@ export function stepVise(state: ViseState, intents: ViseIntents, facts: ViseFact
   // A loose piece cannot be worked: the stroke waits until the jaws close.
   const stroked = stepStroke(next.stroke, intents.held && next.open01 === 0, facts.dtS);
   next.stroke = stroked.state;
-  const factor = hardFactor(spec.hardLimitHRC, facts.hardnessHRC);
+  const hardness = hardFactor(spec.hardLimitHRC, facts.hardnessHRC);
+  // V2: a hardened tool on hot steel skates as on hard steel. Hard is said first: cooling would not cure that.
+  const tooHot = spec.hardLimitHRC !== null && hardness > 0 && (facts.hottestK ?? 0) > VISE.hotK;
+  const factor = tooHot ? 0 : hardness;
   const bear = intents.fine ? VISE.bearDown : 1;
   let work: ViseWork | null = null;
 
@@ -237,6 +256,8 @@ export function stepVise(state: ViseState, intents: ViseIntents, facts: ViseFact
     if (inJaws(next.aimM, next.clampM, spec.halfBandM)) {
       // A short piece can leave no room outside the jaws: the tool would strike the vise.
       effects.push({ type: 'remark', text: 'No room to work outside the jaws. Slide it (A/D) to clamp it by one end.', key: 'jaws', everyS: 4 });
+    } else if (tooHot) {
+      effects.push({ type: 'remark', text: TOO_HOT[next.tool]!, key: 'hot', everyS: VISE.hotEveryS });
     } else if (factor === 0) {
       effects.push({ type: 'remark', text: SKATE[next.tool]!, key: 'skate', everyS: 4 });
     } else if (next.tool === 'saw') {

@@ -12,7 +12,7 @@ import { bandOf, fitVise, kerfAtM, newVise, releaseVise, rollOf, stepVise, TOOLS
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
 import {
-  benchReadout, createNotchCounter, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn, passEffects, toolPose,
+  benchReadout, createNotchCounter, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn, hottestIn, passEffects, toolPose,
   turnedOver, turnedOverRemark, type BarPose,
 } from './bench';
 import type { StationController, StationFrame } from './station';
@@ -156,6 +156,7 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
         hardnessHRC: hardestIn(piece, snapshot, band.fromM, band.toM),
         throughM: extentAlong(piece.shape, stationAt(piece.shape, kerfAt), nu, nv),
         drillBlocked: drillBlocked(piece, state),
+        hottestK: hottestIn(piece, snapshot, band.fromM, band.toM),
       });
       const turnsBefore = state.turns;
       state = out.state;

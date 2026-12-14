@@ -157,6 +157,14 @@ export function hardestIn(piece: Readonly<Workpiece>, snapshot: SimSnapshot | nu
   return hardest;
 }
 
+/** The hottest surface under a band (K), or 0 without a snapshot. */
+export function hottestIn(piece: Readonly<Workpiece>, snapshot: SimSnapshot | null, fromM: number, toM: number): number {
+  if (!snapshot) return 0;
+  let hottest = 0;
+  for (const { station } of stationsIn(piece.shape, fromM, toM)) hottest = Math.max(hottest, snapshot.surfaceK[station] ?? 0);
+  return hottest;
+}
+
 /**
  * A tool pass as effects: the new shape, then the tool's finish on the faces it made (none if it took nothing).
  * `touched` and `limitedAt` are the stations it took metal from and those it rode over at its edge limit.

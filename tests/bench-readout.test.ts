@@ -29,10 +29,10 @@ const deg = (d: number) => (d * Math.PI) / 180;
 const blade = (): Workpiece => ({ ...newPiece(), shape: forge.createStock({ ...STOCK, widthM: 0.03, thicknessM: 0.006 }) });
 
 /** A snapshot with a heat gradient along the bar, so a reversed strip can be told from a plain one. */
-function snapshotOf(generation: number, hardnessHRC = 20): SimSnapshot {
+function snapshotOf(generation: number, hardnessHRC = 20, surfaceK?: number): SimSnapshot {
   return {
     generation,
-    surfaceK: Float32Array.from({ length: N }, (_, i) => 300 + i),
+    surfaceK: Float32Array.from({ length: N }, (_, i) => surfaceK ?? 300 + i),
     hardnessHRC: new Float32Array(N).fill(hardnessHRC),
   } as SimSnapshot;
 }
@@ -57,10 +57,10 @@ const isRemove = (e: StationEffect) => e.type === 'remove';
  * A station controller with the engine's part played: effects change the piece, and a `remove` leaves no snapshot
  * until the worker answers, `latency` frames later (Infinity: it never does).
  */
-function rig(make: (deps: never) => StationController, start: Workpiece = newPiece(), hardnessHRC = 20) {
+function rig(make: (deps: never) => StationController, start: Workpiece = newPiece(), hardnessHRC = 20, surfaceK?: number) {
   let piece = start;
   let generation = 0;
-  let snapshot: SimSnapshot | null = snapshotOf(generation, hardnessHRC);
+  let snapshot: SimSnapshot | null = snapshotOf(generation, hardnessHRC, surfaceK);
   let waiting = 0;
   let t = 0;
   const pose = { position: new Vector3(), quaternion: new Quaternion() };
@@ -96,7 +96,7 @@ function rig(make: (deps: never) => StationController, start: Workpiece = newPie
     },
     /** One frame: the worker, the step and its effects, then the HUD. */
     tick(): { effects: StationEffect[]; hud: StationHud } {
-      if (!snapshot && --waiting < 0) snapshot = snapshotOf(++generation, hardnessHRC);
+      if (!snapshot && --waiting < 0) snapshot = snapshotOf(++generation, hardnessHRC, surfaceK);
       const { effects } = controller.step(frame());
       for (const effect of effects) {
         if (effect.type === 'remove') {
@@ -280,6 +280,17 @@ describe('the vise readout', () => {
       expect(hud.prompt, tool).toContain('cut the bevel with the file (2) or at the wheel');
     }
     expect(r.press('Digit2').hud.prompt).not.toContain('cut the bevel');
+  });
+
+  // V2 (docs/18): the vise reads the surface heat under the tool from the snapshot, as it reads the hardness.
+  it('a file on steel hotter than 300 °C under its band skates and says so; at 250 °C it cuts', () => {
+    const hot = rig(createVise, newPiece(), 20, 450 + 273.15);
+    const said = hot.stroke();
+    expect(said.filter(isRemove)).toHaveLength(0);
+    expect((said.filter((e) => e.type === 'remark') as Remark[]).map((e) => e.text))
+      .toEqual(["Too hot to file: it would draw the file's temper. Let it cool, or cool it in the tub."]);
+    const warm = rig(createVise, newPiece(), 20, 250 + 273.15);
+    expect(warm.stroke().filter(isRemove)).toHaveLength(1);
   });
 
   it('shows the drill depth against the metal, and tells a dimple from a hole', () => {

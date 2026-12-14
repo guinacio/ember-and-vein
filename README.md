@@ -81,7 +81,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | 2 | File. Press again to switch between cross-filing and draw-filing |
 | 3 | Brace drill. Press again to change the bit (5 mm or 3 mm). The readout gives the hole's depth against the metal it has to go through, and counts the holes through apart from those only started. Too near another hole, it says how far to move. The strip shows each hole as a ring, dark as deep as it goes |
 | 4 | Whetstones. Press again for coarse, fine and the strop. They take about a hundredth of a millimetre a stroke, a little more bearing down: cut a bevel with the file or at the wheel first |
-| Hold left mouse, then release | One stroke: the tool cuts on the push and returns on release. Files, saw and drill skate on hardened steel |
+| Hold left mouse, then release | One stroke: the tool cuts on the push and returns on release. Files, saw and drill skate on hardened steel, and on steel hotter than about 300 °C under them (it would draw their temper: let it cool, or cool it in the tub). Stones and the strop cut either |
 | Shift + left mouse | Bear down for more bite |
 | E | Loosen the vise and take the piece |
 
