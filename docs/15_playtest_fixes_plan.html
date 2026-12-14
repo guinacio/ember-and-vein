@@ -144,13 +144,12 @@ ul.tight { margin: 6px 0 0; padding-left: 20px; } ul.tight li { margin: 4px 0; }
 
 <header>
   <h1>Playtest fixes</h1>
-  <p class="lede">A visual companion to <a href="./15_playtest_fixes_plan.md">docs/15</a>, the follow-up to the <a href="./09_end_to_end_smithing_plan.html">end-to-end smithing roadmap</a>. Five automated players stalled in the same places. Each demo below puts today's behaviour next to the proposed one, drawn from the numbers measured during the investigation. Part 1 is approved. Parts 2 and 3 are options that need a decision.</p>
+  <p class="lede">A visual companion to <a href="./15_playtest_fixes_plan.md">docs/15</a>, the follow-up to the <a href="./09_end_to_end_smithing_plan.html">end-to-end smithing roadmap</a>. Five automated players stalled in the same places. Each demo below puts today's behaviour next to the proposed one, drawn from the numbers measured during the investigation. All three parts were decided and shipped in #10; the plan in docs/15 records what was built.</p>
   <div class="status">
-    <span class="tag">Planned 2026-12-13</span>
-    <span class="tag">Branch playtest/fixes</span>
-    <span class="tag ok">Part 1 · Readability: approved</span>
-    <span class="tag ember">Part 2 · Forging feel: decide</span>
-    <span class="tag ember">Part 3 · Straightening: decide</span>
+    <span class="tag ok">Shipped in #10, 2026-12-13</span>
+    <span class="tag ok">Part 1 · Readability: R1–R8</span>
+    <span class="tag ok">Part 2 · Forging feel: F1–F7</span>
+    <span class="tag ok">Part 3 · Straightening: S1</span>
   </div>
 </header>
 
@@ -1101,7 +1100,7 @@ function optionRow(body, [name, what, size, contract, rec]) {
   ['R4. Temper cue and colour name', 'At a warm plate, once per interval: <i>"The working end is scaled over: no colour will show. Stone or grind a strip bright first."</i> When bright, the prompt ends with <code>golden straw · plate 240 °C</code>.', 'Heat', ''],
   ['R5. Magnet at the spot it touches', 'Reads the outer 3 cm of the free end, with a line for a body that still pulls.', 'Heat', '#magnet'],
   ['R6. Cooling band', '<i>"Cooling, strike now"</i> between 850 K and 925 K; label and blow read the same temperature.', 'Heat', '#heatlabel'],
-  ['R7. Drill depth', '<code>5 mm bit · 0.7 / 6.0 mm deep</code>, the blocked reason when blocked, and <code>2 holes (1 through)</code>.', 'Bench', ''],
+  ['R7. Drill depth', '<code>5 mm hole · 0.7 / 6.0 mm deep</code>, the blocked reason when blocked, and <code>2 holes (1 through)</code>.', 'Bench', ''],
   ['R8. A lamp at the bench', 'A warm, always-on point light by the vise and one by the grindstone. Frame time and the docs/09 budget are checked.', 'Bench', ''],
 ].forEach(([a, b, who, href]) => {
   const tr = document.createElement('tr');

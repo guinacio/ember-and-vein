@@ -36,11 +36,11 @@ export function markOf(numbers: GuideNumbers | null): GuideMark {
   if (!numbers) return 'none';
   const tT = numbers.targetThicknessM, tW = numbers.targetWidthM;
   const tolT = toleranceM(tT), tolW = toleranceM(tW);
-  // A blow only ever shrinks a section (some of the metal goes into length), so a section already smaller than the
-  // smallest that reads done is over-worked for good. Otherwise a station over on one axis and under on the other is
-  // work still to do, not over-work: a flat blow thins and widens, an edge blow narrows and thickens. (Fresh stock
-  // under a blade guide is too thick and too narrow, and striking flat is exactly the job.)
-  if ((tT + numbers.thicknessErrM) * (tW + numbers.widthErrM) < (tT - tolT) * (tW - tolW)) return 'thin';
+  // Too thick or too wide is work still to do, whatever the other axis: a flat blow thins and widens, an edge blow
+  // narrows and thickens, so a station over on one axis and under on the other is struck on the axis that is over.
+  // (Fresh stock under a blade guide is too thick and too narrow, and striking flat is exactly the job. It reads
+  // 'thick' for as long as it is too thick, even where its area runs out before the width arrives.) Only a station
+  // over on neither axis and under on one is past the guide: 'thin'.
   const thick = numbers.thicknessErrM > tolT, wide = numbers.widthErrM > tolW;
   if (thick && wide) return 'thickWide';
   if (thick) return 'thick';
@@ -137,7 +137,7 @@ export function stationStatus(mark: GuideMark): string {
   return mark === 'none' ? 'Outside pattern' : mark === 'done' ? 'Matched here' : 'Workable';
 }
 
-/** The fit as the panel prints it: one decimal, and the change since the last blow when there is one. */
+/** The fit as the panel prints it: one decimal, and the change the last blow made when there is one. */
 export function fitText(percent: number, change: number | null): string {
   const tail = change === null || Math.abs(change) < 0.05 ? '' : ` (${change > 0 ? '+' : '-'}${Math.abs(change).toFixed(1)})`;
   return `${percent.toFixed(1)}% fit${tail}`;

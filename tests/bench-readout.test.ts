@@ -17,7 +17,7 @@ import type { StationController, StationHud } from '../src/core/stations/station
 import { createVise } from '../src/core/stations/vise';
 import { newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
-import { stationAt } from '../src/forge/bench';
+import { stationAt, toolNormal } from '../src/forge/bench';
 import { projectRange } from '../src/forge/section';
 import { TOOLS } from '../src/game/stations/vise';
 
@@ -179,6 +179,47 @@ describe('the bevel in the stats line', () => {
     expect(said[0]).toMatchObject({ key: 'meet' });
     expect(piece.surface.finish[i * BILLET.radial]).toBeGreaterThanOrEqual(FINISH.scale);
   });
+
+  // Regression (review): turned edge-up (Q, roll 3π/2) under a tool tilted past 45°, the tool lies on the flat of the
+  // blade and bevels the edge toward `up`: the very planes the flat pose cuts at ±15°. The readout measured toward
+  // `across`, the blade's flank ("edge 30.00 mm" falling to 20.97 and stuck, no grade), and the bevels never met.
+  it('reads the edge, not the flank, with the blade edge-up under a steep tool, as the same planes read flat', () => {
+    let piece = blade();
+    const i = stationAt(piece.shape, 0.15);
+    const stone = TOOLS.coarseStone;
+    const edgeUp = [{ rollRad: 1.5 * Math.PI, tiltRad: -deg(75) }, { rollRad: 1.5 * Math.PI, tiltRad: deg(75) }];
+    const flat = [{ rollRad: 0, tiltRad: deg(15) }, { rollRad: Math.PI, tiltRad: -deg(15) }];
+    edgeUp.forEach((tool, k) => {
+      const [nu, nv] = toolNormal(tool.rollRad, tool.tiltRad), [fu, fv] = toolNormal(flat[k]!.rollRad, flat[k]!.tiltRad);
+      expect(nu).toBeCloseTo(fu, 12);
+      expect(nv).toBeCloseTo(fv, 12);
+    });
+    /** The readout under `tool`, its angle aside: the tool's own tilt, which differs between the twins. */
+    const read = (tool: { rollRad: number; tiltRad: number }) => {
+      const edge = edgeAt(piece, i, tool);
+      return { text: edgeText(edge).replace(/@\d+°/, '@'), widthM: edge.widthM, facetM: edge.bevel?.facetM, grade: edge.grade };
+    };
+    const said: Remark[] = [];
+    for (let pair = 1; pair <= 320; pair++) {
+      for (const face of edgeUp) {
+        const out = passEffects(piece, { fromM: 0.14, toM: 0.16, depthM: stone.biteM, ...face, minEdgeM: stone.minEdgeM, finish: stone.finish });
+        for (const effect of out.effects) {
+          if (effect.type === 'remove') piece = { ...piece, shape: effect.shape };
+          if (effect.type === 'surface') piece = { ...piece, surface: { finish: effect.finish } };
+          if (effect.type === 'remark') said.push(effect);
+        }
+      }
+      if (pair % 20) continue;
+      edgeUp.forEach((tool, k) => {
+        const up = read(tool), twin = read(flat[k]!);
+        expect(up.text, `pair ${pair}`).toBe(twin.text);
+        expect(up.widthM).toBeCloseTo(twin.widthM, 9);
+        expect(up.facetM).toBeCloseTo(twin.facetM!, 9);
+      });
+    }
+    expect(read(edgeUp[1]!).text).toMatch(/^bevel 1\d\.\d mm @ · edge 0\.\d\d mm coarse$/);
+    expect(said.map((remark) => remark.text)).toEqual([MEET_REMARK]);
+  });
 });
 
 describe('the vise readout', () => {
@@ -215,9 +256,9 @@ describe('the vise readout', () => {
     const r = rig(createVise);
     expect(stats(r.press('Digit3').hud)).toContain('new 5 mm hole · 0 / 24.0 mm   ·   no holes');
     r.stroke();
-    expect(stats(r.tick().hud)).toContain('5 mm bit · 0.4 / 24.0 mm deep   ·   1 hole (0 through)');
+    expect(stats(r.tick().hud)).toContain('5 mm hole · 0.4 / 24.0 mm deep   ·   1 hole (0 through)');
     r.stroke();
-    expect(stats(r.tick().hud)).toContain('5 mm bit · 0.8 / 24.0 mm deep   ·   1 hole (0 through)');
+    expect(stats(r.tick().hud)).toContain('5 mm hole · 0.8 / 24.0 mm deep   ·   1 hole (0 through)');
   });
 
   it('keeps the strip up while the worker answers a file stroke, for half a second at most', () => {

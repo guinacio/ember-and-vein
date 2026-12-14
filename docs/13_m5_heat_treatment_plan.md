@@ -1,6 +1,6 @@
 # M5 · Steel and heat treatment
 
-Status: plan, written on 2026-12-13 on `m5/heat-treatment` (Track B), from `tracks/base` at `c552e7a`.
+Status: shipped in #7 on 2026-12-13 (Track B, branch `m5/heat-treatment`).
 Parent plan: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md), milestone M5. Track rules: [Parallel tracks](./11_parallel_tracks.md).
 
 Steel that hardens, tempers and fails the way plain carbon steel does. The worker gains a phase model per station; the smithy gains a second stock, a magnet, an oil pot and a temper plate; two settings (time scale, real damage) appear on the title screen; saves move to version 2.

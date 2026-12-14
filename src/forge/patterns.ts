@@ -57,18 +57,16 @@ export function dimensions(shape: BilletShape, i: number) {
  * What a hammer can draw this station to. A station keeps its volume (area times length) and may draw out only to
  * `STRIKE.maxStationM`, so its area cannot fall below `volume / maxStationM`; no direction may go thinner than
  * `STRIKE.minThicknessM`. A guide finer than that is out of reach: its target here is the nearest section a
- * hammer can reach (the guide's proportions at the floor area), so the fit can still read 100 % by hammering.
+ * hammer can reach, so the fit can still read 100 % by hammering. That section keeps the guide's thickness (at least
+ * the minimum) and takes the floor area in width, so it agrees with the guide drawn on the strip and with the blade
+ * beside it: the Knife's tip is 17.6 by 8.2 mm, next to a station asking for 19.9 by 8.7 mm.
  */
 export function reachableTarget(shape: BilletShape, pattern: Pattern, i: number, floorAreaM2?: number) {
   const guide = profile(pattern, i);
   const floorArea = floorAreaM2 ?? (sectionArea(shape.section, i) * shape.ds[i]! / Math.max(STRIKE.maxStationM, shape.ds[i]!));
   let width = Math.max(guide.width, STRIKE.minThicknessM);
-  let height = Math.max(guide.height, STRIKE.minThicknessM);
-  if (width * height < floorArea) {
-    const k = Math.sqrt(floorArea / (width * height));
-    width *= k;
-    height *= k;
-  }
+  const height = Math.max(guide.height, STRIKE.minThicknessM);
+  if (width * height < floorArea) width = floorArea / height;
   return { width, height, unreachable: width > guide.width * (1 + 1e-9) || height > guide.height * (1 + 1e-9) };
 }
 

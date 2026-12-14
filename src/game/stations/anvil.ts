@@ -14,7 +14,7 @@ import type { BilletShape, HammerKind, Pattern, StrikeInput, StrikeResult } from
 import { SUPPORT_KINDS, type BarPose, type SupportKind } from '../../contracts/handling';
 import type { StationEffect } from '../../contracts/station';
 import type { Grip, PieceStatus } from '../../contracts/workpiece';
-import { solveContact, strikeMovesMetal, strikeRest, strikeSupport, type StrikeSupport } from '../contact';
+import { solveContact, strikeMovesMetal, strikeRest, strikeSupport, supportKind, type StrikeSupport } from '../contact';
 import { maxBiteM, otherEnd } from '../grip';
 import {
   lowerHammer, moveAcross, moveAim, release, startWindUp, swapFace, tickHammer, tiltHammer, type HammerState,
@@ -42,6 +42,20 @@ export const SET_DOWN_STUCK_M = 0.001;
 const SURFACE_WORD: Partial<Record<SupportKind, string>> = {
   face: 'face', nearEdge: 'face', farEdge: 'face', step: 'step', horn: 'horn',
 };
+
+/**
+ * Why a blow at a station over `under` moved no metal, and the way out. Lowering the tongs lays a `lifted` part
+ * down only onto the face it rests on. Over the step or the horn, which lie below the face, no tilt in reach does
+ * (at the home pose the tang side hangs 35 mm over the step, still 27.9 mm at the lowest tilt): the way out is a
+ * slide. Both lie toward the horn, so the face is toward the heel.
+ */
+function unsupportedRemark(support: StrikeSupport, under: SupportKind): string {
+  const surface = SURFACE_WORD[under];
+  if (support === 'lifted' && surface && surface !== 'face') {
+    return `That part hangs over the ${surface}, below the face — slide the bar toward the heel (D) to lay it on the face.`;
+  }
+  return UNSUPPORTED_REMARK[support] ?? UNSUPPORTED_REMARK.lifted!;
+}
 
 /**
  * What a set-down did (playtest S1), in words for where it happened, or null when the blow set nothing down worth
@@ -341,7 +355,7 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     if (supported) blow.rest = strikeRest(contact, grip);
     effects.push({ type: 'strike', blow, energy01: swung.impact.energy01 });
     if (!supported) {
-      effects.push({ type: 'remark', key: 'unsupported', everyS: 6, text: UNSUPPORTED_REMARK[support] ?? UNSUPPORTED_REMARK.lifted! });
+      effects.push({ type: 'remark', key: 'unsupported', everyS: 6, text: unsupportedRemark(support, supportKind(contact.support[at]!)) });
     }
   }
   return done({ ...state, hammer, hands, pose, regrip, sighting, lastHit }, effects);

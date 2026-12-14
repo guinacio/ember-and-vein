@@ -91,7 +91,24 @@ describe('forge/patterns: the comparison against the guide', () => {
     expect(g.width).toBeLessThan(STRIKE.minThicknessM);
     expect(c.targetWidthM * c.targetThicknessM).toBeCloseTo(144e-6, 9);
     expect(Math.min(c.targetWidthM, c.targetThicknessM)).toBeGreaterThanOrEqual(STRIKE.minThicknessM);
-    expect(c.targetWidthM / c.targetThicknessM).toBeCloseTo(g.width / g.height, 1);
+    // The floor is taken in width alone: the target is as thick as the guide the strip draws.
+    expect(c.targetThicknessM).toBeCloseTo(Math.max(g.height, STRIKE.minThicknessM), 12);
+  });
+
+  // Regression (review): the area floor scaled both axes, so the Knife tip's target was 7.3 by 19.8 mm under a guide
+  // drawn 8.2 mm thick, beside a station asking for 19.9 by 8.7 mm. A tip drawn to the blade's thickness, 16 by 9 mm at
+  // the 25 mm cap, read "9 mm too wide, 11 mm too thin here: Q, then strike the edge".
+  it('keeps the tip as thick as the blade beside it, so a tip drawn to the blade is not told it is too thin', () => {
+    const bar = forge.createStock(STOCK);
+    const tip = compareStation(bar, 'Knife', N - 1)!, blade = compareStation(bar, 'Knife', N - 2)!;
+    expect(tip.targetThicknessM).toBeLessThanOrEqual(blade.targetThicknessM);
+    expect(tip.targetWidthM).toBeLessThanOrEqual(blade.targetWidthM);
+    setStation(bar, N - 1, 0.016, 0.009);
+    expect(bar.ds[N - 1]).toBeCloseTo(STRIKE.maxStationM, 9);
+    const drawn = compareStation(bar, 'Knife', N - 1)!;
+    expect(drawn.thicknessErrM).toBeGreaterThan(0);
+    expect(markOf(drawn)).toBe('thick');
+    expect(adviceFor({ numbers: drawn, struck: 'thickness', hammer: 'face', heat: 'ok', tipwardWork: false })).not.toContain('too thin');
   });
 
   it('reads a station worked to its target as zero error', () => {
@@ -156,8 +173,9 @@ describe('game/guidance: marks', () => {
     expect(markOf(numbers({ thicknessErrM: 0.006, widthErrM: 0.009 }))).toBe('thickWide');
     expect(markOf(numbers({ thicknessErrM: -0.003 }))).toBe('thin');
     expect(markOf(numbers({ widthErrM: -0.004 }))).toBe('thin');
-    // Too thin outranks too wide when the section is already smaller than any done one: blows only shrink it.
-    expect(markOf(numbers({ thicknessErrM: -0.003, widthErrM: 0.01 }))).toBe('thin');
+    // Too wide is still work when the section is smaller than any done one: the edge blow narrows it and gives some
+    // thickness back. Only over on neither axis is it past the guide.
+    expect(markOf(numbers({ thicknessErrM: -0.003, widthErrM: 0.01 }))).toBe('wide');
     // Over on one axis and under on the other with metal to spare is work, not over-work.
     expect(markOf(numbers({ thicknessErrM: 0.016, widthErrM: -0.006 }))).toBe('thick');
     expect(markOf(numbers({ thicknessErrM: -0.002, widthErrM: 0.03 }))).toBe('wide');
@@ -189,6 +207,24 @@ describe('game/guidance: marks', () => {
       const bar = forge.createStock(STOCK);
       for (let i = FIRST; i < N; i++) expect(markOf(compareStation(bar, pattern, i)), `${pattern} ${i}`).not.toBe('thin');
     }
+  });
+
+  // Regression (review): two blows later the same complaint came back. Two flat 60 J blows left Knife station 24 at
+  // 26.5 by 19.7 mm against 47.8 by 12.2, still 7.5 mm too thick, and an area rule marked it over-worked ("21 mm too
+  // narrow here: a flat blow widens it, but only by thinning it") while the same flat blow kept raising the fit.
+  it('keeps calling a blade station too thick while flat blows are still thinning it', () => {
+    const bar = forge.createStock(STOCK);
+    const i = 24;
+    const atM = bar.ds.slice(0, i).reduce((sum, ds) => sum + ds, 0) + bar.ds[i]! / 2;
+    for (let blow = 0; blow < 2; blow++) {
+      forge.applyStrike(bar, hotState(1250), { atM, rollRad: 0, energyJ: 60, hammer: 'face' }, STOCK.carbonPct);
+    }
+    const c = compareStation(bar, 'Knife', i)!;
+    expect(c.thicknessErrM).toBeGreaterThan(0.005);
+    expect(c.widthErrM).toBeLessThan(-0.01);
+    expect(markOf(c)).toBe('thick');
+    expect(adviceFor({ numbers: c, struck: 'thickness', hammer: 'face', heat: 'ok', tipwardWork: false }))
+      .toMatch(/^\d+ mm too thick, \d+ mm too narrow here: strike flat: it widens as it thins/);
   });
 
   it('never calls fresh stock cut work, and calls the handle none', () => {

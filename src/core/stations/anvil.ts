@@ -119,9 +119,14 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
   let drawn: AnvilReadout | null = null;
   let solvedFor: Readonly<Workpiece> | null = null;
   const rolled: RolledSection = newRolledSection();
-  /** The fit last shown (percent, one decimal) and how it moved the last time it changed; null before the first look. */
+  /**
+   * The fit last shown (percent, one decimal), null before the first look; and what the last blow did to it, null
+   * once something other than a blow has moved it. `struck`: a blow landed since the last look. A step's effects are
+   * applied before `hud` runs (core/stations/station.ts), so the look after a blow sees the shape it left.
+   */
   let fitSeen: { pattern: string; value: number } | null = null;
   let fitChange: number | null = null;
+  let struck = false;
   const point = new THREE.Vector3();
   const origin = new THREE.Vector3(...world.anvil.origin);
   /** The rule sees the shared roll as part of its state; it goes back to the hand afterwards. */
@@ -249,10 +254,14 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const percent = (f: number) => Math.floor(1000 * f) / 10;
     const match = pattern ? percent(fit(shape, pattern)) : null;
     if (pattern && match !== null) {
+      // A blow that moved nothing shows no change (fitText hides a zero); a fit moved by anything else (a cut) drops
+      // the last blow's change, which no longer leads to the number shown.
       if (fitSeen?.pattern !== pattern) fitChange = null;
-      else if (match !== fitSeen.value) fitChange = match - fitSeen.value;
+      else if (struck) fitChange = match - fitSeen.value;
+      else if (match !== fitSeen.value) fitChange = null;
       fitSeen = { pattern, value: match };
     } else fitSeen = fitChange = null;
+    struck = false;
     const mode = pattern && match !== null ? `${pattern} · ${fitText(match, fitChange)}   /   Outline only` : 'Freehand';
     // Per station: how it stands against the guide (F1). `none` for the handle and without a guide.
     const compares = pattern ? Array.from(shape.ds, (_, j) => compareStation(shape, pattern, j)) : [];
@@ -336,6 +345,9 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     enter() {
       // The bar is laid down where the anvil anchor always put it; the roll is the hand's and carries over.
       state = { ...state, pose: newAnvil(state.hammer, hands.state).pose };
+      // Work elsewhere moved the fit with no blow: the first look back starts afresh.
+      fitSeen = fitChange = null;
+      struck = false;
     },
     exit: settle,
     release: settle,
@@ -359,6 +371,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       keep(out.state);
       hands.still = holdsRoll(out.state);
       const effects: StationEffect[] = out.effects;
+      if (effects.some((e) => e.type === 'strike')) struck = true;
       if (out.cut === 'apply' && plan) {
         effects.unshift({ type: 'remove', shape: plan.shape, source: plan.source, slots: plan.slots });
       }
@@ -411,6 +424,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       plan = null;
       solvedFor = null;
       fitSeen = fitChange = null;
+      struck = false;
     },
     debugState: () => ({
       aimM: state.hammer.aimM,

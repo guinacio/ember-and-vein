@@ -238,9 +238,9 @@ const sizeMm = (diameterM: number) => `${Number(mm(diameterM))} mm`;
 
 /**
  * What the smith reads at the brace, from the plan for the work point: how deep the hole under the bit is against
- * the metal it has to go through (`5 mm bit · 0.7 / 6.0 mm deep`), what a new hole would have to go through
- * (`new 5 mm hole · 0 / 6.0 mm`), or why the bit cannot go here. `count` tells a dimple from a hole:
- * `2 holes (1 through)`.
+ * the metal it has to go through (`5 mm hole · 0.7 / 6.0 mm deep`: the hole's size, which a stroke deepens whatever
+ * bit is in the brace), what a new hole would have to go through (`new 5 mm hole · 0 / 6.0 mm`), or why the bit
+ * cannot go here. `count` tells a dimple from a hole: `2 holes (1 through)`.
  */
 export function drillReadout(shape: BilletShape, holes: readonly Hole[], plan: DrillPlan): { work: string; count: string } {
   const through = holes.filter((hole) => isThrough(shape, hole)).length;
@@ -251,7 +251,12 @@ export function drillReadout(shape: BilletShape, holes: readonly Hole[], plan: D
   }
   const hole = holes[plan.index]!;
   const chord = throughDepthM(shape, hole);
-  return { work: `${sizeMm(hole.diameterM)} bit · ${mm(Math.min(hole.depthM, chord))} / ${mm(chord)} mm deep`, count };
+  const of = mm(chord);
+  let deep = mm(Math.min(hole.depthM, chord));
+  // Rounded to a tenth, a blind hole within 0.05 mm of breaking through would read as deep as the metal: it reads a
+  // tenth short of it until it is through.
+  if (deep === of && !isThrough(shape, hole)) deep = (Number(of) - 0.1).toFixed(1);
+  return { work: `${sizeMm(hole.diameterM)} hole · ${deep} / ${of} mm deep`, count };
 }
 
 /** A hole as the billet shader draws it (contracts/world.ts `HoleView`), in billet-local mesh space. */

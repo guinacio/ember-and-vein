@@ -1,6 +1,6 @@
 # Playtest fixes · readability, forging feel, straightening
 
-Status: planned on 2026-12-13 on `playtest/fixes` (based on the local `integration/tracks`, which holds M1, M5 and M6). It ships as one follow-up PR once #6 to #9 are merged, together with the integration-only commits. Parent plan: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md). Visual companion: [15_playtest_fixes_plan.html](./15_playtest_fixes_plan.html).
+Status: shipped in #10 on 2026-12-13, together with the integration fixes for M1, M5 and M6; the adversarial review's confirmed findings are fixed in #11 (see [Review notes](#review-notes)). Parent plan: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md). Visual companion: [15_playtest_fixes_plan.html](./15_playtest_fixes_plan.html).
 
 ## What the playtest found
 
@@ -42,7 +42,7 @@ All of these read state that already exists. Pure rules stay in `src/forge` and 
 
 **R6. Cooling band.** Export `surfaceAtM` from `src/forge/strike.ts` and use it for the anvil label, so the label and the blow read the same temperature. Between 850 K and 925 K the label reads *"Cooling, strike now"* (composed with the guide status); `Too cold` keeps its text for the e2e. The band is advice: a long pause still ends in a dead clink. A steel-dependent floor would need `sim/damage.ts` and is left out.
 
-**R7. Drill depth.** At the vise with the drill: `5 mm bit · 0.7 / 6.0 mm deep`, the blocked reason when blocked, and `2 holes (1 through)`. A pure `drillReadout` in `src/game/holes.ts`.
+**R7. Drill depth.** At the vise with the drill: `5 mm hole · 0.7 / 6.0 mm deep`, the blocked reason when blocked, and `2 holes (1 through)`. A pure `drillReadout` in `src/game/holes.ts`.
 
 **R8. A lamp at the bench.** A warm, always-on point light by the vise and one by the grindstone, in the bench group (a light that switches on and off would recompile shaders). Check frame time and the docs/09 budget, and a screenshot of a scaled bar in the jaws.
 
@@ -91,7 +91,7 @@ S1 changes three behaviours M1 pinned on purpose (`tests/handling.test.ts`: a de
 
 Recommendation: **S1**, with the contract change recorded below. Fallback without a contract change: S3 + S2.
 
-**Decided (Gui, 2026-12-13): S1.** The set-down bends only toward a finite gap (onto the anvil). A station over nothing (past an edge, off the horn's tip) stays lifted until M3 bends round an edge. No per-blow angle cap at first; add about 0.15 rad only if the kink looks wrong on screen. The one remaining true "lifted" case (rests only toward the free end, held up by the tongs or the tilt) keeps zero energy and says how to lower the tongs (right mouse).
+**Decided (Gui, 2026-12-13): S1.** The set-down bends only toward a finite gap (onto the anvil). A station over nothing (past an edge, off the horn's tip) stays lifted until M3 bends round an edge. No per-blow angle cap at first; add about 0.15 rad only if the kink looks wrong on screen. The one remaining true "lifted" case (rests only toward the free end, held up by the tongs or the tilt) keeps zero energy. Over the face it says how to lower the tongs (right mouse). Over the step or the horn, where no tilt in reach lays the bar down, it says to slide the bar toward the heel (`D`); the review after this PR found the first wording sent players back and forth there.
 
 **S1 as built (approved by the lead, 2026-12-13).** Two things differ from the sketch above.
 
@@ -133,3 +133,7 @@ Three agents in their own worktrees off `playtest/fixes`, scopes disjoint except
 - Screenshots through the GPU playtest harness at the vise, the grindstone and the plate.
 - An adversarial review workflow on the branch before the PR.
 - Replay the five playtesters on the finished branch and compare their reports with this one.
+
+## Review notes
+
+The adversarial review of this branch measured two costs of F5 (the bed holds its heat, fall time 120 s). Both follow from the decided tuning and are kept. **Stopping the bellows no longer saves a bar left in the coals; pulling it out does.** Left in after the burning warning, a bar keeps burning while the bed cools: high-carbon 30 × 4 mm pumped at 0.9 strokes/s for 14.4 s more, to a burn of 0.326; mild 30 × 4 mm at 1.2 strokes/s for 17.2 s, to 0.811; mild 24 mm stock at 1.2 strokes/s for 11.0 s, to 0.135. Pulled out at the warning, none burns any further, and mild stock pumped at 0.9 strokes/s never burns (bed 1530 K, burn point 1616 K). Burn has a consequence only with Real damage on, and only past 0.3. **On an unpumped temper plate the colours run faster, and blue is now reachable.** The plate follows the hotter bed: a high-carbon blade put on it 120 s after the quench meets 646 K (577 K before) and shows straw at 21.6 s, purple at 38.4 s and blue at 61.4 s, a straw-to-purple window of 16.8 s; before, straw came at 32.5 s, purple at 91.2 s and blue never (window 58.7 s). After a 60 s wait the window is 14.9 s against 34.1 s, after 300 s 42.2 s against 112.3 s: 2.3 to 3.5 times shorter. Straw still holds for 15 s or more, the prompt names the colour and the plate's heat, and lifting the piece stops it; blue, which the README offers for a tougher temper, was out of reach before.

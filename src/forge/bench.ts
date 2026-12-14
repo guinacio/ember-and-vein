@@ -68,6 +68,19 @@ export function workedEdge(rollRad: number, tiltRad: number): [number, number] |
   return [s * Math.cos(rollRad), s * Math.sin(rollRad)];
 }
 
+/**
+ * The edge a readout measures under a tool: the one the tool's facet closes on. Up to 45 degrees of tilt that is
+ * `workedEdge`, the edge toward `across`. Steeper, the tool lies nearer the `across` face than the `up` one, and
+ * bevels the edge toward `up` (n = up · cos θ + across · sin θ): a blade turned edge-up (roll 3π/2) under a tool at 75
+ * degrees is cut on the same plane as the blade lying flat (roll π) under the tool at -15 degrees. Undefined
+ * untilted. A readout only: the tools' limit stays on `workedEdge`.
+ */
+export function readoutEdge(rollRad: number, tiltRad: number): [number, number] | undefined {
+  if (Math.abs(tiltRad) <= Math.PI / 4) return workedEdge(rollRad, tiltRad);
+  const s = Math.sign(Math.cos(tiltRad)) || 1;
+  return [-s * Math.sin(rollRad), s * Math.cos(rollRad)];
+}
+
 /** How far behind the sharpest point an edge is measured (m). */
 export const EDGE_DEPTH_M = 0.0005;
 const EDGE_DIRECTIONS = 64;
