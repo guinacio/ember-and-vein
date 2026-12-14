@@ -37,8 +37,8 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | E | Use the targeted station, take the bar or set it down |
 | Left mouse at the bellows or with the bar in the hearth | Press and release to pump |
 | Hold Shift while looking at the bar in the hearth | Zoom in to watch the metal heat up |
-| Wheel with the bar in the hearth | Push it deeper or draw it back, a centimetre a notch |
-| Backspace twice within 3 s | Discard the current piece and put fresh stock of the same steel on the rack |
+| Wheel with the bar in the hearth | Scrolling down draws it back, scrolling up pushes it deeper again, a centimetre a notch. It never goes deeper than where it rests |
+| Backspace twice within 3 s | Discard the current piece and put fresh stock of the same steel on the rack. The guide you chose stays |
 | Q at the rack, before the piece there is worked | Swap it for the other steel: mild or high-carbon |
 | E at the magnet with the bar in hand | Touch the magnet to the steel; aiming the bar at it swings it over too. It clicks on while the steel is magnetic and stops pulling once it turns non-magnetic, around 770 °C, the sign that it is ready to quench |
 | E at the oil pot / temper plate | Quench the piece in oil / lay it on the plate to temper |
@@ -54,8 +54,8 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | Mouse / Shift + mouse | Aim along and across the bar / fine aim |
 | Hold left mouse, then release | Build power and strike. A quick tap delivers 15 J in game |
 | 1 / 2 / 3 | Set the power limit to 30 / 60 / 90 J |
-| W / S | Push the bar away / draw it toward you across the face |
-| A / D | Slide the bar toward the horn / the heel |
+| W / S | Push the bar away from you / draw it toward you across the face |
+| A / D | Slide the bar along the face: A to the left, toward the horn, D to the right, toward the heel |
 | Wheel | Roll the bar in the tongs, 10° a notch |
 | Q | Square the bar, then turn it a quarter at a time |
 | Hold right mouse + move up or down | Tilt the bar |
