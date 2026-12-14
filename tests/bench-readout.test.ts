@@ -64,7 +64,12 @@ function rig(make: (deps: never) => StationController, start: Workpiece = newPie
   let waiting = 0;
   let t = 0;
   const pose = { position: new Vector3(), quaternion: new Quaternion() };
-  const world = { billetAnchors: { vise: pose, grindstone: pose }, bench: { holdTool() {}, setVise() {}, setGrindstone() {} } };
+  const sparks: { at: Vector3; count: number; tempK: number; direction?: Vector3 }[] = [];
+  const world = {
+    billetAnchors: { vise: pose, grindstone: pose }, bench: { holdTool() {}, setVise() {}, setGrindstone() {} },
+    burstSparks: (at: Vector3, count: number, tempK: number, direction?: Vector3) =>
+      sparks.push({ at: at.clone(), count, tempK, direction: direction?.clone() }),
+  };
   const controller = make({ world, billet: billetOf(() => piece), sound() {} } as never);
   const held = new Set<string>(), pressed = new Set<string>();
   const mouse = { left: false, wheel: 0, dx: 0 };
@@ -80,7 +85,7 @@ function rig(make: (deps: never) => StationController, start: Workpiece = newPie
   // As the engine's `frameNow`: every call reads the piece and the snapshot as they are now.
   const frame = () => ({ dtS: DT, timeS: t, active: true, input, piece, snapshot }) as never;
   const r = {
-    controller, held, mouse,
+    controller, held, mouse, sparks,
     latency: 3,
     piece: () => piece,
     snapshot: () => snapshot,
@@ -777,5 +782,52 @@ describe('the readout says which edge the tool works', () => {
     r.wheel(3);
     for (let k = 0; k < 4; k++) r.stroke();
     expect(remarks([r.press('KeyX')])).toEqual([OVER('file')]);
+  });
+});
+
+// G4 (docs/18): nothing marked where the wheel bites; the only sparks in the game were the hammer's.
+describe('the grindstone throws sparks where it bites', () => {
+  /** Spun up, then pressed for `seconds` (wet or dry, light or bearing down), treading: the sparks thrown meanwhile. */
+  function grindFor(seconds: number, opts: { wet?: boolean; press?: boolean; tread?: boolean; bear?: boolean } = {}) {
+    const r = rig(createGrindstone);
+    if (opts.wet) r.press('KeyT');
+    let k = 0;
+    const tread = () => {
+      if (opts.tread !== false && (k++ * DT) % 0.85 < 0.4) r.held.add('Space');
+      else r.held.delete('Space');
+    };
+    r.run(6, tread);
+    r.sparks.length = 0;
+    r.mouse.left = opts.press !== false;
+    if (opts.bear) r.held.add('ShiftLeft');
+    r.run(seconds, tread);
+    return r.sparks;
+  }
+  const total = (sparks: { count: number }[]) => sparks.reduce((sum, s) => sum + s.count, 0);
+
+  it('streams hot sparks off the rim at the contact, along the rim motion, about ten bursts a second', () => {
+    const sparks = grindFor(2);
+    expect(sparks.length).toBeGreaterThanOrEqual(15);
+    expect(sparks.length).toBeLessThanOrEqual(21);
+    for (const s of sparks) {
+      // The rig's rim anchor is the origin with the axle along X and the rim's outward normal along Y.
+      expect(s.at.length()).toBeLessThan(0.02);
+      expect(s.tempK).toBeGreaterThanOrEqual(1400);
+      expect(s.direction).toBeDefined();
+      expect(Math.abs(s.direction!.dot(new Vector3(0, 1, 0)))).toBeLessThan(1e-9);
+      expect(Math.abs(s.direction!.dot(new Vector3(1, 0, 0)))).toBeLessThan(1e-9);
+    }
+  });
+
+  it('throws more bearing down, only a few wet, and none off the wheel or with it still', () => {
+    const dry = total(grindFor(3));
+    expect(dry).toBeGreaterThan(40);
+    expect(total(grindFor(3, { bear: true }))).toBeGreaterThan(dry);
+    expect(total(grindFor(3, { wet: true }))).toBeLessThan(dry / 3);
+    expect(grindFor(3, { press: false })).toEqual([]);
+    const still = rig(createGrindstone);
+    still.mouse.left = true;
+    still.run(2);
+    expect(still.sparks).toEqual([]);
   });
 });

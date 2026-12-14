@@ -75,11 +75,26 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
   const bar: BarPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), rollRad: 0 };
   const tiltQ = new THREE.Quaternion();
   const axis = new THREE.Vector3(), normal = new THREE.Vector3();
+  const sparkAt = new THREE.Vector3(), sparkDir = new THREE.Vector3();
 
   const settle = () => {
     state = releaseGrind(state);
     notches.reset();
     sound(null);
+  };
+
+  /**
+   * G4: sparks off the rim where the wheel bites (the band's high point, along the axle from the aim), streaming the
+   * way the rim runs there: the axle's direction crossed with the rim's outward normal, the rim anchor's local +Z.
+   */
+  const throwSparks = (piece: StationFrame['piece'], count: number) => {
+    const anchor = world.billetAnchors.grindstone;
+    const [nu, nv] = toolNormal(grindRoll(state), state.tiltRad);
+    const bite = biteOf(piece.shape, state.aimM - GRIND.halfBandM, state.aimM + GRIND.halfBandM, nu, nv, state.aimM);
+    axis.copy(X_AXIS).applyQuaternion(anchor.quaternion);
+    sparkAt.copy(anchor.position).addScaledVector(axis, bite?.alongM ?? 0);
+    sparkDir.set(0, 0, 1).applyQuaternion(anchor.quaternion);
+    world.burstSparks(sparkAt, count, GRIND.sparkK, sparkDir);
   };
 
   const intents = (input: Input): GrindIntents => ({
@@ -136,6 +151,7 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
         heatSentJ += out.heat.joules;
         effects.unshift({ type: 'friction', heatJ: heatPerStation(piece.shape, out.heat.fromM, out.heat.toM, out.heat.joules) });
       }
+      if (out.sparks > 0) throwSparks(piece, out.sparks);
       if (out.work) {
         const pass = passEffects(piece, out.work);
         if (pass.effects.length === 0 && pass.limited) {
