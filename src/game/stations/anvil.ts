@@ -477,6 +477,21 @@ const hungInAir = (support: StrikeSupport, contact: Readonly<BarContact>, at: nu
   support === 'hung' && contact.clearanceM[at]! > REACH_FULL_M;
 
 /**
+ * Why a blow at station `at` moves no metal (`strikeMovesMetal(support)` is false), and the way out: what the dead
+ * blow's remark says, and what the advice line shows instead of a blow while the aim stays dead (docs/18 U14), so the
+ * two never disagree. `contact` is the bar resting at `pose` and `rollRad`, the roll it is shown and struck at;
+ * `rollTargetRad` is the one the hand asks for. Over the face with a prop holding it up, the way out is the solver's
+ * (`wayOut`, up to five solves into its own contact; `contact` is left); elsewhere the words need no solve.
+ */
+export function deadAimWords(
+  shape: Readonly<BilletShape>, grip: Readonly<Grip>, pose: Readonly<BarPose>, rollRad: number, rollTargetRad: number,
+  anvil: AnvilGeometry, at: number, contact: Readonly<BarContact>, support: StrikeSupport,
+): string {
+  return unsupportedRemark(support, supportKind(contact.support[at]!), () =>
+    propRemark(wayOut(shape, grip, pose, rollRad, anvil, at, rollTargetRad), propOf(shape, grip, contact, at)));
+}
+
+/**
  * The remark about what holds the bar up at station `at`, and the way out the solver finds from there; null when
  * the blow there is neither dead nor forged in the air. The trials solve into their own contact; `contact` is left.
  */
@@ -484,19 +499,13 @@ function supportRemark(
   facts: AnvilFacts, grip: Readonly<Grip>, pose: Readonly<BarPose>, rollRad: number, rollTargetRad: number, at: number,
   contact: Readonly<BarContact>, support: StrikeSupport,
 ): StationEffect | null {
-  const advise = () => ({
-    prop: propOf(facts.shape, grip, contact, at),
-    advice: wayOut(facts.shape, grip, pose, rollRad, facts.anvil, at, rollTargetRad),
-  });
   if (!strikeMovesMetal(support)) {
-    const text = unsupportedRemark(support, supportKind(contact.support[at]!), () => {
-      const { prop, advice } = advise();
-      return propRemark(advice, prop);
-    });
+    const text = deadAimWords(facts.shape, grip, pose, rollRad, rollTargetRad, facts.anvil, at, contact, support);
     return { type: 'remark', key: SUPPORT_REMARK.unsupported, everyS: 6, text };
   }
   if (!hungInAir(support, contact, at)) return null;
-  const { prop, advice } = advise();
+  const prop = propOf(facts.shape, grip, contact, at);
+  const advice = wayOut(facts.shape, grip, pose, rollRad, facts.anvil, at, rollTargetRad);
   return { type: 'remark', key: SUPPORT_REMARK.propped, everyS: 12, text: hungRemark(advice, prop) };
 }
 

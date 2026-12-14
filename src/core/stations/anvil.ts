@@ -36,13 +36,13 @@ import {
 } from '../../game/guidance';
 import { promptFor } from '../../game/session';
 import {
-  holdsRoll, materialRoll, newAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
+  deadAimWords, holdsRoll, materialRoll, newAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
 } from '../../game/stations/anvil';
 import type { createBilletRig } from '../billetRig';
 import type { createHammerRig } from '../hammerRig';
 import type { Input } from '../input';
 import type { Hands } from './hands';
-import { createNextBlow, type TrialAsk } from './nextBlow';
+import { createDeadAim, createNextBlow, type TrialAsk } from './nextBlow';
 import type { StationController, StationFrame } from './station';
 
 export interface AnvilDeps {
@@ -218,6 +218,8 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
   let struck = false;
   /** The next blow's web and trial blows for the advice line, kept between frames (round 4 follow-up). */
   const nextBlow = createNextBlow();
+  /** The way out shown while the aim is dead, kept while nothing it reads changes. */
+  const deadAim = createDeadAim();
   const trialAsk: TrialAsk = {
     atM: 0, rollRad: 0, hammer: 'face', yawRad: 0, power: 3, pattern: 'Paddle', station: 0, carbonPct: 0,
   };
@@ -402,7 +404,14 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
     const blowRoll = materialRoll(piece.grip, rollRad);
     const webM = die === 'face' ? Infinity : nextBlow.web(shape, hammer.aimM, dieOf('peen', hammer.yawRad).alongM, blowRoll);
     let advice: string | undefined;
-    if (pattern && here && !cut && !finished) {
+    const aimSupport = strikeSupport(shape, piece.grip, state.pose, contact, i);
+    if (!cut && !finished && !strikeMovesMetal(aimSupport)) {
+      // A blow here would move nothing (lifted, tilted, over nothing): no die or blow is worth naming, only the way
+      // out, in the words the dead blow's remark would say (docs/18 U14).
+      const { rollTargetRad } = hands.state;
+      advice = deadAim.words(shape, { pose: state.pose, rollRad, rollTargetRad, station: i, grip: piece.grip },
+        () => deadAimWords(shape, piece.grip, state.pose, rollRad, rollTargetRad, world.anvil, i, contact, aimSupport));
+    } else if (pattern && here && !cut && !finished) {
       const facts: AdviceFacts = {
         numbers: here,
         // The quarter asked for, as the title reads it: the two never disagree while the roll eases (round 3).
@@ -573,6 +582,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
       plan = null;
       solvedFor = null;
       nextBlow.clear();
+      deadAim.clear();
       fitSeen = fitChange = null;
       struck = false;
     },
