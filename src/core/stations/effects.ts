@@ -73,10 +73,14 @@ export function createEffects(
     shownKey = text ? key : undefined;
   };
 
-  /** Takes the keyed remark on screen down, and lets its key speak again at once. */
-  const clearShown = () => {
+  /**
+   * Takes the keyed remark on screen down. `forget` also lets its key speak again at once: only for a landed blow,
+   * which proves the advice wrong. A move keeps the cooldown, so the same words re-sent in that frame (a rule that
+   * still reads where the piece was) stay held back (review C9).
+   */
+  const clearShown = (forget: boolean) => {
     if (shownKey === undefined) return;
-    cooldowns.delete(shownKey);
+    if (forget) cooldowns.delete(shownKey);
     shownKey = undefined;
     ports.remark('');
   };
@@ -97,7 +101,7 @@ export function createEffects(
       case 'move':
         store.move(effect.to, effect.plunge);
         // The piece is somewhere else: advice keyed to where it was is moot.
-        clearShown();
+        clearShown(false);
         return null;
       case 'strike': {
         const snapshot = sim.latest();
@@ -119,7 +123,7 @@ export function createEffects(
         if (setDown) remark(setDown.text, setDown.key, setDown.everyS);
         // docs/16 A2: a blow that landed proves the advice about what the bar rests on stale. Take it down, unless
         // the blow said something of its own (it is on screen instead) or the same frame brings fresh advice.
-        if (effect.blow.energyJ > 0 && !freshSupportAdvice && shownKey !== undefined && SUPPORT_REMARK_KEYS.has(shownKey)) clearShown();
+        if (effect.blow.energyJ > 0 && !freshSupportAdvice && shownKey !== undefined && SUPPORT_REMARK_KEYS.has(shownKey)) clearShown(true);
         return null;
       }
       case 'remove':
