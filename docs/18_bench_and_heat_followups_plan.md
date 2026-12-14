@@ -1,6 +1,6 @@
 # Bench, heat and anvil follow-ups
 
-Status: planned on 2026-12-14 against `main` at `9362f95`, after strike v2 phases A to C (#12, #13, #14). Its six decisions were taken the same day; see [Decisions](#decisions). Parent plan: [16 · Replay fixes, strike v2 and material failure](./16_replay_fixes_and_strike_v2_plan.md) ("left for later"). Visual companion: [18_bench_and_heat_followups_plan.html](./18_bench_and_heat_followups_plan.html).
+Status: planned on 2026-12-14 against `main` at `9362f95`, after strike v2 phases A to C (#12, #13, #14). Its six decisions were taken the same day; see [Decisions](#decisions). Implemented the same day in Parts A, B and C, then fixed after an adversarial review: four confirmed defects. The review added one contract field, `SaveGame.hold`, so a reload keeps the dip depth. Parent plan: [16 · Replay fixes, strike v2 and material failure](./16_replay_fixes_and_strike_v2_plan.md) ("left for later"). Visual companion: [18_bench_and_heat_followups_plan.html](./18_bench_and_heat_followups_plan.html).
 
 ## Where it comes from
 
