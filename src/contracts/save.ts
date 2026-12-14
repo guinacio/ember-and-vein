@@ -3,11 +3,16 @@
  * Stored with structured clone (IndexedDB), so typed arrays are kept as they are.
  * Frozen by docs/10 (M0). Bump `SAVE_VERSION` for any change to this shape.
  * Version 2 (M5) adds the steel's phases and the temper plate; `parseSave` migrates a version 1 save.
+ * Version 3 (strike v2 phase C) keeps the shape, but `crack` is filled by a new damage law under which 1 parts the
+ * bar; `parseSave` rescales the crack of a version 1 or 2 save by `CRACK_RESCALE_V3` (docs/17 §7.3).
  */
 import type { SimRestore } from './sim';
 import type { PieceLocation, Workpiece } from './workpiece';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
+
+/** An older save's crack, made under the old law, is this much of a crack under the new one: 0.89 loads as 0.267. */
+export const CRACK_RESCALE_V3 = 0.3;
 
 /**
  * What a save carries for the worker. A version 2 save written by the game always has `phases`; a version 1 save

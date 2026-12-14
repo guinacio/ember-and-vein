@@ -45,7 +45,7 @@ describe('a version 2 save from the bench', () => {
     it(`round trips holes, finish, grip and the ${location} through toSave, structured clone and parseSave`, () => {
       const game = save(benchPiece(), location);
       expect(game.version).toBe(SAVE_VERSION);
-      expect(SAVE_VERSION).toBe(2);
+      expect(SAVE_VERSION).toBe(3);
       const back = parseSave(structuredClone(game));
       expect(back).not.toBeNull();
       expect(back).toEqual(game);
@@ -103,7 +103,7 @@ describe('a version 1 save', () => {
     const lengthM = forge.lengthM(newPiece().shape);
     const v1 = asV1(save(benchPiece(maxBiteM(lengthM) + 0.03), 'vise'), 'tub');
     const back = parseSave(v1)!;
-    expect(back.version).toBe(2);
+    expect(back.version).toBe(SAVE_VERSION);
     expect(back.piece.grip.fromEndM).toBe(maxBiteM(lengthM));
     expect(back.piece.holes).toBeUndefined();
   });

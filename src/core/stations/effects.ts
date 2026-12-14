@@ -25,7 +25,14 @@ export interface EffectPorts {
   newPiece(): void;
   /** M5: the Real damage setting is on (burnt sections crumble under the hammer). Off when omitted. */
   realDamage?(): boolean;
+  /**
+   * Strike v2 phase C: a piece fell off the bar. The world drops it as a glowing prop and the audio snaps and
+   * clatters. Called before the `remove` that shortens the bar. Nothing when omitted (tests).
+   */
+  offcut?(offcut: OffcutEffect): void;
 }
+
+export type OffcutEffect = Extract<StationEffect, { type: 'offcut' }>;
 
 export interface Effects {
   /** The controller with the smith's hands. */
@@ -147,6 +154,9 @@ export function createEffects(
         return null;
       case 'holes':
         store.setHoles(effect.holes);
+        return null;
+      case 'offcut':
+        ports.offcut?.(effect);
         return null;
       case 'freshStock': {
         store.fresh(effect.steel);

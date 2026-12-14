@@ -73,4 +73,11 @@ export type StationEffect =
   /** M6: friction heat (J per station, length BILLET.stations) from the grindstone, for the worker's `friction`. */
   | { type: 'friction'; heatJ: Float32Array }
   /** M6: replace the piece's holes (a hole started or drilled deeper). At most `MAX_HOLES`. */
-  | { type: 'holes'; holes: Hole[] };
+  | { type: 'holes'; holes: Hole[] }
+  /**
+   * Strike v2 phase C: a piece fell off the bar (a break; later a hot cut). Cosmetic and not saved: the world drops
+   * a glowing prop that cools and fades, and the audio snaps and clatters. `atM` is where it parted, metres from the
+   * tang of the bar before the cut; `end` is the end that fell; `areaM2` its mean section; `tempK` its mean surface
+   * heat. Applied before the `remove` that shortens the bar, so the scene still shows the whole bar.
+   */
+  | { type: 'offcut'; atM: number; end: 'tang' | 'tip'; lengthM: number; areaM2: number; tempK: number };
