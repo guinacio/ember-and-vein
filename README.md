@@ -57,7 +57,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | W / S | Push the bar away from you / draw it toward you across the face |
 | A / D | Slide the bar along the face: A to the left, toward the horn, D to the right, toward the heel |
 | Wheel | Roll the bar in the tongs, 10° a notch |
-| Q | Square the bar, then turn it a quarter at a time |
+| Q | Square the bar, then turn it a quarter at a time. Pressed as the hammer falls, Q or X waits until the blow lands |
 | Hold right mouse + move up or down | Tilt the bar |
 | Hold Z + move left or right | Angle the hammer, up to 30° either way |
 | Shift | Slows the aim, the slides, the tilt and the hammer angle to a quarter |
@@ -113,7 +113,7 @@ These edits are a game abstraction available at any temperature. They affect the
 
 ### Reading the work
 
-The coloured strip is a side view of the bar. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim; along the underside, green marks where the bar rests on the anvil and dashed brown where there is a gap. The inset labelled **AT AIM** shows the rotated cross-section there over the anvil's top, with the contact patch in green and the hammer's face in white, and the line below the strip says what is under the aim. The numbers show the current or last blow, selected power limit and surface temperature at the aim point.
+The coloured strip is a side view of the bar. Once the bar at your aim is plainly wider than it is thick, or thicker than wide, its title says which way it lies: **bar flat** or **bar on edge**. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim; along the underside, green marks where the bar rests on the anvil and dashed brown where there is a gap. The inset labelled **AT AIM** shows the rotated cross-section there over the anvil's top, with the contact patch in green and the hammer's face in white, and the line below the strip says what is under the aim. The numbers show the current or last blow, selected power limit and surface temperature at the aim point.
 
 **Freehand** starts with plain stock. The selected hammer face changes how broadly a hit spreads and how much the bar lengthens. A hit on one face can move a section away from the dashed line, which marks the original axis of the bar.
 

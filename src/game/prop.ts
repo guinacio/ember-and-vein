@@ -17,6 +17,7 @@ import { newContact, slabSpans, solveContact, strikeSupport, type StrikeSupport 
 import { otherEnd } from './grip';
 import { HAMMERING } from './hammering';
 import { isSquareRoll } from './hands';
+import { lieOf } from './lie';
 import { REACH } from './pose';
 
 const N = BILLET.stations;
@@ -68,11 +69,12 @@ export function propOf(shape: Readonly<BilletShape>, grip: Readonly<Grip>, conta
  * The ways out, in order of effort:
  * - `level`: X, or the tongs lowered (only when the tong end is up);
  * - `turnOver`: Q twice, so the propping side faces up;
+ * - `layFlat`: Q once, for a bar on edge, when the prop stands proud of that edge but not of the face;
  * - `slideHeel`: D held until the prop hangs past the heel;
  * - `otherEnd`: G, so the prop is by the tongs;
  * - `dressEnd`: none of those, so the prop itself must come down: strike it flat, turn it over, strike it again.
  */
-export type WayOut = 'level' | 'turnOver' | 'slideHeel' | 'otherEnd' | 'dressEnd';
+export type WayOut = 'level' | 'turnOver' | 'layFlat' | 'slideHeel' | 'otherEnd' | 'dressEnd';
 
 export interface WayOutAdvice {
   way: WayOut;
@@ -83,13 +85,18 @@ export interface WayOutAdvice {
    * X squares it too, so after a level it needs no word. Judged on the roll the hand asks for, as Q is.
    */
   squareFirst: boolean;
+  /**
+   * The bar stands on edge at the aim (round 3 item 1: the knife player, told to slide the bar, never learned it was
+   * on its edge). Judged at the quarter the hand asks for, as `lieOf` does; never for a bar near square in section.
+   */
+  onEdge: boolean;
 }
 
 const trial = newContact();
 
 /**
  * The first way out that puts the aim at `at` (a station, the same piece of metal whichever end is held) on the
- * anvil, judged by the solver itself. At most four solves; call it only for a blow that cannot reach the anvil.
+ * anvil, judged by the solver itself. At most five solves; call it only for a blow that cannot reach the anvil.
  * `rollRad` is the roll the bar is shown and struck at, `rollTargetRad` the one the hand asks for, which Q reads.
  */
 export function wayOut(
@@ -107,12 +114,16 @@ export function wayOut(
   const square = Math.round(rollTargetRad / QUARTER) * QUARTER;
   const levelFirst = pose.tiltRad > 0;
   const squareFirst = !isSquareRoll(rollTargetRad);
-  const advice = (way: WayOut): WayOutAdvice => ({ way, levelFirst, squareFirst });
+  const onEdge = lieOf(shape, grip, at, rollTargetRad) === 'edge';
+  const advice = (way: WayOut): WayOutAdvice => ({ way, levelFirst, squareFirst, onEdge });
   const level: BarPose = { ...pose, tiltRad: 0 };
   const base = levelFirst ? level : pose;
   const roll = levelFirst ? square : rollRad;
   if (levelFirst && works(grip, level, square)) return advice('level');
   if (works(grip, base, square + Math.PI)) return advice('turnOver');
+  // On edge, a quarter turn (Q, once the bar is square) lays it on a face: an end spread past both edges by blows on
+  // the edge need not stand proud of the faces.
+  if (onEdge && works(grip, base, square + QUARTER)) return advice('layFlat');
   if (base.x < REACH.x[1] && works(grip, { ...base, x: REACH.x[1] }, roll)) return advice('slideHeel');
   // Taken by the other end, an aim inside the new bite is moved clear of the jaws (`moveAim`): not this station.
   const length = slabSpans(shape, grip, near, far);

@@ -311,6 +311,44 @@ describe('anvil rule: handling', () => {
     hands.settle(.05);
     expect(hands.state.rollRad).toBeGreaterThan(.1);
   });
+
+  it('a Q or X pressed while the hammer comes down turns the bar once the blow has landed (r3 item 2)', () => {
+    // A key's press lasts one frame. Pressed right after the release, it used to be dropped with the locked hands:
+    // the playtest harness's `click` then `key q` landed inside the 90 ms downswing every time.
+    const down = run(run(start(), { press: true }).state, { release: true }).state;
+    expect(down.hammer.phase).toBe('down');
+    let s = run(down, { quarter: true }, { dtS: .01 }).state;
+    expect(s.hands).toEqual(down.hands);
+    let blow: StationEffect | undefined;
+    for (let frame = 0; frame < 30 && s.hammer.phase === 'down'; frame++) {
+      const step = run(s, {}, { dtS: .01 });
+      blow ??= step.effects.find(e => e.type === 'strike');
+      s = step.state;
+    }
+    // The blow lands on the roll as shown at the release; the turn comes after it.
+    expect(blow).toMatchObject({ blow: { rollRad: 0 } });
+    expect(s.hands.rollTargetRad).toBe(0);
+    s = run(s, {}).state;
+    expect(s.hands.rollTargetRad).toBeCloseTo(Math.PI / 2, 12);
+    expect(s.queued).toEqual([]);
+
+    // Two presses are two turns, and in order: off square, Q squares and X levels; X then Q levels, then turns.
+    const askew = { ...start(), hands: rollBy(restingHands, .4), pose: { ...start().pose, tiltRad: .1 } };
+    const swinging = run(run(askew, { press: true }).state, { release: true }).state;
+    const queue = (keys: Partial<AnvilIntents>[]) => {
+      let q = swinging;
+      for (const k of keys) q = run(q, k, { dtS: .001 }).state;
+      expect(q.hammer.phase).toBe('down');
+      while (q.hammer.phase === 'down') q = run(q, {}, { dtS: .01 }).state;
+      return run(q, {}).state;
+    };
+    expect(queue([{ quarter: true }, { quarter: true }]).hands.rollTargetRad).toBeCloseTo(Math.PI / 2, 12);
+    const xThenQ = queue([{ level: true }, { quarter: true }]);
+    expect(xThenQ.hands.rollTargetRad).toBeCloseTo(Math.PI / 2, 12);
+    expect(xThenQ.pose.tiltRad).toBe(0);
+    // E leaves the anvil with nothing waiting.
+    expect(run(run(swinging, { quarter: true }).state, { take: true }).state.queued).toEqual([]);
+  });
 });
 
 describe('anvil rule: cuts and the grip', () => {

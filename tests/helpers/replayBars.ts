@@ -121,6 +121,32 @@ export function swordAt17(): ReplayBar {
 }
 
 /**
+ * knife-guide r3 at #23: high-carbon, flat blows at 60 J near the end, a reheat, more, then cross-peen blows at 90 J
+ * a little further back, a reheat, more peen blows. Then R for the flat face, Q onto the edge, three blows there: the
+ * end, spread past both edges, holds the bar up (lifted at q1 and q3) but not past the faces (q0 touching).
+ */
+export function knifeOnEdge(): ReplayBar {
+  const s = new ReplayBar('highCarbon');
+  s.heat(1250);
+  s.energyJ = 60;
+  s.aimM = 0.3;
+  for (let k = 0; k < 8; k++) s.blow();
+  s.heat(1250);
+  for (let k = 0; k < 6; k++) s.blow();
+  s.hammer = 'peen';
+  s.energyJ = 90;
+  for (let k = 0; k < 4; k++) s.blow();
+  s.aimM -= 0.035;
+  for (let k = 0; k < 2; k++) s.blow();
+  s.heat(1200);
+  for (let k = 0; k < 7; k++) s.blow();
+  s.hammer = 'face';
+  s.q();
+  for (let k = 0; k < 3; k++) s.blow();
+  return s;
+}
+
+/**
  * free-chisel r2 at #18: flat blows, blows on edge at the end, peen blows on edge, turned, slid toward the horn,
  * three flat blows forged in the air. A bulb at the end, a thin neck behind it hung 4.6 mm off the face.
  */

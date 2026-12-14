@@ -15,13 +15,14 @@ import { solveContact, strikeSupport, supportKind } from '../src/game/contact';
 import { TANG_GRIP } from '../src/game/grip';
 import { HAMMERING, newHammer } from '../src/game/hammering';
 import { restingHands } from '../src/game/hands';
+import { lieOf } from '../src/game/lie';
 import { ANVIL_HOME } from '../src/game/pose';
 import { onAnvil, propOf, REACH_FULL_M, wayOut, type WayOut, type WayOutAdvice } from '../src/game/prop';
 import {
   HANDLING, newAnvil, stationAt, stepAnvil, SUPPORT_REMARK, type AnvilFacts, type AnvilIntents, type AnvilState,
 } from '../src/game/stations/anvil';
 import { ANVIL_GEOMETRY } from '../src/world/layout';
-import { chiselAt18, swordAt17, type ReplayBar } from './helpers/replayBars';
+import { chiselAt18, knifeOnEdge, swordAt17, type ReplayBar } from './helpers/replayBars';
 
 const N = BILLET.stations;
 const status: PieceStatus = { worked: true, finished: false, decorativeGrip: true };
@@ -67,8 +68,9 @@ class AtTheAnvil {
   take({ way, levelFirst, squareFirst }: WayOutAdvice) {
     if (levelFirst || way === 'level') this.step({ level: true });
     // "square it (Q), then turn it over (Q twice)": off square, the first Q only squares the bar.
-    else if (squareFirst && way === 'turnOver') this.step({ quarter: true });
+    else if (squareFirst && (way === 'turnOver' || way === 'layFlat')) this.step({ quarter: true });
     if (way === 'turnOver') for (let n = 0; n < 2; n++) this.step({ quarter: true });
+    if (way === 'layFlat') this.step({ quarter: true });
     if (way === 'slideHeel') this.step({ slideX: 1 }, { dtS: 2 });
     if (way === 'otherEnd') {
       this.step({ regrip: true });
@@ -101,7 +103,7 @@ describe('the replay sword: the end it was struck on edge props the whole bar (d
       expect(remark).toMatchObject({ key: SUPPORT_REMARK.unsupported });
       expect(remark.text).toBe('The end holds the bar up off the face — turn it over (Q twice) and it lies flat.');
       expect(remark.text).not.toMatch(/lower|right mouse/i);
-      anvil.take({ way: 'turnOver', levelFirst: false, squareFirst: false });
+      anvil.take({ way: 'turnOver', levelFirst: false, squareFirst: false, onEdge: false });
       expect(anvil.support(), `aim ${aimM}`).toBe('touching');
       expect(strikeOf(anvil.blow()).blow.energyJ).toBe(STRIKE_ENERGY_J.heavy);
     }
@@ -121,7 +123,7 @@ describe('the replay sword: the end it was struck on edge props the whole bar (d
     for (let n = 0; n < 2; n++) twice.step({ quarter: true });
     expect(twice.state.hands.rollRad).toBeCloseTo(sword.rollRad + Math.PI / 2, 9);
     // As the advice says: square it, then turn it over.
-    anvil.take({ way: 'turnOver', levelFirst: false, squareFirst: true });
+    anvil.take({ way: 'turnOver', levelFirst: false, squareFirst: true, onEdge: false });
     expect(anvil.state.hands.rollRad).toBeCloseTo(sword.rollRad + Math.PI, 9);
     expect(anvil.support()).toBe('touching');
     expect(strikeOf(anvil.blow()).blow.energyJ).toBe(STRIKE_ENERGY_J.heavy);
@@ -143,26 +145,36 @@ describe('the replay sword: the end it was struck on edge props the whole bar (d
 });
 
 describe('the replay chisel: a bulb at the end, a neck hung beside it (docs/16 A1)', () => {
-  it('no turn, slide or regrip lays the neck down, so the advice is to dress the end', () => {
+  it('where the bar lies flat no turn, slide or regrip lays it down, so the advice is to dress the end', () => {
     const chisel = chiselAt18();
-    // Lifted a face width from the bulb: the dead blow says to dress the end.
+    // Lifted a face width from the bulb, where the bar lies flat (26.8 mm across, 18.6 tall): dress the end.
     const lifted = atTheAnvil(chisel, 0.27);
     expect(chisel.support(0.27)).toBe('lifted');
     expect(remarkOf(lifted.blow())).toMatchObject({
       key: SUPPORT_REMARK.unsupported,
       text: 'The end holds the bar up off the face — dress it: strike the end flat, turn it over (Q twice), strike it again.',
     });
-    // Hung 4.6 mm beside it: the blow still lands, forged in the air, and says the same, on its own key.
+  });
+
+  it('the neck beside the bulb stands on its edge: the advice names the edge and Q lays it down (round 3)', () => {
+    const chisel = chiselAt18();
+    // Hung 4.6 mm beside the bulb: the blow still lands, forged in the air, and says why on its own key. The neck is
+    // 10.5 mm across and 15.3 tall there, on its edge, and a quarter turn lays it on the anvil.
     const hung = atTheAnvil(chisel, 0.2915);
     expect(chisel.support(0.2915)).toBe('hung');
     const at = stationAt(chisel.shape, 0.2915);
+    expect(lieOf(chisel.shape, chisel.grip, at, chisel.rollRad)).toBe('edge');
     expect(chisel.contact().clearanceM[at]!).toBeGreaterThan(REACH_FULL_M);
     const effects = hung.blow();
     expect(strikeOf(effects).blow.energyJ).toBe(STRIKE_ENERGY_J.heavy);
     expect(remarkOf(effects)).toMatchObject({
       key: SUPPORT_REMARK.propped,
-      text: 'The end holds the bar up, so this part is forged in the air — dress it: strike the end flat, turn it over (Q twice), strike it again.',
+      text: 'The end holds the bar up while the bar stands on its edge, so this part is forged in the air — lay it flat (Q).',
     });
+    hung.take({ way: 'layFlat', levelFirst: false, squareFirst: false, onEdge: true });
+    // Flat, it stands proud of the face: the blow sets it down and forges it.
+    expect(hung.support()).toBe('proud');
+    expect(lieOf(chisel.shape, chisel.grip, at, hung.state.hands.rollTargetRad)).toBe('flat');
   });
 
   it('dressing the end as advised (three blows, Q twice, three blows, Q twice) brings the bar back down onto its body', () => {
@@ -179,6 +191,43 @@ describe('the replay chisel: a bulb at the end, a neck hung beside it (docs/16 A
   });
 });
 
+describe('the r3 knife: struck on its edge, the end props it on both edges but not on its faces (round 3 item 1)', () => {
+  it('the dead blow says the bar is on its edge and that Q lays it flat; X does not, and Q does', () => {
+    const knife = knifeOnEdge();
+    const at = stationAt(knife.shape, knife.aimM);
+    expect(knife.quarter).toBe(1);
+    expect(lieOf(knife.shape, knife.grip, at, knife.rollRad)).toBe('edge');
+    // On either edge the end holds it up; on either face the aim is on the anvil.
+    expect([0, 1, 2, 3].map((q) => onAnvil(knife.support(knife.aimM, knife.pose, q)))).toEqual([true, false, true, false]);
+    const anvil = atTheAnvil(knife);
+    const dead = anvil.blow();
+    expect(strikeOf(dead).blow.energyJ).toBe(0);
+    // It used to say only "hold D to slide the bar toward the heel": the edge went unnamed, and Q Q (the other edge)
+    // fails here. The roll is square (q1), so there is nothing for X to square.
+    expect(remarkOf(dead)).toMatchObject({
+      key: SUPPORT_REMARK.unsupported,
+      text: 'The end holds the bar up off the face while the bar stands on its edge — lay it flat (Q).',
+    });
+    const levelled = atTheAnvil(knife);
+    levelled.step({ level: true });
+    expect(levelled.state.hands.rollTargetRad).toBeCloseTo(knife.rollRad, 12);
+    expect(levelled.support()).toBe('lifted');
+    anvil.take({ way: 'layFlat', levelFirst: false, squareFirst: false, onEdge: true });
+    expect(onAnvil(anvil.support())).toBe(true);
+    expect(strikeOf(anvil.blow()).blow.energyJ).toBe(STRIKE_ENERGY_J.heavy);
+  });
+
+  it('off square near the edge, Q first squares it: the words say so and the keys agree', () => {
+    const knife = knifeOnEdge();
+    const anvil = new AtTheAnvil(knife.shape, knife.grip, knife.pose, knife.rollRad + HANDLING.rollRadPerNotch, knife.aimM);
+    const remark = remarkOf(anvil.blow())!;
+    expect(remark.text).toBe('The end holds the bar up off the face while the bar stands on its edge — square it (Q), then lay it flat (Q).');
+    anvil.take({ way: 'layFlat', levelFirst: false, squareFirst: true, onEdge: true });
+    expect(anvil.state.hands.rollTargetRad).toBeCloseTo(knife.rollRad + Math.PI / 2, 12);
+    expect(onAnvil(anvil.support())).toBe(true);
+  });
+});
+
 describe('the way out is the one the keys give (seeded)', () => {
   /** A small deterministic generator (mulberry32). */
   const rng = (seed: number) => () => {
@@ -190,15 +239,24 @@ describe('the way out is the one the keys give (seeded)', () => {
 
   /**
    * Stock with its last `span` stations standing `dropM` past the body's line: pushed down on one face (a bump, or
-   * a bow if ramped), or spread past both faces (a bulb, as blows on edge leave an end).
+   * a bow if ramped), or spread past both faces (a bulb, as blows on edge leave an end). A blade is drawn flat
+   * first, 1.5 times as wide as it is thick, and its end spread past both edges: on edge it stands on that end.
    */
-  const bumped = (dropM: number, span: number, kind: 'bump' | 'bow' | 'bulb') => {
+  const bumped = (dropM: number, span: number, kind: 'bump' | 'bow' | 'bulb' | 'blade') => {
     const shape = forge.createStock(STOCK);
+    const at = (i: number, j: number, axis: 0 | 1) => (i * BILLET.radial + j) * 2 + axis;
+    if (kind === 'blade') {
+      for (let i = 0; i < N; i++) for (let j = 0; j < BILLET.radial; j++) {
+        shape.section[at(i, j, 0)] *= Math.sqrt(1.5);
+        shape.section[at(i, j, 1)] /= Math.sqrt(1.5);
+      }
+    }
     for (let k = 0; k < span; k++) {
       const i = N - 1 - k;
-      if (kind === 'bulb') {
+      if (kind === 'bulb' || kind === 'blade') {
+        const axis = kind === 'bulb' ? 1 : 0;
         const grow = 1 + dropM / (STOCK.thicknessM / 2);
-        for (let j = 0; j < BILLET.radial; j++) shape.section[(i * BILLET.radial + j) * 2 + 1] *= grow;
+        for (let j = 0; j < BILLET.radial; j++) shape.section[at(i, j, axis)] *= grow;
       } else shape.offset[2 * i + 1] -= kind === 'bow' ? dropM * (span - k) / span : dropM;
     }
     return shape;
@@ -210,7 +268,7 @@ describe('the way out is the one the keys give (seeded)', () => {
     let cases = 0;
     let offSquareTurns = 0;
     for (let trial = 0; trial < 1000 && cases < 200; trial++) {
-      const kind = (['bump', 'bow', 'bulb'] as const)[Math.floor(random() * 3)]!;
+      const kind = (['bump', 'bow', 'bulb', 'blade'] as const)[Math.floor(random() * 4)]!;
       const shape = bumped(0.002 + 0.012 * random(), 1 + Math.floor(random() * 6), kind);
       const grip: Grip = random() < .7 ? TANG_GRIP : { end: 'tip', fromEndM: 0 };
       // A quarter turn, or (review C1) one or two wheel notches either side of one.
@@ -229,6 +287,9 @@ describe('the way out is the one the keys give (seeded)', () => {
       const anvil = new AtTheAnvil(shape, grip, pose, rollRad, aimM);
       expect(advice.squareFirst, `trial ${trial}`).toBe(notches !== 0);
       if (advice.squareFirst && advice.way === 'turnOver' && !advice.levelFirst) offSquareTurns++;
+      // Laying it flat is offered only for a bar on edge (round 3).
+      expect(advice.onEdge, `trial ${trial}`).toBe(lieOf(shape, grip, at, rollRad) === 'edge');
+      if (advice.way === 'layFlat') expect(advice.onEdge).toBe(true);
       anvil.take(advice);
       expect(onAnvil(anvil.support()), `trial ${trial}: ${JSON.stringify(advice)}`).toBe(true);
     }
@@ -236,7 +297,7 @@ describe('the way out is the one the keys give (seeded)', () => {
     // Bars off square that must be squared before they turn over (review C1): the case the old test never drew.
     expect(offSquareTurns).toBeGreaterThan(10);
     // The trials reach every way out the keys can take.
-    for (const way of ['level', 'turnOver', 'slideHeel', 'otherEnd'] as const) expect(seen.get(way) ?? 0, way).toBeGreaterThan(0);
+    for (const way of ['level', 'turnOver', 'layFlat', 'slideHeel', 'otherEnd'] as const) expect(seen.get(way) ?? 0, way).toBeGreaterThan(0);
   });
 });
 

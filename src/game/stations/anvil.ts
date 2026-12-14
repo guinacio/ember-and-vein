@@ -47,14 +47,17 @@ export const SUPPORT_REMARK_KEYS: ReadonlySet<string> = new Set(Object.values(SU
  * levelling alone lays the aim down: the right mouse button only tilts, and with a prop under the free end no tilt
  * in reach lays the middle down (the replay's sword).
  */
-function wayOutWords({ way, levelFirst, squareFirst }: WayOutAdvice, prop: Readonly<Prop> | null): string {
+function wayOutWords({ way, levelFirst, squareFirst, onEdge }: WayOutAdvice, prop: Readonly<Prop> | null): string {
   const first = levelFirst ? 'level it (X), then ' : '';
   const end = !prop || prop.fromFreeEndM <= PROP_AT_END_M;
   // Off square, the first Q only squares the bar (review C1). X squares it as well, so a level needs no Q.
   const square = squareFirst ? 'square it (Q), ' : '';
+  const turnFirst = levelFirst ? first : squareFirst ? 'square it (Q), then ' : '';
   switch (way) {
     case 'level': return 'lower them: X levels the bar, or hold the right mouse button and move the mouse toward you';
-    case 'turnOver': return `${levelFirst ? first : squareFirst ? 'square it (Q), then ' : ''}turn it over (Q twice) and it lies flat`;
+    case 'turnOver': return `${turnFirst}turn it over (Q twice) and it ${onEdge ? 'stands on its other edge' : 'lies flat'}`;
+    // X squares the roll but keeps the edge up: only a quarter turn lays it down.
+    case 'layFlat': return `${turnFirst}lay it flat (Q)`;
     case 'slideHeel': return `${first}hold D to slide the bar toward the heel until ${end ? 'the end' : 'that spot'} hangs past the face`;
     case 'otherEnd': return `${first}take the other end in the tongs (tap G)`;
     case 'dressEnd': return `dress it: ${square}strike ${end ? 'the end' : 'the high spot'} flat, turn it over (Q twice), strike it again`;
@@ -64,13 +67,16 @@ function wayOutWords({ way, levelFirst, squareFirst }: WayOutAdvice, prop: Reado
 /** A `lifted` blow over the face: what holds the bar up, and the way out. */
 export function propRemark(advice: Readonly<WayOutAdvice>, prop: Readonly<Prop> | null): string {
   if (advice.way === 'level') return `The tongs hold the bar off the anvil there — ${wayOutWords(advice, prop)}.`;
-  return `${propWords(prop)} holds the bar up off the face — ${wayOutWords(advice, prop)}.`;
+  return `${propWords(prop)} holds the bar up off the face${onItsEdge(advice)} — ${wayOutWords(advice, prop)}.`;
 }
 
 /** A `hung` blow forged in the air beside the prop: the same advice, said less often (it still moves metal). */
 export function hungRemark(advice: Readonly<WayOutAdvice>, prop: Readonly<Prop> | null): string {
-  return `${propWords(prop)} holds the bar up, so this part is forged in the air — ${wayOutWords(advice, prop)}.`;
+  return `${propWords(prop)} holds the bar up${onItsEdge(advice)}, so this part is forged in the air — ${wayOutWords(advice, prop)}.`;
 }
+
+/** Names the edge when the bar stands on it (round 3 item 1): the way out may be to lay it down. */
+const onItsEdge = (advice: Readonly<WayOutAdvice>): string => (advice.onEdge ? ' while the bar stands on its edge' : '');
 
 /** A or D has slid the aim off everything under the bar (docs/16 U5). The horn is at −x, the heel at +x. */
 export const SLIDE_OFF_REMARK = {
@@ -173,7 +179,15 @@ export interface AnvilState {
   cut: CutSettings | null;
   /** Energy of the last blow that landed (J); 0 after a cut, a blow that only knocked the bar, or fresh stock. */
   lastHit: number;
+  /**
+   * Q and X pressed while the hammer was coming down, in order. The bar holds still from release to impact, and a
+   * key's press lasts one frame, so they wait here and turn the bar right after the blow lands.
+   */
+  queued: readonly RollTap[];
 }
+
+/** A tongs-hand key that turns the bar: Q (square, or a quarter turn) or X (square and level). */
+type RollTap = 'quarter' | 'level';
 
 export interface AnvilIntents {
   /** E: lift the bar off the anvil. */
@@ -256,7 +270,7 @@ const FACE_REMARK: Record<HammerKind, string> = { face: 'The flat face.', peen: 
 const END_REMARK = { tang: 'You take the tang end in the tongs.', tip: 'You take the tip end in the tongs.' } as const;
 
 export const newAnvil = (hammer: HammerState, hands: HandsState): AnvilState =>
-  ({ hammer, hands, pose: { ...ANVIL_HOME }, regrip: null, sighting: false, cut: null, lastHit: 0 });
+  ({ hammer, hands, pose: { ...ANVIL_HOME }, regrip: null, sighting: false, cut: null, lastHit: 0, queued: [] });
 
 /** Station `i` holding the point `atM` metres from the tang. */
 export function stationAt(shape: Readonly<BilletShape>, atM: number): number {
@@ -294,7 +308,7 @@ function resolveTap(state: AnvilState, intents: AnvilIntents, grip: Readonly<Gri
 export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: AnvilFacts): AnvilStep {
   if (intents.take) {
     return {
-      state: { ...state, cut: null, regrip: null, sighting: false },
+      state: { ...state, cut: null, regrip: null, sighting: false, queued: [] },
       effects: [{ type: 'move', to: 'held' }, { type: 'enter', station: 'roam' }],
       cut: 'keep',
       camera: { anvilFocus: false, watchHearth: false },
@@ -336,11 +350,18 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
       { type: 'remark', text: decorativeGrip ? 'Wood and brass grip.' : 'Bare metal.' },
     );
   }
-  let { hammer, hands, pose, regrip, lastHit } = state;
+  let { hammer, hands, pose, regrip, lastHit, queued } = state;
   let grip: Readonly<Grip> = facts.grip;
   const sighting = intents.sight;
+  // Q and X this frame, after any pressed during the last downswing, in the order they came (Q before X in a frame).
+  const taps: RollTap[] = [...queued];
+  if (intents.quarter) taps.push('quarter');
+  if (intents.level) taps.push('level');
   // From release through impact the bar, the roll and the aim stay as they are: the blow lands where it was shown.
-  if (hammer.phase !== 'down') {
+  // A Q or X pressed then is kept for after the blow rather than lost with its one-frame press.
+  if (hammer.phase === 'down') queued = taps;
+  else {
+    queued = [];
     const fine = intents.fine ? HANDLING.fine : 1;
     const mouseFree = !intents.tilting && !intents.angling && !intents.regrip;
 
@@ -383,12 +404,14 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     if (grip !== facts.grip) hammer = moveAim(hammer, 0, facts.lengthM, grip);
 
     hands = rollBy(hands, intents.rollNotches * HANDLING.rollRadPerNotch);
-    if (intents.quarter) hands = snapQuarter(hands);
     let tilt = intents.tilting ? -intents.dy * HANDLING.tiltRadPerPx * fine : 0;
-    if (intents.level) {
-      hands = squareUp(hands);
-      hammer = { ...hammer, tiltRad: 0 };
-      tilt = -pose.tiltRad;
+    for (const tap of taps) {
+      if (tap === 'quarter') hands = snapQuarter(hands);
+      else {
+        hands = squareUp(hands);
+        hammer = { ...hammer, tiltRad: 0 };
+        tilt = -pose.tiltRad;
+      }
     }
     const delta: BarPose = {
       x: intents.slideX * HANDLING.slideXMps * fine * facts.dtS,
@@ -443,7 +466,7 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
       effects.push({ type: 'remark', key: SUPPORT_REMARK.propped, everyS: 12, text: hungRemark(advice, prop) });
     }
   }
-  return done({ ...state, hammer, hands, pose, regrip, sighting, lastHit }, effects);
+  return done({ ...state, hammer, hands, pose, regrip, sighting, lastHit, queued }, effects);
 }
 
 /**
