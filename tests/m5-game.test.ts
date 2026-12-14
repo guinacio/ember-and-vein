@@ -187,7 +187,7 @@ describe('oil pot, temper plate and magnet', () => {
 
   it('a worked piece quenched cold in the oil counts as finished, as in the tub', () => {
     const status = { worked: true, finished: false, decorativeGrip: true };
-    expect(narrate({ burning: false, maxSurfaceK: 340 }, 'oil', status)).toContainEqual({ type: 'status', patch: { finished: true } });
+    expect(narrate({ burning: false, maxSurfaceK: 340 }, 'oil', status)).toContainEqual({ type: 'status', patch: { finished: true, decorativeGrip: false } });
   });
 
   it('a finished piece in the oil shows its result line, as in the tub (M5 review)', () => {
