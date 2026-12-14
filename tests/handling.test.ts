@@ -484,6 +484,30 @@ describe('anvil rule: blows use the pose as shown', () => {
     expect(offRemarks(run(start(), { slideX: 1 }, { dtS: .1 }).effects)).toEqual([]);
   });
 
+  it('a push across off the side of the face while sliding along is not blamed on A or D (review C4)', () => {
+    const offRemarks = (effects: StationEffect[]) => effects.filter((e) => e.type === 'remark' && e.key === SUPPORT_REMARK.slideOff);
+    for (const slideX of [1, -1]) {
+      for (const slideZ of [1, -1]) {
+        let state = start();
+        const said: StationEffect[] = [];
+        let pushedOff = false;
+        for (let n = 0; n < 30; n++) {
+          const out = run(state, { slideX, slideZ }, { dtS: .05 });
+          said.push(...offRemarks(out.effects));
+          state = out.state;
+          const at = stationAt(stock, state.hammer.aimM);
+          const support = strikeSupport(stock, TANG_GRIP, state.pose, solveContact(stock, TANG_GRIP, state.pose, 0, ANVIL_GEOMETRY), at);
+          // W or S has pushed it off the side, where the same slide along with no push is still on the anvil.
+          const along = { ...state.pose, z: 0 };
+          const alongSupport = strikeSupport(stock, TANG_GRIP, along, solveContact(stock, TANG_GRIP, along, 0, ANVIL_GEOMETRY), at);
+          if ((support === 'air' || support === 'none') && alongSupport !== 'air' && alongSupport !== 'none') pushedOff = true;
+        }
+        expect(pushedOff, `slideX ${slideX} slideZ ${slideZ}`).toBe(true);
+        expect(said, `slideX ${slideX} slideZ ${slideZ}`).toEqual([]);
+      }
+    }
+  });
+
   it('a free end the tilt holds up moves no metal either, and says to raise the tongs or level (S1 keeps the tilt out of the bend)', () => {
     // Tong end lowered: the bar rests by the step and the free end stands up off the face.
     const tilted = { ...start(), pose: { ...ANVIL_HOME, tiltRad: -.06 } };
