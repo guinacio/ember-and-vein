@@ -146,8 +146,8 @@ This table is the shared canon between the `20 Hz` thermal solver and the Three.
 | **1580–1623 K** | `1307–1350 °C` | **Incandescent White + Branching Star Sparks** | `#FFF8D6` + HDR bloom `> 3.0` | Violent | **BURNING THRESHOLD.** Grain boundaries melt (`T_burn` drops as `C%` rises!). Ruinous irreversible embrittlement. |
 
 > **Carbon-Dependent Burning Shift:** High-carbon steel melts at a lower solidus temperature! The solver lowers `T_burn` dynamically:  
-> $T_{\text{burn}}(\text{C}) = 1660\text{ K} - 220\text{ K} \cdot (\text{C}_{\%})$  
-> Thus, `0.05% C` wrought iron safely withstands `1649 K` for fiery forge-welding, whereas `1.2% C` crucible steel begins burning at **`1396 K`** (bright yellow-orange)—forcing master smiths to forge crucible steel delicately at orange heat!
+> $T_{\text{burn}}(\text{C}) = 1640\text{ K} - 100\text{ K} \cdot (\text{C}_{\%})$ (since docs/16 B2; it was $1660 - 220 \cdot \text{C}$, which put high-carbon steel's burn point below the hearth's steady plateau)  
+> Thus, `0.05% C` wrought iron safely withstands `1635 K` for fiery forge-welding, whereas `1.2% C` crucible steel begins burning at **`1520 K`** (bright yellow)—forcing master smiths to forge crucible steel delicately at orange heat!
 
 ---
 

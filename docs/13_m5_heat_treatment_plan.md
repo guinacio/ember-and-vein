@@ -164,7 +164,7 @@ With it off, quench cracks still form (they are part of the heat-treat model and
 
 | Medium | Model |
 | --- | --- |
-| `oil` | Three regimes like water, oil values: bath 333 K (warm oil), vapour blanket above 870 K at h = 650, boiling 600–870 K at h = 2800, convection below 600 K at h = 350 W/m²K (typical fast quench oil curves). Coverage as in the tub. Oil **flares**: power into oil from surface above its 600 K flash point drives `flare01` (same filter as `boil01`) |
+| `oil` | Three regimes like water, oil values: bath 333 K (warm oil), vapour blanket above 1000 K at h = 650, boiling 600–1000 K at h = 2300, convection below 600 K at h = 450 W/m²K (recalibrated in docs/16 O1 from 870 K, 2800 and 350, which behaved like a medium oil at the C-curve nose). Coverage as in the tub. Oil **flares**: power into oil from surface above its 600 K flash point drives `flare01` (same filter as `boil01`) |
 | `plate` | Contact like the anvil (h = 1400 on a quarter of the side) toward the plate temperature, over only the metal lying on the plate: `PLATE_CONTACT_M`, 0.06–0.36 m from the held end, for either grip. The plate warms toward `293 + 0.38 · (bedK − 293)` with `τ = 90 s` and is worker state: ~540 K over embers, ~700 K over a working fire, and ~830 K over the hottest bed (~1720 K). That last is past where it starts to glow (760 K) and would run a blade through blue to grey in seconds. It is left that way on purpose (M5 review): an iron plate on a roaring fire does overshoot, and the smith tempers over a quieter fire |
 
 ### 1.12 Time scale (setting)
