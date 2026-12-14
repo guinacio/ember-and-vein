@@ -124,7 +124,18 @@ export interface DieProfile {
 export const DIES = {
   face: { alongM: 0.03, acrossM: 0.038, footprintSigmaM: 0.011 },
   peenAcross: { alongM: 0.01, acrossM: 0.032, footprintSigmaM: 0.0045 },
+  /** The peen turned a quarter (`StrikeDie.yawRad` π/2): its strain falls over a face-length footprint. */
+  peenAlong: { alongM: 0.032, acrossM: 0.01, footprintSigmaM: 0.0115 },
 } as const satisfies Record<string, DieProfile>;
+
+/**
+ * Strike v2 phase B (docs/17 §5.1): the share of a blow's strain that spreads the bar sideways, from the contact
+ * patch's aspect r = along / across: S = clamp(c0 + c1·r + c2·r², min, max), r capped at `maxRatio`. Metal flows
+ * toward the nearest free surface, so a patch long along the bar sends it across. The form is Tomlinson and
+ * Stringer's spread coefficient for flat-tool forging (quoted from memory in docs/17); the coefficients are tuning.
+ * On 24 mm stock: face 0.51, peen across 0.28, peen along 0.74.
+ */
+export const SPREAD = { c0: 0.14, c1: 0.36, c2: -0.054, maxRatio: 3.3, min: 0.1, max: 0.9 } as const;
 
 /**
  * The lower die (playtest S1 and F7, docs/15): how what the bar rests on bounds a blow. `restM`, `contactM`,
@@ -180,6 +191,13 @@ export const SUPPORT = {
   carriedDepth: 2,
   /** Most plastic hinges one blow forms while it sets the bar down (a cantilever, then three-point hinges). */
   maxHinges: 8,
+  /**
+   * Strike v2 phase B: how wide across the bar the horn bears on it (m). A bar along the horn rests on a strip of its
+   * crown, so the horn is a lower die narrow across, and the contact patch is no wider than this: the bar spreads
+   * (F7) by the same rule as the peen along the bar. About the strip a round horn of a few centimetres' radius
+   * flattens into hot steel.
+   */
+  hornAcrossM: 0.01,
 } as const;
 
 export const MESH = {

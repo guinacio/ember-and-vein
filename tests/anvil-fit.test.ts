@@ -203,6 +203,10 @@ describe('the advice line and the title mean the same face by "flat" (round 3b i
     r.press('KeyQ');
     let hud = r.tick();
     for (let blows = 0; blows < 40 && titleLie(hud) === null; blows++) hud = r.blow();
+    // So narrow for its thickness, the station wants the peen along the bar (strike v2 phase B), and the line names
+    // the face to strike only with that die in hand: R twice takes it up.
+    r.press('KeyR');
+    hud = r.press('KeyR');
     // Edge blows narrowed the guide's width and thickened it: the thickness is now the broad face, and it is up.
     expect(title(hud)).toBe('Width  ·  bar flat');
     expect(hud.anvil?.advice).toMatch(/Q, then strike the edge/);

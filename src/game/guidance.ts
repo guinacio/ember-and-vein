@@ -1,14 +1,17 @@
 /**
  * Playtest F1 and F2: what a station still needs against the guide, in marks and words. Pure: it takes the plain
  * numbers `forge/patterns.compareStation` measures (metres, current minus target) and the state of the hand, and
- * returns an index into `GUIDE_MARKS` and a line of advice. The words promise only what the strike model does:
- * a blow squeezes one axis and sends half of that strain into the other axis and into length (the peen four
- * fifths into length), a quarter turn (Q) hands the next blow to the other axis, and a section that has gone
- * thinner or narrower than the guide can be given some back only at the other dimension's cost.
+ * returns an index into `GUIDE_MARKS` and a line of advice. The words promise only what the strike model does
+ * (strike v2, docs/17 §5): a blow squeezes one axis and sends that strain into the other axis and into length, split
+ * by the die's contact patch. The face sends about half into each on stock (less sideways on a wide bar), the peen
+ * across the bar about three quarters into length (it draws), and the peen along the bar about three quarters
+ * sideways (it spreads); R cycles the three. A quarter turn (Q) hands the next blow to the other axis, and a section
+ * that has gone thinner or narrower than the guide can be given some back only at the other dimension's cost.
  */
 import { coolingBandK, forgeFloorK } from '../contracts/constants';
 import { GUIDE_MARKS, type GuideMark } from '../contracts/presentation';
 import type { Lie } from './lie';
+import type { HammerDie } from './hammering';
 
 /** The numbers for one station; mirrors `StationCompare` in the forge. */
 export interface GuideNumbers {
@@ -81,7 +84,8 @@ export interface AdviceFacts {
    * struck flat and its width on edge. Omitted, null.
    */
   lie?: Lie | null;
-  hammer: 'face' | 'peen';
+  /** The die in the hammer hand: what R has cycled to. */
+  hammer: HammerDie;
   heat: HeatTier;
   /** A station nearer the tip than the aim still needs hammering (F2: work from the tip back). */
   tipwardWork: boolean;
@@ -93,6 +97,21 @@ const mmOf = (m: number): string => `${Math.max(1, Math.round(Math.abs(m) * 1000
 /** Error above which the cross-peen's faster draw is worth a mention, and below which the face dresses (m). */
 const DRAW_FASTER_M = 0.004;
 const DRESS_M = 0.0015;
+/**
+ * A station too thick and too narrow wants this much width per unit of thickness (in logs) or more before the peen
+ * along the bar is the die for it. Between the face's share on stock (about 0.5) and the peen along's (0.74): below
+ * it the face's even split serves, above it the face would leave the station narrow when it reached its thickness.
+ */
+const SPREAD_WANTED = 0.62;
+
+/** The order R cycles the dies in. */
+const DIE_ORDER: readonly HammerDie[] = ['face', 'peenAcross', 'peenAlong'];
+
+/** The R presses from die `from` to die `to`, in words: '' when it is already in hand. */
+function pressesTo(from: HammerDie, to: HammerDie): string {
+  const n = (DIE_ORDER.indexOf(to) - DIE_ORDER.indexOf(from) + DIE_ORDER.length) % DIE_ORDER.length;
+  return n === 0 ? '' : n === 1 ? 'R' : 'R twice';
+}
 
 /** Words for the heat; they take the advice line's place, since striking steel that will not move teaches nothing. */
 export const HEAT_ADVICE: Record<Exclude<HeatTier, 'ok'>, string> = {
@@ -134,21 +153,35 @@ export function adviceFor(facts: AdviceFacts | null): string | null {
     // Neither shortfall is lost for good, but a blow only trades one for the other: a flat blow widens a bar by
     // thinning it, an edge blow thickens it by narrowing it. The words say that and no more.
     const t = n.thicknessErrM < -toleranceM(n.targetThicknessM), w = n.widthErrM < -toleranceM(n.targetWidthM);
-    if (t && w) return `${mmOf(Math.max(-n.thicknessErrM, -n.widthErrM))} too thin and narrow here: no blow gives both back`;
-    return t ? `${mmOf(n.thicknessErrM)} too thin here: ${BLOW[W]} thickens it, but only by narrowing it`
-      : `${mmOf(n.widthErrM)} too narrow here: ${BLOW[T]} widens it, but only by thinning it`;
+    if (t && w) return `${mmOf(Math.max(-n.thicknessErrM, -n.widthErrM))} too thin and narrow here: no blow gives both back; cut it back or start a new bar`;
+    if (t) return `${mmOf(n.thicknessErrM)} too thin here: ${BLOW[W]} thickens it, but only by narrowing it`;
+    // The width back by the die that spreads most for the thickness it costs.
+    return `${mmOf(n.widthErrM)} too narrow here: ${spreadBy(hammer, flat, T)}, but only by thinning it`;
   }
 
   const worst = Math.max(n.thicknessErrM, n.widthErrM);
   const tip = facts.tipwardWork ? '; start nearer the tip' : '';
-  // Short on the other axis, the blow's sideways spread is wanted: the face gives half of it, the peen a fifth.
+  // Short on the other axis, the blow's sideways spread is wanted.
   const short = n.thicknessErrM < -toleranceM(n.targetThicknessM) || n.widthErrM < -toleranceM(n.targetWidthM);
-  const peen = hammer === 'face' && worst >= DRAW_FASTER_M && !short ? '; R, the cross-peen, draws faster'
-    : hammer === 'peen' && (worst <= DRESS_M || short) ? '; R, then dress it with the face' : '';
+  // The die to name, if not the one in hand: the peen across draws a thick station fast; the face dresses the last
+  // millimetre and spreads where spread is wanted; the peen along, which spreads, is wrong for any line here.
+  const draw = worst >= DRAW_FASTER_M && !short;
+  const want: HammerDie | null = hammer === 'face' ? (draw ? 'peenAcross' : null)
+    : hammer === 'peenAcross' ? (worst <= DRESS_M || short ? 'face' : null)
+    : draw ? 'peenAcross' : 'face';
+  const press = want ? pressesTo(hammer, want) : '';
+  const peen = !press ? '' : want === 'peenAcross' ? `; ${press}, the peen across the bar, draws faster`
+    : `; ${press}, then dress it with the face`;
   if (mark === 'thick') {
     if (n.widthErrM < -toleranceM(n.targetWidthM)) {
+      const head = `${mmOf(n.thicknessErrM)} too thick, ${mmOf(n.widthErrM)} too narrow here: `;
+      // How much width the station wants for the thickness it has to lose: more than the face gives, the peen
+      // along the bar is the die (docs/17 §5.2).
+      const h = n.targetThicknessM + n.thicknessErrM, w = n.targetWidthM + n.widthErrM;
+      const wanted = Math.log(n.targetWidthM / w) / Math.log(h / n.targetThicknessM);
+      if (wanted >= SPREAD_WANTED) return `${head}${spreadBy(hammer, flat, T)} as it thins${tip}${rest}`;
       const how = `${flat ? '' : 'Q, then '}${STRIKE[T]}: it widens as it thins`;
-      return `${mmOf(n.thicknessErrM)} too thick, ${mmOf(n.widthErrM)} too narrow here: ${how}${peen}${tip}${rest}`;
+      return `${head}${how}${peen}${tip}${rest}`;
     }
     const how = flat ? `${STRIKE[T]}, then Q and knock the width back ${ON[W]}` : `Q, then ${STRIKE[T]}`;
     return `${mmOf(n.thicknessErrM)} too thick here: ${how}${peen}${tip}${rest}`;
@@ -163,6 +196,17 @@ export function adviceFor(facts: AdviceFacts | null): string | null {
   }
   const both = flat ? `${STRIKE[T]}, Q, ${STRIKE[W]}, in turn` : `${STRIKE[W]}, Q, ${STRIKE[T]}, in turn`;
   return `${mmOf(n.thicknessErrM)} too thick, ${mmOf(n.widthErrM)} too wide here: ${both}${peen}${tip}${rest}`;
+}
+
+/**
+ * The words that spread a narrow station with the peen along the bar, from the die in hand and the bar's lie:
+ * "R, the peen along the bar, spreads it" (docs/17 §5.2), or, with that die in hand, "strike flat: the peen along the
+ * bar spreads it". `lie` is the face up when the guide's thickness is struck (`T`), so the words follow the title.
+ */
+function spreadBy(hammer: HammerDie, flat: boolean, lie: Lie): string {
+  const press = pressesTo(hammer, 'peenAlong');
+  if (!press) return `${flat ? '' : 'Q, then '}${STRIKE[lie]}: the peen along the bar spreads it`;
+  return `${flat ? '' : 'Q, then '}${press}, the peen along the bar, spreads it`;
 }
 
 /** The status word a mark gives the heat line, so the mark and the label cannot drift apart. */

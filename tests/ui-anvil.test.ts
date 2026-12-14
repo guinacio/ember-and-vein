@@ -3,7 +3,8 @@ import { GUIDE_MARKS } from '../src/contracts/presentation';
 import { HUD_CSS } from '../src/ui/styles';
 import {
   BAND_H, BAND_Y, MARK_COLOURS, MARK_LEGEND, markRuns, stationAtAim, STRIP_H,
-  centroid, fitCaption, fitOutlines, hammerLine, isTouching, lowestY, MIN_PATCH_PX, patchSpanPx, profileRadius,
+  centroid, fitCaption, fitOutlines, footprintHalfWidth, hammerLine, isTouching, lowestY, MIN_PATCH_PX, patchSpanPx,
+  PEEN_EDGE_HALF_M, peenAlong, profileRadius,
   sightAlpha, SLICE_AXIS_X, SLICE_AXIS_Y, sliceX, sliceY, splitRuns, supportCaption,
 } from '../src/ui/anvilDraw';
 
@@ -23,6 +24,23 @@ describe('anvil drawing helpers', () => {
     const [, y0, , y1] = hammerLine({ x: 0, y: 0, halfWidth: 0.02, tiltRad: 0.2 });
     expect(y1).toBeGreaterThan(y0);
     expect(hammerLine({ x: 1, y: 2, halfWidth: 3, tiltRad: 0 })).toEqual([-2, 2, 4, 2]);
+  });
+  it('draws the turned peen from its yaw: the full edge across the bar, only its bite along it (strike v2 B)', () => {
+    const peen = { x: 0, y: 0, halfWidth: 0.016, tiltRad: 0, kind: 'peen' as const };
+    expect(footprintHalfWidth(peen)).toBe(0.016);
+    expect(footprintHalfWidth({ ...peen, yawRad: 0 })).toBe(0.016);
+    expect(footprintHalfWidth({ ...peen, yawRad: Math.PI / 2 })).toBeCloseTo(PEEN_EDGE_HALF_M, 12);
+    // Part way, between the two; the face ignores its yaw.
+    const half = footprintHalfWidth({ ...peen, yawRad: Math.PI / 4 });
+    expect(half).toBeLessThan(0.016);
+    expect(half).toBeGreaterThan(PEEN_EDGE_HALF_M);
+    expect(footprintHalfWidth({ ...peen, kind: 'face', halfWidth: 0.019, yawRad: Math.PI / 2 })).toBe(0.019);
+    const [x0, , x1] = hammerLine({ ...peen, yawRad: Math.PI / 2 });
+    expect(x1 - x0).toBeCloseTo(2 * PEEN_EDGE_HALF_M, 12);
+    expect(peenAlong({ kind: 'peen', yawRad: Math.PI / 2 })).toBe(true);
+    expect(peenAlong({ kind: 'peen', yawRad: 0 })).toBe(false);
+    expect(peenAlong({ kind: 'peen' })).toBe(false);
+    expect(peenAlong({ kind: 'face', yawRad: Math.PI / 2 })).toBe(false);
   });
   it('fits captions', () => {
     expect(fitCaption('AT AIM', 142)).toEqual({ text: 'AT AIM', size: 19 });

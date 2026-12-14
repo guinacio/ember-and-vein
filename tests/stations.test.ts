@@ -44,7 +44,11 @@ describe('anvil rule', () => {
     expect(blows).toEqual([{
       type: 'strike', energy01: 1,
       // Playtest S1: a blow that reaches the forge carries what the bar rests on.
-      blow: { atM: state.hammer.aimM, rollRad: 0, energyJ: STRIKE_ENERGY_J.heavy, hammer: 'face', rest: expect.objectContaining({ held: 'tang' }) },
+      // Strike v2 phase B: and the die's yaw, so the forge spreads the metal by the contact patch.
+      blow: {
+        atM: state.hammer.aimM, rollRad: 0, energyJ: STRIKE_ENERGY_J.heavy, hammer: 'face', die: { yawRad: 0 },
+        rest: expect.objectContaining({ held: 'tang' }),
+      },
     }]);
     expect(landed.state.lastHit).toBe(STRIKE_ENERGY_J.heavy);
     expect(run(landed.state, {}).effects).toEqual([]);
@@ -75,10 +79,22 @@ describe('anvil rule', () => {
     expect(run(rolled, { level: true }).state.hands.rollTargetRad).toBeCloseTo(Math.PI / 2);
   });
 
-  it('swaps the hammer face with R and says which', () => {
-    const out = run(start(), { face: true });
-    expect(out.state.hammer.kind).toBe('peen');
-    expect(out.effects).toEqual([{ type: 'remark', text: 'The cross-peen.' }]);
+  it('cycles face, peen across the bar, peen along it with R, says which, and the blow carries the yaw', () => {
+    const across = run(start(), { face: true });
+    expect(across.state.hammer).toMatchObject({ kind: 'peen', yawRad: 0 });
+    expect(across.effects).toEqual([{ type: 'remark', text: 'The cross-peen, across the bar: it draws.' }]);
+    const along = run(across.state, { face: true });
+    expect(along.state.hammer).toMatchObject({ kind: 'peen', yawRad: Math.PI / 2 });
+    expect(along.effects).toEqual([{ type: 'remark', text: 'The cross-peen, along the bar: it spreads.' }]);
+    const face = run(along.state, { face: true });
+    expect(face.state.hammer).toMatchObject({ kind: 'face', yawRad: 0 });
+    expect(face.effects).toEqual([{ type: 'remark', text: 'The flat face.' }]);
+    // A blow with the peen along the bar tells the forge so.
+    let state = run(along.state, { press: true }).state;
+    for (let t = 0; t < HAMMERING.windUpS + .1; t += 1 / 60) state = run(state, {}).state;
+    state = run(state, { release: true }).state;
+    const strike = run(state, {}, { dtS: HAMMERING.downswingS }).effects.find((e) => e.type === 'strike');
+    expect(strike).toMatchObject({ blow: { hammer: 'peen', die: { yawRad: Math.PI / 2 } } });
   });
 
   it('keeps the aim on the bar, clear of the tongs', () => {

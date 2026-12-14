@@ -64,7 +64,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | X | Level: bar flat, hammer square, roll squared |
 | G | Tap to take the other end in the tongs. Hold and move left or right to slide the tongs up the bar |
 | Hold V | Sight down the bar in the cross-section view |
-| R | Switch between the flat face and cross-peen |
+| R | Cycle the hammer: flat face, cross-peen across the bar (draws), cross-peen along the bar (spreads) |
 | P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand. The remark names the guide now drawn and the next one. Away from the anvil, `P` says that guides are picked there |
 | F | Mark any shape finished or reopen it while the hammer is idle |
 | H | Show or hide the decorative grip on a finished piece |

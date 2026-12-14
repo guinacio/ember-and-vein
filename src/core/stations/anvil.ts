@@ -22,7 +22,7 @@ import {
   strikeSupport, supportKind, type StrikeSupport, surfaceAcross, surfaceUnder, touchSpan, type RolledSection,
 } from '../../game/contact';
 import { fromHeld } from '../../game/grip';
-import { FACE_HALF_WIDTH_M, newHammer, swingAngle } from '../../game/hammering';
+import { FACE_HALF_WIDTH_M, hammerDie, newHammer, swingAngle, type HammerDie } from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
 import { lieOf, type Lie } from '../../game/lie';
 import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
@@ -61,6 +61,8 @@ export interface BarProbe {
 }
 
 const IDLE_CAMERA = { anvilFocus: true, watchHearth: false };
+/** The die in the panel's title (strike v2 phase B: R cycles three). */
+const DIE_NAME: Record<HammerDie, string> = { face: 'Flat face', peenAcross: 'Peen across', peenAlong: 'Peen along' };
 const SURFACE_NAME: Record<string, string> = {
   face: 'face', nearEdge: 'near edge', farEdge: 'far edge', step: 'step', horn: 'horn',
 };
@@ -255,6 +257,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       hammer: {
         x, y: -(Number.isNaN(top) ? rolled.maxV : top),
         halfWidth: FACE_HALF_WIDTH_M[state.hammer.kind], tiltRad: state.hammer.tiltRad, kind: state.hammer.kind,
+        yawRad: state.hammer.yawRad,
       },
     };
   };
@@ -329,7 +332,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
         // The quarter asked for, as the title reads it: the two never disagree while the roll eases (round 3).
         struck: side === 'width' ? 'width' : 'thickness',
         lie,
-        hammer: hammer.kind,
+        hammer: hammerDie(hammer),
         heat: heatTier(temp, carbonPct),
         tipwardWork: marks.slice(i + 1).some((m) => m === 'thick' || m === 'wide' || m === 'thickWide'),
       }) ?? undefined
@@ -338,7 +341,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const order = piece.grip.end === 'tang' ? (n: number) => n : (n: number) => shape.ds.length - 1 - n;
     return {
       name: cut ? `Cut   /   ${cut.mode}    ·    1 Bevel   2 Slope   3 Trim`
-        : `${stripTitle(side, lie)}   /   P  ·  ${mode}     /     ${hammer.kind === 'face' ? 'Flat face' : 'Cross-peen'}`,
+        : `${stripTitle(side, lie)}   /   P  ·  ${mode}     /     ${DIE_NAME[hammerDie(hammer)]}`,
       stats: cutStats ?? `[1–3] ${current} / ${limit} J   ·   ${Math.round(temp - 273.15)}°C   ·   ${status}`,
       section: outline(shape, tip, sample, scale),
       cut: cut ? {
@@ -466,6 +469,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     debugState: () => ({
       aimM: state.hammer.aimM,
       kind: state.hammer.kind,
+      yawRad: state.hammer.yawRad,
       swing: state.hammer.phase,
       charge01: state.hammer.charge01,
       lastHit: state.lastHit,

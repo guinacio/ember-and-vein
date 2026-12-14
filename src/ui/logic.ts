@@ -75,7 +75,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       ['Hold right mouse + move', 'tilt the bar (mouse up raises the tong end)'],
       ['Hold Z / X', 'angle the hammer face with the mouse / level bar and hammer'],
       ['G', 'take the other end · hold to slide the tongs'],
-      ['R / Hold V', 'hammer face: flat or cross-peen / sight down the bar'],
+      ['R / Hold V', 'face, peen across (draws), along (spreads) / sight down the bar'],
       ['P', 'cycle outlines or hide the guide'],
       ['F / H', 'mark finished or reopen / show or hide the grip'],
       ['C', 'cut preview: 1 bevel, 2 slope, 3 trim; click applies, right cancels'],

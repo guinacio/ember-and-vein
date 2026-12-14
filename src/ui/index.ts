@@ -2,7 +2,7 @@
 import type { CreateHud, Hud } from '../contracts/presentation';
 import { chargeArc, element, titleCard } from './dom';
 import {
-  BAND_H, BAND_Y, centroid, coalsEdgePx, fitCaption, fitOutlines, hammerLine, HEAT_H, HEAT_W, heatColour, isTouching,
+  BAND_H, BAND_Y, centroid, coalsEdgePx, fitCaption, fitOutlines, hammerLine, peenAlong, HEAT_H, HEAT_W, heatColour, isTouching,
   lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
   patchSpanPx, profileRadius, sightAlpha, SLICE_H, SLICE_W, stationAtAim, STRIP_H, STRIP_W, TIP_MARK_COLOUR, TIP_MARK_W,
   supportCaption,
@@ -327,6 +327,16 @@ export const createHud: CreateHud = (root) => {
         detail.moveTo(sliceX(hx0), sliceY(hy0) - 2);
         detail.lineTo(sliceX(hx1), sliceY(hy1) - 2);
         detail.stroke();
+        if (peenAlong(support.hammer)) {
+          // Strike v2 phase B: the peen turned along the bar, seen end-on, a wedge standing on its edge.
+          const mx = sliceX((hx0 + hx1) / 2), my = sliceY((hy0 + hy1) / 2) - 2;
+          const half = (sliceX(hx1) - sliceX(hx0)) / 2;
+          detail.beginPath();
+          detail.moveTo(mx - half * 2.2, my - 14);
+          detail.lineTo(mx, my);
+          detail.lineTo(mx + half * 2.2, my - 14);
+          detail.stroke();
+        }
         caption('AT AIM', '#dec795');
         return;
       }

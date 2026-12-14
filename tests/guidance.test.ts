@@ -223,8 +223,9 @@ describe('game/guidance: marks', () => {
     expect(c.thicknessErrM).toBeGreaterThan(0.005);
     expect(c.widthErrM).toBeLessThan(-0.01);
     expect(markOf(c)).toBe('thick');
+    // It wants more width than the face gives as it thins (strike v2 phase B): the peen along the bar, two R away.
     expect(adviceFor({ numbers: c, struck: 'thickness', hammer: 'face', heat: 'ok', tipwardWork: false }))
-      .toMatch(/^\d+ mm too thick, \d+ mm too narrow here: strike flat: it widens as it thins/);
+      .toMatch(/^\d+ mm too thick, \d+ mm too narrow here: R twice, the peen along the bar, spreads it as it thins/);
   });
 
   it('never calls fresh stock cut work, and calls the handle none', () => {
@@ -297,15 +298,32 @@ describe('game/guidance: advice', () => {
       .toBe('2 mm too thick, 3 mm too wide here: strike the edge, Q, strike flat, in turn');
   });
 
-  it('tells stock too thick and too narrow to strike flat, and leaves the peen out of it', () => {
-    expect(adviceFor(facts({ numbers: { thicknessErrM: 0.013, widthErrM: -0.022, targetThicknessM: 0.011, targetWidthM: 0.046 } })))
-      .toBe('13 mm too thick, 22 mm too narrow here: strike flat: it widens as it thins');
-    expect(adviceFor(facts({ struck: 'width', numbers: { thicknessErrM: 0.013, widthErrM: -0.022, targetThicknessM: 0.011, targetWidthM: 0.046 } })))
-      .toBe('13 mm too thick, 22 mm too narrow here: Q, then strike flat: it widens as it thins');
-    expect(adviceFor(facts({ hammer: 'peen', numbers: { thicknessErrM: 0.013, widthErrM: -0.022, targetThicknessM: 0.011, targetWidthM: 0.046 } })))
-      .toMatch(/; R, then dress it with the face$/);
+  it('tells stock too thick and much too narrow to spread it with the peen along the bar, counting the R presses', () => {
+    const stock = { thicknessErrM: 0.013, widthErrM: -0.022, targetThicknessM: 0.011, targetWidthM: 0.046 };
+    expect(adviceFor(facts({ numbers: stock })))
+      .toBe('13 mm too thick, 22 mm too narrow here: R twice, the peen along the bar, spreads it as it thins');
+    expect(adviceFor(facts({ struck: 'width', numbers: stock })))
+      .toBe('13 mm too thick, 22 mm too narrow here: Q, then R twice, the peen along the bar, spreads it as it thins');
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: stock })))
+      .toBe('13 mm too thick, 22 mm too narrow here: R, the peen along the bar, spreads it as it thins');
+    expect(adviceFor(facts({ hammer: 'peenAlong', numbers: stock })))
+      .toBe('13 mm too thick, 22 mm too narrow here: strike flat: the peen along the bar spreads it as it thins');
+    expect(adviceFor(facts({ hammer: 'peenAlong', struck: 'width', numbers: stock })))
+      .toBe('13 mm too thick, 22 mm too narrow here: Q, then strike flat: the peen along the bar spreads it as it thins');
     expect(adviceFor(facts({ numbers: { thicknessErrM: -0.002, widthErrM: 0.03 } })))
       .toBe('30 mm too wide, 2 mm too thin here: Q, then strike the edge: it thickens as it narrows');
+  });
+
+  it('keeps the face for a station that wants about as much width as the face gives, and leaves the peen out of it', () => {
+    // 14 by 29 mm against 8 by 30: a little width for a lot of thickness.
+    const little = { thicknessErrM: 0.006, widthErrM: -0.001 };
+    expect(adviceFor(facts({ numbers: little }))).toBe('6 mm too thick, 1 mm too narrow here: strike flat: it widens as it thins');
+    expect(adviceFor(facts({ struck: 'width', numbers: little })))
+      .toBe('6 mm too thick, 1 mm too narrow here: Q, then strike flat: it widens as it thins');
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: little })))
+      .toBe('6 mm too thick, 1 mm too narrow here: strike flat: it widens as it thins; R twice, then dress it with the face');
+    expect(adviceFor(facts({ hammer: 'peenAlong', numbers: little })))
+      .toBe('6 mm too thick, 1 mm too narrow here: strike flat: it widens as it thins; R, then dress it with the face');
   });
 
   it('says leave it where the station matches', () => {
@@ -315,10 +333,16 @@ describe('game/guidance: advice', () => {
   it('does not promise to put back what is over-worked', () => {
     const thin = adviceFor(facts({ numbers: { thicknessErrM: -0.003 } }))!;
     expect(thin).toBe('3 mm too thin here: an edge blow thickens it, but only by narrowing it');
+    // The width back by the die that spreads most for the thickness it costs: the peen along the bar.
     const narrow = adviceFor(facts({ numbers: { widthErrM: -0.006 } }))!;
-    expect(narrow).toBe('6 mm too narrow here: a flat blow widens it, but only by thinning it');
+    expect(narrow).toBe('6 mm too narrow here: R twice, the peen along the bar, spreads it, but only by thinning it');
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: { widthErrM: -0.006 } })))
+      .toBe('6 mm too narrow here: R, the peen along the bar, spreads it, but only by thinning it');
+    expect(adviceFor(facts({ hammer: 'peenAlong', struck: 'width', numbers: { widthErrM: -0.006 } })))
+      .toBe('6 mm too narrow here: Q, then strike flat: the peen along the bar spreads it, but only by thinning it');
+    // The dead end has a way out.
     expect(adviceFor(facts({ numbers: { thicknessErrM: -0.003, widthErrM: -0.006 } })))
-      .toBe('6 mm too thin and narrow here: no blow gives both back');
+      .toBe('6 mm too thin and narrow here: no blow gives both back; cut it back or start a new bar');
   });
 
   it('says the point is cut or ground once a hammer has gone as far as it can, and what is left while it has not', () => {
@@ -328,16 +352,21 @@ describe('game/guidance: advice', () => {
       .toBe('3 mm too thick here: strike flat, then Q and knock the width back on the edge; the rest is cut or ground at the bench');
   });
 
-  it('teaches the taper: from the tip back, and the peen to draw then the face to dress', () => {
+  it('teaches the taper: from the tip back, and the peen across the bar to draw then the face to dress', () => {
     const base = { numbers: { thicknessErrM: 0.006 } };
     expect(adviceFor(facts({ ...base, tipwardWork: true }))).toContain('; start nearer the tip');
     expect(adviceFor(facts({ ...base, tipwardWork: false }))).not.toContain('tip');
     expect(adviceFor(facts({ numbers: { thicknessErrM: 0.006 } }))).toBe(
-      '6 mm too thick here: strike flat, then Q and knock the width back on the edge; R, the cross-peen, draws faster');
-    expect(adviceFor(facts({ numbers: { thicknessErrM: 0.002 } }))).not.toContain('R,');
-    expect(adviceFor(facts({ hammer: 'peen', numbers: { thicknessErrM: 0.006 } }))).not.toContain('R,');
-    expect(adviceFor(facts({ hammer: 'peen', numbers: { thicknessErrM: 0.001 + toleranceM(0.008) } })))
-      .toContain('R, then dress it with the face');
+      '6 mm too thick here: strike flat, then Q and knock the width back on the edge; R, the peen across the bar, draws faster');
+    expect(adviceFor(facts({ numbers: { thicknessErrM: 0.002 } }))).not.toContain('; R');
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: { thicknessErrM: 0.006 } }))).not.toContain('; R');
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: { thicknessErrM: 0.001 + toleranceM(0.008) } })))
+      .toContain('; R twice, then dress it with the face');
+    // The peen along the bar spreads, which no line here wants: back to the peen across, or on to the face.
+    expect(adviceFor(facts({ hammer: 'peenAlong', numbers: { thicknessErrM: 0.006 } })))
+      .toContain('; R twice, the peen across the bar, draws faster');
+    expect(adviceFor(facts({ hammer: 'peenAlong', numbers: { thicknessErrM: 0.002 } })))
+      .toContain('; R, then dress it with the face');
   });
 
   it('yields to the heat in the cooling band and when the steel is too cold', () => {
@@ -407,8 +436,9 @@ describe('the guide cycle', () => {
 });
 
 describe('advice names the face that is up, as the strip title does (round 3b item 2)', () => {
-  // Too thick and too narrow against the guide: the guide's thickness is to be struck.
-  const numbers = { thicknessErrM: .01, widthErrM: -.02, targetThicknessM: .006, targetWidthM: .04, unreachable: false };
+  // Too thick and too narrow against the guide: the guide's thickness is to be struck. 10 mm narrow, not 20: at 20 the
+  // station wants more spread than the face gives and the line names the peen along the bar (strike v2 phase B).
+  const numbers = { thicknessErrM: .01, widthErrM: -.01, targetThicknessM: .006, targetWidthM: .04, unreachable: false };
   const say = (struck: 'thickness' | 'width', lie: 'flat' | 'edge' | null) =>
     adviceFor({ numbers, struck, lie, hammer: 'face', heat: 'ok', tipwardWork: false })!;
 
@@ -423,5 +453,19 @@ describe('advice names the face that is up, as the strip title does (round 3b it
     // And the plain case, said the same way as before.
     expect(say('thickness', 'flat')).toContain(': strike flat: it widens as it thins');
     expect(say('width', 'edge')).toContain(': Q, then strike flat: it widens as it thins');
+  });
+
+  it('the peen along the bar in hand: its spread is struck on the face up, in the same words (strike v2 phase B)', () => {
+    // 20 mm narrow: more spread than the face gives, so the line names the peen along the bar.
+    const narrow = { ...numbers, widthErrM: -.02 };
+    const along = (struck: 'thickness' | 'width', lie: 'flat' | 'edge' | null) =>
+      adviceFor({ numbers: narrow, struck, lie, hammer: 'peenAlong', heat: 'ok', tipwardWork: false })!;
+    expect(along('thickness', null)).toContain(': strike flat: the peen along the bar spreads it as it thins');
+    expect(along('thickness', 'edge')).toContain(': strike the edge: the peen along the bar spreads it as it thins');
+    expect(along('width', 'flat')).toContain(': Q, then strike the edge: the peen along the bar spreads it as it thins');
+    // Too narrow and on the guide's thickness: the same words, and the cost.
+    const thin = { ...narrow, thicknessErrM: 0 };
+    expect(adviceFor({ numbers: thin, struck: 'thickness', lie: 'edge', hammer: 'peenAlong', heat: 'ok', tipwardWork: false }))
+      .toBe('20 mm too narrow here: strike the edge: the peen along the bar spreads it, but only by thinning it');
   });
 });

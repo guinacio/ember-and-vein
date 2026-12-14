@@ -10,7 +10,7 @@
  * plan must be redrawn or applied; the controller plans it and turns an applied plan into a `remove` effect.
  */
 import type { AnvilGeometry } from '../../contracts/anvil';
-import type { BilletShape, HammerKind, Pattern, StrikeInput, StrikeResult } from '../../contracts/billet';
+import type { BilletShape, Pattern, StrikeInput, StrikeResult } from '../../contracts/billet';
 import { SUPPORT_KINDS, type BarContact, type BarPose, type SupportKind } from '../../contracts/handling';
 import type { StationEffect } from '../../contracts/station';
 import type { Grip, PieceStatus } from '../../contracts/workpiece';
@@ -19,7 +19,8 @@ import { maxBiteM, otherEnd } from '../grip';
 import { guideRemark, nextGuide } from '../guidance';
 import { onAnvil, PROP_AT_END_M, propOf, propWords, REACH_FULL_M, wayOut, type Prop, type WayOutAdvice } from '../prop';
 import {
-  lowerHammer, moveAcross, moveAim, release, startWindUp, swapFace, tickHammer, tiltHammer, type HammerState,
+  cycleDie, hammerDie, lowerHammer, moveAcross, moveAim, release, startWindUp, tickHammer, tiltHammer, type HammerDie,
+  type HammerState,
 } from '../hammering';
 import { rollBy, rollSettled, snapQuarter, squareUp, turnBar, type HandsState } from '../hands';
 import { ANVIL_HOME, resolvePose, type PoseContext } from '../pose';
@@ -196,7 +197,7 @@ export interface AnvilIntents {
   cut: boolean;
   /** RMB went down this frame: cancels a cut. */
   cancel: boolean;
-  /** R: swap the hammer face. */
+  /** R: the next die: face, peen across the bar, peen along it. */
   face: boolean;
   /** The highest of 1, 2 and 3 pressed this frame: power limit, or cut mode while cutting. */
   digit: 1 | 2 | 3 | null;
@@ -266,7 +267,12 @@ const FOCUS = { anvilFocus: true, watchHearth: false };
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const CUT_MODES: Record<1 | 2 | 3, CutMode> = { 1: 'Bevel', 2: 'Slope', 3: 'Trim' };
 const LIMITS: Record<1 | 2 | 3, number> = { 1: .2, 2: .6, 3: 1 };
-const FACE_REMARK: Record<HammerKind, string> = { face: 'The flat face.', peen: 'The cross-peen.' };
+/** What R says as it hands over each die. */
+export const DIE_REMARK: Record<HammerDie, string> = {
+  face: 'The flat face.',
+  peenAcross: 'The cross-peen, across the bar: it draws.',
+  peenAlong: 'The cross-peen, along the bar: it spreads.',
+};
 const END_REMARK = { tang: 'You take the tang end in the tongs.', tip: 'You take the tip end in the tongs.' } as const;
 
 export const newAnvil = (hammer: HammerState, hands: HandsState): AnvilState =>
@@ -379,8 +385,8 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     } else hammer = moveAcross(hammer, 0, facts.aimHalfWidthM);
     if (intents.angling) hammer = tiltHammer(hammer, intents.dx * HANDLING.hammerRadPerPx * fine);
     if (intents.face) {
-      hammer = swapFace(hammer);
-      effects.push({ type: 'remark', text: FACE_REMARK[hammer.kind] });
+      hammer = cycleDie(hammer);
+      effects.push({ type: 'remark', text: DIE_REMARK[hammerDie(hammer)] });
     }
     if (intents.digit) hammer = { ...hammer, limit01: LIMITS[intents.digit] };
 
@@ -447,7 +453,10 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     // bar up, or there is nothing under it (bending round an edge is M3).
     const energyJ = supported ? swung.impact.energyJ : 0;
     lastHit = energyJ;
-    const blow: StrikeInput = { atM: hammer.aimM, rollRad: materialRoll(grip, hands.rollRad), energyJ, hammer: hammer.kind };
+    // The die's yaw always goes with the blow, so the forge spreads the metal by the contact patch (strike v2 B).
+    const blow: StrikeInput = {
+      atM: hammer.aimM, rollRad: materialRoll(grip, hands.rollRad), energyJ, hammer: hammer.kind, die: { yawRad: hammer.yawRad },
+    };
     if (supported) blow.rest = strikeRest(contact, grip);
     effects.push({ type: 'strike', blow, energy01: swung.impact.energy01 });
     // What holds the bar up and the way out (docs/16 A1): said only for a dead blow, or a hung one forged in the air
