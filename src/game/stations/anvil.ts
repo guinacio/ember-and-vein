@@ -16,6 +16,7 @@ import type { StationEffect } from '../../contracts/station';
 import type { Grip, PieceStatus } from '../../contracts/workpiece';
 import { newContact, solveContact, strikeMovesMetal, strikeRest, strikeSupport, supportKind, type StrikeSupport } from '../contact';
 import { maxBiteM, otherEnd } from '../grip';
+import { guideRemark, nextGuide } from '../guidance';
 import { PROP_AT_END_M, propOf, propWords, REACH_FULL_M, wayOut, type Prop, type WayOutAdvice } from '../prop';
 import {
   lowerHammer, moveAcross, moveAim, release, startWindUp, swapFace, tickHammer, tiltHammer, type HammerState,
@@ -356,8 +357,8 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     }
     if (intents.guide) {
       const { guides, guide } = facts;
-      const next = guides[guide ? guides.indexOf(guide) + 1 : 0] ?? null;
-      effects.push({ type: 'guide', guide: next }, { type: 'remark', text: next ? 'Outline only. Q turns the work over, a quarter at a time.' : 'Guide hidden.' });
+      const next = nextGuide(guides, guide);
+      effects.push({ type: 'guide', guide: next }, { type: 'remark', text: guideRemark(guides, next) });
     }
     if (intents.digit) hammer = { ...hammer, limit01: LIMITS[intents.digit] };
 

@@ -7,7 +7,7 @@ import { compareStation, dimensions, fit, patterns, profile, reachableTarget } f
 import { at, sectionArea } from '../src/forge/shape';
 import { STRIKE } from '../src/forge/tuning';
 import {
-  adviceFor, DONE, fitText, HEAT_ADVICE, markAt, markIndex, markOf, stationStatus, toleranceM,
+  adviceFor, DONE, fitText, guideAwayRemark, guideRemark, HEAT_ADVICE, markAt, markIndex, markOf, nextGuide, stationStatus, toleranceM,
   type AdviceFacts, type GuideNumbers,
 } from '../src/game/guidance';
 import { greedySmith, hotState } from './helpers/smith';
@@ -379,4 +379,25 @@ describe('what each guide can reach by hammering (a fit-greedy smith at working 
       expect(Math.min(c.width, c.height)).toBeGreaterThanOrEqual(STRIKE.minThicknessM * 0.999);
     }
   }, 120_000);
+});
+
+describe('the guide cycle', () => {
+  const guides = ['Spatula', 'Paddle', 'Knife', 'Short sword'] as const;
+
+  it('goes through the guides, then to Freehand (null), then round again', () => {
+    expect(nextGuide(guides, null)).toBe('Spatula');
+    expect(nextGuide(guides, 'Knife')).toBe('Short sword');
+    expect(nextGuide(guides, 'Short sword')).toBeNull();
+  });
+
+  it('names the guide shown and the one P brings next', () => {
+    expect(guideRemark(guides, 'Spatula')).toBe('Guide: Spatula   ·   P next: Paddle');
+    expect(guideRemark(guides, 'Short sword')).toBe('Guide: Short sword   ·   P next: Freehand');
+    expect(guideRemark(guides, null)).toBe('No guide: Freehand   ·   P next: Spatula');
+  });
+
+  it('answers P away from the anvil, and is silent at the anvil, which answers it itself', () => {
+    for (const station of ['roam', 'inspect', 'vise', 'grindstone']) expect(guideAwayRemark(station)).toBe('Guides are picked at the anvil.');
+    expect(guideAwayRemark('anvil')).toBeNull();
+  });
 });

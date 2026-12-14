@@ -22,6 +22,10 @@ export const createHud: CreateHud = (root) => {
   reticle.dataset.mode = 'idle';
   const charge = chargeArc(doc);
   const prompt = element(doc, 'div', 'ev-prompt');
+  // Once it has faded out the words go too: a hidden prompt must not keep the last station's hints in the page.
+  prompt.addEventListener('transitionend', () => {
+    if (!prompt.classList.contains('ev-show')) prompt.textContent = '';
+  });
   const remarkLine = element(doc, 'div', 'ev-remark');
   remarkLine.setAttribute('aria-live', 'polite');
   const debug = element(doc, 'pre', 'ev-debug');
@@ -361,7 +365,7 @@ export const createHud: CreateHud = (root) => {
       heatCtx.fillRect(Math.min(HEAT_W - 2, Math.max(0, edge - 1)), 0, 2, HEAT_H);
     },
     setPrompt: onChange<string | null>((text) => {
-      // Keep the old words while the prompt fades out.
+      // Keep the old words while the prompt fades out; the `transitionend` above then empties it.
       if (text) prompt.textContent = text;
       prompt.classList.toggle('ev-show', Boolean(text));
     }, null),

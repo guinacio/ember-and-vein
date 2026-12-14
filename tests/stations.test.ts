@@ -118,6 +118,24 @@ describe('anvil rule', () => {
     expect(seen).toEqual([...GUIDES, null]);
   });
 
+  it('says which guide P brought and which the next press brings, round to Freehand', () => {
+    const said: string[] = [];
+    let guide: Pattern | null = null;
+    for (let i = 0; i < 5; i++) {
+      for (const effect of run(start(), { guide: true }, { guide }).effects) {
+        if (effect.type === 'guide') guide = effect.guide;
+        if (effect.type === 'remark') said.push(effect.text);
+      }
+    }
+    expect(said).toEqual([
+      'Guide: Spatula   ·   P next: Paddle',
+      'Guide: Paddle   ·   P next: Knife',
+      'Guide: Knife   ·   P next: Short sword',
+      'Guide: Short sword   ·   P next: Freehand',
+      'No guide: Freehand   ·   P next: Spatula',
+    ]);
+  });
+
   it('lifts the bar off and hands control back to roam', () => {
     const out = run({ ...start(), cut: { mode: 'Slope', depth: .4 } }, { take: true });
     expect(out.effects).toEqual([{ type: 'move', to: 'held' }, { type: 'enter', station: 'roam' }]);

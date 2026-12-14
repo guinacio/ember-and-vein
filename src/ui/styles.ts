@@ -88,9 +88,9 @@ ${ADVICE_CSS}
   position: absolute; left: 50%; bottom: calc(9% + 64px); transform: translateX(-50%);
   width: max-content; max-width: 94%; text-align: center; font-size: 15px; letter-spacing: 0.04em;
   text-shadow: ${CHALK_SHADOW};
-  opacity: 0; transition: opacity 0.18s;
+  opacity: 0; visibility: hidden; transition: opacity 0.18s, visibility 0s 0.18s;
 }
-.ev-hud .ev-prompt.ev-show { opacity: 0.85; }
+.ev-hud .ev-prompt.ev-show { opacity: 0.85; visibility: visible; transition: opacity 0.18s; }
 
 .ev-hud .ev-remark {
   position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%);
