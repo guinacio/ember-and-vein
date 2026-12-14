@@ -46,14 +46,17 @@ export const SUPPORT_REMARK_KEYS: ReadonlySet<string> = new Set(Object.values(SU
  * levelling alone lays the aim down: the right mouse button only tilts, and with a prop under the free end no tilt
  * in reach lays the middle down (the replay's sword).
  */
-function wayOutWords({ way, levelFirst, squareFirst }: WayOutAdvice, prop: Readonly<Prop> | null): string {
+function wayOutWords({ way, levelFirst, squareFirst, onEdge }: WayOutAdvice, prop: Readonly<Prop> | null): string {
   const first = levelFirst ? 'level it (X), then ' : '';
   const end = !prop || prop.fromFreeEndM <= PROP_AT_END_M;
   // Off square, the first Q only squares the bar (review C1). X squares it as well, so a level needs no Q.
   const square = squareFirst ? 'square it (Q), ' : '';
+  const turnFirst = levelFirst ? first : squareFirst ? 'square it (Q), then ' : '';
   switch (way) {
     case 'level': return 'lower them: X levels the bar, or hold the right mouse button and move the mouse toward you';
-    case 'turnOver': return `${levelFirst ? first : squareFirst ? 'square it (Q), then ' : ''}turn it over (Q twice) and it lies flat`;
+    case 'turnOver': return `${turnFirst}turn it over (Q twice) and it ${onEdge ? 'stands on its other edge' : 'lies flat'}`;
+    // X squares the roll but keeps the edge up: only a quarter turn lays it down.
+    case 'layFlat': return `${turnFirst}lay it flat (Q)`;
     case 'slideHeel': return `${first}hold D to slide the bar toward the heel until ${end ? 'the end' : 'that spot'} hangs past the face`;
     case 'otherEnd': return `${first}take the other end in the tongs (tap G)`;
     case 'dressEnd': return `dress it: ${square}strike ${end ? 'the end' : 'the high spot'} flat, turn it over (Q twice), strike it again`;
@@ -63,13 +66,16 @@ function wayOutWords({ way, levelFirst, squareFirst }: WayOutAdvice, prop: Reado
 /** A `lifted` blow over the face: what holds the bar up, and the way out. */
 export function propRemark(advice: Readonly<WayOutAdvice>, prop: Readonly<Prop> | null): string {
   if (advice.way === 'level') return `The tongs hold the bar off the anvil there — ${wayOutWords(advice, prop)}.`;
-  return `${propWords(prop)} holds the bar up off the face — ${wayOutWords(advice, prop)}.`;
+  return `${propWords(prop)} holds the bar up off the face${onItsEdge(advice)} — ${wayOutWords(advice, prop)}.`;
 }
 
 /** A `hung` blow forged in the air beside the prop: the same advice, said less often (it still moves metal). */
 export function hungRemark(advice: Readonly<WayOutAdvice>, prop: Readonly<Prop> | null): string {
-  return `${propWords(prop)} holds the bar up, so this part is forged in the air — ${wayOutWords(advice, prop)}.`;
+  return `${propWords(prop)} holds the bar up${onItsEdge(advice)}, so this part is forged in the air — ${wayOutWords(advice, prop)}.`;
 }
+
+/** Names the edge when the bar stands on it (round 3 item 1): the way out may be to lay it down. */
+const onItsEdge = (advice: Readonly<WayOutAdvice>): string => (advice.onEdge ? ' while the bar stands on its edge' : '');
 
 /** A or D has slid the aim off everything under the bar (docs/16 U5). The horn is at −x, the heel at +x. */
 export const SLIDE_OFF_REMARK = {
