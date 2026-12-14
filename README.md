@@ -4,7 +4,7 @@
 
 Ember & Vein is a first-person blacksmithing simulator built with TypeScript and Three.js. In a small workshop at dusk, you light the hearth, work the bellows, carry hot iron to the anvil and shape it one blow at a time. Turn the bar over and the marks you made are still there.
 
-**Playable today** — One workshop, one bar at a time, freehand forging, four optional guides, shape editing and a quench tub. You decide when a piece is finished. This is a desktop WebGL2 prototype. The wider journey from mining ore to building a workshop is in design.
+**Playable today** — One workshop and one piece at a time, from bar stock to a hardened, sharpened blade. Choose mild or high-carbon steel, forge it freehand or against one of four optional guides, harden it in water or oil, temper it on a plate by colour, then saw, file, drill, grind and hone it at the bench. You decide when a piece is finished, and the game saves as you go. This is a desktop WebGL2 prototype. The wider journey from mining ore to building a workshop is in design.
 
 ## Run locally
 
@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Click the game to capture the mouse and enable audio. Press `Esc` to pause and release the pointer. Click again to resume. The game saves itself in the browser a second after each change and whenever you pause, so a reload brings back the piece, its heat, where it lies and where you stand.
+Open the local URL printed by Vite. Click the game to capture the mouse and enable audio. Press `Esc` to pause and release the pointer. Click again to resume. The game saves itself in the browser a second after each change, every 10 seconds while you play, and at once when you pause or switch to another window, so a reload brings back the piece, its heat, where it lies and where you stand.
 
 ## Your first session
 
@@ -24,7 +24,10 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 3. Face the bellows or keep looking at the bar in the hearth. Hold `Shift` at the hearth for a closer view. Press and release the left mouse button in a steady rhythm. Each downward stroke delivers a puff of air. Holding the button down leaves the handle at the bottom.
 4. When the bar glows orange, take it with `E` and set it on the anvil with `E`. The camera moves closer and the mouse now aims the hammer.
 5. Try a light hit, then a stronger one nearby. Watch the outline against the dashed centreline. Press `Q` twice to flip the work. If the bar cools, take it back to the hearth. Reheating preserves the shape.
-6. Press `F` at the anvil when you like the result. You can also let a worked piece finish by cooling it in the tub. Take it with `E`, inspect with `I`, and display it on the rack or keep shaping it.
+6. Press `P` to pick a guide. The row of colour under the strip shows what each part of the bar still needs, and the line under it says how to strike where you aim ([Reading the work](#reading-the-work), [Drawing a taper](#drawing-a-taper)).
+7. Press `F` at the anvil when you like the result. You can also let a worked piece finish by quenching it in the tub or the oil pot until it is below about 220 °C. Take it with `E`, inspect with `I`, and display it on the rack or keep shaping it.
+
+To take a blade further, harden, temper and sharpen it: see [Hardening and tempering](#hardening-and-tempering).
 
 ## Controls
 
@@ -37,7 +40,7 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 | Wheel with the bar in the hearth | Push it deeper or draw it back, a centimetre a notch |
 | Backspace twice within 3 s | Discard the current piece and put fresh stock of the same steel on the rack |
 | Q at the rack, before the piece there is worked | Swap it for the other steel: mild or high-carbon |
-| E at the magnet with the bar in hand | Touch the magnet to the steel. It stops pulling once the steel turns non-magnetic, around 770 °C, the sign that it is ready to quench |
+| E at the magnet with the bar in hand | Touch the magnet to the steel; aiming the bar at it swings it over too. It clicks on while the steel is magnetic and stops pulling once it turns non-magnetic, around 770 °C, the sign that it is ready to quench |
 | E at the oil pot / temper plate | Quench the piece in oil / lay it on the plate to temper |
 | Shift + E at the tub or the oil pot | Lay the piece in flat instead of tip-first |
 | E at the vise / grindstone | Clamp the piece in the vise / take it to the grindstone |
@@ -52,11 +55,12 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 | Hold left mouse, then release | Build power and strike. A quick tap delivers 15 J in game |
 | 1 / 2 / 3 | Set the power limit to 30 / 60 / 90 J |
 | W / S | Push the bar away / draw it toward you across the face |
-| A / D | Slide the bar toward the horn / the heel. Shift slows it |
+| A / D | Slide the bar toward the horn / the heel |
 | Wheel | Roll the bar in the tongs, 10° a notch |
 | Q | Square the bar, then turn it a quarter at a time |
 | Hold right mouse + move up or down | Tilt the bar |
 | Hold Z + move left or right | Angle the hammer, up to 30° either way |
+| Shift | Slows the aim, the slides, the tilt and the hammer angle to a quarter |
 | X | Level: bar flat, hammer square, roll squared |
 | G | Tap to take the other end in the tongs. Hold and move left or right to slide the tongs up the bar |
 | Hold V | Sight down the bar in the cross-section view |
@@ -69,14 +73,14 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 
 | Input | At the vise |
 | --- | --- |
-| Mouse left or right | Move the tool along the bar. It stays out of the jaws |
+| Mouse left or right | Move the tool along the bar. It stays out of the jaws. Shift slows it |
 | A / D | Loosen the jaws and slide the piece through them |
 | Q / X | Turn the piece a quarter turn / over in the jaws |
-| Wheel / Shift + wheel | Tilt the tool about the bar, 5° / 1° a notch. Tilted, the readout gives the width of the bevel under the tool and the thickness left at that edge |
+| Wheel / Shift + wheel | Tilt the file or stone about the bar, 5° / 1° a notch (the saw and the drill always work square). Tilted, the readout gives the width of the bevel under the tool and the thickness left at that edge |
 | 1 | Hacksaw |
 | 2 | File. Press again to switch between cross-filing and draw-filing |
 | 3 | Brace drill. Press again to change the bit (5 mm or 3 mm). The readout gives the hole's depth against the metal it has to go through |
-| 4 | Whetstones. Press again for coarse, fine and the strop. They take a hundredth of a millimetre a stroke at most: cut a bevel with the file or at the wheel first |
+| 4 | Whetstones. Press again for coarse, fine and the strop. They take about a hundredth of a millimetre a stroke, a little more bearing down: cut a bevel with the file or at the wheel first |
 | Hold left mouse, then release | One stroke: the tool cuts on the push and returns on release. Files, saw and drill skate on hardened steel |
 | Shift + left mouse | Bear down for more bite |
 | E | Loosen the vise and take the piece |
@@ -85,8 +89,8 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 | --- | --- |
 | Space, pressed and released in a rhythm | Tread the pedal. The wheel runs down by itself and under load |
 | Hold left mouse / Shift + left mouse | Press the piece to the wheel / bear down |
-| Mouse left or right | Move the piece across the wheel. The strip is drawn as you see the bar, tip on the left, and its marker follows the mouse; the readout says where the wheel touches |
-| Wheel | Tilt the piece against the wheel. Tilted, the readout gives the bevel's width and the thickness left at the edge |
+| Mouse left or right | Move the piece across the wheel. Shift slows it. The strip is drawn as you see the bar, tip on the left, and its marker follows the mouse; the readout says where the wheel touches |
+| Wheel / Shift + wheel | Tilt the piece against the wheel, 5° / 1° a notch. Tilted, the readout gives the bevel's width and the thickness left at the edge |
 | Q / X | Turn the piece a quarter turn / over in the hands |
 | T | Fill the trough. A wet wheel carries away most of the heat; dry grinding can draw a hardened blade's temper |
 | E | Take the piece away from the wheel |
@@ -117,7 +121,7 @@ The coloured strip is a side view of the bar. Its outline follows the displaced 
 
 **Fit** compares local width and thickness with the reference. With a guide active the percentage has one decimal and, in brackets, how far the last blow moved it. “Matched here” means both spans are within 3 % of the guide (never less than half a millimetre) at your cursor; “Outside pattern” marks the unscored end. The percentage has no effect on completion and says nothing about the quality of your work.
 
-**The guide band** is a row of colour under the strip, one block per part of the bar, and a line of advice sits under it for the part at your aim. Green is on the guide. Orange is too thick, blue too wide, violet both. Red is too thin or too narrow: the work has gone past the guide, and a blow can give some of it back only by costing the other dimension. Hatched grey is the part a hammer cannot draw that fine (a bar keeps its volume and a part can only be drawn out to 25 mm of length, so its area cannot fall below a quarter of the stock's, and no side below 3 mm): hammer it as far as it goes, then cut or grind the rest at the bench. Fit counts only what a hammer can reach, so a bar worked to the reachable section reads 100 %. The advice yields to the heat: in the cooling band or below it the line tells you to strike now or reheat, and nothing else.
+**The guide band** is a row of colour under the strip, one block per part of the bar, and a line of advice sits under it for the part at your aim. Green is on the guide. Orange is too thick, blue too wide, violet both. A part that is too thick reads orange even where it is also too narrow, since striking it flat thins it and widens it at once; the same holds for too wide and too thin. Red means the work has gone past the guide: too thin or too narrow, with nothing left too thick or too wide. A blow can give some of it back only by costing the other dimension. Hatched grey is the part a hammer cannot draw that fine (a bar keeps its volume and a part can only be drawn out to 25 mm of length, so its area cannot fall below a quarter of the stock's, and no side below 3 mm). There the band aims at the guide's thickness, made as wide as the metal that stays requires: hammer it to that, then cut or grind the rest at the bench. Fit counts only what a hammer can reach, so a bar worked to the reachable section reads 100 %. The advice yields to the heat: in the cooling band or below it the line tells you to strike now or reheat, and nothing else.
 
 ### Drawing a taper
 
@@ -129,7 +133,7 @@ A blow squeezes the side you strike and sends half of that squeeze into the othe
 4. Press `R` for the cross-peen to draw faster while the part is far from the guide, then switch back to the flat face to dress it.
 5. Stop at “leave it”: past the guide, nothing a blow does takes the metal back without taking something else.
 
-**Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when cooled in the tub. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece and resets its settings. There is no undo: the save holds only the current piece, so a discarded piece is gone.
+**Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when quenched below about 220 °C in the tub or the oil pot. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece and resets its settings. There is no undo: the save holds only the current piece, so a discarded piece is gone.
 
 ### Hardening and tempering
 
@@ -161,9 +165,24 @@ Press `F2` during play to cycle quality. Balanced starts with a 1600 × 900 pixe
 
 A 20 Hz worker tracks surface and core heat, conduction between sections, cooling, scale, work hardening and damage. The bar has 48 sections with 16 outline points each. Blows redistribute metal while conserving section volume. Each section can move away from the original axis, so compressing one face leaves the lower face at its previous height.
 
-The model uses accelerated heating and simplified support. The bar moves, tilts and rolls freely and rests on whatever part of the anvil is under it; the cross-section view shows the support, the contact patch and the hammer's footprint. A blow moves metal where the bar rests on the anvil, and also where a dented section hovers up to a centimetre over a hollow with the bar resting within about 4 cm of the blow, since a hot bar is driven down there. Where the bar stands proud of the anvil or spans a gap, a blow first sets it down: a hot bar bends onto the anvil and the rest of the blow forges it there, while cold, stout stock only springs. Along the horn the bar spreads more than it lengthens, and a blow half over the heel end or the step's edge sets a shoulder. Where the tongs or the tilt hold the bar off the anvil, or nothing is under it, a blow moves no metal. The anvil draws heat only from the part of the bar that touches it. Cuts work from the tang end: tap `G` to take it if you hold the tip. Quenching cools the work with steam in water and flame in oil. The worker also tracks the steel's structure: heating past the transformation turns it to austenite, a fast enough quench turns that to hard martensite, and tempering draws the hardness back over time (docs/13).
+The model uses accelerated heating and simplified support. The bar moves, tilts and rolls freely and rests on whatever part of the anvil is under it; the cross-section view shows the support, the contact patch and the hammer's footprint. A blow moves metal where the bar rests on the anvil, and also where a dented section hovers up to a centimetre over a hollow with the bar resting within about 4 cm of the blow, since a hot bar is driven down there. Where the bar stands proud of the anvil or spans a gap, a blow first sets it down: a hot bar bends onto the anvil and the rest of the blow forges it there, while cold, stout stock only springs. Along the horn the bar spreads more than it lengthens, and a blow half over the heel end or the step's edge sets a shoulder. Where the tongs or the tilt hold the bar off the anvil, or nothing is under it, a blow moves no metal. The anvil draws heat only from the part of the bar that touches it. Cuts work from the tang end: tap `G` to take it if you hold the tip. Quenching cools the work with steam in water and flame in oil.
 
-**Next milestone** — [Continuous handling and anvil contact](./docs/08_freehand_forging_plan.md). Free handling and the contact display are in ([M1 plan](./docs/12_m1_handling_plan.md)), and so is the first slice of M2, local blows: the set-down, the horn's spread, the shoulder and cooling only where the bar touches ([playtest fixes](./docs/15_playtest_fixes_plan.md)). The rest of M2 is the angled blow, which forges a bevel or a wedge, and drawing across the horn, which waits for the bar to swing across the anvil. Bending round an edge or the horn, and the curl of a bevelled blade, come with M3.
+The steel is plain carbon steel in two grades: mild (0.2 % carbon) and high-carbon (0.8 %). The carbon sets the temperatures at which the steel transforms and burns, how fast a quench has to be, and how hard it gets. The worker tracks the steel's structure along the bar: heating past the transformation turns it to austenite, a quench fast enough to beat pearlite turns that to hard martensite, tempering draws the hardness back over time, and overheating coarsens the grain until a normalizing cycle refines it ([M5 plan](./docs/13_m5_heat_treatment_plan.md)). The bench tools cut the same mesh the hammer shapes, and the grindstone heats the edge by friction.
+
+**Roadmap** — [End-to-end smithing](./docs/09_end_to_end_smithing_plan.md), with a [visual companion](./docs/09_end_to_end_smithing_plan.html). Shipped so far:
+
+- M0, the foundation: station controllers, the workpiece and saves
+- M1, free handling at the anvil
+- M5, steel and heat treatment
+- M6, the vise, files, saw, drill and grindstone
+- the [playtest fixes](./docs/15_playtest_fixes_plan.md), which carry the first slice of M2: the set-down, the horn's spread, the shoulder and cooling only where the bar touches
+
+Next is the rest of M2: the angled blow, which forges a bevel or a wedge, and drawing across the horn, which waits for the bar to swing across the anvil. After it come:
+
+- M3, bending: over an edge or round the horn, the curl of a bevelled blade and straightening it, and drawing a true point
+- M4, hot cuts at the anvil
+- M7, the guard, handle and assembly
+- M8, tests at the bench, a record of each piece, and saves that hold more than one piece
 
 ## Development
 
@@ -173,15 +192,22 @@ The model uses accelerated heating and simplified support. The bar moves, tilts 
 | `npm test` | Run the Vitest suite |
 | `npm run build` | Typecheck and produce the production build in `dist/` |
 | `npm run preview` | Serve the production build locally |
-| `npm run e2e` | Run the workshop loop and anvil controls in Chromium |
+| `npm run e2e` | Run the browser suite in Chromium: the workshop loop, anvil handling, heat treatment, the bench tools and saves |
 
-Install Chromium once with `npx playwright install chromium`. Stop the local Vite dev server before running the default browser suite. Playwright starts its own server on port 5199. Import `test` from [the browser fixtures](./e2e/fixtures.ts) to fake pointer lock and keep automated tests from capturing the desktop cursor.
+Install Chromium once with `npx playwright install chromium`. Stop the local Vite dev server before running the default browser suite. Playwright starts its own server on port 5199; set `EV_E2E_PORT` to run a second suite from another checkout at the same time. The suite runs full Chromium on the GPU through Direct3D 11 (`--use-angle=d3d11` in [playwright.config.ts](./playwright.config.ts)), which is Windows-only; change that flag on other systems. It plays in real time, so a busy machine can make its timing-sensitive checks fail. Import `test` from [the browser fixtures](./e2e/fixtures.ts) to fake pointer lock and keep automated tests from capturing the desktop cursor.
 
 The pure simulation and geometry code lives in [sim](./src/sim/) and [forge](./src/forge/). [Game rules](./src/game/) and [core](./src/core/) connect input to the [world](./src/world/), [renderer](./src/render/), [audio](./src/audio/) and [HUD](./src/ui/). Shared types and constants live in [contracts](./src/contracts/).
 
 ## Design documents
 
-The [original prototype plan](./PLAN.md) records the first milestone. The design documents below describe the broader vision and include systems that have yet to ship.
+The [original prototype plan](./PLAN.md) records the first milestone. The roadmap and milestone plans record what was decided and built:
+
+- [09 · End-to-end smithing roadmap](./docs/09_end_to_end_smithing_plan.md) ([visual companion](./docs/09_end_to_end_smithing_plan.html)), which supersedes [08 · Freehand forging](./docs/08_freehand_forging_plan.md)
+- [10 · M0 foundation](./docs/10_m0_foundation_plan.md) and [11 · Parallel tracks](./docs/11_parallel_tracks.md)
+- [12 · M1 handling](./docs/12_m1_handling_plan.md), [13 · M5 heat treatment](./docs/13_m5_heat_treatment_plan.md) and [14 · M6 bench tools](./docs/14_m6_bench_tools_plan.md)
+- [15 · Playtest fixes](./docs/15_playtest_fixes_plan.md) ([visual companion](./docs/15_playtest_fixes_plan.html))
+
+The design documents below describe the broader vision and include systems that have yet to ship.
 
 | Vision and experience | Simulation and engineering |
 | --- | --- |
