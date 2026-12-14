@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { BILLET, burnPointK, STEELS } from '../src/contracts/constants';
 import { BELLOWS, restingBellows, stepBellows, type BellowsState } from '../src/game/bellows';
+import { TANG_GRIP } from '../src/game/grip';
+import { placementFor } from '../src/game/session';
 import { stockSummary } from '../src/sim/geometry';
 import { SimEngine } from '../src/sim/simCore';
 import { ANVIL, HEARTH, PLATE } from '../src/sim/tuning';
@@ -181,12 +183,47 @@ describe('F5: the bellows and the bed', () => {
   });
 
   // Measured at smoothing 3 s, fallTauS 120: the hottest the bed gets at a steady 0.9 strokes/s is 1532 K
-  // (1526 K before). Mild steel burns at 1616 K, high-carbon at 1484 K, which the bed already passed before F5.
+  // (1526 K before). Mild steel burns at 1620 K and high-carbon at 1560 K (replay fix B2 below).
   it('the bed at a steady rhythm stays below the burn point of mild steel and within 10 K of the old peak', () => {
     const mild = steadyRhythm(STEELS.mild.carbonPct).maxBedK;
     expect(mild).toBeLessThan(burnPointK(STEELS.mild.carbonPct) - 70);
     expect(mild).toBeLessThanOrEqual(1526 + 10);
     const high = steadyRhythm(STEELS.highCarbon.carbonPct).maxBedK;
     expect(high).toBeLessThanOrEqual(1526 + 10);
+  });
+});
+
+/**
+ * A high-carbon 30 × 4 mm blade buried at full depth (as `placementFor` puts it) in a bed settled at `rate`
+ * strokes/s, pumped at that rate for `seconds`: whether any station passed its burn point, and the hottest surface.
+ */
+function bladeInFire(rate: number, seconds: number) {
+  const sim = new SimEngine();
+  sim.handle({ type: 'reset', geometry: bladeSummary(), carbonPct: STEELS.highCarbon.carbonPct });
+  sim.handle({ type: 'settings', heatGain: 3.5, realDamage: false });
+  sim.handle({ type: 'ignite' });
+  const smith = new Smith(sim, rate);
+  for (let i = 0; i < 60 / DT; i++) smith.tick(true);
+  sim.handle({ type: 'placement', placement: placementFor('hearth', 0, TANG_GRIP, 0.3, 0) });
+  let burnt = false, maxK = 0;
+  for (let i = 0; i < seconds / DT; i++) {
+    smith.tick(true);
+    burnt ||= sim.snapshot().burning;
+    maxK = Math.max(maxK, ...sim.bar.surfaceK);
+  }
+  return { burnt, maxK };
+}
+
+describe('replay fix B2: the burn point 1640 − 100·C (docs/16)', () => {
+  it('puts mild steel at 1620 K and high-carbon at 1560 K', () => {
+    expect(burnPointK(STEELS.mild.carbonPct)).toBeCloseTo(1620, 9);
+    expect(burnPointK(STEELS.highCarbon.carbonPct)).toBeCloseTo(1560, 9);
+  });
+
+  it('a steady 0.9 strokes/s does not burn a high-carbon blade in 120 s; hard pumping at 1.3 does', () => {
+    const steady = bladeInFire(0.9, 120);
+    expect(steady.burnt).toBe(false);
+    expect(steady.maxK).toBeLessThan(burnPointK(STEELS.highCarbon.carbonPct));
+    expect(bladeInFire(1.3, 120).burnt).toBe(true);
   });
 });
