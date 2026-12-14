@@ -10,7 +10,7 @@ import type { BarPose } from '../src/contracts/handling';
 import type { Grip, PieceStatus } from '../src/contracts/workpiece';
 import { forge } from '../src/forge';
 import { BRIDGE_GAP_M, newContact, solveContact, STRIKE_CONTACT_M, strikeMovesMetal, strikeSupport, supportKind } from '../src/game/contact';
-import { DISCARD_ASK, DISCARD_CONFIRM_S, stepDiscard } from '../src/game/discard';
+import { DISCARD_ASK, DISCARD_CONFIRM_S, discardPrompt, stepDiscard } from '../src/game/discard';
 import { maxBiteM, TANG_GRIP } from '../src/game/grip';
 import { HAMMERING, newHammer } from '../src/game/hammering';
 import {
@@ -18,7 +18,11 @@ import {
 } from '../src/game/hands';
 import { ANVIL_HOME, canHold, REACH, resolvePose, strain, type PoseContext } from '../src/game/pose';
 import { placementFor } from '../src/game/session';
-import { CUT_NEEDS_TANG, HANDLING, holdsRoll, newAnvil, stationAt, stepAnvil, type AnvilFacts, type AnvilIntents, type AnvilState } from '../src/game/stations/anvil';
+import type { StationEffect } from '../src/contracts/station';
+import {
+  CUT_NEEDS_TANG, HANDLING, holdsRoll, newAnvil, releaseAnvil, SLIDE_OFF_REMARK, stationAt, stepAnvil, SUPPORT_REMARK,
+  type AnvilFacts, type AnvilIntents, type AnvilState,
+} from '../src/game/stations/anvil';
 import { ANVIL_GEOMETRY, BAR_POSES } from '../src/world/layout';
 
 const stock = forge.createStock(STOCK);
@@ -190,12 +194,24 @@ describe('keys: a tap shorter than a frame still counts (review #10)', () => {
 describe('discard', () => {
   it('asks once, then discards on a second press within the window', () => {
     const first = stepDiscard(null, true, 10);
-    expect(first.effects).toEqual([{ type: 'remark', text: DISCARD_ASK }]);
+    expect(first.effects).toEqual([]);
+    expect(first.state).toBe(10 + DISCARD_CONFIRM_S);
     expect(stepDiscard(first.state, false, 11).state).toBe(first.state);
     expect(stepDiscard(first.state, true, 10 + DISCARD_CONFIRM_S - .01).effects).toEqual([{ type: 'freshStock' }]);
     const late = stepDiscard(first.state, true, 10 + DISCARD_CONFIRM_S + .01);
-    expect(late.effects).toEqual([{ type: 'remark', text: DISCARD_ASK }]);
+    expect(late.effects).toEqual([]);
+    expect(late.state).toBe(10 + DISCARD_CONFIRM_S + .01 + DISCARD_CONFIRM_S);
     expect(stepDiscard(first.state, false, 20).state).toBeNull();
+  });
+
+  it('puts the second press in the prompt, in place of the station hints, for exactly as long as it is asked for', () => {
+    const first = stepDiscard(null, true, 10);
+    expect(discardPrompt(null, 10)).toBeNull();
+    expect(discardPrompt(first.state, 10)).toBe(DISCARD_ASK);
+    expect(discardPrompt(first.state, 10 + DISCARD_CONFIRM_S)).toBe(DISCARD_ASK);
+    expect(discardPrompt(first.state, 10 + DISCARD_CONFIRM_S + .01)).toBeNull();
+    // The confirming press disarms it: no ask is left on screen after the scrap.
+    expect(discardPrompt(stepDiscard(first.state, true, 11).state, 11)).toBeNull();
   });
 });
 
@@ -295,6 +311,64 @@ describe('anvil rule: handling', () => {
     hands.settle(.05);
     expect(hands.state.rollRad).toBeGreaterThan(.1);
   });
+
+  it('a Q or X pressed while the hammer comes down turns the bar once the blow has landed (r3 item 2)', () => {
+    // A key's press lasts one frame. Pressed right after the release, it used to be dropped with the locked hands:
+    // the playtest harness's `click` then `key q` landed inside the 90 ms downswing every time.
+    const down = run(run(start(), { press: true }).state, { release: true }).state;
+    expect(down.hammer.phase).toBe('down');
+    let s = run(down, { quarter: true }, { dtS: .01 }).state;
+    expect(s.hands).toEqual(down.hands);
+    let blow: StationEffect | undefined;
+    for (let frame = 0; frame < 30 && s.hammer.phase === 'down'; frame++) {
+      const step = run(s, {}, { dtS: .01 });
+      blow ??= step.effects.find(e => e.type === 'strike');
+      s = step.state;
+    }
+    // The blow lands on the roll as shown at the release; the turn comes after it.
+    expect(blow).toMatchObject({ blow: { rollRad: 0 } });
+    expect(s.hands.rollTargetRad).toBe(0);
+    s = run(s, {}).state;
+    expect(s.hands.rollTargetRad).toBeCloseTo(Math.PI / 2, 12);
+    expect(s.queued).toEqual([]);
+
+    // Two presses are two turns, and in order: off square, Q squares and X levels; X then Q levels, then turns.
+    const askew = { ...start(), hands: rollBy(restingHands, .4), pose: { ...start().pose, tiltRad: .1 } };
+    const swinging = run(run(askew, { press: true }).state, { release: true }).state;
+    const queue = (keys: Partial<AnvilIntents>[]) => {
+      let q = swinging;
+      for (const k of keys) q = run(q, k, { dtS: .001 }).state;
+      expect(q.hammer.phase).toBe('down');
+      while (q.hammer.phase === 'down') q = run(q, {}, { dtS: .01 }).state;
+      return run(q, {}).state;
+    };
+    expect(queue([{ quarter: true }, { quarter: true }]).hands.rollTargetRad).toBeCloseTo(Math.PI / 2, 12);
+    const xThenQ = queue([{ level: true }, { quarter: true }]);
+    expect(xThenQ.hands.rollTargetRad).toBeCloseTo(Math.PI / 2, 12);
+    expect(xThenQ.pose.tiltRad).toBe(0);
+    // E leaves the anvil with nothing waiting.
+    expect(run(run(swinging, { quarter: true }).state, { take: true }).state.queued).toEqual([]);
+  });
+
+  it('Esc or a lost focus in the downswing drops a queued Q: nothing turns the bar on the way back (round 3b item 3)', () => {
+    const down = run(run(start(), { press: true }).state, { release: true }).state;
+    const waiting = run(down, { quarter: true }, { dtS: .001 }).state;
+    expect(waiting.queued).toEqual(['quarter']);
+    const released = releaseAnvil(waiting);
+    expect(released.queued).toEqual([]);
+    // Back at the anvil, the first frame turns nothing: no key was pressed.
+    expect(run(released, {}).state.hands.rollTargetRad).toBe(waiting.hands.rollTargetRad);
+  });
+
+  it('P in the downswing shows the guide at once, and leaves the blow alone (round 3b item 4)', () => {
+    const down = run(run(start(), { press: true }).state, { release: true }).state;
+    const step = run(down, { guide: true }, { dtS: .001 });
+    expect(step.effects).toContainEqual({ type: 'guide', guide: GUIDES[0] });
+    expect(step.effects.some((e) => e.type === 'remark')).toBe(true);
+    expect(step.state.hammer.phase).toBe('down');
+    expect(step.state.pose).toEqual(down.pose);
+    expect(step.state.hands).toEqual(down.hands);
+  });
 });
 
 describe('anvil rule: cuts and the grip', () => {
@@ -305,6 +379,28 @@ describe('anvil rule: cuts and the grip', () => {
     expect(out.effects).toEqual([{ type: 'remark', text: CUT_NEEDS_TANG }]);
     // Held by the tang, C opens it as before.
     expect(run(start(), { cut: true }).state.cut).not.toBeNull();
+  });
+
+  it('G then C in one frame opens the cut from the tang end, not "take the tang end" (docs/16 U2)', () => {
+    // G was tapped while the tip was held; its release and C land in the same frame.
+    const tapped = run(start(), { regrip: true }, { grip: { end: 'tip', fromEndM: 0 } }).state;
+    const out = run(tapped, { cut: true }, { grip: { end: 'tip', fromEndM: 0 } });
+    expect(out.effects).not.toContainEqual({ type: 'remark', text: CUT_NEEDS_TANG });
+    expect(out.effects.slice(0, 2)).toEqual([
+      { type: 'grip', grip: { end: 'tang', fromEndM: 0 } },
+      { type: 'remark', text: 'You take the tang end in the tongs.' },
+    ]);
+    expect(out.state.cut).not.toBeNull();
+    expect(out.cut).toBe('plan');
+    expect(out.state.regrip).toBeNull();
+    // The other way round: G then C while the tang was held takes the tip, and the cut is refused for it.
+    const toTip = run(run(start(), { regrip: true }).state, { cut: true });
+    expect(toTip.effects).toEqual([
+      { type: 'grip', grip: { end: 'tip', fromEndM: 0 } },
+      { type: 'remark', text: 'You take the tip end in the tongs.' },
+      { type: 'remark', text: CUT_NEEDS_TANG },
+    ]);
+    expect(toTip.state.cut).toBeNull();
   });
 
   it('any removal slides the tongs back so the bite fits the shorter bar: the store keeps it (review #7)', () => {
@@ -422,6 +518,64 @@ describe('anvil rule: blows use the pose as shown', () => {
     expect(slid.pose.x).toBeGreaterThan(ANVIL_HOME.x);
     expect(strikeSupport(stock, TANG_GRIP, slid.pose, solveContact(stock, TANG_GRIP, slid.pose, 0, ANVIL_GEOMETRY), at)).toBe('touching');
     expect(blow(slid).effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: STRIKE_ENERGY_J.heavy } });
+  });
+
+  it('says once when A or D slides the aim off everything under it, and which key brings it back (docs/16 U5)', () => {
+    const offRemarks = (effects: StationEffect[]) => effects.filter((e) => e.type === 'remark' && e.key === SUPPORT_REMARK.slideOff);
+    // D, toward the heel (+x), with the aim at the free end: past the end of the face, A brings it back.
+    let state = run(start(), { alongPx: 1e4 }).state;
+    const heel: StationEffect[] = [];
+    for (let n = 0; n < 60 && heel.length === 0; n++) {
+      const out = run(state, { slideX: 1 }, { dtS: .05 });
+      heel.push(...offRemarks(out.effects));
+      state = out.state;
+    }
+    expect(heel).toEqual([{ type: 'remark', key: SUPPORT_REMARK.slideOff, everyS: 8, text: SLIDE_OFF_REMARK.heel }]);
+    expect(SLIDE_OFF_REMARK.heel).toMatch(/A brings it back/);
+    const at = stationAt(stock, state.hammer.aimM);
+    expect(strikeSupport(stock, TANG_GRIP, state.pose, solveContact(stock, TANG_GRIP, state.pose, 0, ANVIL_GEOMETRY), at)).toBe('air');
+    // Still sliding, already off: said once, not every frame.
+    expect(offRemarks(run(state, { slideX: 1 }, { dtS: .05 }).effects)).toEqual([]);
+
+    // A, toward the horn (−x), with the aim near the tongs: past the horn's tip, D brings it back.
+    state = run(start(), { alongPx: -1e4 }).state;
+    const horn: StationEffect[] = [];
+    for (let n = 0; n < 200 && horn.length === 0; n++) {
+      const out = run(state, { slideX: -1 }, { dtS: .05 });
+      horn.push(...offRemarks(out.effects));
+      state = out.state;
+    }
+    expect(horn).toMatchObject([{ text: SLIDE_OFF_REMARK.horn }]);
+    expect(SLIDE_OFF_REMARK.horn).toMatch(/D brings it back/);
+    // Over the horn and back onto the face nothing is said: only leaving every support is.
+    const back = run(state, { slideX: 1 }, { dtS: .5 });
+    expect(offRemarks(back.effects)).toEqual([]);
+    // A short slide that stays on the face says nothing.
+    expect(offRemarks(run(start(), { slideX: 1 }, { dtS: .1 }).effects)).toEqual([]);
+  });
+
+  it('a push across off the side of the face while sliding along is not blamed on A or D (review C4)', () => {
+    const offRemarks = (effects: StationEffect[]) => effects.filter((e) => e.type === 'remark' && e.key === SUPPORT_REMARK.slideOff);
+    for (const slideX of [1, -1]) {
+      for (const slideZ of [1, -1]) {
+        let state = start();
+        const said: StationEffect[] = [];
+        let pushedOff = false;
+        for (let n = 0; n < 30; n++) {
+          const out = run(state, { slideX, slideZ }, { dtS: .05 });
+          said.push(...offRemarks(out.effects));
+          state = out.state;
+          const at = stationAt(stock, state.hammer.aimM);
+          const support = strikeSupport(stock, TANG_GRIP, state.pose, solveContact(stock, TANG_GRIP, state.pose, 0, ANVIL_GEOMETRY), at);
+          // W or S has pushed it off the side, where the same slide along with no push is still on the anvil.
+          const along = { ...state.pose, z: 0 };
+          const alongSupport = strikeSupport(stock, TANG_GRIP, along, solveContact(stock, TANG_GRIP, along, 0, ANVIL_GEOMETRY), at);
+          if ((support === 'air' || support === 'none') && alongSupport !== 'air' && alongSupport !== 'none') pushedOff = true;
+        }
+        expect(pushedOff, `slideX ${slideX} slideZ ${slideZ}`).toBe(true);
+        expect(said, `slideX ${slideX} slideZ ${slideZ}`).toEqual([]);
+      }
+    }
   });
 
   it('a free end the tilt holds up moves no metal either, and says to raise the tongs or level (S1 keeps the tilt out of the bend)', () => {

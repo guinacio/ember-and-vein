@@ -7,6 +7,7 @@
  * thinner or narrower than the guide can be given some back only at the other dimension's cost.
  */
 import { GUIDE_MARKS, type GuideMark } from '../contracts/presentation';
+import type { Lie } from './lie';
 
 /** The numbers for one station; mirrors `StationCompare` in the forge. */
 export interface GuideNumbers {
@@ -64,6 +65,12 @@ export type StruckAxis = 'thickness' | 'width';
 export interface AdviceFacts {
   numbers: GuideNumbers;
   struck: StruckAxis;
+  /**
+   * How the bar lies at the aim as struck now (`lieOf`), as the strip's title says it: the words "flat" and "edge"
+   * name the face that is up, not the guide's axis. Null for a section near square, where the guide's thickness is
+   * struck flat and its width on edge. Omitted, null.
+   */
+  lie?: Lie | null;
   hammer: 'face' | 'peen';
   heat: HeatTier;
   /** A station nearer the tip than the aim still needs hammering (F2: work from the tip back). */
@@ -83,6 +90,20 @@ export const HEAT_ADVICE: Record<Exclude<HeatTier, 'ok'>, string> = {
   cold: 'Too cold to move here: reheat before striking',
 };
 
+const FLIP: Record<Lie, Lie> = { flat: 'edge', edge: 'flat' };
+const STRIKE: Record<Lie, string> = { flat: 'strike flat', edge: 'strike the edge' };
+const ON: Record<Lie, string> = { flat: 'on the flat', edge: 'on the edge' };
+const BLOW: Record<Lie, string> = { flat: 'a flat blow', edge: 'an edge blow' };
+
+/**
+ * How the bar lies when the guide's `axis` is struck: as it lies now when that is the axis struck now, else as a
+ * quarter turn leaves it. A section near square (`lie` null) has the guide's thickness struck flat, its width on edge.
+ */
+function lieWhenStruck(axis: StruckAxis, struck: StruckAxis, lie: Lie | null | undefined): Lie {
+  if (!lie) return axis === 'thickness' ? 'flat' : 'edge';
+  return axis === struck ? lie : FLIP[lie];
+}
+
 /**
  * The line for the station at the aim, or null when there is nothing to say (the handle, which lies outside the
  * guide: `facts` is null). The heat comes first: in the cooling band or below it the line says that and nothing else.
@@ -93,6 +114,8 @@ export function adviceFor(facts: AdviceFacts | null): string | null {
   const { numbers: n, struck, hammer } = facts;
   const mark = markOf(n);
   const flat = struck === 'thickness';
+  // The face up when the guide's thickness, or its width, is struck: the words follow the title (round 3).
+  const T = lieWhenStruck('thickness', struck, facts.lie), W = lieWhenStruck('width', struck, facts.lie);
   const rest = n.unreachable ? '; the rest is cut or ground at the bench' : '';
 
   if (mark === 'cut') return 'Cut or grind this part at the bench: a hammer cannot draw it this fine';
@@ -102,8 +125,8 @@ export function adviceFor(facts: AdviceFacts | null): string | null {
     // thinning it, an edge blow thickens it by narrowing it. The words say that and no more.
     const t = n.thicknessErrM < -toleranceM(n.targetThicknessM), w = n.widthErrM < -toleranceM(n.targetWidthM);
     if (t && w) return `${mmOf(Math.max(-n.thicknessErrM, -n.widthErrM))} too thin and narrow here: no blow gives both back`;
-    return t ? `${mmOf(n.thicknessErrM)} too thin here: an edge blow thickens it, but only by narrowing it`
-      : `${mmOf(n.widthErrM)} too narrow here: a flat blow widens it, but only by thinning it`;
+    return t ? `${mmOf(n.thicknessErrM)} too thin here: ${BLOW[W]} thickens it, but only by narrowing it`
+      : `${mmOf(n.widthErrM)} too narrow here: ${BLOW[T]} widens it, but only by thinning it`;
   }
 
   const worst = Math.max(n.thicknessErrM, n.widthErrM);
@@ -114,21 +137,21 @@ export function adviceFor(facts: AdviceFacts | null): string | null {
     : hammer === 'peen' && (worst <= DRESS_M || short) ? '; R, then dress it with the face' : '';
   if (mark === 'thick') {
     if (n.widthErrM < -toleranceM(n.targetWidthM)) {
-      const how = flat ? 'strike flat: it widens as it thins' : 'Q, then strike flat: it widens as it thins';
+      const how = `${flat ? '' : 'Q, then '}${STRIKE[T]}: it widens as it thins`;
       return `${mmOf(n.thicknessErrM)} too thick, ${mmOf(n.widthErrM)} too narrow here: ${how}${peen}${tip}${rest}`;
     }
-    const how = flat ? 'strike flat, then Q and knock the width back on the edge' : 'Q, then strike flat';
+    const how = flat ? `${STRIKE[T]}, then Q and knock the width back ${ON[W]}` : `Q, then ${STRIKE[T]}`;
     return `${mmOf(n.thicknessErrM)} too thick here: ${how}${peen}${tip}${rest}`;
   }
   if (mark === 'wide') {
     if (n.thicknessErrM < -toleranceM(n.targetThicknessM)) {
-      const how = flat ? 'Q, then strike the edge: it thickens as it narrows' : 'strike the edge: it thickens as it narrows';
+      const how = `${flat ? 'Q, then ' : ''}${STRIKE[W]}: it thickens as it narrows`;
       return `${mmOf(n.widthErrM)} too wide, ${mmOf(n.thicknessErrM)} too thin here: ${how}${peen}${tip}${rest}`;
     }
-    const how = flat ? 'Q, then strike the edge' : 'strike the edge';
+    const how = `${flat ? 'Q, then ' : ''}${STRIKE[W]}`;
     return `${mmOf(n.widthErrM)} too wide here: ${how}${peen}${tip}${rest}`;
   }
-  const both = flat ? 'strike flat, Q, strike the edge, in turn' : 'strike the edge, Q, strike flat, in turn';
+  const both = flat ? `${STRIKE[T]}, Q, ${STRIKE[W]}, in turn` : `${STRIKE[W]}, Q, ${STRIKE[T]}, in turn`;
   return `${mmOf(n.thicknessErrM)} too thick, ${mmOf(n.widthErrM)} too wide here: ${both}${peen}${tip}${rest}`;
 }
 
@@ -141,4 +164,22 @@ export function stationStatus(mark: GuideMark): string {
 export function fitText(percent: number, change: number | null): string {
   const tail = change === null || Math.abs(change) < 0.05 ? '' : ` (${change > 0 ? '+' : '-'}${Math.abs(change).toFixed(1)})`;
   return `${percent.toFixed(1)}% fit${tail}`;
+}
+
+/**
+ * The guide `P` cycles to, and the remark that says where the cycle stands: the guide now drawn and the one the next
+ * press brings, so nobody has to press it blind. The order is the one in `guides`, then Freehand, then round again.
+ */
+export function nextGuide<G extends string>(guides: readonly G[], current: G | null): G | null {
+  return guides[current ? guides.indexOf(current) + 1 : 0] ?? null;
+}
+
+export function guideRemark<G extends string>(guides: readonly G[], shown: G | null): string {
+  const upcoming = nextGuide(guides, shown);
+  return `${shown ? `Guide: ${shown}` : 'No guide: Freehand'}   ·   P next: ${upcoming ?? 'Freehand'}`;
+}
+
+/** `P` pressed away from the anvil, where the guide cannot be drawn. */
+export function guideAwayRemark(station: string): string | null {
+  return station === 'anvil' ? null : 'Guides are picked at the anvil.';
 }

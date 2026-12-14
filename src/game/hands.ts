@@ -30,9 +30,11 @@ export const rollBy = (state: HandsState, rad: number): HandsState =>
 /** Whole quarter turns nearest the asked-for roll. */
 export const quarterTurnsOf = (state: HandsState): number => Math.round(state.rollTargetRad / QUARTER);
 
+/** A roll (rad) that lies on a quarter turn: Q turns such a bar a quarter, and only squares any other. */
+export const isSquareRoll = (rad: number): boolean => Math.abs(rad - Math.round(rad / QUARTER) * QUARTER) <= SQUARE_RAD;
+
 /** The asked-for roll lies on a quarter turn. */
-export const isSquare = (state: HandsState): boolean =>
-  Math.abs(state.rollTargetRad - quarterTurnsOf(state) * QUARTER) <= SQUARE_RAD;
+export const isSquare = (state: HandsState): boolean => isSquareRoll(state.rollTargetRad);
 
 /** Q: square the bar to the nearest quarter turn; when it already is, turn it a quarter further. */
 export const snapQuarter = (state: HandsState): HandsState =>
@@ -71,6 +73,16 @@ export const fitHearthDraw = (state: HandsState, lengthM: number, biteM = 0): Ha
   const drawM = Math.max(0, Math.min(maxHearthDrawM(lengthM, biteM), state.hearthDrawM));
   return drawM === state.hearthDrawM ? state : { ...state, hearthDrawM: drawM };
 };
+
+/**
+ * Replay fix H1 (docs/16): each time the bar is buried it goes in at full depth. A draw is for the heat it was made
+ * in; carried over, one wrong scroll cost a player three reheats.
+ */
+export const buryInHearth = (state: HandsState): HandsState => (state.hearthDrawM === 0 ? state : { ...state, hearthDrawM: 0 });
+
+/** How much of the bar lies in the coals (m): what `placementFor` heats and the rig draws. */
+export const lengthInFireM = (drawM: number, lengthM: number, biteM = 0): number =>
+  lengthM - HEARTH_HELD_M - biteM - hearthDrawFor(drawM, lengthM, biteM);
 
 /** Push the bar deeper (negative) or draw it back (positive) in the coals. */
 export const slideInHearth = (state: HandsState, deltaM: number, lengthM: number, biteM = 0): HandsState =>

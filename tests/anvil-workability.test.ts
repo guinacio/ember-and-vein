@@ -39,4 +39,15 @@ describe('the support caption under the aim', () => {
     expect(supportLabel('face', 0.006, 'tilted')).toBe('Lifted 6 mm off the face');
     expect(supportLabel('face', 0.004, 'hung')).toBe('Hanging 4 mm over the face');
   });
+
+  it('names what holds a lifted station up when it is a rest toward the free end, not the tongs (docs/16 A1)', () => {
+    const end = { station: 47, awayM: .14, fromFreeEndM: 0 };
+    const spot = { station: 38, awayM: .06, fromFreeEndM: .06 };
+    expect(supportLabel('face', 0.004, 'lifted', end)).toBe('Lifted 4 mm: the end holds it up');
+    expect(supportLabel('face', 0.004, 'lifted', spot)).toBe('Lifted 4 mm: a high spot holds it up');
+    // No prop: the old words. A prop is named only for a lifted station.
+    expect(supportLabel('face', 0.004, 'lifted', null)).toBe('Lifted 4 mm off the face');
+    expect(supportLabel('face', 0.006, 'tilted', end)).toBe('Lifted 6 mm off the face');
+    expect(supportLabel('face', 0.004, 'hung', end)).toBe('Hanging 4 mm over the face');
+  });
 });

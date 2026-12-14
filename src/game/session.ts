@@ -6,6 +6,7 @@ import type { InteractableId } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
 import { freeSpan, heldWindow, TANG_GRIP } from './grip';
 import { HEARTH_HELD_M, hearthDrawFor } from './hands';
+import { hearthPrompt } from './heat';
 
 /** The piece's location (contracts/workpiece.ts). */
 export type BilletLocation = PieceLocation;
@@ -68,14 +69,14 @@ const PLACE_PROMPT: Record<Station, string> = {
 export function promptFor(state: SessionState, target: InteractableId | null, finished = false): string | null {
   if (state.location === 'anvil') {
     const finish = finished ? 'H grip   ·   F remove finish' : 'F finish';
-    return `LMB strike   ·   WASD slide   ·   Wheel roll   ·   Q square   ·   RMB tilt   ·   Z angle   ·   X level   ·   R face   ·   G grip   ·   V sight   ·   P guide   ·   C cut   ·   ${finish}   ·   E take`;
+    return `LMB strike   ·   A / D slide along   ·   W / S push across   ·   Wheel roll   ·   Q square   ·   RMB tilt   ·   Z angle   ·   X level   ·   R face   ·   G grip   ·   V sight   ·   P guide   ·   C cut   ·   ${finish}   ·   E take`;
   }
   if (target === 'bellows') return 'press and release LMB in a steady rhythm';
   const action = actionFor(state, target);
   if (!action) return null;
   if (action.type === 'ignite') return 'E — strike flint into the kindling';
   if (action.type === 'magnet') return 'E — touch the magnet to the steel';
-  if (action.type === 'take' && target === 'hearth') return 'LMB — pump bellows   ·   Wheel — deeper or back   ·   Shift — look closer   ·   E — take the bar';
+  if (action.type === 'take' && target === 'hearth') return hearthPrompt();
   if (action.type === 'take') return 'E — take the bar in the tongs';
   const place = PLACE_PROMPT[action.at as Station];
   return QUENCHES.includes(action.at) ? `${place}   ·   Shift+E — lay it in flat` : place;

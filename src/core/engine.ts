@@ -4,20 +4,24 @@
  * The frame order is documented in `core/stations/station.ts`.
  */
 import * as THREE from 'three';
-import { TEMP_K } from '../contracts/constants';
+import { burnPointK, TEMP_K } from '../contracts/constants';
+import type { SimSnapshot } from '../contracts/sim';
 import type { SaveGame, SaveStore } from '../contracts/save';
 import type { StationEffect, StationId } from '../contracts/station';
 import type { GraphicsQuality, InteractableId } from '../contracts/world';
 import { createAudio } from '../audio';
 import { forge } from '../forge';
 import { restingBellows, stepBellows } from '../game/bellows';
-import { narrate, resultLine } from '../game/narration';
-import { stepDiscard, type DiscardState } from '../game/discard';
+import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
+import { hardnessReading, resultHRC } from '../game/quench';
+import { discardPrompt, stepDiscard, type DiscardState } from '../game/discard';
+import { guideAwayRemark } from '../game/guidance';
 import { toSave } from '../game/save';
 import { scaleOver } from '../game/finish';
 import { FOCUS_STATION, placementFor } from '../game/session';
 import { freeEndPull } from '../game/stations/roam';
 import { createRenderPipeline } from '../render';
+import { grainTargetAt } from '../sim/phases';
 import { createHud } from '../ui';
 import { createSmithy } from '../world';
 import { createBilletRig } from './billetRig';
@@ -34,7 +38,7 @@ import { createEffects } from './stations/effects';
 import { createHands } from './stations/hands';
 import { createGrindstone } from './stations/grindstone';
 import { createInspect } from './stations/inspect';
-import { createRoam } from './stations/roam';
+import { createRoam, quenchedStations, steelPoints } from './stations/roam';
 import type { StationController, StationFrame } from './stations/station';
 import { createVise } from './stations/vise';
 import { createTargeting } from './targeting';
@@ -99,6 +103,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
   let fps = 60;
   let greeted = false;
   let magnetPull01 = 0;
+  /** How fast the bar's hottest surface is rising, for the sparks warning (B1). */
+  let heatRise: HeatRise | null = null;
   let discard: DiscardState = null;
   const point = new THREE.Vector3();
 
@@ -151,6 +157,9 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       out.push({ type: 'remark', text: `Graphics · ${quality}` });
     }
     if (input.pressed('F3')) showDebug = !showDebug;
+    // P picks a guide at the anvil, the only place one is drawn; anywhere else it says so rather than do nothing.
+    const away = input.pressed('KeyP') ? guideAwayRemark(effects.active().id) : null;
+    if (away) out.push({ type: 'remark', text: away });
     // M1: Backspace, twice, scraps the piece (R is the hammer face at the anvil).
     const scrap = stepDiscard(discard, input.pressed('Backspace'), timeS);
     discard = scrap.state;
@@ -225,8 +234,9 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     magnetPull01 = pull;
     if (snapshot) {
       billet.showHeat(snapshot);
-      const heat = { burning: snapshot.burning, maxSurfaceK: Math.max(...snapshot.surfaceK) };
-      effects.apply(narrate(heat, store.location(), piece.status), frameNow);
+      const heat = heatFacts(snapshot, burnPointK(store.carbonPct()), heatRise);
+      heatRise = heat.rise;
+      effects.apply(narrate(heat.facts, store.location()), frameNow);
       // Bright metal scales over in the fire.
       const scaled = scaleOver(store.piece().surface.finish, snapshot.surfaceK);
       if (scaled) effects.apply([{ type: 'surface', finish: scaled }], frameNow);
@@ -247,9 +257,18 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     audio.setFlare(active ? (snapshot?.flare01 ?? 0) : 0);
 
     const view = effects.active().hud(frameNow());
-    hud.setResult(active ? resultLine(store.location(), store.piece().status, forge.lengthM(piece.shape)) : null);
+    // Round 3: the result line carries the piece's hardness, where the quench's verdict can be found again. Round 3b:
+    // the verdict's own reading of it, over the whole bar, and only once settled (never a hot piece's austenite).
+    const held = store.piece();
+    const hardness = active && snapshot && held.status.finished
+      ? resultHRC(hardnessReading(quenchedStations(snapshot, held.steel, store.location()),
+        { first: 0, last: snapshot.surfaceK.length - 1 }, steelPoints(held.steel)))
+      : null;
+    hud.setResult(active ? resultLine(store.location(), held.status, forge.lengthM(piece.shape), hardness) : null);
     hud.setAnvil(view.anvil);
-    hud.setPrompt(view.prompt);
+    hud.setHeat(view.heat ?? null);
+    // A scrap is asked for: the prompt says only what the second Backspace does, not the station's hints.
+    hud.setPrompt(active ? discardPrompt(discard, timeS) ?? view.prompt : view.prompt);
     hud.setReticle(view.reticle);
     hud.setCharge(view.charge01);
     hud.setDebug(showDebug ? debugText(snapshot) : null);
@@ -280,3 +299,29 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
 }
 
 export type Engine = ReturnType<typeof createEngine>;
+
+/**
+ * What the narration reads of the bar's heat: burning, the hottest surface, how near it is to the burn point and
+ * how fast it is heading there (`rise`, carried from the last call), the bed against the burn point, and the
+ * coarsest grain still growing (B1).
+ */
+function heatFacts(snapshot: SimSnapshot, burnK: number, rise: HeatRise | null): { facts: HeatFacts; rise: HeatRise } {
+  const { surfaceK, phases: { grain } } = snapshot;
+  let maxSurfaceK = -Infinity, growingGrain = 1;
+  for (let i = 0; i < surfaceK.length; i++) {
+    maxSurfaceK = Math.max(maxSurfaceK, surfaceK[i]!);
+    if (grainTargetAt(surfaceK[i]!) > grain[i]!) growingGrain = Math.max(growingGrain, grain[i]!);
+  }
+  const next = followRise(rise, snapshot.generation, snapshot.tick, maxSurfaceK);
+  return {
+    facts: {
+      burning: snapshot.burning,
+      maxSurfaceK,
+      growingGrain,
+      marginK: maxSurfaceK - burnK,
+      riseKps: next.riseKps,
+      bedMarginK: snapshot.bedK - burnK,
+    },
+    rise: next,
+  };
+}

@@ -27,7 +27,8 @@ export const FRESH_FACET = 255;
 export type StationEffect =
   /**
    * Say something in the HUD. `''` clears the line. With `key`, the same remark is held back for `everyS`
-   * seconds (default 20) after it was last shown.
+   * seconds (default 20) after it was last shown. A different text under the same key is news and shows at once
+   * (docs/16 A2), so a keyed text must not change from frame to frame: no live numbers in it.
    */
   | { type: 'remark'; text: string; key?: string; everyS?: number }
   /** Give control to another station once this frame's effects are applied. */

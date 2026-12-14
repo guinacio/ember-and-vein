@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { BILLET, STRIKE_ENERGY_J, TEMP_K } from '../../contracts/constants';
-import type { BarContact } from '../../contracts/handling';
+import type { BarContact, BarPose } from '../../contracts/handling';
 import type { AnvilReadout, SectionSupport } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
 import type { StationEffect } from '../../contracts/station';
@@ -24,6 +24,8 @@ import {
 import { fromHeld } from '../../game/grip';
 import { FACE_HALF_WIDTH_M, newHammer, swingAngle } from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
+import { lieOf, type Lie } from '../../game/lie';
+import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
 import { adviceFor, fitText, markIndex, markOf, stationStatus, type HeatTier } from '../../game/guidance';
 import { promptFor } from '../../game/session';
 import {
@@ -82,8 +84,21 @@ export function heatTier(tempK: number): HeatTier {
   return tempK < TEMP_K.plasticFloor ? 'cold' : tempK < COOLING_BAND_K ? 'cooling' : 'ok';
 }
 
-/** Words for the cross-section caption. */
-export function supportLabel(kind: string, clearanceM: number, support: StrikeSupport): string {
+const LIE_WORDS: Record<Lie, string> = { flat: 'bar flat', edge: 'bar on edge' };
+
+/**
+ * The strip's title: the side of the bar it shows, and which face is up at the aim when the section makes it plain
+ * (round 3: the chisel player struck nine blows on the wrong face, and "Width" alone did not say). `lie` is null for
+ * a section near square, the stock's, so a fresh bar reads as before.
+ */
+export const stripTitle = (side: 'width' | 'height', lie: Lie | null): string =>
+  `${side === 'width' ? 'Width' : 'Side view'}${lie ? `  ·  ${LIE_WORDS[lie]}` : ''}`;
+
+/**
+ * Words for the cross-section caption. `prop`, for a `lifted` station, is the rest toward the free end that holds
+ * the bar up (docs/16 A1): the caption names it rather than blame the tongs.
+ */
+export function supportLabel(kind: string, clearanceM: number, support: StrikeSupport, prop: Readonly<Prop> | null = null): string {
   if (support === 'none') return 'Nothing under the bar';
   if (kind === 'hardy') return 'Over the hardy hole';
   if (kind === 'pritchel') return 'Over the pritchel hole';
@@ -96,7 +111,22 @@ export function supportLabel(kind: string, clearanceM: number, support: StrikeSu
   // S1: the blow bends these down onto the anvil before it forges them, so the caption must not say "lifted",
   // which is the word for a blow that moves nothing.
   if (support === 'proud' || support === 'spanning') return `${mm} mm above the ${name}: a blow sets it down`;
+  if (support === 'lifted' && prop) return `Lifted ${mm} mm: ${prop.fromFreeEndM <= PROP_AT_END_M ? 'the end' : 'a high spot'} holds it up`;
   return `Lifted ${mm} mm off the ${name}`;
+}
+
+/**
+ * The prop the caption names: only for a station lifted over the face with the tong end not raised. Raised, the
+ * tongs do hold it up and the old words stand (the e2e `tilted` placement); over the step or the horn it is the
+ * face itself that holds the bar up.
+ */
+export function captionProp(
+  piece: Readonly<Pick<Workpiece, 'shape' | 'grip'>>, pose: Readonly<BarPose>, contact: Readonly<BarContact>, i: number, kind: string,
+  support: StrikeSupport,
+): Prop | null {
+  if (support !== 'lifted' || pose.tiltRad > 0) return null;
+  if (kind !== 'face' && kind !== 'nearEdge' && kind !== 'farEdge') return null;
+  return propOf(piece.shape, piece.grip, contact, i);
 }
 
 /** Station `n`'s middle, metres from the held end. */
@@ -221,9 +251,10 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const x = centre + state.hammer.acrossM;
     rollStation(shape, i, rollRad, grip, rolled);
     const top = boundaryAt(rolled, x, 1);
+    const support = strikeSupport(shape, grip, state.pose, contact, i);
     return {
       kind,
-      label: supportLabel(kind, clearanceM, strikeSupport(shape, grip, state.pose, contact, i)),
+      label: supportLabel(kind, clearanceM, support, captionProp(piece, state.pose, contact, i, kind, support)),
       surface: surfaceAcross(shape, grip, state.pose, rollRad, world.anvil, contact, i),
       patch: patchAcross(shape, grip, state.pose, rollRad, world.anvil, contact, i),
       clearanceM,
@@ -275,6 +306,8 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const seen = materialRoll(piece.grip, rollRad);
     const cos = Math.cos(seen), sin = Math.sin(seen);
     const side = quarterTurnsOf(hands.state) % 2 ? 'width' : 'height';
+    // Which face is up at the aim, for the title and the advice alike, from the roll asked for (round 3).
+    const lie = lieOf(shape, piece.grip, i, hands.state.rollTargetRad);
     for (let j = 0; j < shape.ds.length; j++) {
       edges.push(edges[j]! + shape.ds[j]! / length);
       const { min, max } = billet.extent(j, rollRad);
@@ -298,7 +331,9 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const advice = pattern && here && !cut && !finished
       ? adviceFor({
         numbers: here,
-        struck: Math.abs(cos) >= Math.abs(sin) ? 'thickness' : 'width',
+        // The quarter asked for, as the title reads it: the two never disagree while the roll eases (round 3).
+        struck: side === 'width' ? 'width' : 'thickness',
+        lie,
         hammer: hammer.kind,
         heat: heatTier(temp),
         tipwardWork: marks.slice(i + 1).some((m) => m === 'thick' || m === 'wide' || m === 'thickWide'),
@@ -308,7 +343,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const order = piece.grip.end === 'tang' ? (n: number) => n : (n: number) => shape.ds.length - 1 - n;
     return {
       name: cut ? `Cut   /   ${cut.mode}    ·    1 Bevel   2 Slope   3 Trim`
-        : `${side === 'width' ? 'Width' : 'Side view'}   /   P  ·  ${mode}     /     ${hammer.kind === 'face' ? 'Flat face' : 'Cross-peen'}`,
+        : `${stripTitle(side, lie)}   /   P  ·  ${mode}     /     ${hammer.kind === 'face' ? 'Flat face' : 'Cross-peen'}`,
       stats: cutStats ?? `[1–3] ${current} / ${limit} J   ·   ${Math.round(temp - 273.15)}°C   ·   ${status}`,
       section: outline(shape, tip, sample, scale),
       cut: cut ? {
@@ -325,6 +360,8 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       sight: state.sighting && !cut ? Array.from({ length: shape.ds.length }, (_, n) => outline(shape, tip, order(n))) : undefined,
       guideMarks: pattern ? marks.map(markIndex) : undefined,
       advice,
+      // Round 3: the 3D bar turns end for end held by the tip (billetRig); the strip follows it.
+      mirrored: tip,
     };
   };
 
@@ -377,7 +414,12 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       }
       if (out.cut === 'plan' && state.cut) {
         const turns = quarterTurnsOf(hands.state);
-        plan = planCut(piece.shape, state.cut.mode, state.hammer.aimM, piece.grip.end === 'tip' ? -turns : turns, state.cut.depth);
+        // Plan against the grip the rule used. G then C in one frame takes the other end first (U2), and the store
+        // hears of it only when this step's effects are applied; on an odd quarter turn the old end mirrors the cut
+        // onto the face against the anvil (review C2).
+        const regrip = effects.filter((e): e is Extract<StationEffect, { type: 'grip' }> => e.type === 'grip').at(-1);
+        const end = (regrip?.grip ?? piece.grip).end;
+        plan = planCut(piece.shape, state.cut.mode, state.hammer.aimM, end === 'tip' ? -turns : turns, state.cut.depth);
       } else if (!state.cut) plan = null;
       return { effects, pumping: false, walkSpeed: 0, camera: out.camera };
     },

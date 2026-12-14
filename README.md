@@ -25,7 +25,7 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 4. When the bar glows orange, take it with `E` and set it on the anvil with `E`. The camera moves closer and the mouse now aims the hammer.
 5. Try a light hit, then a stronger one nearby. Watch the outline against the dashed centreline. Press `Q` twice to flip the work. If the bar cools, take it back to the hearth. Reheating preserves the shape.
 6. Press `P` to pick a guide. The row of colour under the strip shows what each part of the bar still needs, and the line under it says how to strike where you aim ([Reading the work](#reading-the-work), [Drawing a taper](#drawing-a-taper)).
-7. Press `F` at the anvil when you like the result. You can also let a worked piece finish by quenching it in the tub or the oil pot until it is below about 220 °C. Take it with `E`, inspect with `I`, and display it on the rack or keep shaping it.
+7. Press `F` at the anvil when you like the result. You can also let a worked piece finish, as bare metal, by quenching it in the tub or the oil pot: it finishes when the quench says how hard it came out, in the bath or in hand if you lift it out before then (or, for a piece the quench does not harden, once it is below about 220 °C); `H` at the anvil adds the grip. Take it with `E`, inspect with `I`, and display it on the rack or keep shaping it.
 
 To take a blade further, harden, temper and sharpen it: see [Hardening and tempering](#hardening-and-tempering).
 
@@ -37,10 +37,10 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | E | Use the targeted station, take the bar or set it down |
 | Left mouse at the bellows or with the bar in the hearth | Press and release to pump |
 | Hold Shift while looking at the bar in the hearth | Zoom in to watch the metal heat up |
-| Wheel with the bar in the hearth | Push it deeper or draw it back, a centimetre a notch |
-| Backspace twice within 3 s | Discard the current piece and put fresh stock of the same steel on the rack |
+| Wheel with the bar in the hearth | Scrolling down draws it back, scrolling up pushes it deeper again, a centimetre a notch. It never goes deeper than where it rests, and each time it goes into the coals it starts at full depth |
+| Backspace twice within 3 s | Discard the current piece and put fresh stock of the same steel on the rack. The guide you chose stays |
 | Q at the rack, before the piece there is worked | Swap it for the other steel: mild or high-carbon |
-| E at the magnet with the bar in hand | Touch the magnet to the steel; aiming the bar at it swings it over too. It clicks on while the steel is magnetic and stops pulling once it turns non-magnetic, around 770 °C, the sign that it is ready to quench |
+| E at the magnet with the bar in hand | Touch the magnet to the steel; aiming the bar at it swings it over too. It clicks on while the steel is magnetic and stops pulling once it turns non-magnetic, the sign that it is ready to quench. Mild steel lets go near 770 °C; high-carbon lets go when it turns to austenite, about 730–750 °C, and grabs again as it cools |
 | E at the oil pot / temper plate | Quench the piece in oil / lay it on the plate to temper |
 | Shift + E at the tub or the oil pot | Lay the piece in flat instead of tip-first |
 | E at the vise / grindstone | Clamp the piece in the vise / take it to the grindstone |
@@ -54,10 +54,10 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | Mouse / Shift + mouse | Aim along and across the bar / fine aim |
 | Hold left mouse, then release | Build power and strike. A quick tap delivers 15 J in game |
 | 1 / 2 / 3 | Set the power limit to 30 / 60 / 90 J |
-| W / S | Push the bar away / draw it toward you across the face |
-| A / D | Slide the bar toward the horn / the heel |
+| W / S | Push the bar away from you / draw it toward you across the face |
+| A / D | Slide the bar along the face: A to the left, toward the horn, D to the right, toward the heel |
 | Wheel | Roll the bar in the tongs, 10° a notch |
-| Q | Square the bar, then turn it a quarter at a time |
+| Q | Square the bar, then turn it a quarter at a time. Pressed as the hammer falls, Q or X waits until the blow lands |
 | Hold right mouse + move up or down | Tilt the bar |
 | Hold Z + move left or right | Angle the hammer, up to 30° either way |
 | Shift | Slows the aim, the slides, the tilt and the hammer angle to a quarter |
@@ -65,7 +65,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | G | Tap to take the other end in the tongs. Hold and move left or right to slide the tongs up the bar |
 | Hold V | Sight down the bar in the cross-section view |
 | R | Switch between the flat face and cross-peen |
-| P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand |
+| P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand. The remark names the guide now drawn and the next one. Away from the anvil, `P` says that guides are picked there |
 | F | Mark any shape finished or reopen it while the hammer is idle |
 | H | Show or hide the decorative grip on a finished piece |
 | C | Enter or cancel the cut preview |
@@ -113,7 +113,7 @@ These edits are a game abstraction available at any temperature. They affect the
 
 ### Reading the work
 
-The coloured strip is a side view of the bar. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim; along the underside, green marks where the bar rests on the anvil and dashed brown where there is a gap. The inset labelled **AT AIM** shows the rotated cross-section there over the anvil's top, with the contact patch in green and the hammer's face in white, and the line below the strip says what is under the aim. The numbers show the current or last blow, selected power limit and surface temperature at the aim point.
+The coloured strip is a side view of the bar. Once the bar at your aim is plainly wider than it is thick, or thicker than wide, its title says which way it lies: **bar flat** or **bar on edge**. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim; along the underside, green marks where the bar rests on the anvil and dashed brown where there is a gap. The inset labelled **AT AIM** shows the rotated cross-section there over the anvil's top, with the contact patch in green and the hammer's face in white, and the line below the strip says what is under the aim. The numbers show the current or last blow, selected power limit and surface temperature at the aim point.
 
 **Freehand** starts with plain stock. The selected hammer face changes how broadly a hit spreads and how much the bar lengthens. A hit on one face can move a section away from the dashed line, which marks the original axis of the bar.
 
@@ -125,7 +125,7 @@ The coloured strip is a side view of the bar. Its outline follows the displaced 
 
 ### Drawing a taper
 
-A blow squeezes the side you strike and sends half of that squeeze into the other side and half into length; the cross-peen sends four fifths into length. That is why a flat bar struck only on its flat face grows into a spatula. The advice line follows this method:
+A blow squeezes the side you strike and sends half of that squeeze into the other side and half into length; the cross-peen sends four fifths into length. That is why a flat bar struck only on its flat face grows into a spatula. In the advice, as in the strip's title, flat means the broad face is up and the edge means the narrow one: a bar struck on edge until it is thicker than wide is told to strike the edge to thin it. The advice line follows this method:
 
 1. Work from the tip back, so each blow draws metal along toward a part you have not worked yet.
 2. Strike, `Q`, strike: a few blows on the flat, a quarter turn, then blows on the edge. The flat blows thin the bar and widen it; the edge blows bring the width back and thicken it a little. Alternating draws a taper without spreading it.
@@ -133,14 +133,14 @@ A blow squeezes the side you strike and sends half of that squeeze into the othe
 4. Press `R` for the cross-peen to draw faster while the part is far from the guide, then switch back to the flat face to dress it.
 5. Stop at “leave it”: past the guide, nothing a blow does takes the metal back without taking something else.
 
-**Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically when quenched below about 220 °C in the tub or the oil pot. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece and resets its settings. There is no undo: the save holds only the current piece, so a discarded piece is gone.
+**Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically, as bare metal, in the tub or the oil pot: with the quench's word on how hard it came out, or below about 220 °C if the quench does not harden it. The result line under a finished piece in hand or in a quench keeps its hardness, once it has settled (not while it is still hot from the fire or still hardening); `H` at the anvil adds the grip. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece for fresh stock and resets its settings; the guide you chose stays. There is no undo: the save holds only the current piece, so a discarded piece is gone.
 
 ### Hardening and tempering
 
 Work in the order a smith would, because hardened steel refuses the soft-steel tools:
 
 1. **Shape it, then saw, file and drill while it is soft.** The saw, the files and the drill skate on hardened steel.
-2. **Harden.** Heat the working end until the magnet lets go at its tip (it reads the outer 3 cm; if only the tip lets go and further up still snaps, heat the rest), then quench: water hardest, oil gentler and less likely to crack. Only high-carbon steel gets truly hard; mild steel barely changes.
+2. **Harden.** Heat the working end until the magnet lets go at its tip (it reads the outer 3 cm; if only the tip lets go and further up still snaps, heat the rest with the bar deeper in the coals). Mild steel lets go near 770 °C. High-carbon steel lets go when it turns to austenite, at about 730–750 °C, and grabs again as it cools, so quench before it does: straight from the fire, not after waiting for a thick end. Water hardens hardest; oil is gentler and less likely to crack. Only high-carbon steel gets truly hard (60–65 HRC); mild steel hardens only partly, to about 30–45 HRC in water and 10–25 in oil. The quench says when to leave the piece in (still above the hardening point, then still hardening until less than about 1 HRC is still to come), how hard it came out, or why it stayed soft, and finishes a worked piece with that last word. Lift it out before then and it says what that means (still hot enough to go soft in the air, above the hardening point, or finishing its hardening in the air), then watches it in hand: once well below the hardening point it says how hard it will be once cold. Back in the fire, the watch ends.
 3. **Brighten a strip.** Temper colours show only on bright metal, never through scale or forge black. Stone or grind a strip bright before tempering.
 4. **Temper** on the plate and watch the strip (the prompt names the colour and the plate's heat; a scaled-over bar shows none, so stone or grind a strip bright first): straw for a hard edge, purple to blue for a tougher one. Lift the piece off when the colour you want reaches the edge.
 5. **Grind and stone the edge.** Rough the bevels on the grindstone, wet so the edge stays cool; dry grinding heats it and can draw the temper. The stones and the strop are for the last fraction of a millimetre, not for cutting a bevel.

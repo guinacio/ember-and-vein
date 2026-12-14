@@ -47,6 +47,16 @@ export function createKeys() {
   };
 }
 
+/**
+ * Whether a keydown's browser default is cancelled. F2 and F3 are the game's, always. Space (page scroll, a focused
+ * button's click) and Backspace (history) are the game's only while it is active: on the pause screen Space must
+ * still press the focused settings button.
+ */
+export function cancelsKeyDefault(code: string, active: boolean): boolean {
+  if (code === 'F2' || code === 'F3') return true;
+  return active && (code === 'Space' || code === 'Backspace');
+}
+
 export function createInput(canvas: HTMLCanvasElement, onGesture: () => void): Input {
   const keyboard = createKeys();
   let forced = false;
@@ -70,7 +80,7 @@ export function createInput(canvas: HTMLCanvasElement, onGesture: () => void): I
   };
 
   window.addEventListener('keydown', (event) => {
-    if (event.code === 'F2' || event.code === 'F3' || event.code === 'Space' || event.code === 'Backspace') event.preventDefault();
+    if (cancelsKeyDefault(event.code, active())) event.preventDefault();
     if (event.repeat) return;
     keyboard.press(event.code);
   });

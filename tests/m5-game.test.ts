@@ -14,7 +14,8 @@ import type { StationController, StationFrame } from '../src/core/stations/stati
 import { createWorkpieceStore } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { crumble } from '../src/forge/crumble';
-import { narrate, resultLine } from '../src/game/narration';
+import { resultLine } from '../src/game/narration';
+import { newQuenchWatch, stepQuench } from '../src/game/quench';
 import { placementFor, promptFor, use } from '../src/game/session';
 import {
   freeEndPull, magnetRemark, stepRoam, type RoamFacts, type RoamIntents, type RoamState,
@@ -187,7 +188,11 @@ describe('oil pot, temper plate and magnet', () => {
 
   it('a worked piece quenched cold in the oil counts as finished, as in the tub', () => {
     const status = { worked: true, finished: false, decorativeGrip: true };
-    expect(narrate({ burning: false, maxSurfaceK: 340 }, 'oil', status)).toContainEqual({ type: 'status', patch: { finished: true } });
+    // The oil pot's watch finishes it as the tub's does (review C8 moved the finish there from the narration).
+    const watch = newQuenchWatch({ hardening: false, late: new Uint8Array(1), thickEnd: false });
+    const step = stepQuench(watch, { hottestK: 340, hardestHRC: 10, settledHRC: 10, lateSoftM: 0, settled: true },
+      { maxSurfaceK: 340, status, inHand: false }, { ac1K: 1000, msK: 496, noseK: 820 });
+    expect(step.effects).toContainEqual({ type: 'status', patch: { finished: true, decorativeGrip: false } });
   });
 
   it('a finished piece in the oil shows its result line, as in the tub (M5 review)', () => {

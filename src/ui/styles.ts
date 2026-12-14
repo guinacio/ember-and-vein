@@ -48,6 +48,16 @@ ${ADVICE_CSS}
 /* The rules above set display, which beats the [hidden] attribute: say it again for these two. */
 .ev-hud .ev-legend[hidden], .ev-hud .ev-advice[hidden] { display: none; }
 .ev-hud .ev-under { color: #dec795; margin: -2px 0 6px; text-align: right; }
+/* Replay fix H1: the hearth's heat, shown without Shift where the anvil panel would be. */
+.ev-hud .ev-heat {
+  position: absolute; top: 4%; left: 50%; transform: translateX(-50%);
+  width: min(440px, 90%); padding: 8px 14px 6px;
+  background: rgba(19,16,14,.78); border-top: 1px solid ${BRASS};
+  text-align: center;
+}
+.ev-hud .ev-heat[hidden] { display: none; }
+.ev-hud .ev-heat-label { color: #fff6e0; font: 14px/1.4 ${MONO}; letter-spacing: .02em; margin-bottom: 4px; }
+.ev-hud .ev-heat canvas { display: block; width: 100%; height: 16px; }
 .ev-hud .ev-reticle {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: 4px; height: 4px; border-radius: 50%;
@@ -78,9 +88,9 @@ ${ADVICE_CSS}
   position: absolute; left: 50%; bottom: calc(9% + 64px); transform: translateX(-50%);
   width: max-content; max-width: 94%; text-align: center; font-size: 15px; letter-spacing: 0.04em;
   text-shadow: ${CHALK_SHADOW};
-  opacity: 0; transition: opacity 0.18s;
+  opacity: 0; visibility: hidden; transition: opacity 0.18s, visibility 0s 0.18s;
 }
-.ev-hud .ev-prompt.ev-show { opacity: 0.85; }
+.ev-hud .ev-prompt.ev-show { opacity: 0.85; visibility: visible; transition: opacity 0.18s; }
 
 .ev-hud .ev-remark {
   position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%);
@@ -109,7 +119,8 @@ ${ADVICE_CSS}
 .ev-hud.ev-title-open .ev-title { opacity: 1; visibility: visible; transition: opacity 0.25s; }
 .ev-hud.ev-title-open .ev-reticle,
 .ev-hud.ev-title-open .ev-charge,
-.ev-hud.ev-title-open .ev-prompt { visibility: hidden; }
+.ev-hud.ev-title-open .ev-prompt,
+.ev-hud.ev-title-open .ev-heat { visibility: hidden; }
 
 .ev-hud .ev-title h1 {
   font-weight: 400; font-size: clamp(36px, 7vw, 68px); letter-spacing: 0.05em;
@@ -121,14 +132,20 @@ ${ADVICE_CSS}
   margin: 8px 0; padding: 6px 4px; border-bottom: 1px solid ${EMBER};
   text-shadow: ${CHALK_SHADOW};
 }
-.ev-hud .ev-controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 18px 48px; }
+/* Four groups in two columns, scaled by the window's height: the card never scrolls, since the HUD lets the click
+   through to the canvas, and the sizes stay in em so the whole block shrinks together. */
+.ev-hud .ev-first { font-size: 14px; opacity: 0.88; }
+.ev-hud .ev-controls {
+  display: grid; grid-template-columns: repeat(2, max-content); justify-content: center; align-items: start;
+  gap: 1.3em 3.2em; font-size: clamp(9px, min(1.45vh, 0.85vw), 13.5px);
+}
 .ev-hud .ev-controls h2 {
   grid-column: 1 / -1; color: ${BRASS};
-  font-weight: 400; font-style: italic; font-size: 15px; margin-bottom: 4px;
+  font-weight: 400; font-style: italic; font-size: 1.1em; margin-bottom: 0.3em;
 }
 .ev-hud .ev-controls dl {
-  display: grid; grid-template-columns: auto auto; gap: 3px 14px;
-  font-size: 13.5px; text-align: left;
+  display: grid; grid-template-columns: auto auto; gap: 0.2em 1em;
+  text-align: left;
 }
 .ev-hud .ev-controls dt { text-align: right; white-space: nowrap; color: ${BRASS}; }
 .ev-hud .ev-controls dd { opacity: 0.88; }
@@ -152,10 +169,13 @@ ${ADVICE_CSS}
 .ev-hud .ev-option[aria-pressed='true'] { background: rgba(232, 93, 26, 0.28); color: #fff3dc; border-color: ${EMBER}; }
 .ev-hud .ev-toggle .ev-state { margin-left: 8px; font-style: italic; opacity: 0.85; }
 
-@media (max-height: 560px) {
-  .ev-hud .ev-title { gap: 8px; padding: 10px; }
+@media (max-height: 960px) {
+  .ev-hud .ev-title { gap: 8px; padding: 12px; }
   .ev-hud .ev-title h1 { font-size: 34px; }
+  .ev-hud .ev-mood { display: none; }
   .ev-hud .ev-enter { margin: 0; font-size: 17px; }
-  .ev-hud .ev-controls dl { font-size: 12px; gap: 1px 10px; }
+}
+@media (max-width: 1000px) {
+  .ev-hud .ev-controls { grid-template-columns: max-content; }
 }
 `;

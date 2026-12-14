@@ -13,13 +13,14 @@
  *      The new controller first steps on the next frame.
  *   4. Bellows, placement and the camera, using `StationStep.pumping`, `walkSpeed` and `camera`.
  *   5. `pose` on the active controller: pose the piece and tools, and say what the reticle rests on.
- *   6. Heat display and narration (the burning remark, "worked, then quenched" finishes the piece).
+ *   6. Heat display and narration (the heat warnings: burning, sparks, coarse grain). A piece in the tub or the oil
+ *      is watched by roam's `step` (2), which gives the quench's verdict and finishes a worked piece with it.
  *   7. `hud` on the active controller, which sees this frame's target and narration.
  *
  * Focus loss can arrive between frames (a hidden tab gets none), so it calls `release` directly.
  */
 import type * as THREE from 'three';
-import type { AnvilReadout } from '../../contracts/presentation';
+import type { AnvilReadout, HeatReadout } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
 import type { StationEffect, StationId } from '../../contracts/station';
 import type { InteractableId } from '../../contracts/world';
@@ -63,6 +64,8 @@ export interface StationHud {
   /** Hammer wind-up 0..1, or null when not winding up. */
   charge01: number | null;
   anvil: AnvilReadout | null;
+  /** Replay fix H1 (docs/16): the bar's heat at the hearth. Absent or null hides it; only `roam` sets it. */
+  heat?: HeatReadout | null;
 }
 
 export interface StationController {

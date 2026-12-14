@@ -146,8 +146,8 @@ This table is the shared canon between the `20 Hz` thermal solver and the Three.
 | **1580–1623 K** | `1307–1350 °C` | **Incandescent White + Branching Star Sparks** | `#FFF8D6` + HDR bloom `> 3.0` | Violent | **BURNING THRESHOLD.** Grain boundaries melt (`T_burn` drops as `C%` rises!). Ruinous irreversible embrittlement. |
 
 > **Carbon-Dependent Burning Shift:** High-carbon steel melts at a lower solidus temperature! The solver lowers `T_burn` dynamically:  
-> $T_{\text{burn}}(\text{C}) = 1660\text{ K} - 220\text{ K} \cdot (\text{C}_{\%})$  
-> Thus, `0.05% C` wrought iron safely withstands `1649 K` for fiery forge-welding, whereas `1.2% C` crucible steel begins burning at **`1396 K`** (bright yellow-orange)—forcing master smiths to forge crucible steel delicately at orange heat!
+> $T_{\text{burn}}(\text{C}) = 1640\text{ K} - 100\text{ K} \cdot (\text{C}_{\%})$ (since docs/16 B2; it was $1660 - 220 \cdot \text{C}$, which put high-carbon steel's burn point below the hearth's steady plateau)  
+> Thus, `0.05% C` wrought iron safely withstands `1635 K` for fiery forge-welding, whereas `1.2% C` crucible steel begins burning at **`1520 K`** (bright yellow)—forcing master smiths to forge crucible steel delicately at orange heat!
 
 ---
 
@@ -329,7 +329,7 @@ Every node tracks normalized microstructural phase fractions (`sum = 1.0`):
 | Failure Mode | Physical Root Cause (Simulation Trigger) | Diegetic Warning Signs | Mechanical Consequence |
 | :--- | :--- | :--- | :--- |
 | **1. Cold-Working Cracks** | Hammering steel below `850 K` (`< 750 K` rapid accumulation) or bending hardened martensite cold. | Dead, flat "clink" sound instead of dull plastic thud; billet barely moves; tiny dark hairline cracks sprout on edges. | Accumulates `microCracks`; crack grows rapidly on next heat or snaps during quench. |
-| **2. Burning / Sparking** | Exceeding $T_{\text{burn}}(\text{C})$ (`~1580 K` mild, `~1400 K` high-C) in hearth. | Blinding white-yellow glare + violent shower of **branching white star-sparks** rising from the coals! | Grain boundaries melt (`burntGrain = 1.0`); metal crumbles like wet sand ("cottage cheese") on first blow. **Irreversible** (must remelt or scrap). |
+| **2. Burning / Sparking** | Exceeding $T_{\text{burn}}(\text{C})$ (`1640 − 100·C` K: `~1620 K` mild, `~1560 K` high-C) in hearth. | Blinding white-yellow glare + violent shower of **branching white star-sparks** rising from the coals! | Grain boundaries melt (`burntGrain = 1.0`); metal crumbles like wet sand ("cottage cheese") on first blow. **Irreversible** (must remelt or scrap). |
 | **3. Hot-Shortness (`S`)** | Free sulfur `S > 0.08%` (unroasted pyrite ore or raw bituminous coal contamination) not bound by `Mn`. | Yellow sulfurous wisps in forge; glowing red/orange metal **tears open along edges** like dry clay when hammered! | Severe edge fissures; cannot draw clean bevels until refined/remelted with Mn/limestone flux. |
 | **4. Cold-Shortness (`P`)** | High phosphorus `P > 0.12%` (bog ore without lime slagging). | Forges *beautifully* hot! Passes visual inspection, rings bright—until cooled to `293 K`. | Brittle room-temp cleavage; blade/axe snaps cleanly in half during **Edge Chop or Flex Test**. |
 | **5. Weld Delamination** | Scale trapped in joint, forgotten flux, heavy first blow splashing joint, or welding `< 1420 K`. | Dark black seam line remains visible along edge; hollow "buzz" or dead thud in **Acoustic Ring Test**. | Seam peels apart during grinding, heat-treat thermal shock, or heavy impact. |

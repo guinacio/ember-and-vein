@@ -34,12 +34,34 @@ describe('remarkDurationMs', () => {
 });
 
 describe('title card', () => {
+  const keys = CONTROL_GROUPS.flatMap((g) => g.controls.map(([k]) => k)).join('|');
+  const row = (heading: string, key: string) => CONTROL_GROUPS.find((g) => g.heading === heading)?.controls.find(([k]) => k === key);
+
   it('lists every control', () => {
-    const keys = CONTROL_GROUPS.flatMap((g) => g.controls.map(([k]) => k)).join('|');
-    for (const key of ['W A S D', 'Mouse', 'E', 'Hold left mouse', 'Scroll / Q', 'X', 'G', 'Hold V', 'Hold Z', 'Hold right mouse', 'Backspace twice', 'F / H', 'P', 'Shift', 'R', 'F3', 'Esc']) {
+    for (const key of [
+      'W A S D', 'Mouse', 'E', 'Hold left mouse', 'Scroll / Q', 'X', 'G', 'Hold V', 'Hold Z', 'Hold right mouse', 'Backspace twice', 'F / H',
+      'P', 'Shift', 'R', 'F3', 'Esc',
+      'Q at the rack', 'E at the magnet', 'E at the tub / oil pot / plate', 'Shift + E', 'E at the vise / grindstone', 'Space, in a rhythm',
+      'Wheel / Shift + wheel', 'T',
+    ]) {
       expect(keys).toContain(key);
     }
     expect(TITLE.name).toBe('Ember & Vein');
     expect(TITLE.enter).toBe('Click to enter');
+    expect(TITLE.first).toMatch(/hearth/);
   });
+
+  it('has a group for the vise and one for the grindstone, after the smithy and the anvil', () => {
+    expect(CONTROL_GROUPS.map((g) => g.heading)).toEqual(['In the smithy', 'At the anvil', 'At the vise', 'At the grindstone']);
+  });
+
+  it('says which way each anvil key moves the bar, left and right as the camera sees them', () => {
+    expect(row('At the anvil', 'A / D')![1]).toBe('slide the bar along: left toward the horn, right toward the heel');
+    expect(row('At the anvil', 'W / S')![1]).toBe('push the bar away from you / draw it toward you');
+  });
+
+  it('says which way the hearth wheel goes', () => {
+    expect(row('In the smithy', 'Scroll, at the hearth')![1]).toBe('down draws the bar back, up pushes it deeper');
+  });
+
 });

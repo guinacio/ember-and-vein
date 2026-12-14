@@ -43,6 +43,11 @@ export const OIL_REACH_M = 0.4;
 /** Hammer blow energy range. */
 export const STRIKE_ENERGY_J = { light: 15, heavy: 90 } as const;
 
+/**
+ * Where a station starts to burn (K). Replay fix B2 (docs/16): `1640 − 100·C` puts both stocks above the hearth's
+ * steady plateau (1530 K at 0.9 strokes a second): mild 1620 K, high-carbon 1560 K. Hard pumping still burns both,
+ * high-carbon first.
+ */
 export function burnPointK(carbonPct: number): number {
-  return 1660 - 220 * carbonPct;
+  return 1640 - 100 * carbonPct;
 }

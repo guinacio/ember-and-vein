@@ -100,11 +100,34 @@ export interface AnvilReadout {
   guideMarks?: number[];
   /** Playtest F1 and F2: one line of advice for the station at the aim; absent when there is nothing to say. */
   advice?: string;
+  /**
+   * Round 3: the bar is held by the tip, so it lies the other way round in the view: the HUD draws the strip, which
+   * runs from the tang like every array here, mirrored to match. Absent or false: the tang on the left.
+   */
+  mirrored?: boolean;
+}
+
+/**
+ * Replay fix H1 (docs/16): the bar's heat while it lies in the hearth, shown without Shift. The anvil panel keeps
+ * its own strip (`AnvilReadout.heat`); this one exists only at the hearth.
+ */
+export interface HeatReadout {
+  /**
+   * Surface temperature (K) sampled evenly along the bar's length, from the tong end to the free end, so it lines up
+   * with `inFire01` even where drawing has stretched some stations.
+   */
+  strip: Float32Array;
+  /** Share of the bar's length that lies in the coals, 0..1, measured from the free end. */
+  inFire01: number;
+  /** One line, colour name first, e.g. "orange · tip 1010 °C · middle 640 °C". */
+  label: string;
 }
 
 export interface Hud {
   setResult(text: string | null): void;
   setAnvil(data: AnvilReadout | null): void;
+  /** Replay fix H1: the hearth's heat strip and label, or null to hide it. */
+  setHeat(data: HeatReadout | null): void;
   /** Short chalk prompt near the reticle, or null to hide. */
   setPrompt(text: string | null): void;
   /** Reticle opens into a ring over something interactive. */
