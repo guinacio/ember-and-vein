@@ -12,7 +12,7 @@ import type { GraphicsQuality, InteractableId } from '../contracts/world';
 import { createAudio } from '../audio';
 import { forge } from '../forge';
 import { restingBellows, stepBellows } from '../game/bellows';
-import { narrate, resultLine, type HeatFacts } from '../game/narration';
+import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
 import { stepDiscard, type DiscardState } from '../game/discard';
 import { toSave } from '../game/save';
 import { scaleOver } from '../game/finish';
@@ -101,6 +101,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
   let fps = 60;
   let greeted = false;
   let magnetPull01 = 0;
+  /** How fast the bar's hottest surface is rising, for the sparks warning (B1). */
+  let heatRise: HeatRise | null = null;
   let discard: DiscardState = null;
   const point = new THREE.Vector3();
 
@@ -227,7 +229,9 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     magnetPull01 = pull;
     if (snapshot) {
       billet.showHeat(snapshot);
-      effects.apply(narrate(heatFacts(snapshot, burnPointK(store.carbonPct())), store.location(), piece.status), frameNow);
+      const heat = heatFacts(snapshot, burnPointK(store.carbonPct()), heatRise);
+      heatRise = heat.rise;
+      effects.apply(narrate(heat.facts, store.location(), piece.status), frameNow);
       // Bright metal scales over in the fire.
       const scaled = scaleOver(store.piece().surface.finish, snapshot.surfaceK);
       if (scaled) effects.apply([{ type: 'surface', finish: scaled }], frameNow);
@@ -284,15 +288,27 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
 export type Engine = ReturnType<typeof createEngine>;
 
 /**
- * What the narration reads of the bar's heat: burning, the hottest surface and how near it is to the burn point,
- * and the coarsest grain still growing (B1).
+ * What the narration reads of the bar's heat: burning, the hottest surface, how near it is to the burn point and
+ * how fast it is heading there (`rise`, carried from the last call), the bed against the burn point, and the
+ * coarsest grain still growing (B1).
  */
-function heatFacts(snapshot: SimSnapshot, burnK: number): HeatFacts {
+function heatFacts(snapshot: SimSnapshot, burnK: number, rise: HeatRise | null): { facts: HeatFacts; rise: HeatRise } {
   const { surfaceK, phases: { grain } } = snapshot;
   let maxSurfaceK = -Infinity, growingGrain = 1;
   for (let i = 0; i < surfaceK.length; i++) {
     maxSurfaceK = Math.max(maxSurfaceK, surfaceK[i]!);
     if (grainTargetAt(surfaceK[i]!) > grain[i]!) growingGrain = Math.max(growingGrain, grain[i]!);
   }
-  return { burning: snapshot.burning, maxSurfaceK, growingGrain, marginK: maxSurfaceK - burnK };
+  const next = followRise(rise, snapshot.generation, snapshot.tick, maxSurfaceK);
+  return {
+    facts: {
+      burning: snapshot.burning,
+      maxSurfaceK,
+      growingGrain,
+      marginK: maxSurfaceK - burnK,
+      riseKps: next.riseKps,
+      bedMarginK: snapshot.bedK - burnK,
+    },
+    rise: next,
+  };
 }
