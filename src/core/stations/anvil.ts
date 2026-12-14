@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { BILLET, STRIKE_ENERGY_J, TEMP_K } from '../../contracts/constants';
-import type { BarContact } from '../../contracts/handling';
+import type { BarContact, BarPose } from '../../contracts/handling';
 import type { AnvilReadout, SectionSupport } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
 import type { StationEffect } from '../../contracts/station';
@@ -24,6 +24,7 @@ import {
 import { fromHeld } from '../../game/grip';
 import { FACE_HALF_WIDTH_M, newHammer, swingAngle } from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
+import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
 import { adviceFor, fitText, markIndex, markOf, stationStatus, type HeatTier } from '../../game/guidance';
 import { promptFor } from '../../game/session';
 import {
@@ -82,8 +83,11 @@ export function heatTier(tempK: number): HeatTier {
   return tempK < TEMP_K.plasticFloor ? 'cold' : tempK < COOLING_BAND_K ? 'cooling' : 'ok';
 }
 
-/** Words for the cross-section caption. */
-export function supportLabel(kind: string, clearanceM: number, support: StrikeSupport): string {
+/**
+ * Words for the cross-section caption. `prop`, for a `lifted` station, is the rest toward the free end that holds
+ * the bar up (docs/16 A1): the caption names it rather than blame the tongs.
+ */
+export function supportLabel(kind: string, clearanceM: number, support: StrikeSupport, prop: Readonly<Prop> | null = null): string {
   if (support === 'none') return 'Nothing under the bar';
   if (kind === 'hardy') return 'Over the hardy hole';
   if (kind === 'pritchel') return 'Over the pritchel hole';
@@ -96,7 +100,22 @@ export function supportLabel(kind: string, clearanceM: number, support: StrikeSu
   // S1: the blow bends these down onto the anvil before it forges them, so the caption must not say "lifted",
   // which is the word for a blow that moves nothing.
   if (support === 'proud' || support === 'spanning') return `${mm} mm above the ${name}: a blow sets it down`;
+  if (support === 'lifted' && prop) return `Lifted ${mm} mm: ${prop.fromFreeEndM <= PROP_AT_END_M ? 'the end' : 'a high spot'} holds it up`;
   return `Lifted ${mm} mm off the ${name}`;
+}
+
+/**
+ * The prop the caption names: only for a station lifted over the face with the tong end not raised. Raised, the
+ * tongs do hold it up and the old words stand (the e2e `tilted` placement); over the step or the horn it is the
+ * face itself that holds the bar up.
+ */
+export function captionProp(
+  piece: Readonly<Pick<Workpiece, 'shape' | 'grip'>>, pose: Readonly<BarPose>, contact: Readonly<BarContact>, i: number, kind: string,
+  support: StrikeSupport,
+): Prop | null {
+  if (support !== 'lifted' || pose.tiltRad > 0) return null;
+  if (kind !== 'face' && kind !== 'nearEdge' && kind !== 'farEdge') return null;
+  return propOf(piece.shape, piece.grip, contact, i);
 }
 
 /** Station `n`'s middle, metres from the held end. */
@@ -221,9 +240,10 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const x = centre + state.hammer.acrossM;
     rollStation(shape, i, rollRad, grip, rolled);
     const top = boundaryAt(rolled, x, 1);
+    const support = strikeSupport(shape, grip, state.pose, contact, i);
     return {
       kind,
-      label: supportLabel(kind, clearanceM, strikeSupport(shape, grip, state.pose, contact, i)),
+      label: supportLabel(kind, clearanceM, support, captionProp(piece, state.pose, contact, i, kind, support)),
       surface: surfaceAcross(shape, grip, state.pose, rollRad, world.anvil, contact, i),
       patch: patchAcross(shape, grip, state.pose, rollRad, world.anvil, contact, i),
       clearanceM,

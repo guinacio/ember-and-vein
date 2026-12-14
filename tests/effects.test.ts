@@ -10,7 +10,7 @@ import type { StationController, StationFrame } from '../src/core/stations/stati
 import { createWorkpieceStore } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { planCut } from '../src/forge/cut';
-import { setDownRemark } from '../src/game/stations/anvil';
+import { setDownRemark, SUPPORT_REMARK } from '../src/game/stations/anvil';
 import { createSimCore } from '../src/sim/simCore';
 
 function setup(snapshot: SimSnapshot | null = createSimCore().snapshot(), station: StationId = 'roam') {
@@ -159,6 +159,80 @@ describe('effects applier', () => {
     t.apply([{ type: 'status', patch: { finished: true } }, { type: 'guide', guide: 'Paddle' }]);
     expect(t.log).toEqual(['store:status', 'store:guide']);
     expect(t.store.piece()).toMatchObject({ guide: 'Paddle', status: { finished: true, worked: false } });
+  });
+});
+
+describe('stale remarks about what the bar rests on (docs/16 A2)', () => {
+  const remarks = (log: string[]) => log.filter((line) => line.startsWith('remark:'));
+  const LIFTED = 'The end holds the bar up off the face — turn it over (Q twice) and it lies flat.';
+  const AIR = 'Nothing under the bar there — the blow has no anvil to work against.';
+  const dead: StationEffect = { type: 'strike', energy01: 1, blow: { atM: .2, rollRad: 0, energyJ: 0, hammer: 'face' } };
+  const unsupported = (text: string): StationEffect => ({ type: 'remark', key: SUPPORT_REMARK.unsupported, everyS: 6, text });
+  /** A hot blow that lands and has nothing of its own to say: no lower die, so no set-down. */
+  const landed: StationEffect = { type: 'strike', energy01: 1, blow: { atM: .2, rollRad: 0, energyJ: 90, hammer: 'face' } };
+
+  it('a blow that lands takes the dead blow\'s advice down (the replay: "lower the tongs" stayed up beside "Hanging 3 mm")', () => {
+    const t = setup(hot());
+    t.apply([dead, unsupported(LIFTED)]);
+    t.advance(2);
+    t.apply([landed]);
+    expect(remarks(t.log)).toEqual([`remark:${LIFTED}`, 'remark:']);
+    // Cleared, the same advice is said again at the next dead blow, within its cooldown.
+    t.advance(1);
+    t.apply([dead, unsupported(LIFTED)]);
+    expect(remarks(t.log).at(-1)).toBe(`remark:${LIFTED}`);
+  });
+
+  it('a blow that says something of its own replaces the advice instead: the set-down text wins', () => {
+    const t = setup(hot());
+    t.apply([dead, unsupported(LIFTED)]);
+    const rest = {
+      held: 'tang' as const,
+      clearanceM: new Float32Array(BILLET.stations).map((_, i) => (i >= 44 ? .012 : 0)),
+      contact01: new Float32Array(BILLET.stations).map((_, i) => (i >= 44 ? 0 : 1)),
+      support: new Uint8Array(BILLET.stations).fill(SUPPORT_KINDS.indexOf('face')),
+    };
+    t.apply([{ type: 'strike', energy01: 1, blow: { atM: .297, rollRad: 0, energyJ: 90, hammer: 'face', rest } }]);
+    expect(remarks(t.log)).toEqual([`remark:${LIFTED}`, 'remark:The blow sets the tip down onto the face.']);
+  });
+
+  it('leaves other remarks alone: an unrelated keyed one, an unkeyed one, and a dead blow\'s own', () => {
+    const t = setup(hot());
+    t.apply([{ type: 'remark', key: 'lit', text: 'The kindling catches.' }, landed]);
+    t.apply([{ type: 'remark', text: 'The flat face.' }, landed]);
+    t.apply([unsupported(LIFTED), dead]);
+    expect(remarks(t.log)).toEqual(['remark:The kindling catches.', 'remark:The flat face.', `remark:${LIFTED}`]);
+  });
+
+  it('a hung blow that lands with its own advice keeps the advice up, even while that advice waits out its cooldown', () => {
+    const t = setup(hot());
+    const propped: StationEffect = { type: 'remark', key: SUPPORT_REMARK.propped, everyS: 12, text: 'The end holds the bar up, so this part is forged in the air — dress it.' };
+    t.apply([landed, propped]);
+    t.advance(1);
+    t.apply([landed, propped]);
+    expect(remarks(t.log)).toEqual([`remark:${(propped as { text: string }).text}`]);
+  });
+
+  it('a different reason under the same key is said at once; the same reason waits out its cooldown', () => {
+    const t = setup(hot());
+    t.apply([dead, unsupported(LIFTED)]);
+    t.advance(1);
+    t.apply([dead, unsupported(LIFTED)]);
+    t.apply([dead, unsupported(AIR)]);
+    t.advance(1);
+    t.apply([dead, unsupported(AIR)]);
+    expect(remarks(t.log)).toEqual([`remark:${LIFTED}`, `remark:${AIR}`]);
+  });
+
+  it('a move takes any keyed remark down, and leaves an unkeyed one', () => {
+    const t = setup(hot(), 'anvil');
+    t.apply([unsupported(LIFTED)]);
+    t.apply([{ type: 'move', to: 'held' }]);
+    t.apply([{ type: 'remark', key: 'scaledPlate', text: 'Scaled over.' }]);
+    t.apply([{ type: 'move', to: 'plate' }]);
+    t.apply([{ type: 'remark', text: 'The magnet hangs slack.' }]);
+    t.apply([{ type: 'move', to: 'held' }]);
+    expect(remarks(t.log)).toEqual([`remark:${LIFTED}`, 'remark:', 'remark:Scaled over.', 'remark:', 'remark:The magnet hangs slack.']);
   });
 });
 

@@ -6,7 +6,7 @@ import type { StrikeInput, StrikeResult } from '../../contracts/billet';
 import type { SimClient } from '../simClient';
 import type { StationEffect, StationId } from '../../contracts/station';
 import { forge } from '../../forge';
-import { setDownRemark, stationAt } from '../../game/stations/anvil';
+import { setDownRemark, stationAt, SUPPORT_REMARK_KEYS } from '../../game/stations/anvil';
 import type { WorkpieceStore } from '../workpiece';
 import type { StationController, StationFrame } from './station';
 
@@ -41,16 +41,36 @@ export function createEffects(
   start: { station: StationId; lit: boolean },
 ): Effects {
   const { store, sim } = ports;
-  const cooldowns = new Map<string, number>();
+  /** Per key: until when it is held back, and the words it last said. */
+  const cooldowns = new Map<string, { untilS: number; text: string }>();
   let active = stations[start.station];
   let lit = start.lit;
+  /**
+   * The key of the remark last put on screen; undefined for an unkeyed one or a cleared line. The HUD fades a remark
+   * on its own timer, so this may name one already gone: clearing it again is harmless (`Hud.remark('')`).
+   */
+  let shownKey: string | undefined;
+  /** The batch being applied carries a remark about what the bar rests on (a hung blow's advice). */
+  let freshSupportAdvice = false;
 
+  /** Shows `text`, unless its key said the same words less than `everyS` ago. */
   const remark = (text: string, key?: string, everyS = 20) => {
     if (key !== undefined) {
-      if ((cooldowns.get(key) ?? 0) > ports.timeS()) return;
-      cooldowns.set(key, ports.timeS() + everyS);
+      const last = cooldowns.get(key);
+      // A different reason under the same key is news: it is not held back (docs/16 A2).
+      if (last && last.untilS > ports.timeS() && last.text === text) return;
+      cooldowns.set(key, { untilS: ports.timeS() + everyS, text });
     }
     ports.remark(text);
+    shownKey = text ? key : undefined;
+  };
+
+  /** Takes the keyed remark on screen down, and lets its key speak again at once. */
+  const clearShown = () => {
+    if (shownKey === undefined) return;
+    cooldowns.delete(shownKey);
+    shownKey = undefined;
+    ports.remark('');
   };
 
   /** Returns the station this effect hands control to, if any. */
@@ -68,6 +88,8 @@ export function createEffects(
         return null;
       case 'move':
         store.move(effect.to, effect.plunge);
+        // The piece is somewhere else: advice keyed to where it was is moot.
+        clearShown();
         return null;
       case 'strike': {
         const snapshot = sim.latest();
@@ -87,6 +109,9 @@ export function createEffects(
         // Playtest S1: the blow bent the bar down onto the anvil, or could not. Said last, so it is what shows.
         const setDown = setDownRemark(effect.blow, result, station, lengthM);
         if (setDown) remark(setDown.text, setDown.key, setDown.everyS);
+        // docs/16 A2: a blow that landed proves the advice about what the bar rests on stale. Take it down, unless
+        // the blow said something of its own (it is on screen instead) or the same frame brings fresh advice.
+        if (effect.blow.energyJ > 0 && !freshSupportAdvice && shownKey !== undefined && SUPPORT_REMARK_KEYS.has(shownKey)) clearShown();
         return null;
       }
       case 'remove':
@@ -128,6 +153,7 @@ export function createEffects(
     lit: () => lit,
     apply(effects, frame) {
       let next: StationId | null = null;
+      freshSupportAdvice = effects.some((e) => e.type === 'remark' && e.key !== undefined && SUPPORT_REMARK_KEYS.has(e.key));
       for (const effect of effects) next = applyOne(effect) ?? next;
       if (next === null || next === active.id) return;
       const from = active;
