@@ -220,9 +220,9 @@ describe('stale remarks about what the bar rests on (docs/16 A2)', () => {
   it('leaves other remarks alone: an unrelated keyed one, an unkeyed one, and a dead blow\'s own', () => {
     const t = setup(hot());
     t.apply([{ type: 'remark', key: 'lit', text: 'The kindling catches.' }, landed]);
-    t.apply([{ type: 'remark', text: 'The flat face.' }, landed]);
+    t.apply([{ type: 'remark', text: "The hammer's face." }, landed]);
     t.apply([unsupported(LIFTED), dead]);
-    expect(remarks(t.log)).toEqual(['remark:The kindling catches.', 'remark:The flat face.', `remark:${LIFTED}`]);
+    expect(remarks(t.log)).toEqual(['remark:The kindling catches.', "remark:The hammer's face.", `remark:${LIFTED}`]);
   });
 
   it('a hung blow that lands with its own advice keeps the advice up, even while that advice waits out its cooldown', () => {

@@ -36,6 +36,7 @@ export const HUD_CSS = `
   font: 12px/1.4 ${MONO}; text-align: center;
 }
 .ev-hud .ev-anvil div:first-child { color: ${BRASS}; font: 17px ${SERIF}; }
+.ev-hud .ev-ends { display: flex; justify-content: space-between; margin: 6px calc(17% + 10px) -6px 0; color: #b9ab8f; font-size: 10px; letter-spacing: 0.06em; }
 .ev-hud .ev-profile { display: grid; grid-template-columns: 1fr 17%; gap: 10px; align-items: center; margin: 8px 0; }
 .ev-hud .ev-profile canvas { display: block; width: 100%; min-width: 0; }
 .ev-hud .ev-profile canvas + canvas { border-left: 1px solid #654b34; }

@@ -88,7 +88,7 @@ describe('anvil rule', () => {
     expect(along.effects).toEqual([{ type: 'remark', text: 'The cross-peen, along the bar: it spreads.' }]);
     const face = run(along.state, { face: true });
     expect(face.state.hammer).toMatchObject({ kind: 'face', yawRad: 0 });
-    expect(face.effects).toEqual([{ type: 'remark', text: 'The flat face.' }]);
+    expect(face.effects).toEqual([{ type: 'remark', text: "The hammer's face." }]);
     // A blow with the peen along the bar tells the forge so.
     let state = run(along.state, { press: true }).state;
     for (let t = 0; t < HAMMERING.windUpS + .1; t += 1 / 60) state = run(state, {}).state;

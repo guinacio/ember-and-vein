@@ -13,6 +13,7 @@
  */
 import { coolingBandK, forgeFloorK } from '../contracts/constants';
 import { GUIDE_MARKS, type GuideMark } from '../contracts/presentation';
+import type { PieceLocation } from '../contracts/workpiece';
 import type { Lie } from './lie';
 import { blowEnergyJ, POWER_CAPS, type HammerDie, type PowerKey } from './hammering';
 
@@ -236,6 +237,12 @@ export const HEAT_ADVICE: Record<Exclude<HeatTier, 'ok'>, string> = {
   cold: 'Too cold here: it moves little and may crack. Reheat',
 };
 
+/**
+ * The way out of a station past the guide on both axes, with its keys (docs/18 U6): C, then 3, is the trim, and a cut
+ * needs the tang in the tongs (`CUT_NEEDS_TANG`); Backspace twice scraps the piece for fresh stock.
+ */
+export const CUT_IT_BACK = 'cut it back (C, then 3 to trim, with the tang in the tongs) or start a new bar (Backspace twice)';
+
 /** Said after a blow below the steel's forging heat (`StrikeResult.cold`), keyed `cold`, at most every 8 s. */
 export const COLD_BLOW_REMARK = 'A dead clink. Too cold: it moves little and may crack — back to the coals.';
 
@@ -279,7 +286,7 @@ export function adviceFor(facts: AdviceFacts | null): string | null {
     // Neither shortfall is lost for good, but a blow only trades one for the other: a flat blow widens a bar by
     // thinning it, an edge blow thickens it by narrowing it. The words say that and no more.
     const t = n.thicknessErrM < -toleranceM(n.targetThicknessM), w = n.widthErrM < -toleranceM(n.targetWidthM);
-    if (t && w) return `${mmOf(Math.max(-n.thicknessErrM, -n.widthErrM))} too thin and narrow here: no blow gives both back; cut it back or start a new bar`;
+    if (t && w) return `${mmOf(Math.max(-n.thicknessErrM, -n.widthErrM))} too thin and narrow here: no blow gives both back; ${CUT_IT_BACK}`;
     if (t) return `${mmOf(n.thicknessErrM)} too thin here: ${BLOW[W]} thickens it, but only by narrowing it`;
     // The width back by the die that spreads most for the thickness it costs.
     return `${mmOf(n.widthErrM)} too narrow here: ${spreadBy(hammer, flat, T)}, but only by thinning it`;
@@ -369,7 +376,21 @@ export function guideRemark<G extends string>(guides: readonly G[], shown: G | n
   return `${shown ? `Guide: ${shown}` : 'No guide: Freehand'}   ·   P next: ${upcoming ?? 'Freehand'}`;
 }
 
-/** `P` pressed away from the anvil, where the guide cannot be drawn. */
-export function guideAwayRemark(station: string): string | null {
-  return station === 'anvil' ? null : 'Guides are picked at the anvil.';
+/** Where the bar lies, as the words for taking it from there name it. */
+const PLACE_WORD: Record<Exclude<PieceLocation, 'anvil' | 'held' | 'vise' | 'grindstone'>, string> = {
+  rack: 'rack', hearth: 'hearth', tub: 'tub', oil: 'oil pot', plate: 'temper plate',
+};
+
+/**
+ * `P` pressed with the bar anywhere but on the anvil, where the guide is drawn: the way there from where the piece is
+ * (docs/18 U4: standing at the anvil with the bar in the tongs, "Guides are picked at the anvil" read as false). On
+ * the anvil, null: the anvil answers P itself.
+ */
+export function guideAwayRemark(location: PieceLocation): string | null {
+  switch (location) {
+    case 'anvil': return null;
+    case 'held': return 'Lay the bar on the anvil (E), then P picks a guide.';
+    case 'vise': case 'grindstone': return 'Take the piece out (E) and lay it on the anvil: P picks a guide there.';
+    default: return `Take the bar from the ${PLACE_WORD[location]} and lay it on the anvil: P picks a guide there.`;
+  }
 }

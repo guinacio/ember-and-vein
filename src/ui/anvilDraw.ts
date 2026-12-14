@@ -230,3 +230,11 @@ export function adviceLine(data: Pick<AnvilReadout, 'advice' | 'cut' | 'guideMar
   const marks = data.guideMarks;
   return { text, mark: marks ? GUIDE_MARKS[marks[stationAtAim(data.edges, data.aim)]!] ?? 'none' : 'none' };
 }
+
+/**
+ * docs/18 U1: the words over the anvil strip's two ends, left (by the tongs) and right. The strip runs from the tang
+ * to the tip, and turns end for end when the tip is held (`AnvilReadout.mirrored`), so the tongs' end stays on the left.
+ */
+export function stripEnds(mirrored: boolean): { left: string; right: string } {
+  return mirrored ? { left: 'tip', right: 'tang' } : { left: 'tang', right: 'tip' };
+}

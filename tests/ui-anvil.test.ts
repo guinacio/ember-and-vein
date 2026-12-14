@@ -85,9 +85,9 @@ describe('anvil drawing helpers', () => {
     expect(wide).toEqual([sliceX(-0.01), sliceX(0.01)]);
   });
   it('says what is under the aim in a line of its own (review #14)', () => {
-    expect(supportCaption({ sighting: false, cutting: false, label: 'Lifted 7 mm off the face' })).toBe('Under the aim: Lifted 7 mm off the face');
-    expect(supportCaption({ sighting: false, cutting: true, label: 'On the face' })).toBeNull();
-    expect(supportCaption({ sighting: true, cutting: false, label: 'On the face' })).toMatch(/^Sighting/);
+    expect(supportCaption({ sighting: false, cutting: false, label: 'Lifted 7 mm off the anvil face' })).toBe('Under the aim: Lifted 7 mm off the anvil face');
+    expect(supportCaption({ sighting: false, cutting: true, label: 'On the anvil face' })).toBeNull();
+    expect(supportCaption({ sighting: true, cutting: false, label: 'On the anvil face' })).toMatch(/^Sighting/);
     expect(supportCaption({ sighting: false, cutting: false })).toBeNull();
   });
 });

@@ -271,9 +271,10 @@ describe('anvil rule: handling', () => {
     const holding = run(start(), { regrip: true }).state;
     expect(holding.regrip).toEqual({ travelPx: 0, pendingAlongPx: 0 });
     const swapped = run(holding, {});
+    // The aim keeps to the same metal, now by the jaws over the step: the tap sets it on the face (docs/18 U1).
     expect(swapped.effects).toEqual([
       { type: 'grip', grip: { end: 'tip', fromEndM: 0 } },
-      { type: 'remark', text: 'You take the tip end in the tongs.' },
+      { type: 'remark', text: 'You take the tip end in the tongs and set it back on the face.' },
     ]);
     expect(swapped.state.regrip).toBeNull();
 
@@ -399,7 +400,7 @@ describe('anvil rule: cuts and the grip', () => {
     const toTip = run(run(start(), { regrip: true }).state, { cut: true });
     expect(toTip.effects).toEqual([
       { type: 'grip', grip: { end: 'tip', fromEndM: 0 } },
-      { type: 'remark', text: 'You take the tip end in the tongs.' },
+      { type: 'remark', text: 'You take the tip end in the tongs and set it back on the face.' },
       { type: 'remark', text: CUT_NEEDS_TANG },
     ]);
     expect(toTip.state.cut).toBeNull();

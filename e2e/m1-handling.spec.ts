@@ -41,9 +41,9 @@ interface Probe {
 
 /** The caption the HUD should show under the aim for each placement. */
 const LABELS: Record<string, RegExp> = {
-  level: /^On the face$/,
-  'corner-down': /^On the face$/,
-  tilted: /^Lifted \d+ mm off the face$/,
+  level: /^On the anvil face$/,
+  'corner-down': /^On the anvil face$/,
+  tilted: /^Lifted \d+ mm off the anvil face$/,
   'over the near edge': /near edge/,
   'fully unsupported': /^Nothing under the bar$/,
 };
@@ -286,7 +286,7 @@ test('a tip turned over is knocked down onto the face, then forged', async ({ pa
   const lifted = (await probe(page))!;
   expect(lifted.aim!.clearanceM, 'the turned-over tip stands off the face').toBeGreaterThan(0.004);
   // A blow sets this down (S1), so the caption says so rather than "lifted", the word for a blow that moves nothing.
-  expect(lifted.hud!.support!.label).toMatch(/^\d+ mm above the face: a blow sets it down$/);
+  expect(lifted.hud!.support!.label).toMatch(/^\d+ mm above the anvil face: a blow sets it down$/);
   await page.screenshot({ path: info.outputPath('turned-over.png') });
 
   // The first blow bends it down (it did nothing in M1) and says so; a blow or two more and it lies on the face.
@@ -305,7 +305,7 @@ test('a tip turned over is knocked down onto the face, then forged', async ({ pa
   console.log(`turned-over tip: ${(lifted.aim!.clearanceM * 1000).toFixed(1)} mm off the face, down in ${blows} blow(s)`);
   expect(gap, 'the tip lies on the face').toBeLessThan(0.001);
   await page.waitForTimeout(300);
-  expect((await probe(page))!.hud!.support!.label).toMatch(/^On the face$/);
+  expect((await probe(page))!.hud!.support!.label).toMatch(/^On the anvil face$/);
 
   // Lying on the face it is forged like any other part of the bar, and no iron went anywhere on the way down.
   await strike(page);

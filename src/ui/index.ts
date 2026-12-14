@@ -6,7 +6,7 @@ import {
   lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
   patchSpanPx, profileRadius, sightAlpha, SLICE_H, SLICE_W, STRIP_H, STRIP_W, TIP_MARK_COLOUR, TIP_MARK_W,
   supportCaption,
-  sliceX, sliceY, splitRuns,
+  sliceX, sliceY, splitRuns, stripEnds,
 } from './anvilDraw';
 import { settingsPanel } from './settings';
 import { onChange, quantiseCharge, remarkDurationMs } from './logic';
@@ -58,7 +58,11 @@ export const createHud: CreateHud = (root) => {
     legend.append(chip);
   }
   const advice = element(doc, 'div', 'ev-advice');
-  panel.append(name, profile, legend, advice, underLine, stats);
+  // docs/18 U1: which end of the bar each end of the strip is.
+  const ends = element(doc, 'div', 'ev-ends');
+  const [leftEnd, rightEnd] = [element(doc, 'span'), element(doc, 'span')];
+  ends.append(leftEnd, rightEnd);
+  panel.append(name, ends, profile, legend, advice, underLine, stats);
   panel.hidden = true;
   // Replay fix H1: the bar's heat at the hearth, a thin strip from the tongs to the free end under one line of words.
   const heatPanel = element(doc, 'div', 'ev-heat');
@@ -104,6 +108,9 @@ export const createHud: CreateHud = (root) => {
       if (!data) return;
       if (name.textContent !== data.name) name.textContent = data.name;
       if (stats.textContent !== data.stats) stats.textContent = data.stats;
+      const end = stripEnds(!!data.mirrored);
+      if (leftEnd.textContent !== end.left) leftEnd.textContent = end.left;
+      if (rightEnd.textContent !== end.right) rightEnd.textContent = end.right;
       ctx.clearRect(0, 0, STRIP_W, STRIP_H);
       // Round 3: held by the tip the bar lies the other way round in the view, and so does the strip (all but the
       // power bar, which fills as it always has).

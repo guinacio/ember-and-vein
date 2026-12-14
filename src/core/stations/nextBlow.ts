@@ -9,12 +9,15 @@
  * - `createNextBlow`: both for the anvil's readout, which is built every frame. They are kept until what they read
  *   changes, and the trial blows strike one bar kept for them, so a frame where nothing moved strikes nothing and
  *   allocates nothing.
+ * - `createDeadAim`: the words for an aim where a blow would move nothing (docs/18 U14), kept the same way, since
+ *   finding the way out can solve the contact several times.
  */
 import type {
   BilletMaterialState, BilletShape, HammerKind, Pattern, StrikeInput, StrikeRest,
 } from '../../contracts/billet';
 import { BILLET } from '../../contracts/constants';
-import type { BarContact } from '../../contracts/handling';
+import type { BarContact, BarPose } from '../../contracts/handling';
+import type { Grip } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { extentAlong } from '../../forge/bench';
 import { compareStation } from '../../forge/patterns';
@@ -154,16 +157,70 @@ export interface NextBlow {
 
 const BLOWS = ['tap', 1, 2, 3] as const;
 
-export function createNextBlow(): NextBlow {
-  /** The bar the kept results were read from, by value, and its generation: one more each time it differs. */
+/**
+ * A generation number for the bar, by value: the same while the outline is the same, one more each time it differs.
+ * Generation 0 is never handed out. A blow changes the outline in place (`WorkpieceStore.strike`), so a kept result
+ * cannot go by the object.
+ */
+export function createShapeTracker(): (shape: Readonly<BilletShape>) => number {
   let seen: BilletShape | null = null;
   let generation = 0;
-  const track = (shape: Readonly<BilletShape>): number => {
+  return (shape) => {
     if (seen && sameShape(seen, shape)) return generation;
     seen ??= emptyShape(shape);
     copyShapeInto(seen, shape);
     return ++generation;
   };
+}
+
+/** Where the bar is and how it is held, which settles what is under a station: the dead aim's words are kept by it. */
+export interface DeadAimAsk {
+  pose: Readonly<BarPose>;
+  /** The roll shown, which the contact is solved at, and the one the hand asks for, which Q reads. */
+  rollRad: number;
+  rollTargetRad: number;
+  /** The station under the aim. */
+  station: number;
+  grip: Readonly<Grip>;
+}
+
+export interface DeadAim {
+  /**
+   * The words for a dead aim (`say`, which may solve the contact several times: `wayOut`), kept and handed back while
+   * the bar, its pose, both rolls, the aim station and the grip stay as they were (docs/18 U14).
+   */
+  words(shape: Readonly<BilletShape>, ask: Readonly<DeadAimAsk>, say: () => string): string;
+  /** Forget what is kept. */
+  clear(): void;
+}
+
+export function createDeadAim(): DeadAim {
+  const track = createShapeTracker();
+  let kept: { generation: number; x: number; z: number; tiltRad: number; rollRad: number; rollTargetRad: number;
+    station: number; end: Grip['end']; fromEndM: number; words: string; } | null = null;
+  return {
+    words(shape, { pose, rollRad, rollTargetRad, station, grip }, say) {
+      const generation = track(shape);
+      if (kept && kept.generation === generation && kept.x === pose.x && kept.z === pose.z && kept.tiltRad === pose.tiltRad
+        && kept.rollRad === rollRad && kept.rollTargetRad === rollTargetRad && kept.station === station
+        && kept.end === grip.end && kept.fromEndM === grip.fromEndM) {
+        return kept.words;
+      }
+      kept = {
+        generation, x: pose.x, z: pose.z, tiltRad: pose.tiltRad, rollRad, rollTargetRad, station, end: grip.end,
+        fromEndM: grip.fromEndM, words: say(),
+      };
+      return kept.words;
+    },
+    clear() {
+      kept = null;
+    },
+  };
+}
+
+export function createNextBlow(): NextBlow {
+  /** The bar the kept results were read from, by value. */
+  const track = createShapeTracker();
 
   /** What the kept web was measured for; generation 0 is none (`track` starts at 1). */
   const webKey = { generation: 0, atM: 0, dieAlongM: 0, rollRad: 0, value: Infinity };
