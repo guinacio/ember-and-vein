@@ -2,8 +2,8 @@
  * Strike v2 phase C (docs/17 §4.6): how the bar's damage looks. Pure, so node can test it.
  *
  * Two things shape the fissures the billet shader draws from `aDamage`:
- * - `damageVisibility`: damage below `DAMAGE_SEEN` is invisible (it is incubation that anneals out); from there
- *   the fissures fade in. Applied on the CPU where `setHeat` fills `aDamage`.
+ * - `damageVisibility`: a crack below `DAMAGE_SEEN` is invisible (it is incubation that anneals out); from there
+ *   the fissures fade in. Applied to the crack only (`drawnDamage`), before the view's `setHeat`: burn is not gated.
  * - the edge factor: a crack starts at the thin edge of the section, so each vertex gets a weight, near 1 at the
  *   narrow edges and lower across the broad faces. The shader multiplies the fissure by it (`aEdge`).
  */
@@ -27,6 +27,15 @@ const smooth = (a: number, b: number, x: number): number => {
 /** Damage as drawn, 0..1: 0 below `DAMAGE_SEEN`, then easing in to 1 at `DAMAGE_FULL` and above. */
 export function damageVisibility(damage01: number): number {
   return damage01 > DAMAGE_SEEN ? smooth(DAMAGE_SEEN, DAMAGE_FULL, damage01) : 0;
+}
+
+/**
+ * The damage the bar view draws per station, into `out`: the crack through `damageVisibility` (incubation does not
+ * show), the burn as it is (a burnt surface shows from the first of it, as it always has). The larger of the two.
+ */
+export function drawnDamage(crack: Float32Array, burn: Float32Array, out: Float32Array): Float32Array {
+  for (let i = 0; i < out.length; i++) out[i] = Math.max(damageVisibility(crack[i] ?? 0), burn[i] ?? 0);
+  return out;
 }
 
 /**

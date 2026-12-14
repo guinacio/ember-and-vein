@@ -17,14 +17,14 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three';
-import type { BilletAnchorId, FloorBox, Interactable, InteractableId, Pose, SmithyWorld, WorldVisualState } from '../contracts/world';
+import type { BilletAnchorId, CreateSmithy, FloorBox, Interactable, InteractableId, Pose, SmithyWorld, WorldVisualState } from '../contracts/world';
 import { createSurfaceUniforms } from '../render';
 import { buildDoorLeaf, buildOutside, buildRoof, buildWalls, floorGeometry } from './architecture';
 import { buildBellows } from './bellows';
 import { BENCH_PROXIES, buildBench, GRINDSTONE_COLLIDER, VISE_COLLIDER_MIN_X } from './bench';
 import { quenchRipples } from './water';
 import { createEffects } from './effects';
-import { createOffcutProps, type OffcutFacts } from './offcut';
+import { createOffcutProps } from './offcut';
 import { buildCoalBed, buildHearthMasonry, buildHood, createFireLights } from './hearth';
 import { boxUV, StaticBatch, trs } from './kit';
 import { ANVIL, ANVIL_GEOMETRY, BAR_POSES, BELLOWS, HEARTH, OIL_POT, PLATE, RACK, ROOM, SPAWN, TUB } from './layout';
@@ -36,7 +36,6 @@ import { smithyTextures } from './textures';
 import { createPatternTrim } from './patternTrim';
 import { createQuenchProps, QUENCH_COLLIDERS } from './quench';
 
-export type { OffcutFacts } from './offcut';
 export { ROOM, HEARTH, ANVIL, TUB, RACK, BELLOWS, BAR_POSES } from './layout';
 
 /** Footprints the player cannot enter (true prop extents; the game adds its body radius). */
@@ -103,16 +102,7 @@ function toolGroup(name: string, mats: SmithyMaterials, build: (out: ToolParts) 
   return group;
 }
 
-/**
- * The smithy, and the offcut prop that strike v2 phase C adds to it. An additive extension kept here, not in the
- * frozen `SmithyWorld` contract.
- */
-export interface Smithy extends SmithyWorld {
-  /** A piece fell off the bar whose mesh has world matrix `barWorld`. Returns the seconds until it first lands. */
-  dropOffcut(offcut: OffcutFacts, barWorld: Matrix4): { fallS: number };
-}
-
-export const createSmithy = (): Smithy => {
+export const createSmithy: CreateSmithy = (): SmithyWorld => {
   const rng = mulberry32(20261207);
   const scene = new Scene();
   scene.name = 'smithy';

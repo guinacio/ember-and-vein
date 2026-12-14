@@ -5,7 +5,8 @@ import { BILLET } from '../src/contracts/constants';
 import { forge } from '../src/forge';
 import { CRACK_SEEN } from '../src/game/breaking';
 import {
-  BROAD_FACE_FACTOR, createEdgeScratch, DAMAGE_FULL, DAMAGE_SEEN, damageVisibility, edgeFactor, fillEdgeFactors,
+  BROAD_FACE_FACTOR, createEdgeScratch, DAMAGE_FULL, DAMAGE_SEEN, damageVisibility, drawnDamage, edgeFactor,
+  fillEdgeFactors,
 } from '../src/render/damageLook';
 import { createBilletView } from '../src/render/billetView';
 
@@ -126,17 +127,17 @@ describe('the billet view', () => {
     expect(Math.min(...arr)).toBeGreaterThan(0.99);
   });
 
-  it('draws no damage under 0.3 and ramps it above, per station', () => {
+  it('draws no crack under 0.3 and ramps it above, per station', () => {
     const { buffers } = flatBar();
     const view = createBilletView(buffers);
     const damage = (view.mesh.geometry.getAttribute('aDamage') as BufferAttribute).array as Float32Array;
     const heat = new Float32Array(N).fill(293);
     const none = new Float32Array(N);
-    const levels = new Float32Array(N);
-    levels[10] = 0.25;
-    levels[11] = 0.5;
-    levels[12] = 1;
-    view.setHeat(heat, none, levels);
+    const crack = new Float32Array(N);
+    crack[10] = 0.25;
+    crack[11] = 0.5;
+    crack[12] = 1;
+    view.setHeat(heat, none, drawnDamage(crack, none, new Float32Array(N)));
     for (let i = 0; i < damage.length; i++) {
       const s = buffers.vertexStation[i]!;
       if (s === 10) expect(damage[i]).toBe(0);
@@ -144,5 +145,23 @@ describe('the billet view', () => {
       if (s === 12) expect(damage[i]).toBe(1);
       if (s === 20) expect(damage[i]).toBe(0);
     }
+  });
+});
+
+describe('drawnDamage', () => {
+  it('gates the crack but not the burn: a burnt surface shows from the first of it', () => {
+    const crack = new Float32Array(N), burn = new Float32Array(N);
+    crack[3] = 0.2;
+    burn[4] = 0.1;
+    crack[5] = 0.2;
+    burn[5] = 0.15;
+    crack[6] = 0.5;
+    burn[6] = 0.1;
+    const out = drawnDamage(crack, burn, new Float32Array(N));
+    expect(out[3]).toBe(0);
+    expect(out[4]).toBeCloseTo(0.1, 6);
+    expect(out[5]).toBeCloseTo(0.15, 6);
+    expect(out[6]).toBeCloseTo(damageVisibility(0.5), 6);
+    expect(out[7]).toBe(0);
   });
 });

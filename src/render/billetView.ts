@@ -27,7 +27,7 @@ import type { BilletView, CreateBilletView } from '../contracts/world';
 import { BILLET, TEMP_K } from '../contracts/constants';
 import { blackbodyGlsl, createBlackbodyLUT } from './blackbody';
 import { FINISH_LOOK, finishLadderGlsl, ladderArgs } from './finishLook';
-import { createEdgeScratch, damageVisibility, fillEdgeFactors } from './damageLook';
+import { createEdgeScratch, fillEdgeFactors } from './damageLook';
 import { bumpGlsl, noiseGlsl } from './glsl';
 
 /** `BilletMeshBuffers.vertexEdge` value of an end-cap vertex. */
@@ -221,7 +221,7 @@ float crack = 1.0 - smoothstep(0.02, 0.08, plateEdge);
 float flake = ev_vnoise(vBilletPos * 420.0);
 float scaleCover = clamp(vScale * (1.0 - crack) * mix(0.75, 1.0, flake), 0.0, 1.0);
 // Damage: transverse fissures (cells stretched across the bar), weighted toward the section's thin edge (vEdge),
-// and a grainy burnt surface. vDamage is 0 below the damage that shows (render/damageLook.ts).
+// and a grainy burnt surface. vDamage is the damage as drawn: a crack is 0 below where it shows (drawnDamage).
 vec3 cellD = ev_cells(vBilletPos * vec3(40.0, 260.0, 260.0) + 11.0);
 float fissure = vDamage * vEdge * (1.0 - smoothstep(0.02, 0.09, cellD.y - cellD.x));
 float grain = ev_vnoise(vBilletPos * 900.0);
@@ -424,7 +424,7 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
         const s = station[i]!;
         tempArr[i] = surfaceK[s] ?? TEMP_K.ambient;
         scaleArr[i] = scale01[s] ?? 0;
-        damageArr[i] = damageVisibility(damage01[s] ?? 0);
+        damageArr[i] = damage01[s] ?? 0;
       }
       temp.needsUpdate = true;
       scale.needsUpdate = true;

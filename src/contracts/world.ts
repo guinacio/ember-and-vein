@@ -2,6 +2,7 @@
 import type * as THREE from 'three';
 import type { AnvilGeometry } from './anvil';
 import type { BilletMeshBuffers } from './billet';
+import type { StationEffect } from './station';
 
 /**
  * `oil`, `plate` and `magnet`: M5's oil pot, temper plate and the magnet on its chain. `vise` and `grindstone`: M6's
@@ -103,7 +104,15 @@ export interface SmithyWorld {
   update(dtS: number, state: WorldVisualState): void;
   reflectBar(centreM: number, halfLengthM: number, intensity: number): void;
   burstSparks(at: THREE.Vector3, count: number, tempK: number): void;
+  /**
+   * Strike v2 phase C: a piece fell off the bar (the station effect `offcut`, less its `type`). `barWorld` is the
+   * billet mesh's world matrix while it still shows the whole bar. Returns the seconds until the piece first lands.
+   */
+  dropOffcut(offcut: OffcutFacts, barWorld: THREE.Matrix4): { fallS: number };
 }
+
+/** Strike v2 phase C: what the world needs of an offcut to draw it. */
+export type OffcutFacts = Omit<Extract<StationEffect, { type: 'offcut' }>, 'type'>;
 
 /** M6: a hole as the billet shader sees it, in billet-local mesh space (x along the bar, y = v, z = u). */
 export interface HoleView {

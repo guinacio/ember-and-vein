@@ -12,17 +12,6 @@ import { startWind } from './wind';
 export const MAX_IMPACTS = 16;
 export const MAX_GRAINS = 32;
 
-/**
- * Strike v2 phase C: what the audio gives the game beyond `AudioApi` (an additive extension kept here, not in the
- * frozen contracts): the crack at the struck station on a blow, and the offcut's snap and clatter.
- */
-export interface ForgeAudio extends AudioApi {
-  /** `crack01`: the crack at the struck station, 0..1; a cracked bar rings dead. Absent: a sound bar. */
-  strike(blow: { tempK: number; energy01: number; cold: boolean; crack01?: number }): void;
-  /** A piece fell off the bar: a snap now and a clatter `fallS` later, when it lands. */
-  offcut(offcut: { tempK: number; lengthM: number; fallS: number }): void;
-}
-
 export interface AudioOptions {
   createContext: () => AudioContextLike;
   /** The document, so that sound stops with a hidden tab. */
@@ -47,7 +36,7 @@ function buildRig(ctx: AudioContextLike, random: () => number) {
   };
 }
 
-export function createAudioWith({ createContext, page, random = Math.random }: AudioOptions): ForgeAudio {
+export function createAudioWith({ createContext, page, random = Math.random }: AudioOptions): AudioApi {
   let rig: ReturnType<typeof buildRig> | null = null;
   let lastMagnetAt = Number.NEGATIVE_INFINITY;
 

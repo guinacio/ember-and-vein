@@ -7,19 +7,11 @@
  * `drop` before the bar is shortened, so the mesh still shows the whole bar.
  */
 import { BoxGeometry, Color, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Object3D } from 'three';
+import type { OffcutFacts } from '../contracts/world';
 import { blackbodyRGB, type RGB } from '../render';
 import {
   createBody, fallTimeS, OFFCUT, opacity, stepBody, tilt01, type OffcutBody,
 } from './offcutBody';
-
-/** The facts of an offcut (`StationEffect` `offcut`). */
-export interface OffcutFacts {
-  atM: number;
-  end: 'tang' | 'tip';
-  lengthM: number;
-  areaM2: number;
-  tempK: number;
-}
 
 export interface OffcutProps {
   /** Drop a piece from the bar whose mesh has world matrix `barWorld`. Returns the seconds until it first lands. */
