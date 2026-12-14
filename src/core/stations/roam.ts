@@ -14,7 +14,9 @@ import {
   type QuenchEntry, type QuenchedStations, type QuenchWatch, type StationSpan, type SteelPoints,
 } from '../../game/quench';
 import { placementFor, promptFor, QUENCHES } from '../../game/session';
-import { plateReading, plateTail, SCALED_BELOW01, type PlateReading } from '../../game/temper';
+import {
+  plateLiftRemark, plateReading, plateTail, SCALED_BELOW01, stepFilmPace, type FilmPace, type PlateReading,
+} from '../../game/temper';
 import { forge } from '../../forge';
 import { criticalK, settledHRC } from '../../sim/phases';
 import { METALLURGY, OIL, WATER } from '../../sim/tuning';
@@ -91,6 +93,25 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
   const plateOf = (frame: StationFrame): PlateReading | undefined => frame.location === 'plate' && frame.snapshot
     ? plateReading(frame.piece.shape, frame.piece.surface, frame.piece.grip, frame.snapshot.oxide01, frame.snapshot.plateK)
     : undefined;
+  /** docs/18 T1: the film's pace on the plate, for the bar it was measured on; null off the plate. */
+  let film: { generation: number; pace: FilmPace } | null = null;
+  const trackFilm = (frame: StationFrame, plate: PlateReading | undefined) => {
+    const { snapshot } = frame;
+    if (!plate || !snapshot) {
+      film = null;
+      return;
+    }
+    const was = film && film.generation === snapshot.generation ? film.pace : null;
+    film = { generation: snapshot.generation, pace: stepFilmPace(was, { tick: snapshot.tick, oxide01: plate.oxide01 }) };
+  };
+  /** T1: lifted off the plate while still hot, the colours keep running. */
+  const liftOffPlate = (frame: StationFrame, plate: PlateReading | undefined): StationEffect[] => {
+    if (!plate || !frame.snapshot) return [];
+    let hottestK = -Infinity;
+    for (const k of frame.snapshot.surfaceK) hottestK = Math.max(hottestK, k);
+    const text = plateLiftRemark(plate, hottestK);
+    return text ? [{ type: 'remark', text }] : [];
+  };
   const shift = (frame: { input: { held(code: string): boolean } }) =>
     frame.input.held('ShiftLeft') || frame.input.held('ShiftRight');
   const lengthOf = (frame: StationFrame) => forge.lengthM(frame.piece.shape);
@@ -218,6 +239,8 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
       }
       const { input } = frame;
       const { dx, dy } = input.look();
+      const plate = plateOf(frame);
+      trackFilm(frame, plate);
       const out = stepRoam(
         { player: { ...player }, pumping },
         {
@@ -242,7 +265,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
           steel: frame.piece.steel,
           worked: frame.piece.status.worked,
           ...magnetFacts(frame),
-          temper: plateOf(frame),
+          temper: plate,
         },
       );
       Object.assign(player, out.state.player);
@@ -254,7 +277,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
       // out. Round 3: leaving a quench before its verdict is said instead.
       const move = effects.find((e) => e.type === 'move');
       if (!move) effects.push(...watchQuench(frame));
-      else if (move.to === 'held') effects.push(...liftOut(frame));
+      else if (move.to === 'held') effects.push(...liftOut(frame), ...liftOffPlate(frame, plate));
       if (frame.snapshot) restoredIn = null;
       pumping = out.state.pumping;
       return { effects, pumping, walkSpeed: out.walkSpeed, camera: out.camera };
@@ -282,7 +305,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
       }
       // On the plate: the colour of the strip and the plate's heat, once there is a bare strip to show one.
       const plate = active && target === 'plate' ? plateOf(frame) : undefined;
-      if (prompt && plate && plate.bright01 >= SCALED_BELOW01) prompt = `${prompt}   ·   ${plateTail(plate)}`;
+      if (prompt && plate && plate.bright01 >= SCALED_BELOW01) prompt = `${prompt}   ·   ${plateTail(plate, film?.pace.ratePerS ?? null)}`;
       const tail = active && prompt ? quenchTail(frame) : null;
       if (tail) prompt = `${prompt}   ·   ${tail}`;
       return {
@@ -296,6 +319,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     // Fresh stock leaves the hand on the bellows lever, as it always has; a quench in progress, or watched in hand, is forgotten.
     reset() {
       quench = null;
+      film = null;
     },
     debugState: () => ({}),
   };
