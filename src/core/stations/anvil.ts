@@ -62,7 +62,6 @@ export interface BarProbe {
 }
 
 const IDLE_CAMERA = { anvilFocus: true, watchHearth: false };
-/** The die in the panel's title (strike v2 phase B: R cycles three). */
 /**
  * The spread shares the advice weighs for a station struck on the guide's thickness: the face and the peen along the
  * bar on a bar `widthM` across, as the forge's spread rule gives them (strike v2 phase B), on the horn's strip or not.
@@ -74,6 +73,7 @@ export function adviceSpread(widthM: number, onHorn: boolean): DieSpread {
   };
 }
 
+/** The die in the panel's title (strike v2 phase B: R cycles three). */
 const DIE_NAME: Record<HammerDie, string> = { face: 'Flat face', peenAcross: 'Peen across', peenAlong: 'Peen along' };
 const SURFACE_NAME: Record<string, string> = {
   face: 'face', nearEdge: 'near edge', farEdge: 'far edge', step: 'step', horn: 'horn',
