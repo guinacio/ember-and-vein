@@ -6,7 +6,8 @@
  * by the die's contact patch. The face sends about half into each on stock (less sideways on a wide bar), the peen
  * across the bar about three quarters into length (it draws), and the peen along the bar about three quarters
  * sideways (it spreads); R cycles the three. A quarter turn (Q) hands the next blow to the other axis, and a section
- * that has gone thinner or narrower than the guide can be given some back only at the other dimension's cost.
+ * that has gone thinner or narrower than the guide can be given some back only at the other dimension's cost. Under the
+ * peen (either way), a web driven under 1.2 mm parts (strike v2 phase C), so near that the line says so first.
  */
 import { coolingBandK, forgeFloorK } from '../contracts/constants';
 import { GUIDE_MARKS, type GuideMark } from '../contracts/presentation';
@@ -139,6 +140,13 @@ function pressesTo(from: HammerDie, to: HammerDie): string {
   return n === 0 ? '' : n === 1 ? 'R' : 'R twice';
 }
 
+/**
+ * Strike v2 phase C (docs/17 §4.6): under a narrow die (the peen across or along the bar) a station this thin along
+ * the blow is a hair from parting; the forge parts it at 1.2 mm (`PART.throughM`, which game may not import).
+ */
+export const PARTING_NEAR_M = 0.0025;
+export const PARTING_ADVICE = 'A hair from parting here.';
+
 /** Words for the heat; they take the advice line's place, since striking steel that will not move teaches nothing. */
 export const HEAT_ADVICE: Record<Exclude<HeatTier, 'ok'>, string> = {
   cooling: 'Cooling: strike now, then reheat',
@@ -167,8 +175,11 @@ export function adviceFor(facts: AdviceFacts | null): string | null {
   if (!facts) return null;
   if (facts.heat !== 'ok') return HEAT_ADVICE[facts.heat];
   const { numbers: n, struck, hammer } = facts;
-  const mark = markOf(n);
   const flat = struck === 'thickness';
+  // The section along the blow: the guide's thickness flat, its width on edge. Under the peen, near the parting web.
+  const along = flat ? n.targetThicknessM + n.thicknessErrM : n.targetWidthM + n.widthErrM;
+  if (hammer !== 'face' && along <= PARTING_NEAR_M) return PARTING_ADVICE;
+  const mark = markOf(n);
   // The face up when the guide's thickness, or its width, is struck: the words follow the title (round 3).
   const T = lieWhenStruck('thickness', struck, facts.lie), W = lieWhenStruck('width', struck, facts.lie);
   const rest = n.unreachable ? '; the rest is cut or ground at the bench' : '';

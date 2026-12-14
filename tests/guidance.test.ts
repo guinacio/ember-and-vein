@@ -7,7 +7,7 @@ import { compareStation, dimensions, fit, patterns, profile, reachableTarget } f
 import { at, sectionArea } from '../src/forge/shape';
 import { STRIKE } from '../src/forge/tuning';
 import {
-  adviceFor, DONE, fitText, guideAwayRemark, guideRemark, HEAT_ADVICE, markAt, markIndex, markOf, nextGuide, stationStatus, toleranceM,
+  adviceFor, DONE, PARTING_ADVICE, PARTING_NEAR_M, fitText, guideAwayRemark, guideRemark, HEAT_ADVICE, markAt, markIndex, markOf, nextGuide, stationStatus, toleranceM,
   type AdviceFacts, type GuideNumbers,
 } from '../src/game/guidance';
 import { adviceSpread } from '../src/core/stations/anvil';
@@ -560,4 +560,36 @@ describe('the line keeps the die in hand while it can still meet the need (revie
       expect(runs.length, trail.join(' ')).toBe(1);
       expect(mark).toBe('done');
     });
+});
+
+describe('a hair from parting (strike v2 phase C, docs/17 §4.6)', () => {
+  // A blade guide 2 mm thick here, the bar 2.4 mm: 0.4 mm too thick, which the line would otherwise ask the peen across
+  // to draw (it is under the dressing threshold, so the face is named).
+  const thin = { targetThicknessM: 0.002, thicknessErrM: 0.0004, targetWidthM: 0.03, widthErrM: 0 };
+
+  it('under the peen, either way, a web at 2.5 mm or less along the blow says so, whatever the guide asks', () => {
+    for (const hammer of ['peenAcross', 'peenAlong'] as const) {
+      expect(adviceFor(facts({ hammer, numbers: thin }))).toBe(PARTING_ADVICE);
+      expect(adviceFor(facts({ hammer, numbers: { ...thin, thicknessErrM: 0.0005 } }))).toBe(PARTING_ADVICE);
+      // On the guide, or past it: still a hair from parting.
+      expect(adviceFor(facts({ hammer, numbers: { ...thin, thicknessErrM: 0 } }))).toBe(PARTING_ADVICE);
+    }
+  });
+
+  it('reads the section along the blow: on edge, the width', () => {
+    const edge = { targetThicknessM: 0.002, thicknessErrM: 0, targetWidthM: 0.0024, widthErrM: 0 };
+    expect(adviceFor(facts({ hammer: 'peenAcross', struck: 'width', numbers: edge }))).toBe(PARTING_ADVICE);
+    // Flat, the thickness is struck: 2 mm, a hair from parting too. A 6 mm thickness struck flat is not.
+    expect(adviceFor(facts({ hammer: 'peenAcross', struck: 'thickness', numbers: { ...edge, targetThicknessM: 0.006 } })))
+      .not.toBe(PARTING_ADVICE);
+    expect(adviceFor(facts({ hammer: 'peenAcross', struck: 'width', numbers: { ...edge, targetWidthM: 0.03 } })))
+      .not.toBe(PARTING_ADVICE);
+  });
+
+  it('the face never says it, a thicker web is advised as before, and the heat still comes first', () => {
+    expect(adviceFor(facts({ hammer: 'face', numbers: thin }))).not.toBe(PARTING_ADVICE);
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: { ...thin, thicknessErrM: 0.0006 } }))).not.toBe(PARTING_ADVICE);
+    expect(adviceFor(facts({ hammer: 'peenAcross', numbers: thin, heat: 'cooling' }))).toBe(HEAT_ADVICE.cooling);
+    expect(PARTING_NEAR_M).toBe(0.0025);
+  });
 });
