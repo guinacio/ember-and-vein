@@ -448,9 +448,20 @@ describe('the guide cycle', () => {
     expect(guideRemark(guides, null)).toBe('No guide: Freehand   ·   P next: Spatula');
   });
 
-  it('answers P away from the anvil, and is silent at the anvil, which answers it itself', () => {
-    for (const station of ['roam', 'inspect', 'vise', 'grindstone']) expect(guideAwayRemark(station)).toBe('Guides are picked at the anvil.');
+  // docs/18 U4: with the bar in the tongs at the anvil, "Guides are picked at the anvil." read as false.
+  it('answers P with the bar off the anvil by the way there from where it is, and is silent on the anvil', () => {
     expect(guideAwayRemark('anvil')).toBeNull();
+    expect(guideAwayRemark('held')).toBe('Lay the bar on the anvil (E), then P picks a guide.');
+    for (const at of ['vise', 'grindstone'] as const) {
+      expect(guideAwayRemark(at)).toBe('Take the piece out (E) and lay it on the anvil: P picks a guide there.');
+    }
+    expect(guideAwayRemark('rack')).toBe('Take the bar from the rack and lay it on the anvil: P picks a guide there.');
+    expect(guideAwayRemark('oil')).toBe('Take the bar from the oil pot and lay it on the anvil: P picks a guide there.');
+    const places = ['rack', 'held', 'hearth', 'tub', 'oil', 'plate', 'vise', 'grindstone'] as const;
+    for (const at of places) {
+      expect(guideAwayRemark(at)).toMatch(/lay (it|the bar) on the anvil/i);
+      expect(guideAwayRemark(at)).not.toMatch(/undefined|Guides are picked at the anvil/);
+    }
   });
 });
 

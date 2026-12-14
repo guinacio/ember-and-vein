@@ -13,6 +13,7 @@
  */
 import { coolingBandK, forgeFloorK } from '../contracts/constants';
 import { GUIDE_MARKS, type GuideMark } from '../contracts/presentation';
+import type { PieceLocation } from '../contracts/workpiece';
 import type { Lie } from './lie';
 import { blowEnergyJ, POWER_CAPS, type HammerDie, type PowerKey } from './hammering';
 
@@ -369,7 +370,21 @@ export function guideRemark<G extends string>(guides: readonly G[], shown: G | n
   return `${shown ? `Guide: ${shown}` : 'No guide: Freehand'}   ·   P next: ${upcoming ?? 'Freehand'}`;
 }
 
-/** `P` pressed away from the anvil, where the guide cannot be drawn. */
-export function guideAwayRemark(station: string): string | null {
-  return station === 'anvil' ? null : 'Guides are picked at the anvil.';
+/** Where the bar lies, as the words for taking it from there name it. */
+const PLACE_WORD: Record<Exclude<PieceLocation, 'anvil' | 'held' | 'vise' | 'grindstone'>, string> = {
+  rack: 'rack', hearth: 'hearth', tub: 'tub', oil: 'oil pot', plate: 'temper plate',
+};
+
+/**
+ * `P` pressed with the bar anywhere but on the anvil, where the guide is drawn: the way there from where the piece is
+ * (docs/18 U4: standing at the anvil with the bar in the tongs, "Guides are picked at the anvil" read as false). On
+ * the anvil, null: the anvil answers P itself.
+ */
+export function guideAwayRemark(location: PieceLocation): string | null {
+  switch (location) {
+    case 'anvil': return null;
+    case 'held': return 'Lay the bar on the anvil (E), then P picks a guide.';
+    case 'vise': case 'grindstone': return 'Take the piece out (E) and lay it on the anvil: P picks a guide there.';
+    default: return `Take the bar from the ${PLACE_WORD[location]} and lay it on the anvil: P picks a guide there.`;
+  }
 }

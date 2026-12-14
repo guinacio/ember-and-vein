@@ -171,7 +171,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       out.push({ type: 'offcut', atM: length * 0.7, end: 'tip', lengthM: length * 0.3, areaM2: 0.024 * 0.024, tempK: 1300 });
     }
     // P picks a guide at the anvil, the only place one is drawn; anywhere else it says so rather than do nothing.
-    const away = input.pressed('KeyP') ? guideAwayRemark(effects.active().id) : null;
+    const away = input.pressed('KeyP') ? guideAwayRemark(store.location()) : null;
     if (away) out.push({ type: 'remark', text: away });
     // M1: Backspace, twice, scraps the piece (R is the hammer face at the anvil).
     const scrap = stepDiscard(discard, input.pressed('Backspace'), timeS);
