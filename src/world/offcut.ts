@@ -1,6 +1,8 @@
 /**
- * Strike v2 phase C (docs/17 §4.6): the offcut prop. A piece of bar that fell off the bar falls to the floor, bounces
- * once or twice, lies glowing by its heat while it cools, and fades out. Cosmetic: not a workpiece, not saved.
+ * Strike v2 phase C (docs/17 §4.6): the offcut prop. A piece of bar that fell off the bar drops nearly straight down,
+ * nudged along the bar toward the end it fell from, onto the anvil if it is over it (where it lies) or else to the
+ * floor (where it bounces once or twice); it lies glowing by its heat while it cools, and fades out. Cosmetic: not a
+ * workpiece, not saved. The motion is `offcutBody.ts`.
  *
  * It is placed from the bar's mesh transform: the mesh's local x runs along the bar from the tang, so a piece that
  * fell off the `tip` end spans [atM, atM + lengthM] and one off the `tang` end [atM - lengthM, atM]. The game calls
@@ -10,7 +12,7 @@ import { BoxGeometry, Color, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Ve
 import type { OffcutFacts } from '../contracts/world';
 import { blackbodyRGB, type RGB } from '../render';
 import {
-  createBody, fallTimeS, OFFCUT, opacity, stepBody, tilt01, type OffcutBody,
+  createBody, landingS, OFFCUT, opacity, stepBody, tilt01, type OffcutBody,
 } from './offcutBody';
 
 export interface OffcutProps {
@@ -39,7 +41,6 @@ export function createOffcutProps(parent: Object3D): OffcutProps {
   const centre = new Vector3();
   const scale = new Vector3();
   const axis = new Vector3();
-  const side = new Vector3();
   const from = new Quaternion();
 
   const remove = (i: number) => {
@@ -61,14 +62,10 @@ export function createOffcutProps(parent: Object3D): OffcutProps {
       barWorld.decompose(centre, from, scale);
       centre.copy(X).multiplyScalar(alongM).applyMatrix4(barWorld);
       axis.copy(X).applyQuaternion(from);
-      // It leaves sideways, across the bar and toward the smith (+z), clear of the anvil.
-      side.crossVectors(axis, Y);
-      side.y = 0;
-      if (side.lengthSq() < 1e-6) side.set(0, 0, 1);
-      side.normalize();
-      if (side.z < 0) side.negate();
-
-      const body = createBody(centre.x, centre.y, centre.z, side.x, side.z, thick, offcut.tempK);
+      // It drops, pushed a little along the bar toward the end it fell from: the bar's axis on the floor plane,
+      // unnormalised, so a level bar gives the whole push and an upright one none.
+      const toFree = offcut.end === 'tip' ? 1 : -1;
+      const body = createBody(centre.x, centre.y, centre.z, axis.x * toFree, axis.z * toFree, thick, offcut.tempK);
       const mesh = new Mesh(
         new BoxGeometry(length, thick, thick),
         new MeshStandardMaterial({ color: new Color(0.03, 0.028, 0.027), roughness: 0.7, metalness: 0.4 }),
@@ -86,7 +83,7 @@ export function createOffcutProps(parent: Object3D): OffcutProps {
       pieces.push(piece);
       // The oldest goes first.
       while (pieces.length > OFFCUT.maxLive) remove(0);
-      return { fallS: fallTimeS(body.startY - body.restY) };
+      return { fallS: landingS(body) };
     },
     update(dtS) {
       for (let i = pieces.length - 1; i >= 0; i--) {

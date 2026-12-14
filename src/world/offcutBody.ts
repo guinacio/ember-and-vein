@@ -2,24 +2,31 @@
  * Strike v2 phase C: the physics and the life of an offcut, a piece that fell off the bar (docs/17 §4.6).
  * Pure numbers, no three, so node can test it. `offcut.ts` draws it.
  *
- * It is not a physics engine: one body falling under gravity onto a flat floor, one or two damped bounces, then
- * rest; its heat falls exponentially toward the room's; and it is removed after its lifetime, or a little after it
- * is cool.
+ * It is not a physics engine. A parted end mostly drops: one body falls under gravity from where it left the bar,
+ * with only a small push along the bar toward the end it fell from, onto whatever is under it. That is the anvil's
+ * face, step or horn, or the stump's top, or the floor (`restHeightAt`). On the anvil it lies where it lands; on the
+ * floor it bounces once or twice, damped, then rests. It never passes into the anvil or the stump: a move that would
+ * carry it into their column below its top is not made, and it slides straight down the side instead. Its heat falls
+ * exponentially toward the room's; it is removed after its lifetime, or a little after it is cool.
  */
 import { TEMP_K } from '../contracts/constants';
+import { ANVIL, ANVIL_GEOMETRY } from './layout';
 
 export const OFFCUT = {
   /** m/s². */
   gravity: 9.81,
-  /** Share of the fall speed kept by a bounce. */
+  /** Share of the fall speed kept by a bounce on the floor. */
   restitution: 0.38,
   /** Below this speed a bounce is a rest (m/s). */
   minBounceMps: 0.5,
   maxBounces: 2,
   /** Share of the sideways speed kept by a bounce. */
   skid: 0.5,
-  /** Sideways speed it leaves the bar with, clear of the anvil (m/s). */
-  kickMps: 1.1,
+  /**
+   * Speed of the push along the bar toward the end it fell from, for a level bar (m/s). Small, so it drops nearly
+   * straight: from the anvil's height it travels some 5 cm before it lands and well under 10 cm in all.
+   */
+  pushMps: 0.12,
   /** Time constant of the cooling, in air (s). */
   coolTauS: 14,
   /** It no longer glows, and is soon removed, below this (K). */
@@ -34,6 +41,54 @@ export const OFFCUT = {
   maxLive: 4,
 } as const;
 
+/** Height (m) of the top of whatever lies under the world point (x, z): floor 0, or a surface above it. */
+export type Ground = (x: number, z: number) => number;
+
+/**
+ * The anvil body's flared feet on the stump, as `buildAnvil` (props.ts) lofts them: centred under the face, this
+ * wide (x) and deep (z), and this high above the stump's top where a piece could lie on them.
+ */
+const FEET = { halfX: 0.21, halfZ: 0.135, topAboveStumpM: 0.05 } as const;
+
+/** Linear interpolation of the horn's axis height and radius at anvil-local x, or null off the horn. */
+function hornAt(lx: number): { axisY: number; radius: number } | null {
+  const h = ANVIL_GEOMETRY.horn;
+  for (let i = 0; i + 1 < h.length; i++) {
+    const a = h[i]!;
+    const b = h[i + 1]!;
+    // Samples run from the step toward the tip, x decreasing.
+    if (lx <= a.x && lx >= b.x) {
+      const t = a.x === b.x ? 0 : (a.x - lx) / (a.x - b.x);
+      return { axisY: a.axisY + (b.axisY - a.axisY) * t, radius: a.radius + (b.radius - a.radius) * t };
+    }
+  }
+  return null;
+}
+
+/**
+ * The smithy's ground for an offcut: the anvil's face, step and horn tops (the horn's round at that z), the body's
+ * feet and the stump's top where nothing higher stands over them, else the floor. Each is taken as a solid column from
+ * the floor up to its top, so a piece beside one can never get under an overhang such as the horn.
+ */
+export const restHeightAt: Ground = (x, z) => {
+  const g = ANVIL_GEOMETRY;
+  const faceY = g.origin[1];
+  const lx = x - g.origin[0];
+  const lz = z - g.origin[2];
+  const az = Math.abs(lz);
+  let top = 0;
+  const sx = x - ANVIL.x;
+  const sz = z - ANVIL.z;
+  if (sx * sx + sz * sz <= ANVIL.stumpRadius * ANVIL.stumpRadius) top = ANVIL.stumpTopY;
+  const mid = (g.face.x0 + g.face.x1) / 2;
+  if (Math.abs(lx - mid) <= FEET.halfX && az <= FEET.halfZ) top = Math.max(top, ANVIL.stumpTopY + FEET.topAboveStumpM);
+  if (lx >= g.face.x0 && lx <= g.face.x1 && az <= g.face.halfWidth) top = Math.max(top, faceY);
+  if (lx >= g.step.x0 && lx <= g.step.x1 && az <= g.step.halfWidth) top = Math.max(top, faceY + g.step.topY);
+  const horn = hornAt(lx);
+  if (horn && az <= horn.radius) top = Math.max(top, faceY + horn.axisY + Math.sqrt(horn.radius * horn.radius - lz * lz));
+  return top;
+};
+
 export interface OffcutBody {
   /** Centre of the piece (m), floor at y = 0. */
   x: number;
@@ -42,48 +97,72 @@ export interface OffcutBody {
   vx: number;
   vy: number;
   vz: number;
-  /** Where the centre rests: half the piece's thickness. */
+  /** Half the piece's thickness: its centre rests this far above the surface under it. */
+  halfT: number;
+  /** Where the centre rests at its present x, z: the surface under it plus `halfT`. */
   restY: number;
   /** Where it started, so the tipping toward flat can follow the fall. */
   startY: number;
   bounces: number;
   /** Seconds since it left the bar. */
   ageS: number;
-  /** Seconds after which it first touched the floor; -1 while it falls. */
+  /** Seconds after which it first landed; -1 while it falls. */
   landedS: number;
   tempK: number;
   startK: number;
 }
 
-/** Seconds a body takes to fall from `heightM` above its rest to the floor. */
+/** Seconds a body takes to fall from `heightM` above its rest to that rest. */
 export function fallTimeS(heightM: number): number {
   return Math.sqrt((2 * Math.max(0, heightM)) / OFFCUT.gravity);
 }
 
-/** A body leaving the bar at (x, y, z) with the sideways kick (kx, kz), a unit direction on the floor plane. */
-export function createBody(x: number, y: number, z: number, kx: number, kz: number, thicknessM: number, tempK: number): OffcutBody {
-  const restY = thicknessM / 2;
+/**
+ * A body leaving the bar at (x, y, z), pushed along (px, pz): the bar's unit axis toward the end it fell from,
+ * projected onto the floor plane (so its length is at most 1, and 0 for an upright bar). If the bar holds it below
+ * the surface under it, it starts on that surface.
+ */
+export function createBody(
+  x: number, y: number, z: number, px: number, pz: number, thicknessM: number, tempK: number, ground: Ground = restHeightAt,
+): OffcutBody {
+  const halfT = thicknessM / 2;
+  const restY = ground(x, z) + halfT;
   const startY = Math.max(y, restY);
+  // One that starts on its surface has landed already, and lies there.
+  const lying = startY <= restY;
   return {
-    x, y: startY, z, vx: kx * OFFCUT.kickMps, vy: 0, vz: kz * OFFCUT.kickMps,
-    restY, startY, bounces: 0, ageS: 0, landedS: -1, tempK, startK: tempK,
+    x, y: startY, z, vx: lying ? 0 : px * OFFCUT.pushMps, vy: 0, vz: lying ? 0 : pz * OFFCUT.pushMps,
+    halfT, restY, startY, bounces: 0, ageS: 0, landedS: lying ? 0 : -1, tempK, startK: tempK,
   };
 }
 
 /** Advance by `dtS`: fall, bounce, rest, cool. In place; allocation-free. */
-export function stepBody(b: OffcutBody, dtS: number): void {
+export function stepBody(b: OffcutBody, dtS: number, ground: Ground = restHeightAt): void {
   if (!(dtS > 0)) return;
   b.ageS += dtS;
   b.tempK = bodyTempK(b.startK, b.ageS);
-  if (b.vy === 0 && b.y <= b.restY) return; // at rest
+  if (atRest(b)) return;
   b.vy -= OFFCUT.gravity * dtS;
-  b.x += b.vx * dtS;
-  b.z += b.vz * dtS;
+  if (b.vx !== 0 || b.vz !== 0) {
+    const nx = b.x + b.vx * dtS;
+    const nz = b.z + b.vz * dtS;
+    // A surface above where it is now is a side it would go into: it stops there and drops down that side instead.
+    if (ground(nx, nz) + b.halfT > b.y) {
+      b.vx = 0;
+      b.vz = 0;
+    } else {
+      b.x = nx;
+      b.z = nz;
+    }
+  }
   b.y += b.vy * dtS;
+  const base = ground(b.x, b.z);
+  b.restY = base + b.halfT;
   if (b.y > b.restY) return;
   b.y = b.restY;
   if (b.landedS < 0) b.landedS = b.ageS;
-  if (b.bounces < OFFCUT.maxBounces && -b.vy > OFFCUT.minBounceMps) {
+  // It bounces only on the floor; on the anvil or the stump it lies where it lands.
+  if (base <= 0 && b.bounces < OFFCUT.maxBounces && -b.vy > OFFCUT.minBounceMps) {
     b.vy = -b.vy * OFFCUT.restitution;
     b.vx *= OFFCUT.skid;
     b.vz *= OFFCUT.skid;
@@ -97,7 +176,18 @@ export function stepBody(b: OffcutBody, dtS: number): void {
 
 export const atRest = (b: Readonly<OffcutBody>): boolean => b.vy === 0 && b.y <= b.restY;
 
-/** How far the fall has tipped the piece toward lying flat, 0 at the bar, 1 once it has touched the floor. */
+/**
+ * Seconds until a freshly made body first lands: the free fall from its start to the surface it comes down on. That
+ * surface is found by running a copy forward (its push can carry it over an edge before it lands).
+ */
+export function landingS(b: Readonly<OffcutBody>, ground: Ground = restHeightAt): number {
+  const probe: OffcutBody = { ...b };
+  const dt = 1 / 480;
+  for (let i = 0; i < 480 * 5 && probe.landedS < 0; i++) stepBody(probe, dt, ground);
+  return fallTimeS(b.startY - probe.restY);
+}
+
+/** How far the fall has tipped the piece toward lying flat, 0 at the bar, 1 once it has landed. */
 export function tilt01(b: Readonly<OffcutBody>): number {
   if (b.landedS >= 0) return 1;
   const span = b.startY - b.restY;

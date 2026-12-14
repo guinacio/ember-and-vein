@@ -2,9 +2,11 @@
 import { Matrix4, Object3D, Quaternion, Vector3, type BoxGeometry, type Mesh, type MeshStandardMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { TEMP_K } from '../src/contracts/constants';
+import { ANVIL, ANVIL_GEOMETRY, BAR_POSES } from '../src/world/layout';
 import { createOffcutProps } from '../src/world/offcut';
 import {
-  atRest, bodyTempK, createBody, fadeStartS, fallTimeS, OFFCUT, opacity, stepBody, tilt01,
+  atRest, bodyTempK, createBody, fadeStartS, fallTimeS, landingS, OFFCUT, opacity, restHeightAt, stepBody, tilt01,
+  type OffcutBody,
 } from '../src/world/offcutBody';
 
 const DT = 1 / 60;
@@ -28,10 +30,12 @@ describe('the offcut body', () => {
     expect(Math.max(...heights.slice(first + 1))).toBeGreaterThan(b.restY + 0.01);
   });
 
-  it('leaves sideways, and stops skidding once it rests', () => {
+  it('drops nearly straight, nudged along its push, and stops skidding once it rests', () => {
     const b = createBody(0, 0.8, 0, 0, 1, 0.024, 1300);
     for (let i = 0; i < 600; i++) stepBody(b, DT);
-    expect(b.z).toBeGreaterThan(0.3);
+    expect(b.z).toBeGreaterThan(0.02);
+    expect(b.z).toBeLessThan(0.1);
+    expect(b.x).toBe(0);
     expect(b.vz).toBe(0);
     const z = b.z;
     stepBody(b, DT);
@@ -93,6 +97,144 @@ describe('the offcut body', () => {
   });
 });
 
+describe('the offcut and the anvil', () => {
+  const g = ANVIL_GEOMETRY;
+  const [ox, faceY, oz] = g.origin;
+  const T = 0.024;
+  const HALF = T / 2;
+
+  /** The horn's axis height and radius at anvil-local x, from the samples, or null off it. */
+  const horn = (lx: number) => {
+    for (let i = 0; i + 1 < g.horn.length; i++) {
+      const a = g.horn[i]!;
+      const b = g.horn[i + 1]!;
+      if (lx <= a.x && lx >= b.x) {
+        const t = (a.x - lx) / (a.x - b.x);
+        return { axisY: a.axisY + (b.axisY - a.axisY) * t, radius: a.radius + (b.radius - a.radius) * t };
+      }
+    }
+    return null;
+  };
+
+  /** Why a centre at (x, y, z) is inside the anvil or the stump (below where it would rest on it), or ''. */
+  const inside = (x: number, y: number, z: number): string => {
+    const lx = x - ox;
+    const lz = z - oz;
+    const e = 1e-9;
+    if (Math.hypot(x - ANVIL.x, z - ANVIL.z) < ANVIL.stumpRadius - e && y < ANVIL.stumpTopY + HALF - e) return 'stump';
+    if (lx > g.face.x0 + e && lx < g.face.x1 - e && Math.abs(lz) < g.face.halfWidth - e && y < faceY + HALF - e) return 'face';
+    if (lx > g.step.x0 + e && lx < g.step.x1 - e && Math.abs(lz) < g.step.halfWidth - e && y < faceY + g.step.topY + HALF - e) return 'step';
+    const h = horn(lx);
+    if (h && Math.abs(lz) < h.radius - e && y < faceY + h.axisY + Math.sqrt(h.radius ** 2 - lz ** 2) + HALF - e) return 'horn';
+    return '';
+  };
+
+  const settle = (b: OffcutBody) => {
+    for (let i = 0; i < 60 * 10 && !atRest(b); i++) stepBody(b, DT);
+    expect(atRest(b)).toBe(true);
+  };
+
+  it('lands on the face when it leaves the bar over it, lies there, and its fall is the short one to the face', () => {
+    const lx = 0.005;
+    const b = createBody(ox + lx, faceY + 0.2, oz, 1, 0, T, 1300);
+    const fallS = landingS(b);
+    expect(fallS).toBeCloseTo(fallTimeS(0.2 - HALF), 6);
+    let t = 0;
+    while (b.landedS < 0) {
+      stepBody(b, DT);
+      t += DT;
+    }
+    expect(b.landedS).toBeCloseTo(fallS, 1);
+    settle(b);
+    expect(b.y).toBeCloseTo(faceY + HALF, 9);
+    expect(b.bounces).toBe(0);
+    // Within the face's footprint, a little along the push.
+    expect(b.x - ox).toBeGreaterThan(lx);
+    expect(b.x - ox).toBeLessThan(g.face.x1);
+    expect(Math.abs(b.z - oz)).toBeLessThan(g.face.halfWidth);
+    expect(restHeightAt(b.x, b.z)).toBe(faceY);
+  });
+
+  it('a piece already at the face when it parts lies there at once', () => {
+    const b = createBody(ox, faceY, oz, 1, 0, T, 1300);
+    expect(b.y).toBeCloseTo(faceY + HALF, 9);
+    expect(atRest(b)).toBe(true);
+    expect(landingS(b)).toBe(0);
+    for (let i = 0; i < 60; i++) stepBody(b, DT);
+    expect(b.x).toBe(ox);
+    expect(b.y).toBeCloseTo(faceY + HALF, 9);
+  });
+
+  it('lands on the horn top when it leaves the bar over the horn', () => {
+    const b = createBody(ox - 0.4, faceY + 0.15, oz, -1, 0, T, 1300);
+    settle(b);
+    const h = horn(b.x - ox)!;
+    expect(h).not.toBeNull();
+    expect(b.y).toBeCloseTo(faceY + h.axisY + h.radius + HALF, 9);
+    expect(b.bounces).toBe(0);
+    expect(b.x - ox).toBeLessThan(-0.4);
+    expect(b.x - ox).toBeGreaterThan(-0.45);
+  });
+
+  it('beside the anvil it drops to the floor nearly straight down, nudged along the bar toward its free end', () => {
+    // A level bar along +x, away from the anvil: a tip piece moves +x, a tang piece -x, and neither moves in z.
+    for (const dir of [1, -1]) {
+      const b = createBody(1, faceY, -0.5, dir, 0, T, 1300);
+      settle(b);
+      expect(b.y).toBeCloseTo(HALF, 9);
+      expect((b.x - 1) * dir).toBeGreaterThan(0.02);
+      expect(Math.abs(b.x - 1)).toBeLessThan(0.1);
+      expect(b.z).toBe(-0.5);
+    }
+    // A bar turned in the floor plane: the travel lies along its axis, no more toward the smith (+z) than that.
+    const yaw = 0.7;
+    const ax = Math.cos(yaw);
+    const az = -Math.sin(yaw);
+    const b = createBody(1, faceY, 0.5, ax, az, T, 1300);
+    settle(b);
+    const dx = b.x - 1;
+    const dz = b.z - 0.5;
+    expect(Math.hypot(dx, dz)).toBeLessThan(0.1);
+    expect(dx * ax + dz * az).toBeGreaterThan(0.02);
+    expect(Math.abs(dx * az - dz * ax)).toBeLessThan(1e-9);
+  });
+
+  it('never enters the anvil or the stump, whatever the start beside or over it and the push', () => {
+    const pushes: [number, number][] = [];
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * 2 * Math.PI;
+      // The real push (a unit axis) and a far harder one, to press it against every side.
+      pushes.push([Math.cos(a), Math.sin(a)], [8 * Math.cos(a), 8 * Math.sin(a)]);
+    }
+    let landedOnAnvil = 0;
+    let blocked = 0;
+    for (let x = ANVIL.x - 0.8; x <= ANVIL.x + 0.6; x += 0.04) {
+      for (let z = ANVIL.z - 0.45; z <= ANVIL.z + 0.45; z += 0.04) {
+        for (const y of [faceY, faceY + 0.012, faceY + 0.1]) {
+          for (const [px, pz] of pushes) {
+            const b = createBody(x, y, z, px, pz, T, 1300);
+            expect(inside(b.x, b.y, b.z)).toBe('');
+            let stopped = false;
+            for (let i = 0; i < 60 * 4 && !atRest(b); i++) {
+              stepBody(b, DT);
+              const why = inside(b.x, b.y, b.z);
+              if (why) throw new Error(`inside the ${why} at (${b.x}, ${b.y}, ${b.z}) from (${x}, ${y}, ${z}) push (${px}, ${pz})`);
+              // Its sideways motion stopped in the air: it met a side.
+              if (b.landedS < 0 && b.vx === 0 && b.vz === 0) stopped = true;
+            }
+            expect(atRest(b)).toBe(true);
+            if (b.y > HALF + 1e-6) landedOnAnvil++;
+            if (stopped) blocked++;
+          }
+        }
+      }
+    }
+    // The grid both lands pieces on the anvil and stops others at its sides.
+    expect(landedOnAnvil).toBeGreaterThan(0);
+    expect(blocked).toBeGreaterThan(0);
+  });
+});
+
 describe('the offcut prop', () => {
   /** A bar whose mesh sits 0.8 m up, along x, tang at x = 1. */
   const bar = (yaw = 0) =>
@@ -125,6 +267,40 @@ describe('the offcut prop', () => {
     const props = createOffcutProps(new Object3D());
     const { fallS } = props.drop(facts, bar());
     expect(fallS).toBeCloseTo(fallTimeS(0.8 - 0.012), 6);
+  });
+
+  it('at the anvil, a tip piece parted over the face lands on the face, and says its fall is short', () => {
+    const root = new Object3D();
+    const props = createOffcutProps(root);
+    const [tx, ty, tz] = BAR_POSES.anvil.tang;
+    // The bar on the anvil (along +x), and the same bar held 0.25 m above it.
+    for (const lift of [0, 0.25]) {
+      const { fallS } = props.drop(facts, new Matrix4().makeTranslation(tx, ty + lift, tz));
+      expect(fallS).toBeCloseTo(fallTimeS(Math.max(0, lift - 0.012)), 6);
+    }
+    for (let i = 0; i < 60 * 3; i++) props.update(DT);
+    const g = ANVIL_GEOMETRY;
+    for (const piece of root.children) {
+      expect(piece.position.y).toBeCloseTo(g.origin[1] + 0.012, 6);
+      const lx = piece.position.x - g.origin[0];
+      expect(lx).toBeGreaterThan(g.face.x0);
+      expect(lx).toBeLessThan(g.face.x1);
+      expect(piece.position.z).toBeCloseTo(tz, 9);
+    }
+  });
+
+  it('a tang piece is nudged toward the tang end, a tip piece toward the tip end', () => {
+    const root = new Object3D();
+    const props = createOffcutProps(root);
+    props.drop(facts, bar());
+    props.drop({ ...facts, end: 'tang', atM: 0.1, lengthM: 0.1 }, bar());
+    const [tip, tang] = root.children;
+    const x0 = [tip!.position.x, tang!.position.x];
+    for (let i = 0; i < 60 * 3; i++) props.update(DT);
+    expect(tip!.position.x).toBeGreaterThan(x0[0]! + 0.02);
+    expect(tang!.position.x).toBeLessThan(x0[1]! - 0.02);
+    expect(tip!.position.z).toBeCloseTo(-0.5, 9);
+    expect(tang!.position.z).toBeCloseTo(-0.5, 9);
   });
 
   it('falls to the floor and rests there, glowing while it is hot', () => {
