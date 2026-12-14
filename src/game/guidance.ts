@@ -6,6 +6,7 @@
  * fifths into length), a quarter turn (Q) hands the next blow to the other axis, and a section that has gone
  * thinner or narrower than the guide can be given some back only at the other dimension's cost.
  */
+import { coolingBandK, forgeFloorK } from '../contracts/constants';
 import { GUIDE_MARKS, type GuideMark } from '../contracts/presentation';
 import type { Lie } from './lie';
 
@@ -58,6 +59,15 @@ export const markAt = (index: number): GuideMark => GUIDE_MARKS[index] ?? 'none'
 
 /** What the heat at the aim allows: a blow now, one that will soon not move the steel, or none. */
 export type HeatTier = 'ok' | 'cooling' | 'cold';
+
+/**
+ * The tier for steel of `carbonPct` at `tempK` (strike v2 phase A): cold below the steel's working floor
+ * (`forgeFloorK`: mild 850 K, high-carbon 1000 K), cooling up to `coolingBandK` (75 K above it), then ok. The anvil
+ * label reads the same tiers, so the label and the advice line cannot disagree.
+ */
+export function heatTier(tempK: number, carbonPct: number): HeatTier {
+  return tempK < forgeFloorK(carbonPct) ? 'cold' : tempK < coolingBandK(carbonPct) ? 'cooling' : 'ok';
+}
 
 /** Which dimension the next blow squeezes: the thickness (bar flat on the anvil) or the width (turned on edge). */
 export type StruckAxis = 'thickness' | 'width';

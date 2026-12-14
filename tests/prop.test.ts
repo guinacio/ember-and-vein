@@ -158,8 +158,8 @@ describe('the replay chisel: a bulb at the end, a neck hung beside it (docs/16 A
 
   it('the neck beside the bulb stands on its edge: the advice names the edge and Q lays it down (round 3)', () => {
     const chisel = chiselAt18();
-    // Hung 4.6 mm beside the bulb: the blow still lands, forged in the air, and says why on its own key. The neck is
-    // 10.5 mm across and 15.3 tall there, on its edge, and a quarter turn lays it on the anvil.
+    // Hung 4.2 mm beside the bulb: the blow still lands, forged in the air, and says why on its own key. The neck is
+    // 10.0 mm across and 14.4 tall there, on its edge, and a quarter turn lays it on the anvil.
     const hung = atTheAnvil(chisel, 0.2915);
     expect(chisel.support(0.2915)).toBe('hung');
     const at = stationAt(chisel.shape, 0.2915);
@@ -179,14 +179,16 @@ describe('the replay chisel: a bulb at the end, a neck hung beside it (docs/16 A
 
   it('dressing the end as advised (three blows, Q twice, three blows, Q twice) brings the bar back down onto its body', () => {
     const chisel = chiselAt18();
-    expect(chisel.contact().heldY * 1000).toBeCloseTo(15.68, 1);
+    // The bulb holds the tongs 16.6 mm up (15.7 mm before strike v2 phase A's flow law and friction hill).
+    expect(chisel.contact().heldY * 1000).toBeCloseTo(16.58, 1);
     for (let side = 0; side < 2; side++) {
       chisel.aimM = chisel.length - 0.004;
       for (let n = 0; n < 3; n++) expect(onAnvil(chisel.blow().support)).toBe(true);
       chisel.q(2);
     }
-    // 12.00 mm is the stock's half thickness: the bar lies on its body again.
-    expect(chisel.contact().heldY * 1000).toBeCloseTo(12.0, 2);
+    // 12.00 mm is the stock's half thickness: the bar lies on its body again, the neck, still on its edge, touching
+    // 0.4 mm proud of that line (exactly 12.00 before strike v2's flow law).
+    expect(chisel.contact().heldY * 1000).toBeCloseTo(12.375, 2);
     expect(chisel.support(0.2915)).toBe('touching');
   });
 });

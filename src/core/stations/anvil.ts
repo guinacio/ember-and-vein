@@ -4,7 +4,7 @@
  * the 3D view and the diagram come from the same numbers.
  */
 import * as THREE from 'three';
-import { BILLET, STRIKE_ENERGY_J, TEMP_K } from '../../contracts/constants';
+import { BILLET, STEELS, STRIKE_ENERGY_J } from '../../contracts/constants';
 import type { BarContact, BarPose } from '../../contracts/handling';
 import type { AnvilReadout, SectionSupport } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
@@ -26,7 +26,7 @@ import { FACE_HALF_WIDTH_M, newHammer, swingAngle } from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
 import { lieOf, type Lie } from '../../game/lie';
 import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
-import { adviceFor, fitText, markIndex, markOf, stationStatus, type HeatTier } from '../../game/guidance';
+import { adviceFor, fitText, heatTier, markIndex, markOf, stationStatus } from '../../game/guidance';
 import { promptFor } from '../../game/session';
 import {
   holdsRoll, materialRoll, newAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
@@ -65,23 +65,17 @@ const SURFACE_NAME: Record<string, string> = {
   face: 'face', nearEdge: 'near edge', farEdge: 'far edge', step: 'step', horn: 'horn',
 };
 
-/** Advice only: the steel is still workable down to TEMP_K.plasticFloor, but it is about to stop being so. */
-export const COOLING_BAND_K = 925;
-
 /**
- * The anvil label for steel at `tempK` under the aim point. Below the plastic floor it is exactly "Too cold"
- * (the e2e reads it); in the band above it the guide status stays and "Cooling, strike now" leads it.
+ * The anvil label for steel of `carbonPct` at `tempK` under the aim point. Below the steel's working floor
+ * (`forgeFloorK`) it is exactly "Too cold" (the e2e reads it); in the cooling band above it (`coolingBandK`) the
+ * guide status stays and "Cooling, strike now" leads it. The advice line reads the same tiers (`heatTier`).
  */
-export function workability(tempK: number, guideStatus: string | null): string {
-  if (tempK < TEMP_K.plasticFloor) return 'Too cold';
+export function workability(tempK: number, guideStatus: string | null, carbonPct: number): string {
+  const tier = heatTier(tempK, carbonPct);
+  if (tier === 'cold') return 'Too cold';
   const status = guideStatus ?? 'Workable';
-  if (tempK >= COOLING_BAND_K) return status;
+  if (tier === 'ok') return status;
   return guideStatus && guideStatus !== 'Workable' ? `Cooling, strike now   ·   ${status}` : 'Cooling, strike now';
-}
-
-/** The tier of heat the advice line yields to: the same two thresholds `workability` reads. */
-export function heatTier(tempK: number): HeatTier {
-  return tempK < TEMP_K.plasticFloor ? 'cold' : tempK < COOLING_BAND_K ? 'cooling' : 'ok';
 }
 
 const LIE_WORDS: Record<Lie, string> = { flat: 'bar flat', edge: 'bar on edge' };
@@ -297,7 +291,8 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     // Per station: how it stands against the guide (F1). `none` for the handle and without a guide.
     const compares = pattern ? Array.from(shape.ds, (_, j) => compareStation(shape, pattern, j)) : [];
     const marks = compares.map((c) => markOf(c));
-    const local = workability(temp, pattern ? stationStatus(marks[i] ?? 'none') : null);
+    const carbonPct = STEELS[piece.steel].carbonPct;
+    const local = workability(temp, pattern ? stationStatus(marks[i] ?? 'none') : null, carbonPct);
     const status = !finished ? local : local === 'Too cold' ? 'Finished' : `Finished   ·   ${local}`;
     const edges = [0];
     const top: number[] = [];
@@ -335,7 +330,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
         struck: side === 'width' ? 'width' : 'thickness',
         lie,
         hammer: hammer.kind,
-        heat: heatTier(temp),
+        heat: heatTier(temp, carbonPct),
         tipwardWork: marks.slice(i + 1).some((m) => m === 'thick' || m === 'wide' || m === 'thickWide'),
       }) ?? undefined
       : undefined;

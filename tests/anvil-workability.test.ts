@@ -1,31 +1,51 @@
-/** docs/15 R6: the anvil label above and below the plastic floor. */
+/** docs/15 R6, strike v2 phase A: the anvil label above and below the steel's working floor. */
 import { describe, expect, it } from 'vitest';
-import { TEMP_K } from '../src/contracts/constants';
-import { COOLING_BAND_K, heatTier, supportLabel, workability } from '../src/core/stations/anvil';
+import { STEELS, TEMP_K, coolingBandK, forgeFloorK } from '../src/contracts/constants';
+import { supportLabel, workability } from '../src/core/stations/anvil';
+import { heatTier } from '../src/game/guidance';
+
+const MILD = STEELS.mild.carbonPct, HIGH = STEELS.highCarbon.carbonPct;
 
 describe('the anvil workability label', () => {
-  it('reads exactly "Too cold" below the plastic floor, whatever the guide says', () => {
-    expect(workability(TEMP_K.plasticFloor - 1, null)).toBe('Too cold');
-    expect(workability(TEMP_K.plasticFloor - 1, 'Matched here')).toBe('Too cold');
+  it('reads exactly "Too cold" below the steel floor, whatever the guide says', () => {
+    expect(workability(TEMP_K.plasticFloor - 1, null, MILD)).toBe('Too cold');
+    expect(workability(TEMP_K.plasticFloor - 1, 'Matched here', MILD)).toBe('Too cold');
+    expect(workability(999, 'Matched here', HIGH)).toBe('Too cold');
   });
 
   it('says to strike now from the floor to the cooling band, composed with the guide status', () => {
-    expect(COOLING_BAND_K).toBe(925);
-    expect(workability(TEMP_K.plasticFloor, null)).toBe('Cooling, strike now');
-    expect(workability(900, 'Workable')).toBe('Cooling, strike now');
-    expect(workability(924, 'Matched here')).toBe('Cooling, strike now   ·   Matched here');
+    expect(workability(TEMP_K.plasticFloor, null, MILD)).toBe('Cooling, strike now');
+    expect(workability(900, 'Workable', MILD)).toBe('Cooling, strike now');
+    expect(workability(924, 'Matched here', MILD)).toBe('Cooling, strike now   ·   Matched here');
+    expect(workability(1000, null, HIGH)).toBe('Cooling, strike now');
+    expect(workability(1074, 'Matched here', HIGH)).toBe('Cooling, strike now   ·   Matched here');
   });
 
   it('reads Workable (or the guide status) above the band', () => {
-    expect(workability(COOLING_BAND_K, null)).toBe('Workable');
-    expect(workability(1100, 'Matched here')).toBe('Matched here');
+    expect(workability(925, null, MILD)).toBe('Workable');
+    expect(workability(1100, 'Matched here', MILD)).toBe('Matched here');
+    expect(workability(1075, null, HIGH)).toBe('Workable');
   });
 
-  it('gives the advice line the same tiers: cold below the floor, cooling to the band, then ok', () => {
-    expect(heatTier(TEMP_K.plasticFloor - 1)).toBe('cold');
-    expect(heatTier(TEMP_K.plasticFloor)).toBe('cooling');
-    expect(heatTier(COOLING_BAND_K - 1)).toBe('cooling');
-    expect(heatTier(COOLING_BAND_K)).toBe('ok');
+  // docs/17 §10 A: the cooling band starts at the steel's floor plus 75 K for both grades.
+  it('gives the advice line the same tiers for both grades: cold below the floor, cooling for 75 K, then ok', () => {
+    expect(forgeFloorK(MILD)).toBe(850);
+    expect(forgeFloorK(HIGH)).toBe(1000);
+    for (const c of [MILD, HIGH]) {
+      const floor = forgeFloorK(c);
+      expect(coolingBandK(c)).toBe(floor + 75);
+      expect(heatTier(floor - 1, c)).toBe('cold');
+      expect(heatTier(floor, c)).toBe('cooling');
+      expect(heatTier(floor + 74, c)).toBe('cooling');
+      expect(heatTier(floor + 75, c)).toBe('ok');
+      for (const t of [floor - 1, floor, floor + 74, floor + 75]) {
+        const tier = heatTier(t, c);
+        expect(workability(t, null, c)).toBe(tier === 'cold' ? 'Too cold' : tier === 'cooling' ? 'Cooling, strike now' : 'Workable');
+      }
+    }
+    // High-carbon goes "Too cold" sooner than mild steel.
+    expect(heatTier(950, HIGH)).toBe('cold');
+    expect(heatTier(950, MILD)).toBe('ok');
   });
 });
 

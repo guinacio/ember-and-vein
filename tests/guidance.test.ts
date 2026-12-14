@@ -363,11 +363,15 @@ describe('what each guide can reach by hammering (a fit-greedy smith at working 
   // Measured with one-blow lookahead, flat and on edge, face and peen, 15 to 90 J, at 1200 K. Before F3 the Knife
   // read 67.5 %; the others had nothing out of reach and are unchanged. The Spatula, Paddle and Knife stop short of
   // 100 % because a face blow sends half its strain into length (the width-versus-length limit), not for want of
-  // reach; F3 does not move that.
+  // reach; F3 does not move that. Strike v2 phase A lowered them (Spatula 79.0, Paddle 85.2, Knife 72.6 % before).
+  // Part of it is the lifted strain cap, which lets the heaviest blows on hot thin metal draw further (with the old
+  // 0.25 cap: Spatula 74.9, Knife 70.6 %); the rest is the friction hill, under which a thin wide section resists.
+  // With no die that spreads the bar, the greedy smith lengthens what it cannot widen back. These blows carry no die
+  // (the fixed shares).
   it.each([
-    ['Spatula', 78.5, 80],
-    ['Paddle', 84.5, 86],
-    ['Knife', 72, 74],
+    ['Spatula', 70, 71.5],
+    ['Paddle', 74, 75.5],
+    ['Knife', 68.5, 70],
     ['Short sword', 95, 97],
   ] as const)('%s plateaus at %s to %s %%', (pattern, low, high) => {
     const smith = greedySmith((s) => fit(s, pattern));

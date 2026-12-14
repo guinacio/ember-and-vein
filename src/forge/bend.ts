@@ -33,7 +33,7 @@
  * rule and the hinge choice carry over.
  */
 import type { BilletMaterialState, BilletShape, StrikeRest } from '../contracts/billet';
-import { stationFlowPa } from './flow';
+import { REF_STRAIN_RATE, stationFlowPa } from './flow';
 import { projectRange } from './section';
 import { N, meanArea, stationCentres } from './shape';
 import { STRIKE, SUPPORT } from './tuning';
@@ -63,6 +63,9 @@ export interface SetDown {
   hinges: Hinge[];
 }
 
+/** A set-down bends slower than a blow squeezes (`STRIKE.bendRateShare`). */
+const BEND_RATE = REF_STRAIN_RATE * STRIKE.bendRateShare;
+
 /** Plastic moment (N·m) of station `i` about the axis across the blow (nu, nv). */
 export function plasticMomentNm(
   shape: Readonly<BilletShape>,
@@ -73,7 +76,7 @@ export function plasticMomentNm(
   carbonPct: number,
 ): number {
   const [low, high] = projectRange(shape.section, i, nu, nv);
-  return (stationFlowPa(state, i, carbonPct) * meanArea(shape as BilletShape, i) * (high - low)) / 4;
+  return (stationFlowPa(state, i, carbonPct, BEND_RATE) * meanArea(shape as BilletShape, i) * (high - low)) / 4;
 }
 
 // Scratch, reused across calls (forge runs on one thread).
@@ -119,7 +122,7 @@ export function setDown(
   const depth = Math.min(SUPPORT.reachM, SUPPORT.carriedDepth * (high - low - STRIKE.minThicknessM));
   const carried = gaps[at]! <= depth && (nearHeld >= 0 || nearFree >= 0) &&
     (nearHeld < 0 || span(at, nearHeld) <= SUPPORT.spanM) && (nearFree < 0 || span(nearFree, at) <= SUPPORT.spanM);
-  const budget = STRIKE.efficiency * Math.max(energyJ, 0) * (carried ? SUPPORT.carriedShare : 1);
+  const budget = STRIKE.bendEfficiency * Math.max(energyJ, 0) * (carried ? SUPPORT.carriedShare : 1);
   let left = budget;
   if (carried) before.set(gaps);
   const moment = (i: number) => plasticMomentNm(shape, state, i, nu, nv, carbonPct);
@@ -198,6 +201,6 @@ export function setDown(
     shape.offset[2 * i + 1] = shape.offset[2 * i + 1]! - d * nv;
     if (d > setDownM) setDownM = d;
   }
-  const bendJ = budget > 0 ? Math.min(energyJ, (budget - left) / STRIKE.efficiency) : 0;
+  const bendJ = budget > 0 ? Math.min(energyJ, (budget - left) / STRIKE.bendEfficiency) : 0;
   return { setDownM, bendJ, landed, carried, hinges };
 }

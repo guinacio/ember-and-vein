@@ -148,7 +148,7 @@ export function knifeOnEdge(): ReplayBar {
 
 /**
  * free-chisel r2 at #18: flat blows, blows on edge at the end, peen blows on edge, turned, slid toward the horn,
- * three flat blows forged in the air. A bulb at the end, a thin neck behind it hung 4.6 mm off the face.
+ * three flat blows forged in the air. A bulb at the end, a thin neck behind it hung about 4 mm off the face.
  */
 export function chiselAt18(): ReplayBar {
   const s = new ReplayBar('highCarbon');
@@ -162,14 +162,16 @@ export function chiselAt18(): ReplayBar {
   s.aimM += 0.01;
   for (let k = 0; k < 2; k++) s.blow();
   s.q();
-  for (let k = 0; k < 2; k++) s.blow();
+  // Three on edge and six peen blows below, not the replay's two and four: under the strike v2 flow law those leave
+  // the neck near square (11.6 x 12.5 mm), and the tests need it standing on its edge as it stood in the replay.
+  for (let k = 0; k < 3; k++) s.blow();
   s.heat(1300);
   s.level();
   s.aimM = s.length;
   for (let k = 0; k < 4; k++) s.blow();
   s.aimM = 0.2915;
   s.hammer = 'peen';
-  for (let k = 0; k < 4; k++) s.blow();
+  for (let k = 0; k < 6; k++) s.blow();
   s.q();
   s.slide(-0.4);
   s.hammer = 'face';
