@@ -69,7 +69,7 @@ const PLACE_PROMPT: Record<Station, string> = {
 export function promptFor(state: SessionState, target: InteractableId | null, finished = false): string | null {
   if (state.location === 'anvil') {
     const finish = finished ? 'H grip   ·   F remove finish' : 'F finish';
-    return `LMB strike   ·   A / D slide along   ·   W / S push across   ·   Wheel roll   ·   Q square   ·   RMB tilt   ·   Z angle   ·   X level   ·   R face   ·   G grip   ·   V sight   ·   P guide   ·   C cut   ·   ${finish}   ·   E take`;
+    return `Mouse aim   ·   LMB strike   ·   A / D slide along   ·   W / S push across   ·   Wheel roll   ·   Q square   ·   RMB tilt   ·   Z angle   ·   X level   ·   R face   ·   G grip   ·   V sight   ·   P guide   ·   C cut   ·   ${finish}   ·   E take`;
   }
   if (target === 'bellows') return 'press and release LMB in a steady rhythm';
   const action = actionFor(state, target);
