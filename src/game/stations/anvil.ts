@@ -357,6 +357,12 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
   const taps: RollTap[] = [...queued];
   if (intents.quarter) taps.push('quarter');
   if (intents.level) taps.push('level');
+  // P shows or swaps the guide even mid-swing: a guide never changes a blow (round 3b).
+  if (intents.guide) {
+    const { guides, guide } = facts;
+    const next = nextGuide(guides, guide);
+    effects.push({ type: 'guide', guide: next }, { type: 'remark', text: guideRemark(guides, next) });
+  }
   // From release through impact the bar, the roll and the aim stay as they are: the blow lands where it was shown.
   // A Q or X pressed then is kept for after the blow rather than lost with its one-frame press.
   if (hammer.phase === 'down') queued = taps;
@@ -375,11 +381,6 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     if (intents.face) {
       hammer = swapFace(hammer);
       effects.push({ type: 'remark', text: FACE_REMARK[hammer.kind] });
-    }
-    if (intents.guide) {
-      const { guides, guide } = facts;
-      const next = nextGuide(guides, guide);
-      effects.push({ type: 'guide', guide: next }, { type: 'remark', text: guideRemark(guides, next) });
     }
     if (intents.digit) hammer = { ...hammer, limit01: LIMITS[intents.digit] };
 
@@ -566,4 +567,4 @@ export const holdsRoll = (state: Readonly<AnvilState>): boolean => state.hammer.
 
 /** Leaving the anvil, losing focus or taking fresh stock: nothing half-done may fire later. */
 export const releaseAnvil = (state: AnvilState): AnvilState =>
-  ({ ...state, hammer: lowerHammer(state.hammer), cut: null, regrip: null, sighting: false });
+  ({ ...state, hammer: lowerHammer(state.hammer), cut: null, regrip: null, sighting: false, queued: [] });
