@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember &amp; Vein · Bench, heat and anvil follow-ups</title>
+<style>:root {
+  --bg: #13100e; --panel: #1c1815; --panel2: #241f1b; --line: #3a322b; --line2: #4c4239;
+  --text: #ece4d8; --muted: #a8998a; --faint: #74685c;
+  --ember: #ff7a2f; --ember2: #ffb15e; --brass: #c9a35a; --steel: #9aa6b0; --wood: #9b6b3e;
+  --ok: #8fbf7a; --warn: #e0b04a; --bad: #e0644a; --blue: #6f9bd8;
+  --glow: #2c1a0f; --navbg: rgba(19,16,14,.92); --stage: #181411; --well: #0f0d0b; --selbg: #3b2a17; --prim: #5a2b12;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f6f1e8; --panel: #fffaf1; --panel2: #f0e8da; --line: #ddd2c0; --line2: #c9bba4;
+    --text: #2a221a; --muted: #6b5d4e; --faint: #8f8271;
+    --ember: #d9560f; --ember2: #b4500f; --brass: #8a6a22; --steel: #5d6a75; --wood: #8a5a2e;
+    --ok: #3f7a2c; --warn: #9a6d0a; --bad: #b8402a; --blue: #2f64b0;
+    --glow: #f8dcc0; --navbg: rgba(246,241,232,.94); --stage: #efe7d8; --well: #f3ecdf; --selbg: #f6dcc0; --prim: #f6c9a4;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+body {
+  margin: 0; color: var(--text);
+  background: radial-gradient(1200px 700px at 15% -10%, var(--glow) 0%, transparent 60%), var(--bg);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+h1, h2, h3 { font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif; font-weight: 600; letter-spacing: .01em; }
+h1 { font-size: 34px; margin: 0 0 6px; }
+h2 { font-size: 24px; margin: 0 0 4px; }
+h3 { font-size: 17px; margin: 0 0 6px; }
+p { margin: 0 0 10px; }
+a { color: var(--ember2); }
+code, kbd { font: 12.5px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+nav {
+  position: sticky; top: 0; z-index: 10; display: flex; gap: 4px; flex-wrap: wrap; align-items: center;
+  padding: 10px 24px; background: var(--navbg); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line);
+}
+nav .brand { font-family: Georgia, serif; color: var(--ember2); margin-right: 12px; font-size: 15px; }
+nav a { color: var(--muted); text-decoration: none; padding: 4px 10px; border-radius: 99px; font-size: 13px; }
+nav a:hover { color: var(--text); background: var(--panel2); }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 80px; }
+section { margin: 44px 0; }
+.lede { color: var(--muted); max-width: 820px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; overflow-x: auto; }
+.panel + .panel { margin-top: 16px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+@media (max-width: 900px) { .grid2, .grid3 { grid-template-columns: 1fr; } .grid4 { grid-template-columns: 1fr 1fr; } }
+.tag { display: inline-block; font-size: 11.5px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line2); color: var(--muted); white-space: nowrap; font-family: system-ui, sans-serif; font-weight: 400; letter-spacing: 0; vertical-align: 2px; }
+.tag.ok { color: var(--ok); border-color: var(--ok); } .tag.warn { color: var(--warn); border-color: var(--warn); }
+.tag.bad { color: var(--bad); border-color: var(--bad); } .tag.ember { color: var(--ember2); border-color: var(--ember); }
+.tag.brass { color: var(--brass); border-color: var(--brass); } .tag.blue { color: var(--blue); border-color: var(--blue); }
+.hint { color: var(--faint); font-size: 13px; }
+.note { color: var(--faint); font-size: 12px; border-left: 2px solid var(--line2); padding-left: 8px; margin: 10px 0 0; max-width: 900px; }
+.status { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 500; font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; }
+td:first-child { font-weight: 600; }
+tr.diff td:first-child { box-shadow: inset 3px 0 0 var(--ember); }
+tr.diff { background: var(--panel2); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 10px 0; }
+.controls .lab { color: var(--muted); font-size: 13px; }
+button {
+  font: inherit; font-size: 13px; color: var(--text); background: var(--panel2); border: 1px solid var(--line2);
+  border-radius: 8px; padding: 6px 12px; cursor: pointer;
+}
+button:hover { border-color: var(--ember); }
+.seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
+.seg button { border: 0; border-radius: 0; border-right: 1px solid var(--line2); }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: var(--selbg); color: var(--ember2); }
+svg { display: block; max-width: 100%; width: 100%; height: auto; }
+svg.stage { background: var(--stage); border-radius: 8px; }
+svg text { font: 11px system-ui, sans-serif; fill: var(--muted); }
+svg text.lbl { fill: var(--text); }
+.hud { font: 13px ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--well); border: 1px solid var(--line2);
+  border-radius: 8px; padding: 8px 10px; color: var(--text); margin-top: 8px; }
+.hud.stuck { border-color: var(--bad); } .hud.good { border-color: var(--ok); }
+.sum { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.sum .n { font: 600 34px Georgia, serif; line-height: 1.1; }
+.sum .l { font-size: 13px; color: var(--muted); }
+.sum.bad .n { color: var(--bad); } .sum.warn .n { color: var(--warn); } .sum.ember .n { color: var(--ember2); } .sum.ok .n { color: var(--ok); }
+.card { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.card .id { font-weight: 600; font-family: ui-monospace, Consolas, monospace; color: var(--ember2); }
+.card .t { font-weight: 600; margin: 2px 0 4px; }
+.card .s { color: var(--muted); font-size: 12.5px; }
+.card .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.agent { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.agent h3 { color: var(--ember2); }
+.agent ul { margin: 6px 0 0; padding-left: 18px; } .agent li { margin: 3px 0; font-size: 13px; }
+ul.tight { margin: 6px 0 0; padding-left: 20px; } ul.tight li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<nav>
+  <span class="brand">Ember &amp; Vein · Bench, heat and anvil follow-ups</span>
+  <a href="#verdicts">Verdicts</a><a href="#grind">Grindstone</a><a href="#parts">Parts A to C</a>
+  <a href="#decisions">Decisions</a><a href="#agents">Agents</a><a href="#qa">QA gate</a>
+</nav>
+<main>
+
+<header>
+  <h1>Bench, heat and anvil follow-ups</h1>
+  <p class="lede">A visual companion to <a href="./18_bench_and_heat_followups_plan.md">docs/18</a>, the plan. Parent plan: <a href="./16_replay_fixes_and_strike_v2_plan.html">docs/16</a>, "left for later". Docs/16 left four bench and temper items; the round 4 agent playtest added about twenty more outside cracks and breaking.</p>
+  <div class="status">
+    <span class="tag ok">Planned 2026-12-14</span>
+    <span class="tag brass">Against main at 9362f95</span>
+    <span class="tag ember">After strike v2 phases A to C (#12, #13, #14)</span>
+    <span class="tag ok">Six decisions taken the same day</span>
+  </div>
+</header>
+
+<!-- VERDICTS -->
+<section id="verdicts">
+  <h2>The verdicts</h2>
+  <p class="lede">Four investigators checked every claim against <code>main</code> with probes through the real modules, and a checker per group re-ran each probe.</p>
+  <div class="grid4">
+    <div class="sum bad"><div class="n">6</div><div class="l">Real bugs<br><span class="hint">G3, D2, T2, Q2, H1, U4</span></div></div>
+    <div class="sum warn"><div class="n">15</div><div class="l">Design gaps: it works as coded, but the player is left without what they need</div></div>
+    <div class="sum ember"><div class="n">6</div><div class="l">Needs a decision, now decided<br><span class="hint">V2, T1, Q1, Q3, H4, U1</span></div></div>
+    <div class="sum ok"><div class="n">11</div><div class="l">Not game bugs: harness artefact or as intended<br><span class="hint">S1a, D1a, M1, V1, Q4, H3, U5, U7, U8, U9, U11</span></div></div>
+  </div>
+</section>
+
+<!-- GRINDSTONE -->
+<section id="grind">
+  <h2>Why the grindstone "does nothing" <span class="tag ember">G1 · G2</span></h2>
+  <p class="lede">The wheel is about 24 mm wide across the bar (<code>GRIND.halfBandM</code>). It rides the highest point under it: <code>forge/bench.ts</code> sets the cutting plane at the band's highest support, which is physically right for a flat wheel. The readout reports only the station under the aim (<code>core/stations/grindstone.ts</code> <code>hud</code>).</p>
+  <div class="panel">
+    <svg class="stage" viewBox="0 0 720 270" role="img" aria-label="The wheel rides a high spot beside the aim; the readout reads only the aim station">
+      <!-- wheel band -->
+      <rect x="250" y="30" width="220" height="150" rx="6" fill="none" stroke="var(--brass)" stroke-dasharray="5 4"/>
+      <text x="360" y="24" text-anchor="middle">wheel band, about 24 mm wide (halfBandM)</text>
+      <!-- wheel -->
+      <circle cx="400" cy="38" r="26" fill="var(--panel2)" stroke="var(--steel)" stroke-width="2"/>
+      <circle cx="400" cy="38" r="6" fill="var(--steel)"/>
+      <!-- bar, with a high spot to the right of the aim -->
+      <path d="M40 150 C140 150 200 148 280 148 C330 148 350 138 400 128 C440 120 470 138 520 148 C580 150 640 150 690 150 L690 190 L40 190 Z" fill="var(--steel)" opacity=".55" stroke="var(--steel)"/>
+      <!-- cutting plane -->
+      <line x1="40" x2="690" y1="128" y2="128" stroke="var(--ember)" stroke-dasharray="3 4"/>
+      <text x="48" y="122" style="fill:var(--ember2)">cutting plane: the band's highest support</text>
+      <!-- high spot marker -->
+      <circle cx="400" cy="128" r="5" fill="var(--ember)"/>
+      <text x="400" y="104" text-anchor="middle" class="lbl">high spot the wheel rides</text>
+      <line x1="400" y1="108" x2="400" y2="122" stroke="var(--ember)"/>
+      <!-- aim -->
+      <line x1="300" x2="300" y1="80" y2="196" stroke="var(--ok)" stroke-width="2"/>
+      <text x="300" y="214" text-anchor="middle" class="lbl">the aim</text>
+      <circle cx="300" cy="148" r="5" fill="var(--ok)"/>
+      <text x="300" y="72" text-anchor="middle" style="fill:var(--ok)">station the readout reads</text>
+      <!-- gap -->
+      <text x="560" y="116" style="fill:var(--muted)">a 1 mm bend or wave</text>
+      <text x="560" y="130" style="fill:var(--muted)">beside the aim</text>
+      <!-- legend rows -->
+      <text x="48" y="246">The wheel grinds the neighbour for 20 to 40 s. Friction heat and ground facets rise while the aim reads 0.0.</text>
+    </svg>
+    <div class="grid2">
+      <div><h3>What the player sees today</h3><div class="hud stuck">bevel 0.0 mm · scale</div></div>
+      <div><h3>Planned (G1, G2)</h3><div class="hud good">wheel on a high spot 9 mm toward the tip · aim 0.6 mm below</div></div>
+    </div>
+    <ul class="tight">
+      <li>The quarter-turn mattered only because it changes which station is highest.</li>
+      <li>On a flat blade, light grinding on hardened steel gives a 4 mm bevel in 30 s, so the removal rate is not the problem.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- PARTS -->
+<section id="parts">
+  <h2>Parts A, B and C <span class="tag ok">three agents · one PR</span></h2>
+  <p class="lede">Each card is one item in the plan: its id, title, size and part. Filter by part or by verdict.</p>
+  <div class="controls">
+    <span class="lab">Part</span>
+    <span class="seg" id="fPart"><button data-p="all" class="on">All</button><button data-p="A">A · Bench</button><button data-p="B">B · Heat, hearth and saves</button><button data-p="C">C · The anvil's words</button></span>
+    <span class="lab">Verdict</span>
+    <span class="seg" id="fKind"><button data-k="all" class="on">All</button><button data-k="bug">Real bug</button><button data-k="gap">Design gap</button></span>
+    <span class="hint" id="fCount"></span>
+  </div>
+  <div class="grid3" id="cards"></div>
+</section>
+
+<!-- DECISIONS -->
+<section id="decisions">
+  <h2>Decisions <span class="tag ok">Decided 2026-12-14</span></h2>
+  <p class="lede">Decided by the user on 2026-12-14: the recommended option everywhere except V2, which is marked below.</p>
+  <div class="panel">
+    <table>
+      <thead><tr><th></th><th>Question</th><th>Decided</th><th>Where</th></tr></thead>
+      <tbody>
+        <tr><td>Q1</td><td>No partial-dip quench: a chisel cannot be hardened at the edge only. The sim already supports any depth.</td><td>The wheel sets the dip depth at the tub and the oil pot, as at the hearth.</td><td>Part B · M</td></tr>
+        <tr><td>Q3</td><td>The plate touches only 6 to 36 cm from the tongs, so a sword's tip can never be tempered, and the result line keeps the untempered tip's hardness.</td><td>A long bar lies with its last 30 cm on the plate, as the oil pot already slides it back; the result line shows a range.</td><td>Part B · M</td></tr>
+        <tr><td>T1</td><td>Temper colours run fast: after a working heat the plate sits at 270 to 480 °C and straw holds about 3 s; lifting does not stop the colours.</td><td>A lead cue ("golden straw · bronze in 3 s") and "dip it in the tub to stop the colours" on lifting a hot piece; the physics stay.</td><td>Part B · S</td></tr>
+        <tr><td>H4</td><td>Heating took the agents about 200 bellows clicks: the handle strokes only while the button is held (0.36 s for a full stroke), and nothing says so.</td><td>One press commits a full stroke; fast clicking still meets the cold blast.</td><td>Part B · S</td></tr>
+        <tr class="diff"><td>V2 <span class="tag ember">differs from the recommendation</span></td><td>Filing, sawing and drilling a bar at 420 to 580 °C bite at the full rate, with no word that heat draws the tool's temper.</td><td><b>The tools skate</b> above 300 °C under the band, as they do on steel past their hardness, and say why. The stones and the grindstone still cut. <span class="hint">Recommended was a remark only.</span></td><td>Part A · S</td></tr>
+        <tr><td>U1</td><td>After G the aim lands by the jaws, often 35 mm over the step, and the strip's ends are unlabelled.</td><td>G slides the bar toward the heel just enough to put the aim on the anvil; the strip's ends are labelled "tang" and "tip".</td><td>Part C · M</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="panel">
+    <h3>Contract changes <span class="tag">additive, frozen by the lead before the agents start</span></h3>
+    <ul class="tight">
+      <li><code>AnvilReadout.kerf?: { at; depth01 }</code> (S1b)</li>
+      <li><code>AnvilReadout.holes?: { at; through; depth01 }[]</code> (D1c)</li>
+      <li><code>SmithyWorld.burstSparks(at, count, tempK, direction?)</code> (G4)</li>
+    </ul>
+    <p class="note">No save change. Q2's faster autosave writes the same version 3 save.</p>
+  </div>
+</section>
+
+<!-- AGENTS -->
+<section id="agents">
+  <h2>Delegation <span class="tag brass">three agents, three worktrees</span></h2>
+  <p class="lede">Three agents in their own worktrees, on branches off <code>fix/bench-heat</code>. Their files do not overlap. The decided items go to the agent whose part they are in. The lead merges the three branches and resolves any drift.</p>
+  <div class="grid3">
+    <div class="agent"><h3>A · Bench <span class="tag ember">Opus</span></h3><ul>
+      <li><code>core/stations/{grindstone,vise,bench}.ts</code></li>
+      <li><code>game/stations/{grindstone,vise}.ts</code></li>
+      <li><code>game/holes.ts</code></li>
+      <li>the HUD strip in <code>ui/</code></li>
+      <li>the grindstone's world props</li></ul></div>
+    <div class="agent"><h3>B · Heat <span class="tag ember">Opus</span></h3><ul>
+      <li><code>game/{temper,quench,hands,heat,session,bellows}.ts</code></li>
+      <li><code>core/stations/roam.ts</code></li>
+      <li><code>core/save.ts</code></li>
+      <li><code>core/engine.ts</code></li>
+      <li><code>core/billetRig.ts</code></li></ul></div>
+    <div class="agent"><h3>C · Anvil <span class="tag ember">Opus</span></h3><ul>
+      <li><code>core/stations/anvil.ts</code></li>
+      <li><code>game/stations/anvil.ts</code></li>
+      <li><code>game/guidance.ts</code></li></ul></div>
+  </div>
+</section>
+
+<!-- QA -->
+<section id="qa">
+  <h2>QA gate</h2>
+  <div class="panel">
+    <ul class="tight">
+      <li>Typecheck, the full unit suite and the build pass. Every bug fix gets a regression test, and every rewording has a test that reads it.</li>
+      <li>The e2e suite runs on an idle machine.</li>
+      <li>An adversarial review Workflow covers the merged branch, then a short agent replay at the grindstone, the tub and the plate.</li>
+      <li>One PR, with docs/18 and its HTML companion.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+function segmented(root, onPick) {
+  root.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $$('button', root).forEach(x => x.classList.toggle('on', x === b));
+    onPick(b.dataset);
+  });
+}
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+/* [part, id, title, size, kind, text] */
+const ITEMS = [
+  ['A', 'G1 · G2', 'Name the high spot', 'M', 'gap', 'A biteOf helper in core/stations/bench.ts finds the station the tool rides. The stats line adds "wheel on a high spot 9 mm toward the tip · aim 0.6 mm below" when the last pass missed the aim or the gap is over about 0.1 mm. A keyed remark says so when a pass lands without touching the aim; with a large gap it adds "Shift bears down". The vise reuses the helper.'],
+  ['A', 'G3', 'Wheel notches are swallowed', 'S', 'bug', 'The grindstone and vise read the tilt from input.wheel(), one step per gesture (160 ms quiet window). They take a per-notch accumulator over wheelDelta() instead, as the anvil roll and the hearth do.'],
+  ['A', 'G4', 'Show the contact', 'M', 'gap', 'Sparks stream off the rim at the bite while grinding, more when dry, through burstSparks with its new direction. The trough gets its own rough water, so it no longer glints like sparks.'],
+  ['A', 'G5', 'Say which edge', 'M', 'gap', 'Tilted: "bevel 8.1 mm @15° · 2.64 mm left at the edge". Untilted and still square: "tilt to work an edge". On the narrow edge of a blade on edge: "lay the blade flat (Q) to bevel it". Turning a bevelled piece over says the wheel now meets the other edge.'],
+  ['A', 'S1b', 'Saw progress', 'M', 'gap', 'The stats line says "cut 6.0 / 24.0 mm", and the strip shows the kerf (AnvilReadout.kerf).'],
+  ['A', 'D1b', 'A dimple is not a hole', 'S', 'gap', 'The count says "1 through · 3 started". The spacing refusal says how far to move.'],
+  ['A', 'D1c', 'Holes on the strip', 'M', 'gap', 'AnvilReadout.holes, filled when through.'],
+  ['A', 'D2', '"The bit breaks through" is never said', 'S', 'bug', 'Whole strokes reaching the depth exactly (a float32 tolerance) never say it, and the saw needs one stroke more than its readout shows. Use one tolerance.'],
+  ['B', 'T2', '"Scaled over" when the bright strip lies off the plate', 'S', 'bug', 'It says so instead: "The bright strip lies off the plate — no colour will show there."'],
+  ['B', 'Q2', 'Reload mid-quench', 'M', 'bug', 'A quench watch rebuilt on the first frame after a load flags no station as late. Autosave runs every second while the piece is in the tub, the oil, on the plate, or above about 400 K, and also flushes on pagehide.'],
+  ['B', 'H2', 'A short bar goes only 3 cm into the fire', 'S', 'gap', 'For short bars the tongs\' jaws, not a fixed 10.5 cm, set how far the bar goes in; ordinary bars keep today\'s depth. The at-limit remark names the tongs.'],
+  ['B', 'U13', 'The bellows note reads as the bar\'s target', 'S', 'gap', 'It becomes "Pump slow and steady till the coals\' heart glows white-gold; the bar is ready at orange to yellow". The hearth label adds "· forging heat" from orange up.'],
+  ['C', 'H1', 'A burnt bar reads "Workable"', 'S', 'bug', 'The anvil label reads "Burnt" where the burn shows, and "Too hot" near the burn point.'],
+  ['C', 'U2 · U3', '"Face" means two things', 'S', 'gap', 'The anvil surfaces read "anvil face" and "anvil\'s near edge"; the die is "Face", not "Flat face". "Flat" then only means how the bar lies.'],
+  ['C', 'U4', 'P at the anvil without the bar there', 'S', 'bug', 'It says to lay the bar on the anvil (E), worded by where the piece is.'],
+  ['C', 'U6', 'The dead-end line names its keys', 'S', 'gap', 'Cut it back (C) or start a new bar (Backspace twice).'],
+  ['C', 'U10', 'After Q Q the title says "turned over"', 'S', 'gap', ''],
+  ['C', 'U12', 'The anvil prompt starts with "Mouse aim"', 'S', 'gap', ''],
+  ['C', 'U14', 'A dead aim gets no blow advice', 'M', 'gap', 'Where a blow would move nothing (lifted, hung), the advice line gives the way out instead, in the same words as the remark.'],
+];
+const PART_NAME = { A: 'Part A · Bench', B: 'Part B · Heat', C: 'Part C · Anvil' };
+const PART_COL = { A: 'ember', B: 'blue', C: 'brass' };
+const state = { p: 'all', k: 'all' };
+function render() {
+  const rows = ITEMS.filter(i => (state.p === 'all' || i[0] === state.p) && (state.k === 'all' || i[4] === state.k));
+  $('#cards').innerHTML = rows.map(([p, id, t, s, k, x]) =>
+    `<div class="card"><div class="id">${esc(id)}</div><div class="t">${esc(t)}</div>` +
+    (x ? `<div class="s">${esc(x)}</div>` : '') +
+    `<div class="tags"><span class="tag ${PART_COL[p]}">${PART_NAME[p]}</span><span class="tag ${s === 'M' ? 'warn' : 'ok'}">Size ${s}</span>` +
+    `<span class="tag ${k === 'bug' ? 'bad' : ''}">${k === 'bug' ? 'Real bug' : 'Design gap'}</span></div></div>`).join('');
+  $('#fCount').textContent = rows.length + ' of ' + ITEMS.length + ' cards';
+}
+segmented($('#fPart'), d => { state.p = d.p; render(); });
+segmented($('#fKind'), d => { state.k = d.k; render(); });
+render();
+</script>
+</body>
+</html>
