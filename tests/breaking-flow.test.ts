@@ -3,12 +3,12 @@
  * worker: the split gate, the cut that keeps the held side, the offcut, and the words.
  */
 import { describe, expect, it } from 'vitest';
-import type { BilletShape, StrikeInput } from '../src/contracts/billet';
+import type { BilletShape, StrikeInput, StrikeResult } from '../src/contracts/billet';
 import { BILLET, IMMERSION_FROM, SIM, STEELS, STOCK } from '../src/contracts/constants';
 import type { SimCommand } from '../src/contracts/sim';
 import type { StationEffect, StationId } from '../src/contracts/station';
 import { FINISH, type Grip, type Hole, type SteelGrade, type Workpiece } from '../src/contracts/workpiece';
-import { minHeldM, partAtM } from '../src/core/stations/breaks';
+import { breakAfterStrike, minHeldM, partAtM } from '../src/core/stations/breaks';
 import { createEffects, type EffectPorts, type OffcutEffect } from '../src/core/stations/effects';
 import type { StationController, StationFrame } from '../src/core/stations/station';
 import { createWorkpieceStore, newPiece } from '../src/core/workpiece';
@@ -20,6 +20,7 @@ import { maxBiteM } from '../src/game/grip';
 import { parseSave, toSave } from '../src/game/save';
 import { SUPPORT_REMARK } from '../src/game/stations/anvil';
 import { SimEngine } from '../src/sim/simCore';
+import { WORK } from '../src/sim/tuning';
 
 const N = BILLET.stations;
 const R = BILLET.radial;
@@ -238,9 +239,99 @@ describe('a break, through the core', () => {
     expect(extentAlong(shape, at, 0, 1)).toBeLessThan(PART.throughM);
   });
 
-  it('cuts at the middle of the parted station', () => {
+  it('cuts at the held face of the parted station, or of the failed run that holds it', () => {
     const shape = sheet();
-    expect(partAtM(shape, 10)).toBeCloseTo(shape.ds.slice(0, 10).reduce((x, d) => x + d, 0) + shape.ds[10]! / 2, 12);
+    const face = (k: number) => shape.ds.slice(0, k).reduce((x, d) => x + d, 0);
+    // Alone: the tang kept, its tang face; the tip kept, its tip face. The failed station falls.
+    expect(partAtM(shape, 10, 'tang')).toBeCloseTo(face(10), 12);
+    expect(partAtM(shape, 10, 'tip')).toBeCloseTo(face(11), 12);
+    // A run 8..12 failed: the walk goes toward the held end and stops at the run's held face.
+    const run = (i: number) => i >= 8 && i <= 12;
+    expect(partAtM(shape, 10, 'tang', run)).toBeCloseTo(face(8), 12);
+    expect(partAtM(shape, 10, 'tip', run)).toBeCloseTo(face(13), 12);
+    // The end station failed with that end kept: the cut is off the bar.
+    expect(partAtM(shape, 0, 'tang')).toBe(0);
+    expect(partAtM(shape, N - 1, 'tip')).toBeCloseTo(forge.lengthM(shape), 12);
+  });
+
+  for (const [end, at] of [['tang', 0], ['tip', N - 1]] as const) {
+    it(`a part at the held end's own station (${end} kept, station ${at}) is not keepable: nearly through`, () => {
+      const shape = sheet();
+      const piece = pieceOf(shape, { end, fromEndM: 0 });
+      const strain = new Float32Array(N);
+      const result: StrikeResult = { strain, peakStrain: 0, cold: false, tempAtHitK: 1300, damage: new Float32Array(N), partAt: at, partCause: 'through' };
+      const step = breakAfterStrike(piece, { crack: new Float32Array(N), surfaceK: new Float32Array(N).fill(1300) }, result, true);
+      expect(step.cut).toBeNull();
+      expect(step.remark?.text).toBe(NEARLY_THROUGH_REMARK);
+    });
+  }
+
+  it('a tapered end slab with the tang kept falls whole, and the volume is kept', () => {
+    const shape = sheet();
+    shape.endScale = 0.5;
+    const piece = pieceOf(shape);
+    const result: StrikeResult = { strain: new Float32Array(N), peakStrain: 0, cold: false, tempAtHitK: 1300, damage: new Float32Array(N), partAt: N - 1, partCause: 'through' };
+    const step = breakAfterStrike(piece, { crack: new Float32Array(N), surfaceK: new Float32Array(N).fill(1300) }, result, true);
+    expect(step.cut).not.toBeNull();
+    const { offcut, remove } = step.cut!;
+    expect(offcut.atM).toBeCloseTo(forge.lengthM(shape) - shape.ds[N - 1]!, 12);
+    expect(remove.shape.endScale).toBeUndefined();
+    const total = forge.volumeM3(shape);
+    expect(Math.abs(forge.volumeM3(remove.shape) + offcut.lengthM * offcut.areaM2 - total) / total).toBeLessThan(1e-9);
+  });
+});
+
+/** The surface remarks a break or a would-be break says. */
+const BREAK_WORDS = new Set<string>([
+  NEARLY_THROUGH_REMARK, WOULD_BREAK_REMARK,
+  ...(['through', 'fracture'] as const).flatMap((cause) =>
+    (['tip', 'tang end'] as const).flatMap((falls) => [true, false].map((cold) => partRemark(cause, falls, cold)))),
+]);
+
+describe('after a part, the kept end is sound (review of strike v2 C, item 1)', () => {
+  for (const end of ['tang', 'tip'] as const) {
+    it(`fracture, ${end} held: the cracked station falls, and a hot blow 2 cm back from the new end parts nothing`, () => {
+      const r = rig(pieceOf(forge.createStock({ lengthM: STOCK.lengthM, widthM: STOCK.widthM, thicknessM: 0.006 }), { end, fromEndM: 0 }, 'highCarbon'));
+      r.realDamage = true;
+      heat(r, 700);
+      // Only one station is on the edge of breaking; the rest is sound.
+      const at = end === 'tang' ? 32 : 15;
+      r.engine.bar.crack[at] = 0.998;
+      const shape = r.store.piece().shape;
+      const middle = shape.ds.slice(0, at).reduce((x, d) => x + d, 0) + shape.ds[at]! / 2;
+      r.strike(face(middle));
+      expect(r.offcuts).toHaveLength(1);
+      expect(r.remarks.at(-1)).toBe(partRemark('fracture', end === 'tang' ? 'tip' : 'tang end', true));
+      expect(Math.max(...r.engine.snapshot().crack)).toBeLessThan(WORK.crackSeen);
+      // A reheat, then a blow near the new end.
+      heat(r, 1350);
+      r.wait(10);
+      const L = forge.lengthM(r.store.piece().shape);
+      const heard = r.remarks.length;
+      r.strike(face(end === 'tang' ? L - 0.02 : 0.02));
+      expect(r.offcuts).toHaveLength(1);
+      expect(cuts(r)).toHaveLength(1);
+      expect(r.remarks.slice(heard).filter((t) => BREAK_WORDS.has(t))).toEqual([]);
+    });
+  }
+
+  it('through: the peen parts 24 mm stock at 1450 K, no kept web is under the parting thickness, and the next blow at the new end drops nothing', () => {
+    const r = rig(pieceOf(forge.createStock(STOCK)));
+    let blows = 0;
+    while (r.offcuts.length === 0 && blows < 40) {
+      heat(r, 1450);
+      r.strike(peen(0.2));
+      blows++;
+      r.wait(1);
+    }
+    expect(r.offcuts).toHaveLength(1);
+    const kept = r.store.piece().shape;
+    for (let i = 0; i < N; i++) expect(extentAlong(kept, i, 0, 1)).toBeGreaterThanOrEqual(PART.throughM);
+    heat(r, 1450);
+    const heard = r.remarks.length;
+    r.strike(peen(forge.lengthM(kept) - 0.005));
+    expect(r.offcuts).toHaveLength(1);
+    expect(r.remarks.slice(heard).filter((t) => BREAK_WORDS.has(t))).toEqual([]);
   });
 });
 

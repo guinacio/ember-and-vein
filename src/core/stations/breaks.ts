@@ -10,7 +10,9 @@ import type { StrikeResult } from '../../contracts/billet';
 import type { StationEffect } from '../../contracts/station';
 import type { Workpiece } from '../../contracts/workpiece';
 import { meanArea, lengthM } from '../../forge/shape';
+import { extentAlong } from '../../forge/bench';
 import { sever, type Severance } from '../../forge/sever';
+import { PART } from '../../forge/tuning';
 import { breakOutcome, type BreakFacts, type BreakRemark } from '../../game/breaking';
 import { HAMMERING } from '../../game/hammering';
 import { VISE } from '../../game/stations/vise';
@@ -40,15 +42,27 @@ export function minHeldM(fromEndM: number): number {
 }
 
 /**
- * Where the bar parts at station `at`, metres from the tang: the middle of the station, the web splitting there.
- * In a tapered end slab the cut goes at the slab's tang face instead (a cut inside a taper is not exact, `sever`).
+ * Where the bar parts at station `at`, metres from the tang: at the held-side face of the run of failed stations
+ * that holds `at`, so all of the failed metal falls with the offcut and none is left on the kept end (review of
+ * strike v2 C, item 1: a kept half with crack 1, or a web still under the parting thickness, parted again at every
+ * blow there). `failed(i)` says whether station `i` belongs to the run; the walk starts at `at` and goes toward the
+ * held end (`keep`). The cut falls on a station face, where `sever` is exact; with the tang kept a tapered end slab
+ * falls whole. With the tang kept and station 0 failed (or the tip kept and the last) the cut is off the bar, and the
+ * part is refused as too little to keep.
  */
-export function partAtM(shape: Workpiece['shape'], at: number): number {
-  let start = 0;
-  for (let i = 0; i < at; i++) start += shape.ds[i]!;
+export function partAtM(
+  shape: Workpiece['shape'],
+  at: number,
+  keep: 'tang' | 'tip',
+  failed: (i: number) => boolean = () => false,
+): number {
   const n = shape.ds.length;
-  if (at === n - 1 && shape.endScale !== undefined) return start;
-  return start + shape.ds[at]! / 2;
+  let edge = at;
+  if (keep === 'tang') while (edge > 0 && failed(edge - 1)) edge--;
+  else while (edge < n - 1 && failed(edge + 1)) edge++;
+  let face = 0;
+  for (let i = 0; i < (keep === 'tang' ? edge : edge + 1); i++) face += shape.ds[i]!;
+  return face;
 }
 
 /** The mean surface heat of the part of the bar past `atM` toward `end`, weighted by volume (K). */
@@ -76,6 +90,8 @@ export function breakAfterStrike(
   snapshot: BreakSnapshot,
   result: StrikeResult,
   realDamage: boolean,
+  /** The blow's roll (`StrikeInput.rollRad`): its axis is what a web is measured along. */
+  rollRad = 0,
 ): BreakStep {
   const { shape, grip } = piece;
   let crackBefore = 0, crackAfter = 0;
@@ -90,7 +106,13 @@ export function breakAfterStrike(
   let trial: Severance | null = null;
   let atM = NaN;
   if (result.partAt !== undefined && result.partCause !== undefined) {
-    atM = partAtM(shape, result.partAt);
+    // The run that failed with the parted station: webs still under the parting thickness along the blow, or
+    // stations this blow cracked through.
+    const nu = -Math.sin(rollRad), nv = Math.cos(rollRad);
+    const failed = result.partCause === 'through'
+      ? (i: number) => extentAlong(shape, i, nu, nv) < PART.throughM
+      : (i: number) => (snapshot.crack[i] ?? 0) + (result.damage?.[i] ?? 0) >= PART.fractureAt;
+    atM = partAtM(shape, result.partAt, keep, failed);
     const out = sever(shape, atM, keep);
     if (!('blocked' in out) && out.keptM >= minHeldM(grip.fromEndM)) trial = out;
   }

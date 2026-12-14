@@ -309,7 +309,7 @@ As built, phase C departs from the text above in these places:
 - **Bend term:** a hinge counts angle/2 as its own strain in full tension on the hinge station. It is not multiplied into τ, because a cantilever hinge sits off the blow, where the blow's strain is 0.
 - **Through rule:** the station's slab must overlap the upper die's contact length. A lower die counts as narrow only over a hardy, since nothing yet labels the anvil face's end edge across the bar (phase F or M4).
 - **Ductility heat:** ductility reads the surface heat, where cracks open. Flow stress keeps its surface and core blend.
-- **Where the bar is cut:** at the middle of the parted station. In a tapered end slab it is cut at the slab's tang face, because `sever` refuses a cut inside a taper.
+- **Where the bar is cut:** at the held-side face of the parted station, so the failed station falls with the offcut. For a `through` part, the cut walks from the parted station toward the held end while the stations are still thinner than `PART.throughM` along the blow, and goes at the held face of that run. For a fracture, the run is the stations this blow takes to crack 1. No parted state stays on the kept end, so the next blow there does not part it again. The cut is always on a station face, where `sever` is exact. With the tang kept, a tapered end slab falls whole. A part at the held end's own station leaves nothing to keep and is refused ("nearly through").
 - **Annealing:** incubation anneals out under 0.3 whichever law filled it.
 
 ### 4.4 What replaces the 3 mm floor

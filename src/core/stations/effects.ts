@@ -141,7 +141,7 @@ export function createEffects(
         if (setDown) remark(setDown.text, setDown.key, setDown.everyS);
         // Phase C: the blow cracked the bar or parted it. A part drops the offcut, then cuts the bar (docs/17 §4.5);
         // its words, or a crack's, go last of all (`breakWords`).
-        const broke = breakAfterStrike(store.piece(), snapshot, result, ports.realDamage?.() ?? false);
+        const broke = breakAfterStrike(store.piece(), snapshot, result, ports.realDamage?.() ?? false, effect.blow.rollRad);
         if (broke.cut) {
           applyOne(broke.cut.offcut);
           applyOne(broke.cut.remove);
