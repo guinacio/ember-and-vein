@@ -14,7 +14,7 @@ import type { BilletShape, HammerKind, Pattern, StrikeInput, StrikeResult } from
 import { SUPPORT_KINDS, type BarPose, type SupportKind } from '../../contracts/handling';
 import type { StationEffect } from '../../contracts/station';
 import type { Grip, PieceStatus } from '../../contracts/workpiece';
-import { solveContact, strikeMovesMetal, strikeRest, strikeSupport, supportKind, type StrikeSupport } from '../contact';
+import { newContact, solveContact, strikeMovesMetal, strikeRest, strikeSupport, supportKind, type StrikeSupport } from '../contact';
 import { maxBiteM, otherEnd } from '../grip';
 import { PROP_AT_END_M, propOf, propWords, REACH_FULL_M, wayOut, type Prop, type WayOutAdvice } from '../prop';
 import {
@@ -38,7 +38,7 @@ const UNSUPPORTED_REMARK: Partial<Record<StrikeSupport, string>> = {
  * Keys of the remarks about what the bar rests on. They go stale once a blow lands and once the bar leaves the
  * anvil, so the effects applier clears them then (docs/16 A2).
  */
-export const SUPPORT_REMARK = { unsupported: 'unsupported', propped: 'propped' } as const;
+export const SUPPORT_REMARK = { unsupported: 'unsupported', propped: 'propped', slideOff: 'slide-off' } as const;
 export const SUPPORT_REMARK_KEYS: ReadonlySet<string> = new Set(Object.values(SUPPORT_REMARK));
 
 /**
@@ -68,6 +68,12 @@ export function propRemark(advice: Readonly<WayOutAdvice>, prop: Readonly<Prop> 
 export function hungRemark(advice: Readonly<WayOutAdvice>, prop: Readonly<Prop> | null): string {
   return `${propWords(prop)} holds the bar up, so this part is forged in the air — ${wayOutWords(advice, prop)}.`;
 }
+
+/** A or D has slid the aim off everything under the bar (docs/16 U5). The horn is at −x, the heel at +x. */
+export const SLIDE_OFF_REMARK = {
+  heel: 'The bar is sliding off the face — A brings it back.',
+  horn: 'The bar is sliding off the horn — D brings it back.',
+} as const;
 
 /** A set-down smaller than this is not worth a word (m): a dent turned down is driven back every other blow. */
 export const SET_DOWN_SEEN_M = 0.002;
@@ -388,7 +394,13 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     };
     if (delta.x !== 0 || delta.z !== 0 || delta.tiltRad !== 0) {
       const ctx: PoseContext = { shape: facts.shape, grip, rollRad: hands.rollRad, anvil: facts.anvil };
+      const from = pose;
       pose = resolvePose(pose, delta, ctx);
+      if (pose.x !== from.x && slidOff(ctx, from, pose, stationAt(facts.shape, hammer.aimM))) {
+        effects.push({
+          type: 'remark', key: SUPPORT_REMARK.slideOff, everyS: 8, text: SLIDE_OFF_REMARK[pose.x > from.x ? 'heel' : 'horn'],
+        });
+      }
     }
 
     if (intents.press) hammer = startWindUp(hammer);
@@ -429,6 +441,17 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
   }
   return done({ ...state, hammer, hands, pose, regrip, sighting, lastHit }, effects);
 }
+
+/** The aim at station `at` had something under it before a slide from `from` to `to`, and has nothing after. */
+function slidOff(ctx: Readonly<PoseContext>, from: Readonly<BarPose>, to: Readonly<BarPose>, at: number): boolean {
+  const off = (pose: Readonly<BarPose>) => {
+    const support = strikeSupport(ctx.shape, ctx.grip, pose, solveContact(ctx.shape, ctx.grip, pose, ctx.rollRad, ctx.anvil, slideTrial), at);
+    return support === 'air' || support === 'none';
+  };
+  // Usually the aim is still on something after the slide, and one solve settles it.
+  return off(to) && !off(from);
+}
+const slideTrial = newContact();
 
 function editCut(state: AnvilState, intents: AnvilIntents, facts: AnvilFacts): AnvilStep {
   const { cut } = state;

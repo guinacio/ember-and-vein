@@ -18,7 +18,11 @@ import {
 } from '../src/game/hands';
 import { ANVIL_HOME, canHold, REACH, resolvePose, strain, type PoseContext } from '../src/game/pose';
 import { placementFor } from '../src/game/session';
-import { CUT_NEEDS_TANG, HANDLING, holdsRoll, newAnvil, stationAt, stepAnvil, type AnvilFacts, type AnvilIntents, type AnvilState } from '../src/game/stations/anvil';
+import type { StationEffect } from '../src/contracts/station';
+import {
+  CUT_NEEDS_TANG, HANDLING, holdsRoll, newAnvil, SLIDE_OFF_REMARK, stationAt, stepAnvil, SUPPORT_REMARK,
+  type AnvilFacts, type AnvilIntents, type AnvilState,
+} from '../src/game/stations/anvil';
 import { ANVIL_GEOMETRY, BAR_POSES } from '../src/world/layout';
 
 const stock = forge.createStock(STOCK);
@@ -444,6 +448,40 @@ describe('anvil rule: blows use the pose as shown', () => {
     expect(slid.pose.x).toBeGreaterThan(ANVIL_HOME.x);
     expect(strikeSupport(stock, TANG_GRIP, slid.pose, solveContact(stock, TANG_GRIP, slid.pose, 0, ANVIL_GEOMETRY), at)).toBe('touching');
     expect(blow(slid).effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: STRIKE_ENERGY_J.heavy } });
+  });
+
+  it('says once when A or D slides the aim off everything under it, and which key brings it back (docs/16 U5)', () => {
+    const offRemarks = (effects: StationEffect[]) => effects.filter((e) => e.type === 'remark' && e.key === SUPPORT_REMARK.slideOff);
+    // D, toward the heel (+x), with the aim at the free end: past the end of the face, A brings it back.
+    let state = run(start(), { alongPx: 1e4 }).state;
+    const heel: StationEffect[] = [];
+    for (let n = 0; n < 60 && heel.length === 0; n++) {
+      const out = run(state, { slideX: 1 }, { dtS: .05 });
+      heel.push(...offRemarks(out.effects));
+      state = out.state;
+    }
+    expect(heel).toEqual([{ type: 'remark', key: SUPPORT_REMARK.slideOff, everyS: 8, text: SLIDE_OFF_REMARK.heel }]);
+    expect(SLIDE_OFF_REMARK.heel).toMatch(/A brings it back/);
+    const at = stationAt(stock, state.hammer.aimM);
+    expect(strikeSupport(stock, TANG_GRIP, state.pose, solveContact(stock, TANG_GRIP, state.pose, 0, ANVIL_GEOMETRY), at)).toBe('air');
+    // Still sliding, already off: said once, not every frame.
+    expect(offRemarks(run(state, { slideX: 1 }, { dtS: .05 }).effects)).toEqual([]);
+
+    // A, toward the horn (−x), with the aim near the tongs: past the horn's tip, D brings it back.
+    state = run(start(), { alongPx: -1e4 }).state;
+    const horn: StationEffect[] = [];
+    for (let n = 0; n < 200 && horn.length === 0; n++) {
+      const out = run(state, { slideX: -1 }, { dtS: .05 });
+      horn.push(...offRemarks(out.effects));
+      state = out.state;
+    }
+    expect(horn).toMatchObject([{ text: SLIDE_OFF_REMARK.horn }]);
+    expect(SLIDE_OFF_REMARK.horn).toMatch(/D brings it back/);
+    // Over the horn and back onto the face nothing is said: only leaving every support is.
+    const back = run(state, { slideX: 1 }, { dtS: .5 });
+    expect(offRemarks(back.effects)).toEqual([]);
+    // A short slide that stays on the face says nothing.
+    expect(offRemarks(run(start(), { slideX: 1 }, { dtS: .1 }).effects)).toEqual([]);
   });
 
   it('a free end the tilt holds up moves no metal either, and says to raise the tongs or level (S1 keeps the tilt out of the bend)', () => {
