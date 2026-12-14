@@ -6,8 +6,10 @@ import type { StrikeInput, StrikeResult } from '../../contracts/billet';
 import type { SimClient } from '../simClient';
 import type { StationEffect, StationId } from '../../contracts/station';
 import { forge } from '../../forge';
+import type { BreakRemark } from '../../game/breaking';
 import { setDownRemark, stationAt, SUPPORT_REMARK_KEYS } from '../../game/stations/anvil';
 import type { WorkpieceStore } from '../workpiece';
+import { breakAfterStrike } from './breaks';
 import type { StationController, StationFrame } from './station';
 
 /** Everything effects reach outside the store and the sim. Fakes in tests. */
@@ -63,6 +65,11 @@ export function createEffects(
    * count, or a stale remark would outlive the blow that landed (review C3).
    */
   let freshSupportAdvice = false;
+  /**
+   * Strike v2 phase C: what a blow's damage or break says. Said once the whole batch is applied, so a station's own
+   * remark later in the same batch (a hung blow's advice) cannot cover it: a break's words are what shows.
+   */
+  let breakWords: BreakRemark | null = null;
 
   /** The key said these same words less than its interval ago. A different reason under the key is news (A2). */
   const heldBack = (key: string, text: string): boolean => {
@@ -122,12 +129,24 @@ export function createEffects(
         if (ports.realDamage?.() && store.crumble(snapshot.burn, result.strain)) {
           remark('It crumbles like wet sand. The steel is burnt.', 'crumble', 15);
         }
-        sim.send({ type: 'strike', strain: result.strain, energyJ: effect.blow.energyJ, geometry: forge.summarize(store.piece().shape) });
+        // Strike v2 phase C: the worker adds the forge's damage to the crack, in place of its old law.
+        sim.send({
+          type: 'strike', strain: result.strain, energyJ: effect.blow.energyJ, geometry: forge.summarize(store.piece().shape),
+          crackDelta: result.damage,
+        });
         ports.landed(effect.blow, effect.energy01, result);
         if (result.cold) remark('A dead clink. Too cold to move — back to the coals.', 'cold', 8);
-        // Playtest S1: the blow bent the bar down onto the anvil, or could not. Said last, so it is what shows.
+        // Playtest S1: the blow bent the bar down onto the anvil, or could not. Said after the clink, so it shows.
         const setDown = setDownRemark(effect.blow, result, station, lengthM);
         if (setDown) remark(setDown.text, setDown.key, setDown.everyS);
+        // Phase C: the blow cracked the bar or parted it. A part drops the offcut, then cuts the bar (docs/17 §4.5);
+        // its words, or a crack's, go last of all (`breakWords`).
+        const broke = breakAfterStrike(store.piece(), snapshot, result, ports.realDamage?.() ?? false);
+        if (broke.cut) {
+          applyOne(broke.cut.offcut);
+          applyOne(broke.cut.remove);
+        }
+        if (broke.remark) breakWords = broke.remark;
         // docs/16 A2: a blow that landed proves the advice about what the bar rests on stale. Take it down, unless
         // the blow said something of its own (it is on screen instead) or the same frame brings fresh advice.
         if (effect.blow.energyJ > 0 && !freshSupportAdvice && shownKey !== undefined && SUPPORT_REMARK_KEYS.has(shownKey)) clearShown(true);
@@ -177,7 +196,12 @@ export function createEffects(
       let next: StationId | null = null;
       freshSupportAdvice = effects.some((e) => e.type === 'remark' && e.key !== undefined && SUPPORT_REMARK_KEYS.has(e.key)
         && (e.key === shownKey || !heldBack(e.key, e.text)));
+      breakWords = null;
       for (const effect of effects) next = applyOne(effect) ?? next;
+      // Set by `applyOne` as it ran, which narrowing cannot see.
+      const words = breakWords as BreakRemark | null;
+      if (words) remark(words.text, words.key, words.everyS);
+      breakWords = null;
       if (next === null || next === active.id) return;
       const from = active;
       from.exit(frame());

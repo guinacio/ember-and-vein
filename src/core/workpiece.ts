@@ -4,6 +4,7 @@
  */
 import type { BilletMaterialState, BilletShape, Pattern, StrikeInput, StrikeResult } from '../contracts/billet';
 import { BILLET, STEELS, STOCK } from '../contracts/constants';
+import type { SteelPhases } from '../contracts/sim';
 import { FRESH_FACET } from '../contracts/station';
 import {
   FINISH, MAX_HOLES, type Grip, type Hole, type PieceLocation, type PieceStatus, type SteelGrade, type Workpiece,
@@ -44,13 +45,22 @@ export function remapFinish(finish: Uint8Array, source: Uint8Array, slots?: Uint
   return next;
 }
 
+/**
+ * What a blow reads of the bar: its material state, and the steel's phases where the state is a sim snapshot (strike
+ * v2 phase C: grain and martensite take ductility away, docs/17 §4.2).
+ */
+export type BlowState = BilletMaterialState & { phases?: Partial<Pick<SteelPhases, 'grain' | 'martensite'>> };
+
 export interface WorkpieceStore {
   piece(): Readonly<Workpiece>;
   location(): PieceLocation;
   /** Carbon of the piece's steel grade. */
   carbonPct(): number;
-  /** Deforms the shape under a blow. A blow that moves metal marks the piece worked. */
-  strike(state: BilletMaterialState, blow: StrikeInput): StrikeResult;
+  /**
+   * Deforms the shape under a blow. A blow that moves metal marks the piece worked. The blow reads the heat, the
+   * hardening, the crack, the burn and, from `phases`, the grain and the martensite.
+   */
+  strike(state: BlowState, blow: StrikeInput): StrikeResult;
   /** Material was removed: the shape is replaced and the finish follows `source` and `slots`. */
   remove(shape: BilletShape, source: Uint8Array, slots?: Uint8Array): void;
   /**
@@ -95,7 +105,12 @@ export function createWorkpieceStore(): WorkpieceStore {
     strike(state, blow) {
       const holes = piece.holes;
       const through = holes?.map((hole) => isThrough(piece.shape, hole));
-      const result = forge.applyStrike(piece.shape, state, blow, STEELS[piece.steel].carbonPct);
+      const material: BilletMaterialState = {
+        surfaceK: state.surfaceK, coreK: state.coreK, workHardening: state.workHardening,
+        crack: state.crack, burn: state.burn,
+        grain: state.phases?.grain ?? state.grain, martensite: state.phases?.martensite ?? state.martensite,
+      };
+      const result = forge.applyStrike(piece.shape, material, blow, STEELS[piece.steel].carbonPct);
       // A hot blow leaves a hole round, but its depth follows the metal: through stays through, blind stays inside.
       if (holes?.length) piece.holes = holesAfterStrike(holes, piece.shape, through!);
       if (result.peakStrain > 0) setStatus({ worked: true });
