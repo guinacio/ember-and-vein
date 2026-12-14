@@ -463,6 +463,15 @@ describe('the guide cycle', () => {
       expect(guideAwayRemark(at)).not.toMatch(/undefined|Guides are picked at the anvil/);
     }
   });
+
+  // docs/18 review: in the inspect view the bar is held too, but E there first ends the inspection.
+  it('held while inspecting, names leaving the inspection (I or E) before E lays the bar on the anvil', () => {
+    expect(guideAwayRemark('held', true))
+      .toBe('Put the bar down from inspecting (I or E), lay it on the anvil (E), then P picks a guide.');
+    expect(guideAwayRemark('held', false)).toBe('Lay the bar on the anvil (E), then P picks a guide.');
+    expect(guideAwayRemark('held')).toBe(guideAwayRemark('held', false));
+    expect(guideAwayRemark('anvil', true)).toBeNull();
+  });
 });
 
 describe('advice names the face that is up, as the strip title does (round 3b item 2)', () => {
