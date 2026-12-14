@@ -121,6 +121,25 @@ export function createMaterials(tex: SmithyTextures, uniforms: SurfaceUniforms):
   return m;
 }
 
+/**
+ * docs/18 G4: the grindstone trough's water, its own material. The tub's (`water`) is scrolled and roughened by the
+ * quench's boil and carries the tub's ripple and reflection patch (world/water.ts), so a trough sharing it shimmered
+ * with the tub and glinted like sparks at the wheel. This one is still, murky with swarf and rough, unpatched, and
+ * takes its own copy of the ripple texture so the tub's scrolling leaves it alone.
+ */
+export function createTroughWater(tubWater: MeshStandardMaterial): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({
+    color: new Color(0x2a2b27),
+    roughness: 0.62,
+    metalness: 0,
+    normalMap: tubWater.normalMap ? tubWater.normalMap.clone() : null,
+    normalScale: new Vector2(0.03, 0.03),
+    envMapIntensity: 0.3,
+  });
+  m.name = 'bench:grindstone:troughWater';
+  return m;
+}
+
 export function setRepeat(t: Texture, u: number, v: number): void {
   t.repeat.set(u, v);
 }

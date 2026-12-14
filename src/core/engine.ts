@@ -11,10 +11,11 @@ import type { StationEffect, StationId } from '../contracts/station';
 import type { GraphicsQuality, InteractableId } from '../contracts/world';
 import { createAudio } from '../audio';
 import { forge } from '../forge';
-import { restingBellows, stepBellows } from '../game/bellows';
+import { BELLOWS_NOTE, restingBellows, stepBellows } from '../game/bellows';
 import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
-import { hardnessReading, resultHRC } from '../game/quench';
+import { hardnessReading, resultRange } from '../game/quench';
 import { discardPrompt, stepDiscard, type DiscardState } from '../game/discard';
+import { holdDip } from '../game/hands';
 import { guideAwayRemark } from '../game/guidance';
 import { toSave } from '../game/save';
 import { scaleOver } from '../game/finish';
@@ -30,7 +31,7 @@ import { createHammerRig } from './hammerRig';
 import { createInput } from './input';
 import { createPresence } from './presence';
 import { createReadouts } from './readouts';
-import { createAutosave } from './save';
+import { createAutosave, savesFast } from './save';
 import { createSettings } from './settings';
 import { createSimClient } from './simClient';
 import { createAnvil } from './stations/anvil';
@@ -74,10 +75,10 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     Object.assign(player, saved.player);
   }
 
-  const anvil = createAnvil({ world, billet, hammerRig, hands });
+  const anvil = createAnvil({ world, billet, hammerRig, hands, realDamage: () => settings.current().realDamage });
   const grindstone = createGrindstone({ world, billet, sound: (s) => audio.setBench(s) });
   const stations: Record<StationId, StationController> = {
-    roam: createRoam({ world, player, billet, hands, findTarget }),
+    roam: createRoam({ world, player, billet, hands, findTarget, restoredAt: saved?.location }),
     anvil,
     inspect: createInspect({ billet, hands }),
     vise: createVise({ world, billet, sound: (s) => audio.setBench(s) }),
@@ -87,6 +88,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     vise: world.bench.viseCamera, grindstone: world.bench.grindCamera,
   };
   for (const station of Object.values(stations)) station.reset(store.piece());
+  // docs/18 review: a piece left in a shallow dip comes back at that depth, before the first placement reads it.
+  if (saved) hands.state = holdDip(hands.state, saved.hold);
 
   let bellows = restingBellows;
   let target: InteractableId | null = null;
@@ -148,10 +151,13 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       const snapshot = sim.settled();
       if (!snapshot) return null;
       const piece = store.piece();
-      return toSave(piece, store.location(), player, snapshot, effects.lit(), forge.summarize(piece.shape), new Date().toISOString());
+      return toSave(piece, store.location(), player, snapshot, effects.lit(), forge.summarize(piece.shape), new Date().toISOString(),
+        hands.state.quenchDepthM ?? null);
     },
   });
   store.subscribe(() => autosave.changed());
+  // docs/18 Q2: a reload or a closed tab, as well as a hidden one.
+  window.addEventListener('pagehide', () => autosave.flush());
   // M1: a trim or a new bite can leave the hearth draw out of reach.
   store.subscribe((change) => {
     if (change === 'shape' || change === 'grip') hands.fit(forge.lengthM(store.piece().shape), store.piece().grip.fromEndM);
@@ -171,7 +177,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       out.push({ type: 'offcut', atM: length * 0.7, end: 'tip', lengthM: length * 0.3, areaM2: 0.024 * 0.024, tempK: 1300 });
     }
     // P picks a guide at the anvil, the only place one is drawn; anywhere else it says so rather than do nothing.
-    const away = input.pressed('KeyP') ? guideAwayRemark(effects.active().id) : null;
+    const away = input.pressed('KeyP') ? guideAwayRemark(store.location(), effects.active().id === 'inspect') : null;
     if (away) out.push({ type: 'remark', text: away });
     // M1: Backspace, twice, scraps the piece (R is the hammer face at the anvil).
     const scrap = stepDiscard(discard, input.pressed('Backspace'), timeS);
@@ -189,7 +195,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       autosave.flush();
     } else if (!greeted) {
       greeted = true;
-      effects.apply([{ type: 'remark', text: 'A note on the bellows post: “Pump slow and steady till the heart turns white-gold.”' }], frameNow);
+      effects.apply([{ type: 'remark', text: BELLOWS_NOTE }], frameNow);
     }
   });
 
@@ -212,7 +218,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     // The grindstone wheel runs down in play time while the smith works elsewhere.
     if (active && effects.active().id !== 'grindstone') grindstone.idle(dtS);
     presence.set(active);
-    autosave.tick(active);
+    autosave.tick(active, savesFast(store.location(), sim.latest()?.surfaceK ?? null));
     // Read after the input: a fresh bar discards the old bar's snapshot.
     const snapshot = sim.latest();
 
@@ -232,7 +238,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     anvilSpan = store.location() === 'anvil' && effects.active().id === 'anvil' ? anvil.restSpan() : undefined;
     const placement = placementFor(
       store.location(), Math.round(step.walkSpeed * 2) / 2, piece.grip, forge.lengthM(piece.shape),
-      hands.state.hearthDrawM, store.plunge(), anvilSpan,
+      hands.state.hearthDrawM, store.plunge(), anvilSpan, hands.state.quenchDepthM,
     );
     const placementKey = JSON.stringify(placement);
     if (placementKey !== sentPlacement) {
@@ -272,12 +278,15 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     const view = effects.active().hud(frameNow());
     // Round 3: the result line carries the piece's hardness, where the quench's verdict can be found again. Round 3b:
     // the verdict's own reading of it, over the whole bar, and only once settled (never a hot piece's austenite).
+    // docs/18 Q3: with the softest of its hardened stations, so a temper shows as a range.
     const held = store.piece();
     const hardness = active && snapshot && held.status.finished
-      ? resultHRC(hardnessReading(quenchedStations(snapshot, held.steel, store.location()),
+      ? resultRange(hardnessReading(quenchedStations(snapshot, held.steel, store.location()),
         { first: 0, last: snapshot.surfaceK.length - 1 }, steelPoints(held.steel)))
       : null;
-    hud.setResult(active ? resultLine(store.location(), held.status, forge.lengthM(piece.shape), hardness) : null);
+    hud.setResult(active
+      ? resultLine(store.location(), held.status, forge.lengthM(piece.shape), hardness?.hardestHRC, hardness?.softestHRC)
+      : null);
     hud.setAnvil(view.anvil);
     hud.setHeat(view.heat ?? null);
     // A scrap is asked for: the prompt says only what the second Backspace does, not the station's hints.

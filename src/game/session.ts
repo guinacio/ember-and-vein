@@ -1,12 +1,13 @@
 /** Where the bar is, what `E` does about it, and what that means for the heat solver. */
-import { IMMERSION_FROM, OIL_REACH_M, PLATE_CONTACT_M, STOCK } from '../contracts/constants';
+import { IMMERSION_FROM, OIL_REACH_M, STOCK } from '../contracts/constants';
 import type { Placement } from '../contracts/sim';
 import type { StationId } from '../contracts/station';
 import type { InteractableId } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
-import { freeSpan, heldWindow, TANG_GRIP } from './grip';
-import { HEARTH_HELD_M, hearthDrawFor } from './hands';
+import { freeSpan, TANG_GRIP } from './grip';
+import { dipUnderM, hearthHeldOutM } from './hands';
 import { hearthPrompt } from './heat';
+import { plateWindow } from './temper';
 
 /** The piece's location (contracts/workpiece.ts). */
 export type BilletLocation = PieceLocation;
@@ -55,6 +56,9 @@ export function use(state: SessionState, target: InteractableId | null): { state
   return { state: { ...state, location: action.type === 'take' ? 'held' : action.at }, action };
 }
 
+/** docs/18 H4: each click is a whole stroke (`stepBellows`), so the rhythm is all the smith has to keep. */
+export const BELLOWS_PROMPT = 'LMB — pump the bellows: each click is a full stroke; keep a slow, steady rhythm';
+
 const PLACE_PROMPT: Record<Station, string> = {
   hearth: 'E — bury the bar in the coals',
   anvil: 'E — lay it on the anvil',
@@ -69,9 +73,9 @@ const PLACE_PROMPT: Record<Station, string> = {
 export function promptFor(state: SessionState, target: InteractableId | null, finished = false): string | null {
   if (state.location === 'anvil') {
     const finish = finished ? 'H grip   ·   F remove finish' : 'F finish';
-    return `LMB strike   ·   A / D slide along   ·   W / S push across   ·   Wheel roll   ·   Q square   ·   RMB tilt   ·   Z angle   ·   X level   ·   R face   ·   G grip   ·   V sight   ·   P guide   ·   C cut   ·   ${finish}   ·   E take`;
+    return `Mouse aim   ·   LMB strike   ·   A / D slide along   ·   W / S push across   ·   Wheel roll   ·   Q square   ·   RMB tilt   ·   Z angle   ·   X level   ·   R face   ·   G grip   ·   V sight   ·   P guide   ·   C cut   ·   ${finish}   ·   E take`;
   }
-  if (target === 'bellows') return 'press and release LMB in a steady rhythm';
+  if (target === 'bellows') return BELLOWS_PROMPT;
   const action = actionFor(state, target);
   if (!action) return null;
   if (action.type === 'ignite') return 'E — strike flint into the kindling';
@@ -102,21 +106,27 @@ export function placementFor(
   plunge: 'edge' | 'flat' = 'edge',
   /** F6: where the bar touches the anvil, as fractions from the tang; null when it touches nowhere. */
   anvilSpan?: { from01: number; to01: number } | null,
+  /** docs/18 Q1: how much of the bar the hand holds under a tip-first dip (m); null for a full dip (`dipUnderM`). */
+  quenchDepthM: number | null | undefined = null,
 ): Placement {
   const medium = MEDIUM[location];
   let held01: number = IMMERSION_FROM[medium];
   if (medium === 'water' || medium === 'oil') held01 *= STOCK.lengthM / lengthM;
   // M1: the bar behind the tongs' bite is never free, and in the hearth the hand may draw the bar back, exactly
-  // as the rig draws it (`hearthDrawFor`).
-  if (medium === 'hearth') held01 = (HEARTH_HELD_M + hearthDrawFor(hearthDrawM, lengthM, grip.fromEndM)) / lengthM;
+  // as the rig draws it. docs/18 H2: a short bar's stand-off is the tongs' jaws, not a stock bar's (`hearthHeldOutM`).
+  if (medium === 'hearth') held01 = hearthHeldOutM(hearthDrawM, lengthM, grip.fromEndM) / lengthM;
   if (medium !== 'air') held01 += grip.fromEndM / lengthM;
   // A long bar slides back out of the pot: only its last OIL_REACH_M fits under the oil.
   if (medium === 'oil') held01 = Math.max(held01, 1 - OIL_REACH_M / lengthM);
+  // Q1: a tip-first dip held shallower than full puts only that much under; a flat lay goes in whole as before.
+  if ((medium === 'water' || medium === 'oil') && plunge === 'edge' && quenchDepthM !== null && quenchDepthM !== undefined) {
+    held01 = 1 - dipUnderM(quenchDepthM, medium, lengthM, grip.fromEndM) / lengthM;
+  }
   const placement: Placement = {
     medium,
-    // The plate is a fixed size: it touches only the metal lying on it.
+    // The plate is a fixed size: it touches only the metal lying on it (a long bar's last 30 cm, docs/18 Q3).
     ...(medium === 'plate'
-      ? heldWindow(grip, PLATE_CONTACT_M.fromM, PLATE_CONTACT_M.toM, lengthM)
+      ? plateWindow(grip, lengthM)
       : medium === 'anvil' && anvilSpan !== undefined
         // An empty span is no contact: the whole bar cools in the air.
         ? { from01: anvilSpan?.from01 ?? 0, to01: anvilSpan?.to01 ?? 0 }

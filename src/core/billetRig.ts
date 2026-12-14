@@ -17,6 +17,7 @@ import { solveContact } from '../game/contact';
 import { fromHeld } from '../game/grip';
 import { holeView } from '../game/holes';
 import { ANVIL_HOME } from '../game/pose';
+import { plateContactM } from '../game/temper';
 import { createBilletView, drawnDamage } from '../render';
 import type { WorkpieceStore } from './workpiece';
 
@@ -32,8 +33,13 @@ const Z_AXIS = new THREE.Vector3(0, 0, 1);
 export interface Hold {
   /** On the anvil: the resolved pose and the tong end's height from the contact solver. */
   anvil?: { pose: BarPose; heldY: number };
-  /** In the hearth: how far the bar is drawn back from its deepest (m). */
+  /**
+   * In the hearth: how far the bar is drawn back from where the hearth anchor rests it (m); below 0 a short bar goes
+   * deeper (`hearthRigDrawM`, docs/18 H2).
+   */
   hearthDrawM?: number;
+  /** docs/18 Q1: at the tub or the oil pot, how far the hand holds the bar up out of a full dip (m), along the bath. */
+  quenchLiftM?: number;
 }
 
 /** The parts of the bar's transform, shared with tests that check it against the contact solver. */
@@ -61,13 +67,14 @@ const OIL_ENTRY_M = IMMERSION_FROM.oil * STOCK.lengthM;
 
 /**
  * The span of the bar, from the tang, that lies on the temper plate; null elsewhere. The plate touches it from the
- * held end (PLATE_CONTACT_M), so with the tip in the tongs that span is mirrored. On the anvil the contact solver
- * (M1) seats the bar instead.
+ * held end (`plateContactM`: a long bar's last 30 cm, docs/18 Q3), so with the tip in the tongs that span is mirrored.
+ * On the anvil the contact solver (M1) seats the bar instead.
  */
 function restingSpan(location: PieceLocation, grip: Readonly<Grip>, lengthM: number): { fromM: number; toM: number } | null {
   if (location !== 'plate') return null;
-  const a = fromHeld(grip, lengthM, PLATE_CONTACT_M.fromM);
-  const b = fromHeld(grip, lengthM, PLATE_CONTACT_M.toM);
+  const contact = plateContactM(lengthM);
+  const a = fromHeld(grip, lengthM, contact.fromM);
+  const b = fromHeld(grip, lengthM, contact.toM);
   return { fromM: Math.min(a, b), toM: Math.max(a, b) };
 }
 
@@ -244,11 +251,20 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
         // Drawn back out of the fire along the bar.
         root.position.add(scratch.set(-hold.hearthDrawM, 0, 0).applyQuaternion(anchor.quaternion));
       }
+      if (location === 'plate') {
+        // docs/18 Q3: a long bar slides back along the plate so its last 30 cm lie on it, as it does in the oil.
+        const back = plateContactM(length).fromM - PLATE_CONTACT_M.fromM;
+        if (back > 0) root.position.addScaledVector(axis.set(1, 0, 0).applyQuaternion(anchor.quaternion), -back);
+      }
       if (location === 'oil') {
         // A drawn-out bar slides back up its own axis so only its last OIL_REACH_M goes under: the tip stays off the pot floor.
         // The tongs stay at the rim, so the part behind their bite never goes under either (`placementFor`).
         const back = Math.max(0, length - piece.grip.fromEndM - OIL_ENTRY_M - OIL_REACH_M);
         root.position.addScaledVector(axis.set(1, 0, 0).applyQuaternion(anchor.quaternion), -back);
+      }
+      if ((location === 'tub' || location === 'oil') && hold.quenchLiftM) {
+        // docs/18 Q1: a shallow dip: the bar held up its own axis, so only the depth the hand chose goes under.
+        root.position.addScaledVector(axis.set(1, 0, 0).applyQuaternion(anchor.quaternion), -hold.quenchLiftM);
       }
     },
 

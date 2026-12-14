@@ -301,6 +301,68 @@ describe('vise rule', () => {
     expect(stroke(withTool(4), 30, {}, { hardnessHRC: 64 }).work).toMatchObject({ kind: 'abrade' });
   });
 
+  describe('V2: hot steel under a hardened tool', () => {
+    const C = (celsius: number) => celsius + 273.15;
+    // The vise starts with the cross file in hand; 2 swaps to the draw file.
+    const tools = [
+      [() => withTool(1), 'saw', 'Too hot to saw'],
+      [() => newVise(0.3), 'file', 'Too hot to file'],
+      [() => withTool(2), 'drawFile', 'Too hot to file'],
+      [() => withTool(3), 'drill', 'Too hot to drill'],
+    ] as const;
+
+    it('at 450 °C the saw, the files and the drill skate and say why, with the cure', () => {
+      for (const [make, tool, words] of tools) {
+        const state = make();
+        expect(state.tool).toBe(tool);
+        const out = stroke(state, 30, {}, { hottestK: C(450) });
+        expect(out.work).toBeNull();
+        expect(out.state.kerf).toBeNull();
+        const said = remarks(out.effects);
+        expect(said).toMatchObject([{ key: 'hot', everyS: VISE.hotEveryS }]);
+        expect(said[0]!.text).toContain(words);
+        expect(said[0]!.text).toContain('temper');
+        expect(said[0]!.text).toContain('Let it cool, or cool it in the tub.');
+      }
+      expect(remarks(stroke(newVise(0.3), 30, {}, { hottestK: C(450) }).effects)[0]!.text)
+        .toBe("Too hot to file: it would draw the file's temper. Let it cool, or cool it in the tub.");
+      // The push sounds like the hard-steel skate: no bite.
+      let state = newVise(0.3);
+      let sound = null;
+      for (let i = 0; i < 10; i++) {
+        const out = run(state, { held: true }, { hottestK: C(450) });
+        state = out.state;
+        sound = out.sound;
+      }
+      expect(sound).toMatchObject({ tool: 'file', bite01: 0 });
+      expect(VISE.hotK).toBe(573);
+    });
+
+    it('at 250 °C they cut', () => {
+      expect(stroke(withTool(1), 30, {}, { hottestK: C(250) }).state.kerf?.depthM).toBeGreaterThan(0);
+      expect(stroke(newVise(0.3), 30, {}, { hottestK: C(250) }).work).toMatchObject({ kind: 'abrade' });
+      expect(stroke(withTool(2), 30, {}, { hottestK: C(250) }).work).toMatchObject({ kind: 'abrade' });
+      expect(stroke(withTool(3), 30, {}, { hottestK: C(250) }).work).toMatchObject({ kind: 'drill' });
+    });
+
+    it('the stones and the strop cut hot', () => {
+      let state = withTool(4);
+      for (const tool of ['coarseStone', 'fineStone', 'strop']) {
+        expect(state.tool).toBe(tool);
+        const out = stroke(state, 30, {}, { hottestK: C(450) });
+        expect(out.work).toMatchObject({ kind: 'abrade' });
+        expect(remarks(out.effects)).toHaveLength(0);
+        state = run(out.state, { digit: 4 }).state;
+      }
+    });
+
+    it('hard and hot: the hardness is said, since cooling would not cure it', () => {
+      const out = stroke(newVise(0.3), 30, {}, { hardnessHRC: 60, hottestK: C(450) });
+      expect(out.work).toBeNull();
+      expect(remarks(out.effects)).toMatchObject([{ key: 'skate' }]);
+    });
+  });
+
   it('hardFactor: 1 at 30 and below, 0 at the limit, linear between, 1 with no limit', () => {
     expect(hardFactor(45, 10)).toBe(1);
     expect(hardFactor(45, 30)).toBe(1);

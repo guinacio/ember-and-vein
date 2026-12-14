@@ -23,7 +23,7 @@ import {
   type HammerDie, type HammerState,
 } from '../hammering';
 import { rollBy, rollSettled, snapQuarter, squareUp, turnBar, type HandsState } from '../hands';
-import { ANVIL_HOME, resolvePose, type PoseContext } from '../pose';
+import { ANVIL_HOME, REACH, resolvePose, type PoseContext } from '../pose';
 
 export const AIM_M_PER_PX = 0.0005;
 
@@ -268,11 +268,22 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 const CUT_MODES: Record<1 | 2 | 3, CutMode> = { 1: 'Bevel', 2: 'Slope', 3: 'Trim' };
 /** What R says as it hands over each die. */
 export const DIE_REMARK: Record<HammerDie, string> = {
-  face: 'The flat face.',
+  face: "The hammer's face.",
   peenAcross: 'The cross-peen, across the bar: it draws.',
   peenAlong: 'The cross-peen, along the bar: it spreads.',
 };
 const END_REMARK = { tang: 'You take the tang end in the tongs.', tip: 'You take the tip end in the tongs.' } as const;
+/** The same, when the tap also slid the bar toward the heel to lay the aim on the face (docs/18 U1). */
+export const END_REMARK_SET_DOWN = {
+  tang: 'You take the tang end in the tongs and set it back on the face.',
+  tip: 'You take the tip end in the tongs and set it back on the face.',
+} as const;
+/**
+ * The least slide onto the face: scanned in steps of `SLIDE_SCAN_M` (m) toward the heel, at most 75 solves over the
+ * reach, then bisected within the step that finds the face, to about 0.01 mm.
+ */
+const SLIDE_SCAN_M = 0.01;
+const SLIDE_BISECTIONS = 10;
 
 export const newAnvil = (hammer: HammerState, hands: HandsState): AnvilState =>
   ({ hammer, hands, pose: { ...ANVIL_HOME }, regrip: null, sighting: false, cut: null, lastHit: 0, queued: [] });
@@ -319,7 +330,7 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
       camera: { anvilFocus: false, watchHearth: false },
     };
   }
-  const tap = resolveTap(state, intents, facts.grip);
+  let tap = resolveTap(state, intents, facts.grip);
   const done = (next: AnvilState, effects: StationEffect[] = [], cut: AnvilStep['cut'] = 'keep'): AnvilStep =>
     ({ state: next, effects: [...tap.effects, ...effects], cut, camera: FOCUS });
   const heldBefore = facts.grip;
@@ -327,6 +338,14 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
   if (tap.grip !== heldBefore) {
     facts = { ...facts, grip: tap.grip };
     state = { ...state, hammer: moveAim(state.hammer, 0, facts.lengthM, tap.grip) };
+    // The aim stays on the same metal, now by the jaws: over the step at the home pose (docs/18 U1). Set it on the face.
+    const ctx: PoseContext = { shape: facts.shape, grip: tap.grip, rollRad: state.hands.rollRad, anvil: facts.anvil };
+    const onFace = slideOntoFace(ctx, state.pose, stationAt(facts.shape, state.hammer.aimM));
+    if (onFace) {
+      state = { ...state, pose: onFace };
+      const said: StationEffect = { type: 'remark', text: END_REMARK_SET_DOWN[tap.grip.end] };
+      tap = { ...tap, effects: tap.effects.map((e) => (e.type === 'remark' ? said : e)) };
+    }
   }
 
   if (state.cut && (intents.cut || intents.cancel)) return done({ ...state, cut: null });
@@ -477,6 +496,21 @@ const hungInAir = (support: StrikeSupport, contact: Readonly<BarContact>, at: nu
   support === 'hung' && contact.clearanceM[at]! > REACH_FULL_M;
 
 /**
+ * Why a blow at station `at` moves no metal (`strikeMovesMetal(support)` is false), and the way out: what the dead
+ * blow's remark says, and what the advice line shows instead of a blow while the aim stays dead (docs/18 U14), so the
+ * two never disagree. `contact` is the bar resting at `pose` and `rollRad`, the roll it is shown and struck at;
+ * `rollTargetRad` is the one the hand asks for. Over the face with a prop holding it up, the way out is the solver's
+ * (`wayOut`, up to five solves into its own contact; `contact` is left); elsewhere the words need no solve.
+ */
+export function deadAimWords(
+  shape: Readonly<BilletShape>, grip: Readonly<Grip>, pose: Readonly<BarPose>, rollRad: number, rollTargetRad: number,
+  anvil: AnvilGeometry, at: number, contact: Readonly<BarContact>, support: StrikeSupport,
+): string {
+  return unsupportedRemark(support, supportKind(contact.support[at]!), () =>
+    propRemark(wayOut(shape, grip, pose, rollRad, anvil, at, rollTargetRad), propOf(shape, grip, contact, at)));
+}
+
+/**
  * The remark about what holds the bar up at station `at`, and the way out the solver finds from there; null when
  * the blow there is neither dead nor forged in the air. The trials solve into their own contact; `contact` is left.
  */
@@ -484,19 +518,13 @@ function supportRemark(
   facts: AnvilFacts, grip: Readonly<Grip>, pose: Readonly<BarPose>, rollRad: number, rollTargetRad: number, at: number,
   contact: Readonly<BarContact>, support: StrikeSupport,
 ): StationEffect | null {
-  const advise = () => ({
-    prop: propOf(facts.shape, grip, contact, at),
-    advice: wayOut(facts.shape, grip, pose, rollRad, facts.anvil, at, rollTargetRad),
-  });
   if (!strikeMovesMetal(support)) {
-    const text = unsupportedRemark(support, supportKind(contact.support[at]!), () => {
-      const { prop, advice } = advise();
-      return propRemark(advice, prop);
-    });
+    const text = deadAimWords(facts.shape, grip, pose, rollRad, rollTargetRad, facts.anvil, at, contact, support);
     return { type: 'remark', key: SUPPORT_REMARK.unsupported, everyS: 6, text };
   }
   if (!hungInAir(support, contact, at)) return null;
-  const { prop, advice } = advise();
+  const prop = propOf(facts.shape, grip, contact, at);
+  const advice = wayOut(facts.shape, grip, pose, rollRad, facts.anvil, at, rollTargetRad);
   return { type: 'remark', key: SUPPORT_REMARK.propped, everyS: 12, text: hungRemark(advice, prop) };
 }
 
@@ -539,6 +567,50 @@ function slidOff(ctx: Readonly<PoseContext>, from: Readonly<BarPose>, to: Readon
   return (along.z === to.z && along.tiltRad === to.tiltRad) || off(to);
 }
 const slideTrial = newContact();
+
+/**
+ * After G takes the other end (docs/18 U1): the aim keeps to the same metal, so it often lands by the jaws, and at the
+ * home pose that stretch hangs over the step, 35 mm below the face. When the aim at station `at` is dead over the step
+ * or the horn, the pose slid toward the heel by the least amount that lays the aim ON THE FACE (`onTheFace`: resting
+ * there, not proud of it, and not on the horn or the step, which the remark would misname: docs/18 review). Where the
+ * aim lies on the face is an interval of x, not a half-line: slid far enough, a station far from the jaws passes the
+ * heel. So the first x on the face is found by a scan in `SLIDE_SCAN_M` steps from `pose.x` toward the heel end of
+ * the reach, then bisected within the step before it, and the resolved pose checked again. Null when the aim is not
+ * dead there, or no slide in reach lays it on the face: G then keeps its plain remark and the advice line gives the
+ * way out (U14). A prop over the face is left to the remark's way out (`wayOut`, whose `otherEnd` this never undoes:
+ * it acts only where the aim is over the step or the horn).
+ */
+function slideOntoFace(ctx: Readonly<PoseContext>, pose: Readonly<BarPose>, at: number): BarPose | null {
+  const solve = (x: number) => {
+    const p = { ...pose, x };
+    const contact = solveContact(ctx.shape, ctx.grip, p, ctx.rollRad, ctx.anvil, slideTrial);
+    return { support: strikeSupport(ctx.shape, ctx.grip, p, contact, at), kind: supportKind(contact.support[at]!) };
+  };
+  const here = solve(pose.x);
+  if (strikeMovesMetal(here.support) || (here.kind !== 'step' && here.kind !== 'horn')) return null;
+  const end = REACH.x[1];
+  let lo = pose.x, hi = NaN;
+  for (let step = pose.x + SLIDE_SCAN_M; ; step += SLIDE_SCAN_M) {
+    const x = Math.min(step, end);
+    if (onTheFace(solve(x))) {
+      hi = x;
+      break;
+    }
+    lo = x;
+    if (x >= end) return null;
+  }
+  for (let n = 0; n < SLIDE_BISECTIONS; n++) {
+    const mid = (lo + hi) / 2;
+    if (onTheFace(solve(mid))) hi = mid;
+    else lo = mid;
+  }
+  const slid = resolvePose(pose, { x: hi - pose.x, z: 0, tiltRad: 0 }, ctx);
+  return slid.x > pose.x && onTheFace(solve(slid.x)) ? slid : null;
+}
+
+/** The aim rests on the face itself (its flat or its rounded edges), not proud of it and not on the horn or the step. */
+const onTheFace = ({ support, kind }: { support: StrikeSupport; kind: SupportKind }): boolean =>
+  (support === 'touching' || support === 'bridged') && (kind === 'face' || kind === 'nearEdge' || kind === 'farEdge');
 
 function editCut(state: AnvilState, intents: AnvilIntents, facts: AnvilFacts): AnvilStep {
   const { cut } = state;

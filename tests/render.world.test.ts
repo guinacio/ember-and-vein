@@ -7,7 +7,7 @@ import { forge } from '../src/forge';
 import { pointOnBar, solveContact } from '../src/game/contact';
 import { ANVIL_HOME } from '../src/game/pose';
 import { createSimCore } from '../src/sim/simCore';
-import { Box3, Group, Scene, PerspectiveCamera, Light, Mesh, Object3D, PointLight, Quaternion, Raycaster, Vector3 } from 'three';
+import { Box3, Group, Scene, PerspectiveCamera, Light, Mesh, MeshStandardMaterial, Object3D, PointLight, Quaternion, Raycaster, Vector3 } from 'three';
 import { isBlocked } from '../src/game/movement';
 import { IMMERSION_FROM, STOCK, WORLD } from '../src/contracts/constants';
 import type { BenchTool, FloorBox, SmithyWorld } from '../src/contracts/world';
@@ -356,6 +356,24 @@ describe('M6 bench props', () => {
     const pitman = world.scene.getObjectByName('bench:grindstone:pitman')!;
     const top = new Vector3(0, 1, 0).multiply(pitman.scale).applyQuaternion(pitman.quaternion).add(pitman.position);
     near(top, new Vector3(-2.6 + 0.07 * Math.cos(1.3), 0.78 + 0.07 * Math.sin(1.3), 1.12));
+  });
+
+  // docs/18 G4: the trough reused the tub's water, which the quench's boil scrolls, roughens and patches with glints.
+  it('gives the trough its own still, rough water, untouched by the tub boiling', () => {
+    const trough = world.scene.getObjectByName('bench:grindstone:water') as Mesh;
+    const tub = world.scene.getObjectByName('water') as Mesh;
+    const mat = trough.material as MeshStandardMaterial, tubMat = tub.material as MeshStandardMaterial;
+    expect(mat).not.toBe(tubMat);
+    expect(mat.roughness).toBeGreaterThan(0.4);
+    expect(Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile')).toBe(false);
+    expect(mat.normalMap).not.toBe(tubMat.normalMap);
+    const scale = mat.normalScale.clone(), offset = mat.normalMap!.offset.clone();
+    world.update(0.5, { timeS: 3, fire01: 0, bedK: 300, airflow01: 0, bellows01: 0, boil01: 1, magnetPull01: 0, flare01: 0, plateK: 300 });
+    // The tub's water did change, so this is not vacuous.
+    expect(tubMat.normalScale.x).toBeCloseTo(0.28, 6);
+    expect(mat.normalScale).toEqual(scale);
+    expect(mat.normalMap!.offset).toEqual(offset);
+    world.update(0.5, { timeS: 4, fire01: 0, bedK: 300, airflow01: 0, bellows01: 0, boil01: 0, magnetPull01: 0, flare01: 0, plateK: 300 });
   });
 
   it('keeps the bench props to few visible meshes and few shadow casters', () => {

@@ -16,7 +16,8 @@ import { DISCARD_ASK, DISCARD_CONFIRM_S, discardPrompt, stepDiscard } from '../s
 import { maxBiteM, TANG_GRIP } from '../src/game/grip';
 import { HAMMERING, newHammer } from '../src/game/hammering';
 import {
-  fitHearthDraw, HEARTH_HELD_M, HEARTH_MIN_DEPTH_M, hearthDrawFor, isSquare, maxHearthDrawM, quarterTurnsOf, restingHands, rollBy, settleRoll, slideInHearth, snapQuarter,
+  fitHearthDraw, HEARTH_HELD_M, HEARTH_MIN_DEPTH_M, hearthDrawFor, hearthRigDrawM, isSquare, JAW_CLEAR_M, lengthInFireM, maxHearthDrawM, quarterTurnsOf,
+  restingHands, rollBy, settleRoll, slideInHearth, snapQuarter,
 } from '../src/game/hands';
 import { ANVIL_HOME, canHold, REACH, resolvePose, strain, type PoseContext } from '../src/game/pose';
 import { placementFor } from '../src/game/session';
@@ -144,28 +145,37 @@ describe('hearth draw: one depth for the heat and the drawn bar (review #8)', ()
   });
 
   it('the heat uses exactly the draw the rig draws, including a short bar held far up', () => {
-    for (const [lengthM, biteM, drawM] of [[.3, 0, .05], [.3, .05, 1], [.16, .064, 0], [.16, .064, .02], [.2, 0, .04]]) {
-      const shown = hearthDrawFor(drawM!, lengthM!, biteM!);
+    for (const [lengthM, biteM, drawM] of [
+      [.3, 0, .05], [.3, .05, 1], [.16, .064, 0], [.16, .064, .02], [.2, 0, .04], [.08, .03, 0],
+    ]) {
+      const rig = hearthRigDrawM(drawM!, lengthM!, biteM!);
       const placed = placementFor('hearth', 0, { end: 'tang', fromEndM: biteM! }, lengthM!, drawM!);
-      // The heated span starts where the rig puts the hearth's mouth on the bar.
-      expect(placed.from01 * lengthM!).toBeCloseTo(HEARTH_HELD_M + biteM! + shown, 12);
+      // The heated span starts where the rig puts the hearth's mouth on the bar: the anchor rests the bar
+      // HEARTH_HELD_M past the bite out of the coals, and the rig draws it from there.
+      expect(placed.from01 * lengthM!).toBeCloseTo(HEARTH_HELD_M + biteM! + rig, 12);
       // And always keeps at least 3 cm in the coals.
       expect((1 - placed.from01) * lengthM!).toBeGreaterThanOrEqual(HEARTH_MIN_DEPTH_M - 1e-12);
     }
-    // 16 cm held 6.4 cm up: the bar goes 1.9 cm deeper than its resting depth, in the rig as in the heat.
-    expect(hearthDrawFor(0, .16, .064)).toBeCloseTo(.16 - .105 - .064 - .03, 12);
-    expect(hearthDrawFor(0, .16, .064)).toBeLessThan(0);
+    // docs/18 H2: 16 cm held 6.4 cm up keeps half its free 9.6 cm out, so the rig sets it 5.7 cm deeper than the
+    // anchor's rest, and 4.8 cm goes into the coals (it was 3 cm: the rest of a stock bar's 10.5 cm stand-off).
+    expect(hearthRigDrawM(0, .16, .064)).toBeCloseTo(.048 - .105, 12);
+    expect(lengthInFireM(0, .16, .064)).toBeCloseTo(.048, 12);
+    // 8 cm held 3 cm up: even the jaws' 3.5 cm would leave less than 3 cm in, so it goes deeper still.
+    expect(hearthDrawFor(0, .08, .03)).toBeCloseTo(.08 - JAW_CLEAR_M - .03 - .03, 12);
+    expect(hearthDrawFor(0, .08, .03)).toBeLessThan(0);
+    expect(lengthInFireM(0, .08, .03)).toBeCloseTo(HEARTH_MIN_DEPTH_M, 12);
   });
 
   it('a stored draw is brought back within reach when the bar shortens or the bite grows', () => {
     const drawn = slideInHearth(restingHands, 1, .3);
     expect(drawn.hearthDrawM).toBeCloseTo(.165, 12);
-    expect(fitHearthDraw(drawn, .2, 0).hearthDrawM).toBeCloseTo(.065, 12);
+    // docs/18 H2: a 20 cm bar keeps 10 cm out of the coals, not 10.5, so it draws back 7 cm.
+    expect(fitHearthDraw(drawn, .2, 0).hearthDrawM).toBeCloseTo(.07, 12);
     expect(fitHearthDraw(drawn, .3, .05).hearthDrawM).toBeCloseTo(.115, 12);
     expect(fitHearthDraw(drawn, .3, 0)).toBe(drawn);
     const hands = createHands();
     hands.state = drawn;
-    hands.fit(.16, .064);
+    hands.fit(.08, .03);
     expect(hands.state.hearthDrawM).toBe(0);
   });
 });
@@ -271,9 +281,10 @@ describe('anvil rule: handling', () => {
     const holding = run(start(), { regrip: true }).state;
     expect(holding.regrip).toEqual({ travelPx: 0, pendingAlongPx: 0 });
     const swapped = run(holding, {});
+    // The aim keeps to the same metal, now by the jaws over the step: the tap sets it on the face (docs/18 U1).
     expect(swapped.effects).toEqual([
       { type: 'grip', grip: { end: 'tip', fromEndM: 0 } },
-      { type: 'remark', text: 'You take the tip end in the tongs.' },
+      { type: 'remark', text: 'You take the tip end in the tongs and set it back on the face.' },
     ]);
     expect(swapped.state.regrip).toBeNull();
 
@@ -399,7 +410,7 @@ describe('anvil rule: cuts and the grip', () => {
     const toTip = run(run(start(), { regrip: true }).state, { cut: true });
     expect(toTip.effects).toEqual([
       { type: 'grip', grip: { end: 'tip', fromEndM: 0 } },
-      { type: 'remark', text: 'You take the tip end in the tongs.' },
+      { type: 'remark', text: 'You take the tip end in the tongs and set it back on the face.' },
       { type: 'remark', text: CUT_NEEDS_TANG },
     ]);
     expect(toTip.state.cut).toBeNull();

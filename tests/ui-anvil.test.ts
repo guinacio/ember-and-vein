@@ -6,6 +6,7 @@ import {
   centroid, fitCaption, fitOutlines, footprintHalfWidth, hammerLine, isTouching, lowestY, MIN_PATCH_PX, patchSpanPx,
   PEEN_EDGE_HALF_M, peenAlong, profileRadius,
   sightAlpha, SLICE_AXIS_X, SLICE_AXIS_Y, sliceX, sliceY, splitRuns, supportCaption,
+  HOLE_RING_R, holeRings, kerfNotch, kerfShadeAtAim, stripX,
 } from '../src/ui/anvilDraw';
 
 describe('anvil drawing helpers', () => {
@@ -85,9 +86,9 @@ describe('anvil drawing helpers', () => {
     expect(wide).toEqual([sliceX(-0.01), sliceX(0.01)]);
   });
   it('says what is under the aim in a line of its own (review #14)', () => {
-    expect(supportCaption({ sighting: false, cutting: false, label: 'Lifted 7 mm off the face' })).toBe('Under the aim: Lifted 7 mm off the face');
-    expect(supportCaption({ sighting: false, cutting: true, label: 'On the face' })).toBeNull();
-    expect(supportCaption({ sighting: true, cutting: false, label: 'On the face' })).toMatch(/^Sighting/);
+    expect(supportCaption({ sighting: false, cutting: false, label: 'Lifted 7 mm off the anvil face' })).toBe('Under the aim: Lifted 7 mm off the anvil face');
+    expect(supportCaption({ sighting: false, cutting: true, label: 'On the anvil face' })).toBeNull();
+    expect(supportCaption({ sighting: true, cutting: false, label: 'On the anvil face' })).toMatch(/^Sighting/);
     expect(supportCaption({ sighting: false, cutting: false })).toBeNull();
   });
 });
@@ -148,5 +149,51 @@ describe('the advice line, with a guide or without (round 4, item 2a)', () => {
     expect(adviceLine({ edges, aim: 0.3 })).toEqual({ text: '', mark: 'none' });
     expect(adviceLine({ advice: 'x', guideMarks: [1, 2], edges, aim: 0.7 })).toEqual({ text: 'x', mark: GUIDE_MARKS[2] });
     expect(adviceLine({ advice: 'x', guideMarks: [1, 2], edges, aim: 0.7, cut: { after: [], start: 0, trim: true, blocked: false, slope: 0 } }).text).toBe('');
+  });
+});
+
+// docs/18 S1b, D1c: the kerf and the holes on the strip and the inset.
+describe('the kerf and the holes on the strip', () => {
+  // Four equal stations, a bar 10 mm tall (top 5, bottom -5), heights at 2 px per mm.
+  const edges = [0, 0.25, 0.5, 0.75, 1];
+  const top = [0.005, 0.005, 0.005, 0.004], bottom = [-0.005, -0.005, -0.005, -0.004];
+  const y = (h: number) => 46 - h * 2000;
+
+  it('places the strip x as the aim marker is placed', () => {
+    expect(stripX(0)).toBe(4);
+    expect(stripX(1)).toBe(796);
+  });
+
+  it('draws the kerf as a notch from the top, depth01 of the bar height at its station', () => {
+    expect(kerfNotch({ edges, top, bottom }, y)).toBeNull();
+    expect(kerfNotch({ edges, top, bottom, kerf: { at: 0.6, depth01: 0 } }, y)).toBeNull();
+    const notch = kerfNotch({ edges, top, bottom, kerf: { at: 0.6, depth01: 0.25 } }, y)!;
+    expect(notch.x).toBe(stripX(0.6));
+    expect(notch.top).toBe(y(0.005));
+    expect(notch.bottom).toBeCloseTo(y(0.005) + 0.25 * (y(-0.005) - y(0.005)), 9);
+    // Through, the notch reaches the underside; over-full is clamped.
+    expect(kerfNotch({ edges, top, bottom, kerf: { at: 0.9, depth01: 1.4 } }, y)!.bottom).toBe(y(-0.004));
+  });
+
+  it('draws a ring per hole, filled through, part-filled as deep as it goes', () => {
+    expect(holeRings({ edges, top, bottom }, y)).toEqual([]);
+    const rings = holeRings({
+      edges, top, bottom,
+      holes: [{ at: 0.1, through: true, depth01: 1 }, { at: 0.6, through: false, depth01: 0.3 }],
+    }, y);
+    expect(rings).toEqual([
+      { x: stripX(0.1), y: y(0), r: HOLE_RING_R, fill01: 1 },
+      { x: stripX(0.6), y: y(0), r: HOLE_RING_R, fill01: 0.3 },
+    ]);
+    // No larger than the bar is tall.
+    const thin = holeRings({ edges, top: [0.001, 0.001, 0.001, 0.001], bottom: [-0.001, -0.001, -0.001, -0.001], holes: [{ at: 0.5, through: false, depth01: 0 }] }, y);
+    expect(thin[0]!.r).toBeLessThan(HOLE_RING_R);
+  });
+
+  it('shades the AT AIM inset only with the aim on the kerf station', () => {
+    expect(kerfShadeAtAim({ edges, aim: 0.6 })).toBe(0);
+    expect(kerfShadeAtAim({ edges, aim: 0.6, kerf: { at: 0.6, depth01: 0.25 } })).toBe(0.25);
+    expect(kerfShadeAtAim({ edges, aim: 0.6, kerf: { at: 0.7, depth01: 0.25 } })).toBe(0.25);
+    expect(kerfShadeAtAim({ edges, aim: 0.6, kerf: { at: 0.8, depth01: 0.25 } })).toBe(0);
   });
 });

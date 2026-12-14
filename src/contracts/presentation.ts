@@ -47,7 +47,7 @@ export interface BenchSound {
  */
 export interface SectionSupport {
   kind: SupportKind;
-  /** Short words for the diagram, e.g. "On the face", "Lifted 4 mm off the step", "Nothing under it". */
+  /** Short words for the diagram, e.g. "On the anvil face", "Lifted 4 mm off the step", "Nothing under it". */
   label: string;
   /**
    * The anvil's top across the bar at the aim, packed (x, y) points from left to right, spanning at least the
@@ -112,6 +112,16 @@ export interface AnvilReadout {
    * runs from the tang like every array here, mirrored to match. Absent or false: the tang on the left.
    */
   mirrored?: boolean;
+  /**
+   * docs/18 S1b: the saw's kerf at the vise. `at` is where it lies along the strip (0..1, in the frame of `aim`), and
+   * `depth01` how far it has cut through, 0..1. Absent: no kerf started.
+   */
+  kerf?: { at: number; depth01: number };
+  /**
+   * docs/18 D1c: the bar's holes, along the strip (0..1, in the frame of `aim`): `through` when bored through, else
+   * `depth01` of the way. Absent or empty: no holes.
+   */
+  holes?: { at: number; through: boolean; depth01: number }[];
 }
 
 /**

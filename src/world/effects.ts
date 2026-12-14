@@ -11,7 +11,8 @@ const GRAVITY = -9.81;
 
 export interface Effects {
   update(dtS: number, timeS: number, fire01: number, bedK: number, airflow01: number, boil01: number): void;
-  burstSparks(at: Vector3, count: number, tempK: number): void;
+  /** docs/18 G4: with `direction`, a stream that way (a grinding wheel's rim); without, a pop up and out (hammer scale). */
+  burstSparks(at: Vector3, count: number, tempK: number, direction?: Vector3): void;
 }
 
 /** Quench steam. The pool must hold what a full boil spawns over a puff's life. */
@@ -227,8 +228,23 @@ export function createEffects(parent: Object3D, steamOrigin: { x: number; y: num
     steam.commit();
   };
 
-  const burstSparks: Effects['burstSparks'] = (at, count, tempK) => {
+  const burstSparks: Effects['burstSparks'] = (at, count, tempK, direction) => {
     const n = Math.min(count, sparks.capacity);
+    const length = direction ? Math.hypot(direction.x, direction.y, direction.z) : 0;
+    if (direction && length > 1e-9) {
+      // A grinding stream: fast along the rim's motion, fanned a little, the colour of hot swarf.
+      const dx = direction.x / length, dy = direction.y / length, dz = direction.z / length;
+      for (let s = 0; s < n; s++) {
+        const speed = 2.5 + rng() * 3;
+        const fan = 0.22;
+        const i = sparks.spawn(at.x, at.y, at.z,
+          (dx + (rng() - 0.5) * fan) * speed, (dy + (rng() - 0.5) * fan) * speed, (dz + (rng() - 0.5) * fan) * speed,
+          0.15 + rng() * 0.45);
+        if (i < 0) break;
+        sparks.a[i] = Math.max(1100, tempK + rng() * 150);
+      }
+      return;
+    }
     for (let s = 0; s < n; s++) {
       const a = rng() * Math.PI * 2;
       const up = 0.2 + rng() * 0.9;

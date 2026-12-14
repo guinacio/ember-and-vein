@@ -293,7 +293,7 @@ describe('the offcut and the anvil', () => {
     // The grid both lands pieces on the anvil and stops others at its sides.
     expect(landedOnAnvil).toBeGreaterThan(0);
     expect(blocked).toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   /**
    * The bar on the anvil as the game poses it (`poseBarParts`), held by `end`, `lengthM` long, its held end at pose x

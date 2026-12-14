@@ -2,11 +2,11 @@
 import type { CreateHud, Hud } from '../contracts/presentation';
 import { chargeArc, element, titleCard } from './dom';
 import {
-  adviceLine, BAND_H, BAND_Y, centroid, coalsEdgePx, fitCaption, fitOutlines, hammerLine, peenAlong, HEAT_H, HEAT_W, heatColour, isTouching,
-  lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
+  adviceLine, BAND_H, BAND_Y, centroid, coalsEdgePx, fitCaption, fitOutlines, hammerLine, peenAlong, HEAT_H, HEAT_W, heatColour, holeRings,
+  isTouching, KERF_COLOUR, kerfNotch, kerfShadeAtAim, lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
   patchSpanPx, profileRadius, sightAlpha, SLICE_H, SLICE_W, STRIP_H, STRIP_W, TIP_MARK_COLOUR, TIP_MARK_W,
   supportCaption,
-  sliceX, sliceY, splitRuns,
+  sliceX, sliceY, splitRuns, stripEnds,
 } from './anvilDraw';
 import { settingsPanel } from './settings';
 import { onChange, quantiseCharge, remarkDurationMs } from './logic';
@@ -58,7 +58,11 @@ export const createHud: CreateHud = (root) => {
     legend.append(chip);
   }
   const advice = element(doc, 'div', 'ev-advice');
-  panel.append(name, profile, legend, advice, underLine, stats);
+  // docs/18 U1: which end of the bar each end of the strip is.
+  const ends = element(doc, 'div', 'ev-ends');
+  const [leftEnd, rightEnd] = [element(doc, 'span'), element(doc, 'span')];
+  ends.append(leftEnd, rightEnd);
+  panel.append(name, ends, profile, legend, advice, underLine, stats);
   panel.hidden = true;
   // Replay fix H1: the bar's heat at the hearth, a thin strip from the tongs to the free end under one line of words.
   const heatPanel = element(doc, 'div', 'ev-heat');
@@ -104,6 +108,9 @@ export const createHud: CreateHud = (root) => {
       if (!data) return;
       if (name.textContent !== data.name) name.textContent = data.name;
       if (stats.textContent !== data.stats) stats.textContent = data.stats;
+      const end = stripEnds(!!data.mirrored);
+      if (leftEnd.textContent !== end.left) leftEnd.textContent = end.left;
+      if (rightEnd.textContent !== end.right) rightEnd.textContent = end.right;
       ctx.clearRect(0, 0, STRIP_W, STRIP_H);
       // Round 3: held by the tip the bar lies the other way round in the view, and so does the strip (all but the
       // power bar, which fills as it always has).
@@ -232,6 +239,28 @@ export const createHud: CreateHud = (root) => {
       }
       ctx.fillStyle = '#fff';
       ctx.fillRect(2 + (cut?.start ?? data.aim) * 792, 0, 4, 92);
+      // docs/18 S1b, D1c: the saw's kerf as a dark notch down from the top, and a ring per hole, dark as deep as it goes.
+      // Drawn over the aim marker: a new kerf starts at the aim and stays under it for the whole cut.
+      const notch = kerfNotch(data, y);
+      if (notch) {
+        ctx.fillStyle = KERF_COLOUR;
+        ctx.fillRect(notch.x - 1.5, notch.top, 3, notch.bottom - notch.top);
+      }
+      for (const ring of holeRings(data, y)) {
+        if (ring.fill01 > 0) {
+          ctx.beginPath();
+          ctx.moveTo(ring.x, ring.y);
+          ctx.arc(ring.x, ring.y, ring.r, -Math.PI / 2, -Math.PI / 2 + ring.fill01 * 2 * Math.PI);
+          ctx.closePath();
+          ctx.fillStyle = KERF_COLOUR;
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, ring.r, 0, 2 * Math.PI);
+        ctx.strokeStyle = '#ffe6ac';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
       // Round 3: a notch over the tip end, so the strip says which way it runs.
       const tipX = x(data.top.length);
       ctx.fillStyle = TIP_MARK_COLOUR;
@@ -365,6 +394,19 @@ export const createHud: CreateHud = (root) => {
         outline(data.section, '#b64229', '#ff7654');
         outline(cut.after, '#687988', '#ffe6ac');
       } else outline(data.section, '#687988', '#ffe6ac');
+      // S1b: at the kerf the section lies in the plane of the cut, sawn from its top down across its full width.
+      const sawn = cut ? 0 : kerfShadeAtAim(data);
+      if (sawn > 0) {
+        detail.save();
+        detail.beginPath();
+        for (let j = 0; j < data.section.length; j += 2) detail.lineTo(74 + (data.section[j] - cx) * zoom, 48 + (data.section[j + 1] - cy) * zoom);
+        detail.closePath();
+        detail.clip();
+        const top = 48 + (y0 - cy) * zoom;
+        detail.fillStyle = 'rgba(27,23,20,.85)';
+        detail.fillRect(0, top, SLICE_W, sawn * (y1 - y0) * zoom);
+        detail.restore();
+      }
       detail.fillStyle = cut?.blocked ? '#ff8762' : '#dec795';
       detail.font = '19px monospace';
       detail.fillText(cut?.after.length ? 'END VIEW' : 'AT AIM', 74, 121);

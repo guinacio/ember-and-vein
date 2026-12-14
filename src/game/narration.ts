@@ -106,12 +106,21 @@ const RESULT_SOFT_HRC = 20;
  * The result line under a finished piece in hand or in a quench. Round 3: with its hardness, so the quench's verdict
  * can be read again after its remark is gone. Round 3b: `hardestHRC` is the verdict's own reading (`resultHRC`),
  * null until the piece has settled: a piece still hot from the fire shows the plain line, not its austenite.
+ * docs/18 Q3: `softestHRC` is the softest of its hardened stations (`resultRange`); a spread of `RESULT_RANGE_HRC` or
+ * more shows as a range, e.g. "about 57–63 HRC", so a temper or a dry-ground patch is not hidden by the hardest spot.
  */
 export function resultLine(
   location: PieceLocation, status: Readonly<PieceStatus>, lengthM: number, hardestHRC?: number | null,
+  softestHRC?: number | null,
 ): string | null {
   if (!status.finished || (location !== 'held' && !QUENCHED_IN.includes(location))) return null;
   const line = `Finished  ·  ${(lengthM * 100).toFixed(1)} cm  ·  ${status.decorativeGrip ? 'Wood and brass' : 'Bare metal'}`;
   if (hardestHRC === undefined || hardestHRC === null || !Number.isFinite(hardestHRC)) return line;
-  return `${line}  ·  ${hardestHRC < RESULT_SOFT_HRC ? 'soft' : `about ${Math.round(hardestHRC)} HRC`}`;
+  if (hardestHRC < RESULT_SOFT_HRC) return `${line}  ·  soft`;
+  const hard = Math.round(hardestHRC);
+  const soft = softestHRC !== undefined && softestHRC !== null && Number.isFinite(softestHRC) ? Math.round(softestHRC) : hard;
+  return `${line}  ·  about ${hard - soft >= RESULT_RANGE_HRC ? `${soft}–${hard}` : hard} HRC`;
 }
+
+/** docs/18 Q3: from this spread (HRC) between the softest and the hardest of the hardened, the line gives a range. */
+export const RESULT_RANGE_HRC = 2;

@@ -15,14 +15,14 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Click the game to capture the mouse and enable audio. Press `Esc` to pause and release the pointer. Click again to resume. The game saves itself in the browser a second after each change, every 10 seconds while you play, and at once when you pause or switch to another window, so a reload brings back the piece, its heat, where it lies and where you stand.
+Open the local URL printed by Vite. Click the game to capture the mouse and enable audio. Press `Esc` to pause and release the pointer. Click again to resume. The game saves itself in the browser a second after each change, every 10 seconds while you play (every second while the piece is in a quench, on the temper plate or still hot), and at once when you pause, switch to another window or leave the page, so a reload brings back the piece, its heat, where it lies (in the tub or the oil pot, as deep as you held it) and where you stand.
 
 ## Your first session
 
 1. Walk with `W A S D` and look with the mouse. Face the hearth and press `E` to light it.
 2. Take a bar from the rack with `E`. Return to the hearth and press `E` to put it in the coals.
-3. Face the bellows or keep looking at the bar in the hearth. Hold `Shift` at the hearth for a closer view. Press and release the left mouse button in a steady rhythm. Each downward stroke delivers a puff of air. Holding the button down leaves the handle at the bottom.
-4. When the bar glows orange, take it with `E` and set it on the anvil with `E`. The camera moves closer and the mouse now aims the hammer.
+3. Face the bellows or keep looking at the bar in the hearth. Hold `Shift` at the hearth for a closer view. Click the left mouse button in a slow, steady rhythm, about once a second. Each click is a full downward stroke and delivers a puff of air; holding the button down leaves the handle at the bottom. Clicking as fast as the handle can travel blows more air than the coals can burn, and the fire cools.
+4. When the bar glows orange (the heat line at the hearth adds "forging heat"), take it with `E` and set it on the anvil with `E`. The camera moves closer and the mouse now aims the hammer.
 5. Try a light hit, then a stronger one nearby. Watch the outline against the dashed centreline. Press `Q` twice to flip the work. If the bar cools, take it back to the hearth. Reheating preserves the shape.
 6. Press `P` to pick a guide. The row of colour under the strip shows what each part of the bar still needs, and the line under it says how to strike where you aim ([Reading the work](#reading-the-work), [Drawing a taper](#drawing-a-taper)).
 7. Press `F` at the anvil when you like the result. You can also let a worked piece finish, as bare metal, by quenching it in the tub or the oil pot: it finishes when the quench says how hard it came out, in the bath or in hand if you lift it out before then (or, for a piece the quench does not harden, once it is below about 220 °C); `H` at the anvil adds the grip. Take it with `E`, inspect with `I`, and display it on the rack or keep shaping it.
@@ -35,14 +35,15 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | --- | --- |
 | W A S D / mouse | Walk / look around |
 | E | Use the targeted station, take the bar or set it down |
-| Left mouse at the bellows or with the bar in the hearth | Press and release to pump |
+| Left mouse at the bellows or with the bar in the hearth | Click to pump: each click is a full stroke |
 | Hold Shift while looking at the bar in the hearth | Zoom in to watch the metal heat up |
-| Wheel with the bar in the hearth | Scrolling down draws it back, scrolling up pushes it deeper again, a centimetre a notch. It never goes deeper than where it rests, and each time it goes into the coals it starts at full depth |
+| Wheel with the bar in the hearth | Scrolling down draws it back, scrolling up pushes it deeper again, a centimetre a notch. It never goes deeper than where it rests, and each time it goes into the coals it starts at full depth. The tongs keep about 10 cm of an ordinary bar out of the fire, and half the free length of a short one (never less than their jaws); held well up the bar, slide the tongs toward its end at the anvil (`G`) to put more in |
 | Backspace twice within 3 s | Discard the current piece and put fresh stock of the same steel on the rack. The guide you chose stays |
 | Q at the rack, before the piece there is worked | Swap it for the other steel: mild or high-carbon |
 | E at the magnet with the bar in hand | Touch the magnet to the steel; aiming the bar at it swings it over too. It clicks on while the steel is magnetic and stops pulling once it turns non-magnetic, the sign that it is ready to quench. Mild steel lets go near 770 °C; high-carbon lets go when it turns to austenite, about 730–750 °C, and grabs again as it cools |
 | E at the oil pot / temper plate | Quench the piece in oil / lay it on the plate to temper |
 | Shift + E at the tub or the oil pot | Lay the piece in flat instead of tip-first |
+| Wheel with the bar in the tub or the oil pot, tip first | Scrolling down lifts it, scrolling up dips it deeper again, a centimetre a notch, down to the last centimetre; the prompt says how much is under. Each dip starts as deep as the tongs allow. A piece laid in flat goes in whole |
 | E at the vise / grindstone | Clamp the piece in the vise / take it to the grindstone |
 | I | Inspect any piece in hand. Move the mouse to rotate and press I or E to return |
 | F2 | Cycle Balanced, High and Performance graphics |
@@ -62,10 +63,10 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | Hold Z + move left or right | Angle the hammer, up to 30° either way |
 | Shift | Slows the aim, the slides, the tilt and the hammer angle to a quarter |
 | X | Level: bar flat, hammer square, roll squared |
-| G | Tap to take the other end in the tongs. Hold and move left or right to slide the tongs up the bar |
+| G | Tap to take the other end in the tongs. The aim stays on the same metal; if that leaves it hanging over the step, the bar slides toward the heel just far enough to lie on the face. Hold and move left or right to slide the tongs up the bar |
 | Hold V | Sight down the bar in the cross-section view |
-| R | Cycle the hammer: flat face, cross-peen across the bar (draws), cross-peen along the bar (spreads) |
-| P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand. The remark names the guide now drawn and the next one. Away from the anvil, `P` says that guides are picked there |
+| R | Cycle the hammer: face, cross-peen across the bar (draws), cross-peen along the bar (spreads) |
+| P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand. The remark names the guide now drawn and the next one. With the bar anywhere but on the anvil, `P` says how to get it there |
 | F | Mark any shape finished or reopen it while the hammer is idle |
 | H | Show or hide the decorative grip on a finished piece |
 | C | Enter or cancel the cut preview |
@@ -76,21 +77,21 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | Mouse left or right | Move the tool along the bar. It stays out of the jaws. Shift slows it |
 | A / D | Loosen the jaws and slide the piece through them |
 | Q / X | Turn the piece a quarter turn / over in the jaws |
-| Wheel / Shift + wheel | Tilt the file or stone about the bar, 5° / 1° a notch (the saw and the drill always work square). Tilted, the readout gives the width of the bevel under the tool and the thickness left at that edge |
-| 1 | Hacksaw |
+| Wheel / Shift + wheel | Tilt the file or stone about the bar, 5° / 1° a notch (the saw and the drill always work square). Tilted, the readout gives the width of the bevel under the tool and the thickness left at that edge; with a blade on edge it says to lay it flat (Q) instead. Untilted, it says to tilt until an edge is worked. Turning a bevelled piece over brings the other edge under the tool, and the readout says so |
+| 1 | Hacksaw. The readout gives the cut against the metal it has to go through, and the strip marks the kerf |
 | 2 | File. Press again to switch between cross-filing and draw-filing |
-| 3 | Brace drill. Press again to change the bit (5 mm or 3 mm). The readout gives the hole's depth against the metal it has to go through |
+| 3 | Brace drill. Press again to change the bit (5 mm or 3 mm). The readout gives the hole's depth against the metal it has to go through, and counts the holes through apart from those only started. Too near another hole, it says how far to move. The strip shows each hole as a ring, dark as deep as it goes |
 | 4 | Whetstones. Press again for coarse, fine and the strop. They take about a hundredth of a millimetre a stroke, a little more bearing down: cut a bevel with the file or at the wheel first |
-| Hold left mouse, then release | One stroke: the tool cuts on the push and returns on release. Files, saw and drill skate on hardened steel |
+| Hold left mouse, then release | One stroke: the tool cuts on the push and returns on release. Files, saw and drill skate on hardened steel, and on steel hotter than about 300 °C under them (it would draw their temper: let it cool, or cool it in the tub). Stones and the strop cut either |
 | Shift + left mouse | Bear down for more bite |
 | E | Loosen the vise and take the piece |
 
 | Input | At the grindstone |
 | --- | --- |
-| Space, pressed and released in a rhythm | Tread the pedal. The wheel runs down by itself and under load |
-| Hold left mouse / Shift + left mouse | Press the piece to the wheel / bear down |
+| Space, pressed and released in a rhythm, about as long down as up | Tread the pedal. The wheel runs down by itself and under load |
+| Hold left mouse / Shift + left mouse | Press the piece to the wheel / bear down. Sparks stream off the rim where it bites, only a few from a wet wheel. The wheel rides the highest metal under it: on a bent or wavy bar the readout names the high spot it is grinding and how far below it the aim lies, until the wheel reaches the aim |
 | Mouse left or right | Move the piece across the wheel. Shift slows it. The strip is drawn as you see the bar, tip on the left, and its marker follows the mouse; the readout says where the wheel touches |
-| Wheel / Shift + wheel | Tilt the piece against the wheel, 5° / 1° a notch. Tilted, the readout gives the bevel's width and the thickness left at the edge |
+| Wheel / Shift + wheel | Tilt the piece against the wheel, 5° / 1° a notch. Tilted, the readout gives the bevel's width and the thickness left at the edge; with a blade on edge it says to lay it flat (Q) instead. Untilted, it says to tilt until an edge is worked. Turning a bevelled piece over brings the other edge to the wheel, and the readout says so |
 | Q / X | Turn the piece a quarter turn / over in the hands |
 | T | Fill the trough. A wet wheel carries away most of the heat; dry grinding can draw a hardened blade's temper |
 | E | Take the piece away from the wheel |
@@ -113,7 +114,7 @@ These edits are a game abstraction available at any temperature. They affect the
 
 ### Reading the work
 
-The coloured strip is a side view of the bar. Once the bar at your aim is plainly wider than it is thick, or thicker than wide, its title says which way it lies: **bar flat** or **bar on edge**. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim; along the underside, green marks where the bar rests on the anvil and dashed brown where there is a gap. The inset labelled **AT AIM** shows the rotated cross-section there over the anvil's top, with the contact patch in green and the hammer's face in white, and the line below the strip says what is under the aim. The numbers show the current or last blow, selected power limit and surface temperature at the aim point.
+The coloured strip is a side view of the bar. The end by the tongs is always on the left, and the words over its two ends say which is which: **tang** on the left and **tip** on the right, the other way round once `G` takes the tip. Once the bar at your aim is plainly wider than it is thick, or thicker than wide, its title says which way it lies: **bar flat** or **bar on edge**. Once you turn it over (`Q` twice), the title says so: **bar flat, turned over** or **bar on its other edge**, or just **turned over** while the section is still near square. Its outline follows the displaced metal and its colour tracks local heat. The white line marks your aim; along the underside, green marks where the bar rests on the anvil and dashed brown where there is a gap. The inset labelled **AT AIM** shows the rotated cross-section there over the anvil's top, with the contact patch in green and the hammer's face in white, and the line below the strip says what is under the aim. The numbers show the current or last blow, selected power limit and surface temperature at the aim point. The word after them is the heat at the aim: **Too hot** within 30 K of the steel's burn point, and **Burnt** once the coals have burnt it there, ahead of anything the guide says (with Real damage on, a burnt part crumbles under the hammer; off, it is only brittle).
 
 **Freehand** starts with plain stock. The selected hammer face changes how broadly a hit spreads and how much the bar lengthens. A hit on one face can move a section away from the dashed line, which marks the original axis of the bar.
 
@@ -121,7 +122,7 @@ The coloured strip is a side view of the bar. Once the bar at your aim is plainl
 
 **Fit** compares local width and thickness with the reference. With a guide active the percentage has one decimal and, in brackets, how far the last blow moved it. “Matched here” means both spans are within 3 % of the guide (never less than half a millimetre) at your cursor; “Outside pattern” marks the unscored end. The percentage has no effect on completion and says nothing about the quality of your work.
 
-**The guide band** is a row of colour under the strip, one block per part of the bar, and a line of advice sits under it for the part at your aim. Green is on the guide. Orange is too thick, blue too wide, violet both. A part that is too thick reads orange even where it is also too narrow, since striking it flat thins it and widens it at once; the same holds for too wide and too thin. Red means the work has gone past the guide: too thin or too narrow, with nothing left too thick or too wide. A blow can give some of it back only by costing the other dimension. Hatched grey is the part a hammer cannot draw that fine (a bar keeps its volume and a part can only be drawn out to 25 mm of length, so its area cannot fall below a quarter of the stock's, and no side below 3 mm). There the band aims at the guide's thickness, made as wide as the metal that stays requires: hammer it to that, then cut or grind the rest at the bench. Fit counts only what a hammer can reach, so a bar worked to the reachable section reads 100 %. The advice yields to the heat: in the cooling band or below it the line tells you to strike now or reheat, and nothing else.
+**The guide band** is a row of colour under the strip, one block per part of the bar, and a line of advice sits under it for the part at your aim. Green is on the guide. Orange is too thick, blue too wide, violet both. A part that is too thick reads orange even where it is also too narrow, since striking it flat thins it and widens it at once; the same holds for too wide and too thin. Red means the work has gone past the guide: too thin or too narrow, with nothing left too thick or too wide. A blow can give some of it back only by costing the other dimension. Hatched grey is the part a hammer cannot draw that fine (a bar keeps its volume and a part can only be drawn out to 25 mm of length, so its area cannot fall below a quarter of the stock's, and no side below 3 mm). There the band aims at the guide's thickness, made as wide as the metal that stays requires: hammer it to that, then cut or grind the rest at the bench. Fit counts only what a hammer can reach, so a bar worked to the reachable section reads 100 %. The advice yields to the heat: in the cooling band or below it the line tells you to strike now or reheat, and nothing else. Where a blow would move nothing, because the bar is held up off the anvil at the aim or there is nothing under it, the line names no blow: it says what holds the bar up and the way out, in the same words a blow there would get.
 
 ### Drawing a taper
 
@@ -130,7 +131,7 @@ A blow squeezes the side you strike, and the metal leaves by the short way out o
 1. Work from the tip back, so each blow draws metal along toward a part you have not worked yet.
 2. Strike, `Q`, strike: a few blows on the flat, a quarter turn, then blows on the edge. The flat blows thin the bar and widen it; the edge blows bring the width back and thicken it a little. Alternating draws a taper without spreading it.
 3. Knock the width back on the edge when it spreads. A part that is too wide is struck on the edge; a part that is too thick is struck flat.
-4. Press `R` for the cross-peen across the bar to draw faster while the part is far from the guide. `R` again turns it along the bar to spread a part that is too narrow, though only by thinning it; `R` once more returns to the flat face to dress it.
+4. Press `R` for the cross-peen across the bar to draw faster while the part is far from the guide. `R` again turns it along the bar to spread a part that is too narrow, though only by thinning it; `R` once more returns to the face to dress it.
 5. Go lighter near the guide. When a full blow at the power key in use (`1`, `2`, `3`: 30, 60 or 90 J) would carry the part past the guide, the line says so before it names a die or a turn: “Press 2 for a lighter blow: a full 90 J one goes past the guide here”, or, when even `1` would, “Tap it, a short wind-up”. If even a tap would, and the face would dress it, the line names the face instead. The game works this out by trying the blow on a copy of the bar.
 6. Stop at “leave it”: past the guide, nothing a blow does takes the metal back without taking something else.
 
@@ -156,9 +157,9 @@ Either way the tongs keep their side, and the rest drops nearly straight down: i
 Work in the order a smith would, because hardened steel refuses the soft-steel tools:
 
 1. **Shape it, then saw, file and drill while it is soft.** The saw, the files and the drill skate on hardened steel.
-2. **Harden.** Heat the working end until the magnet lets go at its tip (it reads the outer 3 cm; if only the tip lets go and further up still snaps, heat the rest with the bar deeper in the coals). Mild steel lets go near 770 °C. High-carbon steel lets go when it turns to austenite, at about 730–750 °C, and grabs again as it cools, so quench before it does: straight from the fire, not after waiting for a thick end. Water hardens hardest; oil is gentler and less likely to crack. Only high-carbon steel gets truly hard (60–65 HRC); mild steel hardens only partly, to about 30–45 HRC in water and 10–25 in oil. The quench says when to leave the piece in (still above the hardening point, then still hardening until less than about 1 HRC is still to come), how hard it came out, or why it stayed soft, and finishes a worked piece with that last word. Lift it out before then and it says what that means (still hot enough to go soft in the air, above the hardening point, or finishing its hardening in the air), then watches it in hand: once well below the hardening point it says how hard it will be once cold. Back in the fire, the watch ends.
+2. **Harden.** Heat the working end until the magnet lets go at its tip (it reads the outer 3 cm; if only the tip lets go and further up still snaps, heat the rest with the bar deeper in the coals). Mild steel lets go near 770 °C. High-carbon steel lets go when it turns to austenite, at about 730–750 °C, and grabs again as it cools, so quench before it does: straight from the fire, not after waiting for a thick end. Water hardens hardest; oil is gentler and less likely to crack. To harden only the edge, as on a chisel, lift the bar with the wheel until just the edge is under: the body cools in the air and stays soft. Only high-carbon steel gets truly hard (60–65 HRC); mild steel hardens only partly, to about 30–45 HRC in water and 10–25 in oil. The quench says when to leave the piece in (still above the hardening point, then still hardening until less than about 1 HRC is still to come), how hard it came out, or why it stayed soft, and finishes a worked piece with that last word. Lift it out before then and it says what that means (still hot enough to go soft in the air, above the hardening point, or finishing its hardening in the air), then watches it in hand: once well below the hardening point it says how hard it will be once cold. Back in the fire, the watch ends.
 3. **Brighten a strip.** Temper colours show only on bright metal, never through scale or forge black. Stone or grind a strip bright before tempering.
-4. **Temper** on the plate and watch the strip (the prompt names the colour and the plate's heat; a scaled-over bar shows none, so stone or grind a strip bright first): straw for a hard edge, purple to blue for a tougher one. Lift the piece off when the colour you want reaches the edge.
+4. **Temper** on the plate and watch the strip (the prompt names the colour, the next one and how many seconds until it comes, and the plate's heat; a scaled-over bar shows none, so stone or grind a strip bright first, on the part that lies on the plate): straw for a hard edge, purple to blue for a tougher one. On a plate heated by a working fire the colours run in seconds; a banked fire runs them slower. The plate touches 30 cm of the bar from 6 cm past the tongs; a bar longer than 36 cm slides back so its last 30 cm, the free end, lie on it, and the plate says when hardened metal by the tongs hangs off it. Once finished, the result line gives the hardness as a range (about 57–63 HRC) when the temper or a dry-ground patch has left it uneven. Lift the piece off when the colour you want reaches the edge, and dip it in the tub: hot off the plate, the colours keep running.
 5. **Grind and stone the edge.** Rough the bevels on the grindstone, wet so the edge stays cool; dry grinding heats it and can draw the temper. The stones and the strop are for the last fraction of a millimetre, not for cutting a bevel.
 
 ## Design direction

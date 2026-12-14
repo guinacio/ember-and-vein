@@ -17,7 +17,7 @@ import { stationAt } from '../src/forge/bench';
 import { projectRange } from '../src/forge/section';
 import { createSimCore } from '../src/sim/simCore';
 import { createHud } from '../src/ui';
-import { STRIP_W, TIP_MARK_W } from '../src/ui/anvilDraw';
+import { STRIP_W, stripEnds, TIP_MARK_W } from '../src/ui/anvilDraw';
 import { ANVIL_GEOMETRY } from '../src/world/layout';
 
 /** The anvil controller against stand-ins, in the engine's frame order (as tests/anvil-regrip-cut.test.ts). */
@@ -115,7 +115,7 @@ describe('the anvil strip follows the grip (round 3)', () => {
     }
     const doc = { createElement: (tag: string) => new Node(tag, doc), createElementNS: (_: string, tag: string) => new Node(tag, doc) };
     const root = new Node('div', doc);
-    return { calls, hud: createHud(root as unknown as HTMLElement) };
+    return { calls, root, hud: createHud(root as unknown as HTMLElement) };
   }
 
   it('the HUD mirrors the strip but not the power bar, and notches the tip end', () => {
@@ -135,5 +135,20 @@ describe('the anvil strip follows the grip (round 3)', () => {
     const { calls: tang, hud: tangHud } = fakeHud();
     tangHud.setAnvil({ ...rig('tang').readout(), power: 0.5 });
     expect(tang.every((c) => c.transform === 'identity')).toBe(true);
+  });
+
+  // docs/18 U1: the strip's ends were marked only by a 10 px notch, and nothing said which was which.
+  it('names the ends: tang left and tip right held by the tang, tip left and tang right held by the tip', () => {
+    expect(stripEnds(false)).toEqual({ left: 'tang', right: 'tip' });
+    expect(stripEnds(true)).toEqual({ left: 'tip', right: 'tang' });
+    type Node = { className: string; textContent: string; children: Node[] };
+    const find = (node: Node, name: string): Node | undefined =>
+      node.className === name ? node : node.children.map((n) => find(n, name)).find(Boolean);
+    for (const [end, words] of [['tang', ['tang', 'tip']], ['tip', ['tip', 'tang']]] as const) {
+      const { root, hud } = fakeHud();
+      hud.setAnvil({ ...rig(end).readout(), power: 0 });
+      const ends = find(root as unknown as Node, 'ev-ends')!;
+      expect(ends.children.map((n) => n.textContent), end).toEqual(words);
+    }
   });
 });

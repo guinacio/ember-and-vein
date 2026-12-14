@@ -4,7 +4,7 @@
  * the 3D view and the diagram come from the same numbers.
  */
 import * as THREE from 'three';
-import { BILLET, STEELS, STRIKE_ENERGY_J } from '../../contracts/constants';
+import { BILLET, burnPointK, STEELS, STRIKE_ENERGY_J } from '../../contracts/constants';
 import type { BarContact, BarPose } from '../../contracts/handling';
 import type { AnvilReadout, SectionSupport } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
@@ -29,19 +29,20 @@ import {
 } from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
 import { lieOf, type Lie } from '../../game/lie';
+import { NEAR_BURN_K } from '../../game/narration';
 import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
 import {
   adviceFor, fitText, freehandAdvice, heatTier, markIndex, markOf, stationStatus, type AdviceFacts, type DieSpread,
 } from '../../game/guidance';
 import { promptFor } from '../../game/session';
 import {
-  holdsRoll, materialRoll, newAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
+  deadAimWords, holdsRoll, materialRoll, newAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
 } from '../../game/stations/anvil';
 import type { createBilletRig } from '../billetRig';
 import type { createHammerRig } from '../hammerRig';
 import type { Input } from '../input';
 import type { Hands } from './hands';
-import { createNextBlow, type TrialAsk } from './nextBlow';
+import { createDeadAim, createNextBlow, type TrialAsk } from './nextBlow';
 import type { StationController, StationFrame } from './station';
 
 export interface AnvilDeps {
@@ -49,6 +50,8 @@ export interface AnvilDeps {
   billet: ReturnType<typeof createBilletRig>;
   hammerRig: ReturnType<typeof createHammerRig>;
   hands: Hands;
+  /** The Real damage setting, for the label over a burnt station (docs/18 H1). Off when omitted. */
+  realDamage?(): boolean;
 }
 
 /** Dev tooling (M1 exit check): the solver's view of the bar beside the mesh's. */
@@ -81,18 +84,43 @@ export function adviceSpread(widthM: number, onHorn: boolean): DieSpread {
   };
 }
 
-/** The die in the panel's title (strike v2 phase B: R cycles three). */
-const DIE_NAME: Record<HammerDie, string> = { face: 'Flat face', peenAcross: 'Peen across', peenAlong: 'Peen along' };
+/**
+ * The die in the panel's title (strike v2 phase B: R cycles three). "Face", not "Flat face": "flat" means only how
+ * the bar lies (docs/18 U3).
+ */
+export const DIE_NAME: Record<HammerDie, string> = { face: 'Face', peenAcross: 'Peen across', peenAlong: 'Peen along' };
+/** The anvil's surfaces, qualified so "face" never reads as the bar's broad side (docs/18 U2). */
 const SURFACE_NAME: Record<string, string> = {
-  face: 'face', nearEdge: 'near edge', farEdge: 'far edge', step: 'step', horn: 'horn',
+  face: 'anvil face', nearEdge: "anvil's near edge", farEdge: "anvil's far edge", step: 'step', horn: 'horn',
 };
 
+/** What the anvil label knows of overheating at the aim (docs/18 H1). */
+export interface BurnFacts {
+  /** The station's burn, 0..1 (`SimSnapshot.burn`). */
+  burn01: number;
+  /** The steel's burn point (K, `burnPointK`). */
+  burnK: number;
+  /** The Real damage setting: a burnt section then crumbles under the hammer. */
+  realDamage: boolean;
+}
+
 /**
- * The anvil label for steel of `carbonPct` at `tempK` under the aim point. Below the steel's working floor
- * (`forgeFloorK`) it is exactly "Too cold" (the e2e reads it); in the cooling band above it (`coolingBandK`) the
- * guide status stays and "Cooling, strike now" leads it. The advice line reads the same tiers (`heatTier`).
+ * The render draws a burn from the first of it (`render/damageLook.ts` `drawnDamage`), so a bar can look burnt while
+ * the label reads "Workable". From this much the label says so too (docs/18 H1).
  */
-export function workability(tempK: number, guideStatus: string | null, carbonPct: number): string {
+export const BURNT_SHOWN = 0.1;
+
+/**
+ * The anvil label for steel of `carbonPct` at `tempK` under the aim point. A station burnt as far as the render shows
+ * reads "Burnt", whatever the heat or the guide says (docs/18 H1): with Real damage on it crumbles under the hammer,
+ * off it is only brittle. Within `NEAR_BURN_K` of the burn point it reads "Too hot", as the hearth's `heatName` does.
+ * Below the steel's working floor (`forgeFloorK`) it is exactly "Too cold" (the e2e reads it); in the cooling band
+ * above it (`coolingBandK`) the guide status stays and "Cooling, strike now" leads it. The advice line reads the same
+ * tiers (`heatTier`).
+ */
+export function workability(tempK: number, guideStatus: string | null, carbonPct: number, burn?: Readonly<BurnFacts>): string {
+  if (burn && burn.burn01 >= BURNT_SHOWN) return burn.realDamage ? 'Burnt — it will crumble' : 'Burnt — brittle here';
+  if (burn && tempK > burn.burnK - NEAR_BURN_K) return 'Too hot';
   const tier = heatTier(tempK, carbonPct);
   if (tier === 'cold') return 'Too cold';
   const status = guideStatus ?? 'Workable';
@@ -101,14 +129,29 @@ export function workability(tempK: number, guideStatus: string | null, carbonPct
 }
 
 const LIE_WORDS: Record<Lie, string> = { flat: 'bar flat', edge: 'bar on edge' };
+/** The same, with the bar's other side up (docs/18 U10). */
+const TURNED_WORDS: Record<Lie, string> = { flat: 'bar flat, turned over', edge: 'bar on its other edge' };
 
 /**
  * The strip's title: the side of the bar it shows, and which face is up at the aim when the section makes it plain
  * (round 3: the chisel player struck nine blows on the wrong face, and "Width" alone did not say). `lie` is null for
- * a section near square, the stock's, so a fresh bar reads as before.
+ * a section near square, the stock's, so a fresh bar reads as before. `turnedOver`: the bar's other side is up, as
+ * `turnedOver()` judges it; Q Q used to leave the title just as it was (docs/18 U10).
  */
-export const stripTitle = (side: 'width' | 'height', lie: Lie | null): string =>
-  `${side === 'width' ? 'Width' : 'Side view'}${lie ? `  ·  ${LIE_WORDS[lie]}` : ''}`;
+export const stripTitle = (side: 'width' | 'height', lie: Lie | null, turnedOver = false): string => {
+  const words = lie ? (turnedOver ? TURNED_WORDS : LIE_WORDS)[lie] : turnedOver ? 'turned over' : '';
+  return `${side === 'width' ? 'Width' : 'Side view'}${words ? `  ·  ${words}` : ''}`;
+};
+
+/**
+ * Whether the bar's own other side is up: its material roll, held by `grip` at the roll asked for, is two or three
+ * quarters round. Counted on the material, not the hand: held by the tip, one Q shows the bar's other edge (docs/18
+ * U10).
+ */
+export function turnedOver(grip: Readonly<Workpiece['grip']>, rollTargetRad: number): boolean {
+  const quarters = Math.round(materialRoll(grip, rollTargetRad) / (Math.PI / 2));
+  return ((quarters % 4) + 4) % 4 >= 2;
+}
 
 /**
  * Words for the cross-section caption. `prop`, for a `lifted` station, is the rest toward the free end that holds
@@ -152,7 +195,7 @@ function fromHeldMid(piece: Readonly<Workpiece>, n: number): number {
   return fromHeld(piece.grip, forge.lengthM(piece.shape), s + piece.shape.ds[n]! / 2);
 }
 
-export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): StationController & {
+export function createAnvil({ world, billet, hammerRig, hands, realDamage }: AnvilDeps): StationController & {
   probe(): BarProbe | null;
   /** Playtest F6: the span of the bar touching the anvil as `pose` last rested it (fractions from the tang), or null. */
   restSpan(): { from01: number; to01: number } | null;
@@ -175,6 +218,8 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
   let struck = false;
   /** The next blow's web and trial blows for the advice line, kept between frames (round 4 follow-up). */
   const nextBlow = createNextBlow();
+  /** The way out shown while the aim is dead, kept while nothing it reads changes. */
+  const deadAim = createDeadAim();
   const trialAsk: TrialAsk = {
     atM: 0, rollRad: 0, hammer: 'face', yawRad: 0, power: 3, pattern: 'Paddle', station: 0, carbonPct: 0,
   };
@@ -320,7 +365,9 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const compares = pattern ? Array.from(shape.ds, (_, j) => compareStation(shape, pattern, j)) : [];
     const marks = compares.map((c) => markOf(c));
     const carbonPct = STEELS[piece.steel].carbonPct;
-    const local = workability(temp, pattern ? stationStatus(marks[i] ?? 'none') : null, carbonPct);
+    const local = workability(temp, pattern ? stationStatus(marks[i] ?? 'none') : null, carbonPct, {
+      burn01: snapshot.burn[i] ?? 0, burnK: burnPointK(carbonPct), realDamage: realDamage?.() ?? false,
+    });
     const status = !finished ? local : local === 'Too cold' ? 'Finished' : `Finished   ·   ${local}`;
     const edges = [0];
     const top: number[] = [];
@@ -357,7 +404,14 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const blowRoll = materialRoll(piece.grip, rollRad);
     const webM = die === 'face' ? Infinity : nextBlow.web(shape, hammer.aimM, dieOf('peen', hammer.yawRad).alongM, blowRoll);
     let advice: string | undefined;
-    if (pattern && here && !cut && !finished) {
+    const aimSupport = strikeSupport(shape, piece.grip, state.pose, contact, i);
+    if (!cut && !finished && !strikeMovesMetal(aimSupport)) {
+      // A blow here would move nothing (lifted, tilted, over nothing): no die or blow is worth naming, only the way
+      // out, in the words the dead blow's remark would say (docs/18 U14).
+      const { rollTargetRad } = hands.state;
+      advice = deadAim.words(shape, { pose: state.pose, rollRad, rollTargetRad, station: i, grip: piece.grip },
+        () => deadAimWords(shape, piece.grip, state.pose, rollRad, rollTargetRad, world.anvil, i, contact, aimSupport));
+    } else if (pattern && here && !cut && !finished) {
       const facts: AdviceFacts = {
         numbers: here,
         // The quarter asked for, as the title reads it: the two never disagree while the roll eases (round 3).
@@ -381,7 +435,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const order = piece.grip.end === 'tang' ? (n: number) => n : (n: number) => shape.ds.length - 1 - n;
     return {
       name: cut ? `Cut   /   ${cut.mode}    ·    1 Bevel   2 Slope   3 Trim`
-        : `${stripTitle(side, lie)}   /   P  ·  ${mode}     /     ${DIE_NAME[hammerDie(hammer)]}`,
+        : `${stripTitle(side, lie, turnedOver(piece.grip, hands.state.rollTargetRad))}   /   P  ·  ${mode}     /     ${DIE_NAME[hammerDie(hammer)]}`,
       stats: cutStats ?? `[1–3] ${current} / ${limit} J   ·   ${Math.round(temp - 273.15)}°C   ·   ${status}`,
       section: outline(shape, tip, sample, scale),
       cut: cut ? {
@@ -528,6 +582,7 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
       plan = null;
       solvedFor = null;
       nextBlow.clear();
+      deadAim.clear();
       fitSeen = fitChange = null;
       struck = false;
     },

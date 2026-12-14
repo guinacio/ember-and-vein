@@ -103,7 +103,11 @@ export interface SmithyWorld {
   bench: BenchProps;
   update(dtS: number, state: WorldVisualState): void;
   reflectBar(centreM: number, halfLengthM: number, intensity: number): void;
-  burstSparks(at: THREE.Vector3, count: number, tempK: number): void;
+  /**
+   * A burst of sparks at `at`. docs/18 G4: `direction` (world, need not be unit length) sends them streaming that way,
+   * as off a grinding wheel's rim; absent, they pop up and scatter like hammer scale.
+   */
+  burstSparks(at: THREE.Vector3, count: number, tempK: number, direction?: THREE.Vector3): void;
   /**
    * Strike v2 phase C: a piece fell off the bar (the station effect `offcut`, less its `type`). `barWorld` is the
    * billet mesh's world matrix while it still shows the whole bar. Returns the seconds until the piece first lands.
