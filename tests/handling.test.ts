@@ -307,6 +307,28 @@ describe('anvil rule: cuts and the grip', () => {
     expect(run(start(), { cut: true }).state.cut).not.toBeNull();
   });
 
+  it('G then C in one frame opens the cut from the tang end, not "take the tang end" (docs/16 U2)', () => {
+    // G was tapped while the tip was held; its release and C land in the same frame.
+    const tapped = run(start(), { regrip: true }, { grip: { end: 'tip', fromEndM: 0 } }).state;
+    const out = run(tapped, { cut: true }, { grip: { end: 'tip', fromEndM: 0 } });
+    expect(out.effects).not.toContainEqual({ type: 'remark', text: CUT_NEEDS_TANG });
+    expect(out.effects.slice(0, 2)).toEqual([
+      { type: 'grip', grip: { end: 'tang', fromEndM: 0 } },
+      { type: 'remark', text: 'You take the tang end in the tongs.' },
+    ]);
+    expect(out.state.cut).not.toBeNull();
+    expect(out.cut).toBe('plan');
+    expect(out.state.regrip).toBeNull();
+    // The other way round: G then C while the tang was held takes the tip, and the cut is refused for it.
+    const toTip = run(run(start(), { regrip: true }).state, { cut: true });
+    expect(toTip.effects).toEqual([
+      { type: 'grip', grip: { end: 'tip', fromEndM: 0 } },
+      { type: 'remark', text: 'You take the tip end in the tongs.' },
+      { type: 'remark', text: CUT_NEEDS_TANG },
+    ]);
+    expect(toTip.state.cut).toBeNull();
+  });
+
   it('any removal slides the tongs back so the bite fits the shorter bar: the store keeps it (review #7)', () => {
     const store = createWorkpieceStore();
     store.setGrip({ end: 'tang', fromEndM: .12 });

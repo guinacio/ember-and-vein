@@ -265,11 +265,24 @@ export function stationAt(shape: Readonly<BilletShape>, atM: number): number {
  */
 export const materialRoll = (grip: Readonly<Grip>, rollRad: number): number => (grip.end === 'tip' ? -rollRad : rollRad);
 
+/**
+ * G released this frame after less travel than a tap: take the other end. Resolved before anything else reads the
+ * grip, so a key pressed in the same frame (G then C) sees the new end (docs/16 U2). Not while the hammer is
+ * coming down: from release to impact the bar stays as shown.
+ */
+function resolveTap(state: AnvilState, intents: AnvilIntents, grip: Readonly<Grip>): { state: AnvilState; grip: Readonly<Grip>; effects: StationEffect[] } {
+  if (intents.regrip || !state.regrip || state.hammer.phase === 'down') return { state, grip, effects: [] };
+  if (!(state.regrip.travelPx < HANDLING.tapPx)) return { state: { ...state, regrip: null }, grip, effects: [] };
+  const other = otherEnd(grip);
+  return {
+    state: { ...state, regrip: null },
+    grip: other,
+    effects: [{ type: 'grip', grip: other }, { type: 'remark', text: END_REMARK[other.end] }],
+  };
+}
+
 /** One frame at the anvil. */
 export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: AnvilFacts): AnvilStep {
-  const done = (next: AnvilState, effects: StationEffect[] = [], cut: AnvilStep['cut'] = 'keep'): AnvilStep =>
-    ({ state: next, effects, cut, camera: FOCUS });
-
   if (intents.take) {
     return {
       state: { ...state, cut: null, regrip: null, sighting: false },
@@ -278,13 +291,26 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
       camera: { anvilFocus: false, watchHearth: false },
     };
   }
+  const tap = resolveTap(state, intents, facts.grip);
+  const done = (next: AnvilState, effects: StationEffect[] = [], cut: AnvilStep['cut'] = 'keep'): AnvilStep =>
+    ({ state: next, effects: [...tap.effects, ...effects], cut, camera: FOCUS });
+  const heldBefore = facts.grip;
+  state = tap.state;
+  if (tap.grip !== heldBefore) {
+    facts = { ...facts, grip: tap.grip };
+    state = { ...state, hammer: moveAim(state.hammer, 0, facts.lengthM, tap.grip) };
+  }
+
   if (state.cut && (intents.cut || intents.cancel)) return done({ ...state, cut: null });
   if (!state.cut && intents.cut && state.hammer.phase === 'ready' && facts.grip.end === 'tip') {
     // M1: cuts work from the tang end (Trim keeps the held part, Slope and Bevel taper toward the tip). Cutting
     // from either end waits for the saw.
     return done(state, [{ type: 'remark', text: CUT_NEEDS_TANG }]);
   }
-  if (state.cut || (intents.cut && state.hammer.phase === 'ready')) return editCut(state, intents, facts);
+  if (state.cut || (intents.cut && state.hammer.phase === 'ready')) {
+    const edited = editCut(state, intents, facts);
+    return { ...edited, effects: [...tap.effects, ...edited.effects] };
+  }
   if (state.hammer.phase === 'ready' && intents.finish) {
     const finished = !facts.status.finished;
     return done(state, [
@@ -343,13 +369,8 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
         }
       }
       regrip = { travelPx: travel, pendingAlongPx: pending };
-    } else if (regrip) {
-      if (regrip.travelPx < HANDLING.tapPx) {
-        grip = otherEnd(grip);
-        effects.push({ type: 'grip', grip }, { type: 'remark', text: END_REMARK[grip.end] });
-      }
-      regrip = null;
     }
+    // (A released G was resolved first, by `resolveTap`.)
     if (grip !== facts.grip) hammer = moveAim(hammer, 0, facts.lengthM, grip);
 
     hands = rollBy(hands, intents.rollNotches * HANDLING.rollRadPerNotch);
