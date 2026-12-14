@@ -1,6 +1,6 @@
 /** Hammer blows and flint strikes. */
 import { burst, tone, type ShotPool, type Stage } from './graph';
-import { flintScrapes, type MagnetVoice, type StrikeVoice } from './params';
+import { clatterTaps, flintScrapes, type MagnetVoice, type SnapVoice, type StrikeVoice } from './params';
 
 /** Scheduling margin so that envelopes start from silence. */
 const LEAD_S = 0.005;
@@ -55,6 +55,31 @@ export function playFlint(stage: Stage, pool: ShotPool): void {
       });
       burst(stage, shot, { at, filter: 'highpass', freqHz: 6500, gain: 0.18, decayS: 0.012 });
       tone(stage, shot, { at, freqHz: scrape.toHz * 1.13, gain: 0.04, decayS: 0.03 });
+    }
+  });
+}
+
+/** The bar parting: a sharp crack, the body letting go, a ping from the freed end. */
+export function playSnap(stage: Stage, pool: ShotPool, voice: SnapVoice): void {
+  pool.play((shot) => {
+    const at = stage.ctx.currentTime + LEAD_S;
+    const { crack, body, ping } = voice;
+    burst(stage, shot, { at, filter: 'bandpass', freqHz: crack.freqHz, q: crack.q, gain: crack.gain, decayS: crack.decayS });
+    burst(stage, shot, { at, filter: 'highpass', freqHz: 6000, gain: crack.gain * 0.5, decayS: crack.decayS * 0.5 });
+    tone(stage, shot, { at, freqHz: body.fromHz, toHz: body.toHz, gain: body.gain, decayS: body.decayS });
+    tone(stage, shot, { at, type: 'triangle', freqHz: ping.freqHz, gain: ping.gain, decayS: ping.decayS });
+  });
+}
+
+/** The offcut landing and bouncing to rest, `delayS` from now (the fall's duration). */
+export function playClatter(stage: Stage, pool: ShotPool, lengthM: number, delayS: number): void {
+  pool.play((shot) => {
+    const start = stage.ctx.currentTime + LEAD_S + Math.max(0, delayS);
+    for (const tap of clatterTaps(lengthM, stage.random)) {
+      const at = start + tap.atS;
+      burst(stage, shot, { at, filter: 'bandpass', freqHz: 2400, q: 0.7, gain: tap.gain * 0.5, decayS: 0.02 });
+      tone(stage, shot, { at, freqHz: 150, toHz: 90, gain: tap.gain * 0.5, decayS: 0.06 });
+      tone(stage, shot, { at, type: 'triangle', freqHz: tap.freqHz, gain: tap.gain * 0.22, decayS: 0.16 });
     }
   });
 }

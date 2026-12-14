@@ -1,5 +1,5 @@
 /** Fully synthesised Web Audio: no sample files. */
-import type { CreateAudio } from '../contracts/presentation';
-import { createAudioWith } from './engine';
+import { createAudioWith, type ForgeAudio } from './engine';
 
-export const createAudio: CreateAudio = () => createAudioWith({ createContext: () => new AudioContext(), page: document });
+export type { ForgeAudio } from './engine';
+export const createAudio = (): ForgeAudio => createAudioWith({ createContext: () => new AudioContext(), page: document });

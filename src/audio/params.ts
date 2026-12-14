@@ -47,12 +47,24 @@ export interface StrikeVoice {
   clink: { freqsHz: readonly [number, number]; gain: number; decayS: number } | null;
 }
 
-export function strikeVoice(tempK: number, energy01: number, cold: boolean): StrikeVoice {
+/** The shortest a cracked bar's ring gets, as a share of a sound bar's: a bar all but through still rings a little. */
+export const DEAD_RING_FLOOR = 0.05;
+
+/**
+ * Strike v2 phase C (docs/17 §4.6): a cracked bar rings dead. The ring's decay scales with `1 − crack`, so a bar
+ * with no crack rings as it always did (exactly 1) and one all but through only clacks.
+ */
+export function ringDecayScale(crack01: number): number {
+  return Math.max(DEAD_RING_FLOOR, 1 - clamp01(crack01));
+}
+
+/** `crack01` is the crack at the struck station; absent is a sound bar. */
+export function strikeVoice(tempK: number, energy01: number, cold: boolean, crack01 = 0): StrikeVoice {
   const temp = Number.isFinite(tempK) ? tempK : TEMP_K.ambient;
   const softness = smoothstep(TEMP_K.faintRed, TEMP_K.orange, temp);
   const loudness = lerp(0.2, 1, clamp01(energy01));
   const f0 = COLD_F0_HZ * (1 - HOT_PITCH_DROP * softness);
-  const decayS = COLD_DECAY_S * (HOT_DECAY_S / COLD_DECAY_S) ** softness;
+  const decayS = COLD_DECAY_S * (HOT_DECAY_S / COLD_DECAY_S) ** softness * ringDecayScale(crack01);
   return {
     softness,
     loudness,
@@ -75,6 +87,63 @@ export function strikeVoice(tempK: number, energy01: number, cold: boolean): Str
     },
     clink: cold ? { freqsHz: [2090, 2230], gain: loudness * 0.16, decayS: 0.07 } : null,
   };
+}
+
+/* ---------------------------------------------------------------- offcut -- */
+
+/** What breaks off the bar: the sharp crack of the part. `tempK` softens it (hot steel tears, cold steel snaps). */
+export interface SnapVoice {
+  /** The bright crack of the fracture. */
+  crack: { freqHz: number; q: number; gain: number; decayS: number };
+  /** The body of the bar letting go. */
+  body: { fromHz: number; toHz: number; gain: number; decayS: number };
+  /** A short ping of the freed end, higher for a short piece. */
+  ping: { freqHz: number; gain: number; decayS: number };
+}
+
+/** Pitch of a bar piece's ring: shorter pieces ring higher. */
+export function offcutRingHz(lengthM: number): number {
+  const len = Number.isFinite(lengthM) ? Math.min(0.5, Math.max(0.01, lengthM)) : 0.1;
+  return Math.min(4200, Math.max(900, 1500 * Math.sqrt(0.1 / len)));
+}
+
+export function snapVoice(tempK: number, lengthM: number): SnapVoice {
+  const temp = Number.isFinite(tempK) ? tempK : TEMP_K.ambient;
+  const softness = smoothstep(TEMP_K.faintRed, TEMP_K.orange, temp);
+  return {
+    crack: { freqHz: lerp(3800, 1500, softness), q: 0.9, gain: lerp(0.5, 0.32, softness), decayS: lerp(0.018, 0.04, softness) },
+    body: { fromHz: lerp(260, 170, softness), toHz: 70, gain: lerp(0.3, 0.45, softness), decayS: 0.09 },
+    ping: { freqHz: offcutRingHz(lengthM), gain: lerp(0.12, 0.03, softness), decayS: lerp(0.35, 0.08, softness) },
+  };
+}
+
+/** Longest the clatter's taps trail after the first landing (s). */
+export const CLATTER_SPAN_S = 0.55;
+
+export interface ClatterTap {
+  /** Seconds after the first landing. */
+  atS: number;
+  gain: number;
+  /** Ring pitch of this tap (Hz): the piece's ring, jittered so no two taps are the same. */
+  freqHz: number;
+}
+
+/**
+ * The offcut hitting the floor: a hard first tap and two or three smaller ones with shrinking gaps, as a bar piece
+ * bounces to rest. `random` jitters the gaps and pitches.
+ */
+export function clatterTaps(lengthM: number, random: () => number): ClatterTap[] {
+  const base = offcutRingHz(lengthM);
+  const count = 3 + (random() < 0.5 ? 1 : 0);
+  const taps: ClatterTap[] = [];
+  let atS = 0;
+  let gap = 0.17 + random() * 0.05;
+  for (let i = 0; i < count; i++) {
+    taps.push({ atS, gain: 0.6 * 0.45 ** i, freqHz: base * (1 + (random() - 0.5) * 0.18) });
+    atS += gap;
+    gap *= 0.55 + random() * 0.1;
+  }
+  return taps;
 }
 
 /* ----------------------------------------------------------------- flint -- */
