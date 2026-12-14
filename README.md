@@ -37,7 +37,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | E | Use the targeted station, take the bar or set it down |
 | Left mouse at the bellows or with the bar in the hearth | Press and release to pump |
 | Hold Shift while looking at the bar in the hearth | Zoom in to watch the metal heat up |
-| Wheel with the bar in the hearth | Scrolling down draws it back, scrolling up pushes it deeper again, a centimetre a notch. It never goes deeper than where it rests, and each time it goes into the coals it starts at full depth |
+| Wheel with the bar in the hearth | Scrolling down draws it back, scrolling up pushes it deeper again, a centimetre a notch. It never goes deeper than where it rests, and each time it goes into the coals it starts at full depth. The tongs keep about 10 cm of an ordinary bar out of the fire, and half the free length of a short one (never less than their jaws); held well up the bar, slide the tongs toward its end at the anvil (`G`) to put more in |
 | Backspace twice within 3 s | Discard the current piece and put fresh stock of the same steel on the rack. The guide you chose stays |
 | Q at the rack, before the piece there is worked | Swap it for the other steel: mild or high-carbon |
 | E at the magnet with the bar in hand | Touch the magnet to the steel; aiming the bar at it swings it over too. It clicks on while the steel is magnetic and stops pulling once it turns non-magnetic, the sign that it is ready to quench. Mild steel lets go near 770 °C; high-carbon lets go when it turns to austenite, about 730–750 °C, and grabs again as it cools |

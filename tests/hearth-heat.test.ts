@@ -14,7 +14,7 @@ import type { StationFrame } from '../src/core/stations/station';
 import { newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { TANG_GRIP } from '../src/game/grip';
-import { buryInHearth, HEARTH_HELD_M, lengthInFireM, restingHands } from '../src/game/hands';
+import { buryInHearth, HEARTH_HELD_M, hearthStandOffM, JAW_CLEAR_M, lengthInFireM, restingHands } from '../src/game/hands';
 import { alongLength, drawRemark, hearthPrompt, heatLabel, heatName } from '../src/game/heat';
 import {
   stationSpan, COOLED_REMARK, LEAVE_IN_REMARK, LIFTED_GLOWING_REMARK, LIFTED_HARDENING_REMARK, STILL_HARDENING_REMARK,
@@ -157,10 +157,33 @@ describe('the roam controller at the hearth', () => {
 
   it('a bar too short to draw back says so, and its prompt has no wheel', () => {
     const { roam, frame } = roamRig();
-    const piece = { ...newPiece(), shape: forge.createStock({ ...STOCK, lengthM: 0.12 }) };
+    // docs/18 H2: 6 cm, so that even the jaws' 3.5 cm stand-off leaves no more than 3 cm in the coals.
+    const piece = { ...newPiece(), shape: forge.createStock({ ...STOCK, lengthM: 0.06 }) };
     expect(remarks(roam.step(frame({ location: 'hearth', target: 'hearth', piece, wheel: 1 })).effects))
       .toEqual(['Too short to draw back: 3 cm in the coals.']);
     expect(roam.hud(frame({ location: 'hearth', target: 'hearth', piece })).prompt).not.toContain('Wheel');
+  });
+
+  // docs/18 H2 (regression): a bar sawn to 17 cm, its bite clamped to 6.8 cm up, went only 3 cm into the fire: the
+  // tongs kept a stock bar's 10.5 cm out of the coals, and the wheel said only "as deep as the tongs allow".
+  it('a short sawn bar goes in as far as the tongs\' jaws allow, and the limit says how to put more in', () => {
+    const lengthM = 0.1698, biteM = 0.068;
+    const grip = { ...TANG_GRIP, fromEndM: biteM };
+    expect(lengthInFireM(0, lengthM, biteM)).toBeGreaterThanOrEqual(0.05);
+    expect((1 - placementFor('hearth', 0, grip, lengthM).from01) * lengthM).toBeCloseTo(lengthInFireM(0, lengthM, biteM), 12);
+    expect(hearthStandOffM(lengthM, biteM)).toBeGreaterThanOrEqual(JAW_CLEAR_M);
+    // Ordinary bars keep today's depth.
+    expect(placementFor('hearth', 0, TANG_GRIP, 0.3).from01).toBeCloseTo(0.35, 12);
+    expect(lengthInFireM(0, 0.3)).toBeCloseTo(0.195, 12);
+    expect(hearthStandOffM(0.3, 0.05)).toBe(HEARTH_HELD_M);
+
+    const { roam, frame } = roamRig();
+    const piece = { ...newPiece(), shape: forge.createStock({ ...STOCK, lengthM }), grip };
+    expect(remarks(roam.step(frame({ location: 'hearth', target: 'hearth', piece, wheel: -1 })).effects)).toEqual([
+      'That is as deep as the tongs allow: 5 cm in the coals. To put more in, slide the tongs toward the end of the bar: hold G at the anvil.',
+    ]);
+    // Held at the very end there is nothing to slide: the limit says only that.
+    expect(drawRemark(-0.01, 0, 0.195, 0.165, 0)).toBe('That is as deep as the tongs allow: 20 cm in the coals.');
   });
 
   it('the hearth prompt names the direction and the length in the fire', () => {

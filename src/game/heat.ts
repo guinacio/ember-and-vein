@@ -84,14 +84,21 @@ export function hearthPrompt(hold?: HearthHold): string {
     .filter(Boolean).join(SEP);
 }
 
+/** docs/18 H2: from this bite (m) the tongs hold enough bar out of the fire that sliding them down is worth saying. */
+export const BITE_HINT_M = 0.01;
+
 /**
  * What the wheel says when it turns at the hearth: the new length in the coals, or why the bar did not move.
- * `deltaM` is the draw asked for (positive draws back), `movedM` the draw it made, `maxDrawM` the furthest back it goes.
+ * `deltaM` is the draw asked for (positive draws back), `movedM` the draw it made, `maxDrawM` the furthest back it
+ * goes, `biteM` how far up the bar the tongs bite: at the deepest, a bite well up the bar is why no more goes in.
  */
-export function drawRemark(deltaM: number, movedM: number, inFireM: number, maxDrawM: number): string | null {
+export function drawRemark(deltaM: number, movedM: number, inFireM: number, maxDrawM: number, biteM = 0): string | null {
   if (deltaM === 0) return null;
   const inCoals = `${cm(inFireM)} in the coals`;
   if (movedM !== 0) return movedM > 0 ? `Drawn back: ${inCoals}.` : `Pushed in: ${inCoals}.`;
-  if (deltaM < 0) return `That is as deep as the tongs allow: ${inCoals}.`;
+  if (deltaM < 0) {
+    const slide = biteM >= BITE_HINT_M ? ' To put more in, slide the tongs toward the end of the bar: hold G at the anvil.' : '';
+    return `That is as deep as the tongs allow: ${inCoals}.${slide}`;
+  }
   return maxDrawM > 0 ? `That is as far back as it goes: ${inCoals}.` : `Too short to draw back: ${inCoals}.`;
 }

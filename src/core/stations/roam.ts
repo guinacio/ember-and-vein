@@ -7,7 +7,7 @@ import type { PieceLocation, SteelGrade } from '../../contracts/workpiece';
 import type { SmithyWorld } from '../../contracts/world';
 import type { PlayerPose } from '../../game/stations/roam';
 import { canSwapStock, freeEndPull, STEEL_NAMES, stepRoam } from '../../game/stations/roam';
-import { buryInHearth, hearthDrawFor, lengthInFireM, maxHearthDrawM, slideInHearth } from '../../game/hands';
+import { buryInHearth, hearthDrawFor, hearthRigDrawM, lengthInFireM, maxHearthDrawM, slideInHearth } from '../../game/hands';
 import { alongLength, drawRemark, hearthPrompt, heatLabel, type HearthHold } from '../../game/heat';
 import {
   liftRemark, newQuenchWatch, quenchEntry, quenchHeatTail, quenchNow, stationSpan, stepQuench,
@@ -120,7 +120,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     const deltaM = notches * HEARTH_M_PER_NOTCH;
     hands.state = slideInHearth(hands.state, deltaM, lengthM, bite);
     const text = drawRemark(deltaM, hands.state.hearthDrawM - was, lengthInFireM(hands.state.hearthDrawM, lengthM, bite),
-      maxHearthDrawM(lengthM, bite));
+      maxHearthDrawM(lengthM, bite), bite);
     return text ? [{ type: 'remark', text }] : [];
   };
 
@@ -262,7 +262,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     pose(frame) {
       const { status, shape, grip } = frame.piece;
       billet.place(frame.location, frame.camera, hands.state.rollRad, status.finished, null, status.decorativeGrip,
-        { hearthDrawM: hearthDrawFor(hands.state.hearthDrawM, forge.lengthM(shape), grip.fromEndM) });
+        { hearthDrawM: hearthRigDrawM(hands.state.hearthDrawM, forge.lengthM(shape), grip.fromEndM) });
       return findTarget(frame.camera, frame.location);
     },
     hud(frame) {

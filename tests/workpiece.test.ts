@@ -162,6 +162,8 @@ describe('grip-aware placement', () => {
         // Today's engine: IMMERSION_FROM, then "the tongs stay at a fixed distance from the rim".
         let from01: number = IMMERSION_FROM[medium];
         if (medium === 'hearth' || medium === 'water') from01 *= STOCK.lengthM / lengthM;
+        // docs/18 H2: a bar with less than 21 cm free keeps half of it out of the coals, not a stock bar's 10.5 cm.
+        if (medium === 'hearth') from01 = Math.min(from01, 0.5);
         expect(placementFor(location, 1.5, TANG_GRIP, lengthM)).toEqual({
           medium, from01, to01: 1, airSpeed: location === 'held' ? 1.5 : 0,
         });

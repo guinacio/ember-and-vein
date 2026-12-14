@@ -5,7 +5,7 @@ import type { StationId } from '../contracts/station';
 import type { InteractableId } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
 import { freeSpan, heldWindow, TANG_GRIP } from './grip';
-import { HEARTH_HELD_M, hearthDrawFor } from './hands';
+import { hearthHeldOutM } from './hands';
 import { hearthPrompt } from './heat';
 
 /** The piece's location (contracts/workpiece.ts). */
@@ -107,8 +107,8 @@ export function placementFor(
   let held01: number = IMMERSION_FROM[medium];
   if (medium === 'water' || medium === 'oil') held01 *= STOCK.lengthM / lengthM;
   // M1: the bar behind the tongs' bite is never free, and in the hearth the hand may draw the bar back, exactly
-  // as the rig draws it (`hearthDrawFor`).
-  if (medium === 'hearth') held01 = (HEARTH_HELD_M + hearthDrawFor(hearthDrawM, lengthM, grip.fromEndM)) / lengthM;
+  // as the rig draws it. docs/18 H2: a short bar's stand-off is the tongs' jaws, not a stock bar's (`hearthHeldOutM`).
+  if (medium === 'hearth') held01 = hearthHeldOutM(hearthDrawM, lengthM, grip.fromEndM) / lengthM;
   if (medium !== 'air') held01 += grip.fromEndM / lengthM;
   // A long bar slides back out of the pot: only its last OIL_REACH_M fits under the oil.
   if (medium === 'oil') held01 = Math.max(held01, 1 - OIL_REACH_M / lengthM);

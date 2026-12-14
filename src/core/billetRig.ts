@@ -32,7 +32,10 @@ const Z_AXIS = new THREE.Vector3(0, 0, 1);
 export interface Hold {
   /** On the anvil: the resolved pose and the tong end's height from the contact solver. */
   anvil?: { pose: BarPose; heldY: number };
-  /** In the hearth: how far the bar is drawn back from its deepest (m). */
+  /**
+   * In the hearth: how far the bar is drawn back from where the hearth anchor rests it (m); below 0 a short bar goes
+   * deeper (`hearthRigDrawM`, docs/18 H2).
+   */
   hearthDrawM?: number;
 }
 
