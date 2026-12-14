@@ -16,6 +16,7 @@ import type { StationEffect } from '../../contracts/station';
 import type { Grip, PieceStatus } from '../../contracts/workpiece';
 import { solveContact, strikeMovesMetal, strikeRest, strikeSupport, supportKind, type StrikeSupport } from '../contact';
 import { maxBiteM, otherEnd } from '../grip';
+import { PROP_AT_END_M, propOf, propWords, REACH_FULL_M, wayOut, type Prop, type WayOutAdvice } from '../prop';
 import {
   lowerHammer, moveAcross, moveAim, release, startWindUp, swapFace, tickHammer, tiltHammer, type HammerState,
 } from '../hammering';
@@ -26,13 +27,47 @@ export const AIM_M_PER_PX = 0.0005;
 
 export const CUT_NEEDS_TANG = 'Take the tang end in the tongs (tap G) to cut.';
 
-/** Why a blow moved no metal, and the way out. */
+/** Why a blow moved no metal, and the way out. `lifted` has its own words: `propRemark`. */
 const UNSUPPORTED_REMARK: Partial<Record<StrikeSupport, string>> = {
   none: 'Nothing under it — the bar just swings in the tongs.',
   air: 'Nothing under the bar there — the blow has no anvil to work against.',
-  lifted: 'The tongs hold the bar off the anvil there — lower them (hold the right mouse button) to lay it down.',
   tilted: 'The tilt holds that end off the anvil — raise the tongs (hold the right mouse button), or X to level.',
 };
+
+/**
+ * Keys of the remarks about what the bar rests on. They go stale once a blow lands and once the bar leaves the
+ * anvil, so the effects applier clears them then (docs/16 A2).
+ */
+export const SUPPORT_REMARK = { unsupported: 'unsupported', propped: 'propped' } as const;
+export const SUPPORT_REMARK_KEYS: ReadonlySet<string> = new Set(Object.values(SUPPORT_REMARK));
+
+/**
+ * The way out of a prop, in words (docs/16 A1). Lowering the tongs is named only when the tong end is up and
+ * levelling alone lays the aim down: the right mouse button only tilts, and with a prop under the free end no tilt
+ * in reach lays the middle down (the replay's sword).
+ */
+function wayOutWords({ way, levelFirst }: WayOutAdvice, prop: Readonly<Prop> | null): string {
+  const first = levelFirst ? 'level it (X), then ' : '';
+  const end = !prop || prop.fromFreeEndM <= PROP_AT_END_M;
+  switch (way) {
+    case 'level': return 'lower them: X levels the bar, or hold the right mouse button and move the mouse toward you';
+    case 'turnOver': return `${first}turn it over (Q twice) and it lies flat`;
+    case 'slideHeel': return `${first}hold D to slide the bar toward the heel until ${end ? 'the end' : 'that spot'} hangs past the face`;
+    case 'otherEnd': return `${first}take the other end in the tongs (tap G)`;
+    case 'dressEnd': return `dress it: strike ${end ? 'the end' : 'the high spot'} flat, turn it over (Q twice), strike it again`;
+  }
+}
+
+/** A `lifted` blow over the face: what holds the bar up, and the way out. */
+export function propRemark(advice: Readonly<WayOutAdvice>, prop: Readonly<Prop> | null): string {
+  if (advice.way === 'level') return `The tongs hold the bar off the anvil there — ${wayOutWords(advice, prop)}.`;
+  return `${propWords(prop)} holds the bar up off the face — ${wayOutWords(advice, prop)}.`;
+}
+
+/** A `hung` blow forged in the air beside the prop: the same advice, said less often (it still moves metal). */
+export function hungRemark(advice: Readonly<WayOutAdvice>, prop: Readonly<Prop> | null): string {
+  return `${propWords(prop)} holds the bar up, so this part is forged in the air — ${wayOutWords(advice, prop)}.`;
+}
 
 /** A set-down smaller than this is not worth a word (m): a dent turned down is driven back every other blow. */
 export const SET_DOWN_SEEN_M = 0.002;
@@ -49,12 +84,12 @@ const SURFACE_WORD: Partial<Record<SupportKind, string>> = {
  * (at the home pose the tang side hangs 35 mm over the step, still 27.9 mm at the lowest tilt): the way out is a
  * slide. Both lie toward the horn, so the face is toward the heel.
  */
-function unsupportedRemark(support: StrikeSupport, under: SupportKind): string {
+function unsupportedRemark(support: StrikeSupport, under: SupportKind, propped: () => string): string {
   const surface = SURFACE_WORD[under];
   if (support === 'lifted' && surface && surface !== 'face') {
     return `That part hangs over the ${surface}, below the face — slide the bar toward the heel (D) to lay it on the face.`;
   }
-  return UNSUPPORTED_REMARK[support] ?? UNSUPPORTED_REMARK.lifted!;
+  return UNSUPPORTED_REMARK[support] ?? propped();
 }
 
 /**
@@ -354,8 +389,21 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     const blow: StrikeInput = { atM: hammer.aimM, rollRad: materialRoll(grip, hands.rollRad), energyJ, hammer: hammer.kind };
     if (supported) blow.rest = strikeRest(contact, grip);
     effects.push({ type: 'strike', blow, energy01: swung.impact.energy01 });
+    // What holds the bar up and the way out (docs/16 A1): asked of the solver only for a dead blow, or a hung one
+    // forged in the air beside its prop. The trials solve into their own contact; this blow's is left as it is.
+    const advise = () => {
+      const prop = propOf(facts.shape, grip, contact, at);
+      return { prop, advice: wayOut(facts.shape, grip, pose, hands.rollRad, facts.anvil, at) };
+    };
     if (!supported) {
-      effects.push({ type: 'remark', key: 'unsupported', everyS: 6, text: unsupportedRemark(support, supportKind(contact.support[at]!)) });
+      const text = unsupportedRemark(support, supportKind(contact.support[at]!), () => {
+        const { prop, advice } = advise();
+        return propRemark(advice, prop);
+      });
+      effects.push({ type: 'remark', key: SUPPORT_REMARK.unsupported, everyS: 6, text });
+    } else if (support === 'hung' && contact.clearanceM[at]! > REACH_FULL_M) {
+      const { prop, advice } = advise();
+      effects.push({ type: 'remark', key: SUPPORT_REMARK.propped, everyS: 12, text: hungRemark(advice, prop) });
     }
   }
   return done({ ...state, hammer, hands, pose, regrip, sighting, lastHit }, effects);
