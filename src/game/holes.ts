@@ -229,8 +229,14 @@ export function planDrill(shape: BilletShape, holes: readonly Hole[], atM: numbe
     if (Math.cos(hole.axisRad - axis) < 0) return { blocked: 'Drill that hole from the face it was started on.' };
     return { index };
   }
-  if (holes.some((hole) => Math.abs(holeAtM(shape, hole) - atM) < hole.diameterM / 2 + diameterM / 2 + HOLE_WALL_M)) {
-    return { blocked: 'Too near another hole.' };
+  // How much further along the bar the bit must go to clear the wall to the hole it is nearest to wanting.
+  const shortM = holes.reduce((most, hole) =>
+    Math.max(most, hole.diameterM / 2 + diameterM / 2 + HOLE_WALL_M - Math.abs(holeAtM(shape, hole) - atM)), 0);
+  // A nanometre of slack: moving exactly the distance read must clear it, rounding aside.
+  if (shortM > 1e-9) {
+    // Up to the next tenth, so moving the distance read is enough.
+    const moveMm = Math.max(1, Math.ceil(shortM * 1e4 - 1e-6)) / 10;
+    return { blocked: `Too near another hole: move ${moveMm.toFixed(1)} mm further from it.` };
   }
   if (holes.length >= MAX_HOLES) return { blocked: `No room for more than ${MAX_HOLES} holes.` };
   const { station, along01 } = locate(shape, atM);
@@ -240,6 +246,15 @@ export function planDrill(shape: BilletShape, holes: readonly Hole[], atM: numbe
 }
 
 const mm = (m: number, digits = 1) => (m * 1000).toFixed(digits);
+
+/** The holes in words, through ones apart from bores only started: `no holes`, `1 through · 3 started`. */
+export function holeCount(shape: BilletShape, holes: readonly Hole[]): string {
+  if (holes.length === 0) return 'no holes';
+  const through = holes.filter((hole) => isThrough(shape, hole)).length;
+  const started = holes.length - through;
+  if (started === 0) return `${through} through`;
+  return through === 0 ? `${started} started, none through` : `${through} through · ${started} started`;
+}
 /** A bit or hole size as it is named: `5 mm`. */
 const sizeMm = (diameterM: number) => `${Number(mm(diameterM))} mm`;
 
@@ -247,11 +262,11 @@ const sizeMm = (diameterM: number) => `${Number(mm(diameterM))} mm`;
  * What the smith reads at the brace, from the plan for the work point: how deep the hole under the bit is against
  * the metal it has to go through (`5 mm hole · 0.7 / 6.0 mm deep`: the hole's size, which a stroke deepens whatever
  * bit is in the brace), what a new hole would have to go through (`new 5 mm hole · 0 / 6.0 mm`), or why the bit
- * cannot go here. `count` tells a dimple from a hole: `2 holes (1 through)`.
+ * cannot go here. `count` tells a dimple from a hole: a bore is a hole only once it is through
+ * (`1 through · 3 started`, `2 started, none through`).
  */
 export function drillReadout(shape: BilletShape, holes: readonly Hole[], plan: DrillPlan): { work: string; count: string } {
-  const through = holes.filter((hole) => isThrough(shape, hole)).length;
-  const count = holes.length === 0 ? 'no holes' : `${holes.length} ${holes.length === 1 ? 'hole' : 'holes'} (${through} through)`;
+  const count = holeCount(shape, holes);
   if ('blocked' in plan) return { work: plan.blocked, count };
   if ('start' in plan) {
     return { work: `new ${sizeMm(plan.start.diameterM)} hole · 0 / ${mm(throughDepthM(shape, plan.start))} mm`, count };

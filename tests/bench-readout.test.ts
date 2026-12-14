@@ -276,9 +276,12 @@ describe('the vise readout', () => {
     const r = rig(createVise);
     expect(stats(r.press('Digit3').hud)).toContain('new 5 mm hole · 0 / 24.0 mm   ·   no holes');
     r.stroke();
-    expect(stats(r.tick().hud)).toContain('5 mm hole · 0.4 / 24.0 mm deep   ·   1 hole (0 through)');
+    expect(stats(r.tick().hud)).toContain('5 mm hole · 0.4 / 24.0 mm deep   ·   1 started, none through');
     r.stroke();
-    expect(stats(r.tick().hud)).toContain('5 mm hole · 0.8 / 24.0 mm deep   ·   1 hole (0 through)');
+    expect(stats(r.tick().hud)).toContain('5 mm hole · 0.8 / 24.0 mm deep   ·   1 started, none through');
+    // D1b: 3 mm along, the refusal says how far to move.
+    r.mouse.dx = 7.5;
+    expect(stats(r.tick().hud)).toContain('Too near another hole: move 3.5 mm further from it.   ·   1 started, none through');
   });
 
   // D2 (docs/18): whole strokes reach the float32 chord a hair short, so the strict test in the controller never said
@@ -299,7 +302,7 @@ describe('the vise readout', () => {
     it('24 mm stock: 60 full turns', () => {
       const { said, stats: line, r } = drillThrough(newPiece(), 60);
       expect(said.filter((text) => text === BROKE)).toHaveLength(1);
-      expect(line).toContain('1 hole (1 through)');
+      expect(line).toContain('·   1 through   ·');
       // The bit is blocked now: more turns say nothing more about breaking through.
       for (const effect of r.stroke()) expect(effect.type === 'remark' && effect.text).not.toBe(BROKE);
     });
@@ -312,7 +315,7 @@ describe('the vise readout', () => {
     it('a 32 mm chord, where float32 lands 1.5 nm short: 80 full turns', () => {
       const wide = (): Workpiece => ({ ...newPiece(), shape: forge.createStock({ ...STOCK, widthM: 0.032, thicknessM: 0.01 }) });
       const { said, stats: line } = drillThrough(wide(), 80, true);
-      expect(line).toContain('1 hole (1 through)');
+      expect(line).toContain('·   1 through   ·');
       expect(said.filter((text) => text === BROKE)).toHaveLength(1);
     });
 
