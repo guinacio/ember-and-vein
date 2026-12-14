@@ -17,7 +17,7 @@ import { TANG_GRIP } from '../src/game/grip';
 import { buryInHearth, HEARTH_HELD_M, lengthInFireM, restingHands } from '../src/game/hands';
 import { alongLength, drawRemark, hearthPrompt, heatLabel, heatName } from '../src/game/heat';
 import {
-  COOLED_REMARK, LEAVE_IN_REMARK, LIFTED_GLOWING_REMARK, LIFTED_HARDENING_REMARK, STILL_HARDENING_REMARK,
+  stationSpan, COOLED_REMARK, LEAVE_IN_REMARK, LIFTED_GLOWING_REMARK, LIFTED_HARDENING_REMARK, STILL_HARDENING_REMARK,
 } from '../src/game/quench';
 import { placementFor, promptFor } from '../src/game/session';
 import { magnetRemark } from '../src/game/stations/roam';
@@ -286,10 +286,10 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     const piece = { ...newPiece('highCarbon'), status: { worked: true, finished: false, decorativeGrip: true } };
     const sim = hotBar('highCarbon', 1100);
     roam.step(frame({ location: 'oil', target: 'oil', piece, sim }));
-    // At 240 °C, half of it martensite: the rest turns as it cools on in the air.
-    sim.bar.surfaceK.fill(513);
-    sim.bar.coreK.fill(513);
-    sim.phases.msLowK.fill(513);
+    // At 207 °C, below Ms (223 °C for 0.8 % C), half of it martensite: the rest turns as it cools on in the air.
+    sim.bar.surfaceK.fill(480);
+    sim.bar.coreK.fill(480);
+    sim.phases.msLowK.fill(480);
     sim.phases.austenite.fill(0.4);
     sim.phases.martensite.fill(0.5);
     sim.tick += 1;
@@ -307,6 +307,84 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     const settled = held();
     expect(settled).toContainEqual({ type: 'status', patch: { finished: true, decorativeGrip: false } });
     expect(remarks(settled)).toEqual([expect.stringMatching(/^Hard: about \d+ HRC at the edge\. Finished — H adds a grip at the anvil\.$/)]);
+  });
+
+  /** A worked piece quenched in the oil to its verdict and finish; returns the rig and the stepping helpers. */
+  function quenchedToFinish() {
+    const rig = roamRig();
+    const piece = { ...newPiece('highCarbon'), status: { worked: true, finished: false, decorativeGrip: true } };
+    const sim = hotBar('highCarbon', 1100);
+    rig.roam.step(rig.frame({ location: 'oil', target: 'oil', piece, sim }));
+    sim.bar.surfaceK.fill(340);
+    sim.bar.coreK.fill(340);
+    sim.phases.msLowK.fill(340);
+    sim.phases.austenite.fill(0.01);
+    sim.phases.martensite.fill(0.79);
+    sim.tick += 1;
+    const out = rig.roam.step(rig.frame({ location: 'oil', target: 'oil', piece, sim })).effects;
+    expect(out).toContainEqual({ type: 'status', patch: { finished: true, decorativeGrip: false } });
+    return { ...rig, piece, sim };
+  }
+
+  it('a finish taken off with F stays off: the watch that finished it is done (review 3b)', () => {
+    const { roam, frame, piece, sim } = quenchedToFinish();
+    const finished = { ...piece, status: { worked: true, finished: true, decorativeGrip: false } };
+    expect(roam.step(frame({ location: 'oil', target: 'oil', piece: finished, sim, press: 'KeyE' })).effects)
+      .toContainEqual({ type: 'move', to: 'held' });
+    // At the anvil, F took the finish off; back in hand and then on the rack, cold.
+    const unfinished = { ...piece, status: { worked: true, finished: false, decorativeGrip: false } };
+    sim.tick += 1;
+    expect(roam.step(frame({ location: 'held', target: null, piece: unfinished, sim })).effects).toEqual([]);
+    sim.tick += 1;
+    expect(roam.step(frame({ location: 'rack', target: null, piece: unfinished, sim })).effects).toEqual([]);
+  });
+
+  it('back from the anvil, a watch carried in hand is over; a look with I is not (review 3b)', () => {
+    for (const from of ['anvil', 'inspect'] as const) {
+      const { roam, frame } = roamRig();
+      const piece = { ...newPiece('highCarbon'), status: { worked: true, finished: false, decorativeGrip: true } };
+      const sim = hotBar('highCarbon', 1100);
+      roam.step(frame({ location: 'oil', target: 'oil', piece, sim }));
+      roam.step(frame({ location: 'oil', target: 'oil', piece, sim, press: 'KeyE' }));
+      roam.step(frame({ location: 'held', target: null, piece, sim }));
+      roam.enter(frame({ location: 'held', target: null, piece, sim }), from);
+      sim.bar.surfaceK.fill(340);
+      sim.bar.coreK.fill(340);
+      sim.phases.msLowK.fill(310);
+      sim.phases.austenite.fill(0.01);
+      sim.phases.martensite.fill(0.89);
+      sim.tick += 1;
+      const effects = roam.step(frame({ location: 'held', target: null, piece, sim })).effects;
+      expect(effects.some((e) => e.type === 'status')).toBe(from === 'inspect');
+    }
+  });
+
+  it('dipped again after G, the watch reads the stations under the bath now, not those of the first dip (review 3b)', () => {
+    const { roam, frame } = roamRig();
+    const piece = { ...newPiece('highCarbon'), status: { worked: true, finished: false, decorativeGrip: true } };
+    const byTip = { ...piece, grip: { ...TANG_GRIP, end: 'tip' as const } };
+    const under = (p: Workpiece) => {
+      const { from01, to01 } = placementFor('tub', 0, p.grip, STOCK.lengthM);
+      return stationSpan(p.shape.ds, from01, to01);
+    };
+    const first = under(piece), second = under(byTip);
+    // Held by the tang the tip end goes in (stations 14-47 of stock); held by the tip, the tang end (0-33).
+    expect(second.first).toBeLessThan(first.first);
+    const sim = hotBar('highCarbon', 1100);
+    roam.step(frame({ location: 'tub', target: 'tub', piece, sim }));
+    roam.step(frame({ location: 'tub', target: 'tub', piece, sim, press: 'KeyE' }));
+    roam.step(frame({ location: 'held', target: null, piece, sim }));
+    // What was in the water has hardened; the tang end above it is still glowing. G, and back into the tub: with the
+    // first dip's stations the watch would read it settled and say "Hard".
+    for (let i = first.first; i <= first.last; i++) {
+      sim.bar.surfaceK[i] = 300;
+      sim.phases.msLowK[i] = 300;
+      sim.phases.austenite[i] = 0.01;
+      sim.phases.martensite[i] = 0.9;
+    }
+    sim.tick += 1;
+    const again = remarks(roam.step(frame({ location: 'tub', target: 'tub', piece: byTip, sim })).effects);
+    expect(again).toEqual([expect.stringMatching(/still above the hardening point/)]);
   });
 
   it('back in the fire before its verdict, the watch in hand ends (round 3)', () => {
