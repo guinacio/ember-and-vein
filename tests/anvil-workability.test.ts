@@ -1,7 +1,7 @@
 /** docs/15 R6, strike v2 phase A: the anvil label above and below the steel's working floor. */
 import { describe, expect, it } from 'vitest';
 import { STEELS, TEMP_K, coolingBandK, forgeFloorK } from '../src/contracts/constants';
-import { supportLabel, workability } from '../src/core/stations/anvil';
+import { DIE_NAME, supportLabel, workability } from '../src/core/stations/anvil';
 import { heatTier } from '../src/game/guidance';
 
 const MILD = STEELS.mild.carbonPct, HIGH = STEELS.highCarbon.carbonPct;
@@ -53,11 +53,11 @@ describe('the anvil workability label', () => {
 // the HUD keeps for a blow that moves nothing (held up by the tongs or the tilt).
 describe('the support caption under the aim', () => {
   it('says a blow sets a proud or spanning station down, and keeps "Lifted" for one it cannot reach', () => {
-    expect(supportLabel('face', 0.018, 'proud')).toBe('18 mm above the face: a blow sets it down');
-    expect(supportLabel('face', 0.012, 'spanning')).toBe('12 mm above the face: a blow sets it down');
-    expect(supportLabel('face', 0.006, 'lifted')).toBe('Lifted 6 mm off the face');
-    expect(supportLabel('face', 0.006, 'tilted')).toBe('Lifted 6 mm off the face');
-    expect(supportLabel('face', 0.004, 'hung')).toBe('Hanging 4 mm over the face');
+    expect(supportLabel('face', 0.018, 'proud')).toBe('18 mm above the anvil face: a blow sets it down');
+    expect(supportLabel('face', 0.012, 'spanning')).toBe('12 mm above the anvil face: a blow sets it down');
+    expect(supportLabel('face', 0.006, 'lifted')).toBe('Lifted 6 mm off the anvil face');
+    expect(supportLabel('face', 0.006, 'tilted')).toBe('Lifted 6 mm off the anvil face');
+    expect(supportLabel('face', 0.004, 'hung')).toBe('Hanging 4 mm over the anvil face');
   });
 
   it('names what holds a lifted station up when it is a rest toward the free end, not the tongs (docs/16 A1)', () => {
@@ -66,8 +66,25 @@ describe('the support caption under the aim', () => {
     expect(supportLabel('face', 0.004, 'lifted', end)).toBe('Lifted 4 mm: the end holds it up');
     expect(supportLabel('face', 0.004, 'lifted', spot)).toBe('Lifted 4 mm: a high spot holds it up');
     // No prop: the old words. A prop is named only for a lifted station.
-    expect(supportLabel('face', 0.004, 'lifted', null)).toBe('Lifted 4 mm off the face');
-    expect(supportLabel('face', 0.006, 'tilted', end)).toBe('Lifted 6 mm off the face');
-    expect(supportLabel('face', 0.004, 'hung', end)).toBe('Hanging 4 mm over the face');
+    expect(supportLabel('face', 0.004, 'lifted', null)).toBe('Lifted 4 mm off the anvil face');
+    expect(supportLabel('face', 0.006, 'tilted', end)).toBe('Lifted 6 mm off the anvil face');
+    expect(supportLabel('face', 0.004, 'hung', end)).toBe('Hanging 4 mm over the anvil face');
+  });
+
+  // docs/18 U2: "On the face" beside "bar on edge" read as the bar's broad side. The anvil's surfaces say whose they are.
+  it('names the anvil\'s surfaces as the anvil\'s; the step and the horn stay', () => {
+    expect(supportLabel('face', 0, 'touching')).toBe('On the anvil face');
+    expect(supportLabel('nearEdge', 0, 'touching')).toBe('On the anvil\'s near edge');
+    expect(supportLabel('farEdge', 0.003, 'bridged')).toBe('Bridging 3 mm over the anvil\'s far edge');
+    expect(supportLabel('step', 0.035, 'lifted')).toBe('Lifted 35 mm off the step');
+    expect(supportLabel('horn', 0, 'touching')).toBe('On the horn');
+  });
+});
+
+// docs/18 U3: "Flat face" read as "strike flat". The die is the face; "flat" only says how the bar lies.
+describe('the die in the panel title', () => {
+  it('is "Face", with no "flat" in it', () => {
+    expect(DIE_NAME).toEqual({ face: 'Face', peenAcross: 'Peen across', peenAlong: 'Peen along' });
+    for (const name of Object.values(DIE_NAME)) expect(name).not.toMatch(/flat/i);
   });
 });

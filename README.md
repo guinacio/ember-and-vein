@@ -64,7 +64,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | X | Level: bar flat, hammer square, roll squared |
 | G | Tap to take the other end in the tongs. Hold and move left or right to slide the tongs up the bar |
 | Hold V | Sight down the bar in the cross-section view |
-| R | Cycle the hammer: flat face, cross-peen across the bar (draws), cross-peen along the bar (spreads) |
+| R | Cycle the hammer: face, cross-peen across the bar (draws), cross-peen along the bar (spreads) |
 | P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand. The remark names the guide now drawn and the next one. Away from the anvil, `P` says that guides are picked there |
 | F | Mark any shape finished or reopen it while the hammer is idle |
 | H | Show or hide the decorative grip on a finished piece |
@@ -130,7 +130,7 @@ A blow squeezes the side you strike, and the metal leaves by the short way out o
 1. Work from the tip back, so each blow draws metal along toward a part you have not worked yet.
 2. Strike, `Q`, strike: a few blows on the flat, a quarter turn, then blows on the edge. The flat blows thin the bar and widen it; the edge blows bring the width back and thicken it a little. Alternating draws a taper without spreading it.
 3. Knock the width back on the edge when it spreads. A part that is too wide is struck on the edge; a part that is too thick is struck flat.
-4. Press `R` for the cross-peen across the bar to draw faster while the part is far from the guide. `R` again turns it along the bar to spread a part that is too narrow, though only by thinning it; `R` once more returns to the flat face to dress it.
+4. Press `R` for the cross-peen across the bar to draw faster while the part is far from the guide. `R` again turns it along the bar to spread a part that is too narrow, though only by thinning it; `R` once more returns to the face to dress it.
 5. Go lighter near the guide. When a full blow at the power key in use (`1`, `2`, `3`: 30, 60 or 90 J) would carry the part past the guide, the line says so before it names a die or a turn: “Press 2 for a lighter blow: a full 90 J one goes past the guide here”, or, when even `1` would, “Tap it, a short wind-up”. If even a tap would, and the face would dress it, the line names the face instead. The game works this out by trying the blow on a copy of the bar.
 6. Stop at “leave it”: past the guide, nothing a blow does takes the metal back without taking something else.
 

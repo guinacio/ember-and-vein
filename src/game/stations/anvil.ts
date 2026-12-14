@@ -268,7 +268,7 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 const CUT_MODES: Record<1 | 2 | 3, CutMode> = { 1: 'Bevel', 2: 'Slope', 3: 'Trim' };
 /** What R says as it hands over each die. */
 export const DIE_REMARK: Record<HammerDie, string> = {
-  face: 'The flat face.',
+  face: "The hammer's face.",
   peenAcross: 'The cross-peen, across the bar: it draws.',
   peenAlong: 'The cross-peen, along the bar: it spreads.',
 };

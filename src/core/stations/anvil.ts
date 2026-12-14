@@ -81,10 +81,14 @@ export function adviceSpread(widthM: number, onHorn: boolean): DieSpread {
   };
 }
 
-/** The die in the panel's title (strike v2 phase B: R cycles three). */
-const DIE_NAME: Record<HammerDie, string> = { face: 'Flat face', peenAcross: 'Peen across', peenAlong: 'Peen along' };
+/**
+ * The die in the panel's title (strike v2 phase B: R cycles three). "Face", not "Flat face": "flat" means only how
+ * the bar lies (docs/18 U3).
+ */
+export const DIE_NAME: Record<HammerDie, string> = { face: 'Face', peenAcross: 'Peen across', peenAlong: 'Peen along' };
+/** The anvil's surfaces, qualified so "face" never reads as the bar's broad side (docs/18 U2). */
 const SURFACE_NAME: Record<string, string> = {
-  face: 'face', nearEdge: 'near edge', farEdge: 'far edge', step: 'step', horn: 'horn',
+  face: 'anvil face', nearEdge: "anvil's near edge", farEdge: "anvil's far edge", step: 'step', horn: 'horn',
 };
 
 /**

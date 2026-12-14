@@ -47,7 +47,7 @@ export interface BenchSound {
  */
 export interface SectionSupport {
   kind: SupportKind;
-  /** Short words for the diagram, e.g. "On the face", "Lifted 4 mm off the step", "Nothing under it". */
+  /** Short words for the diagram, e.g. "On the anvil face", "Lifted 4 mm off the step", "Nothing under it". */
   label: string;
   /**
    * The anvil's top across the bar at the aim, packed (x, y) points from left to right, spanning at least the
