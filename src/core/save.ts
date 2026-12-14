@@ -3,6 +3,7 @@
  * the memory store does the same for tests. Nothing here may throw into the frame loop.
  */
 import type { SaveGame, SaveStore } from '../contracts/save';
+import type { PieceLocation } from '../contracts/workpiece';
 import { parseSave } from '../game/save';
 
 export const SAVE_DB = { name: 'ember-and-vein', store: 'saves', key: 'current' } as const;
@@ -129,15 +130,36 @@ export interface AutosaveOptions {
   afterChangeS?: number;
   /** Interval while the window is active. */
   everyS?: number;
+  /** docs/18 Q2: interval while the window is active and the piece is changing on its own (`tick`'s `fast`). */
+  fastEveryS?: number;
+}
+
+/** docs/18 Q2: a bar hotter than this (K) at its hottest surface is still changing on its own, so it saves often. */
+export const FAST_SAVE_ABOVE_K = 400;
+/** Where a piece changes on its own whatever its heat: the quenches and the temper plate. */
+const FAST_SAVE_AT: readonly PieceLocation[] = ['tub', 'oil', 'plate'];
+
+/**
+ * docs/18 Q2: whether the piece is changing on its own, so a reload would otherwise bring back a stale moment: in the
+ * tub, the oil or on the plate, or its hottest surface above `FAST_SAVE_ABOVE_K`.
+ */
+export function savesFast(location: PieceLocation, surfaceK: ArrayLike<number> | null): boolean {
+  if (FAST_SAVE_AT.includes(location)) return true;
+  if (!surfaceK) return false;
+  for (let i = 0; i < surfaceK.length; i++) if (surfaceK[i]! > FAST_SAVE_ABOVE_K) return true;
+  return false;
 }
 
 /**
- * Saves about a second after the piece changes, every ten seconds while the window is active, and at once when
- * focus is lost or the page is hidden. A save that cannot be collected yet waits for the next tick.
+ * Saves about a second after the piece changes, every ten seconds while the window is active (every second while
+ * `tick` is told the piece is changing on its own: docs/18 Q2), and at once when focus is lost or the page is hidden.
+ * A save that cannot be collected yet waits for the next tick.
  */
-export function createAutosave({ saves, collect, now, writable = () => true, afterChangeS = 1, everyS = 10 }: AutosaveOptions) {
+export function createAutosave({
+  saves, collect, now, writable = () => true, afterChangeS = 1, everyS = 10, fastEveryS = 1,
+}: AutosaveOptions) {
   let changedDue: number | null = null;
-  let periodicDue = now() + everyS;
+  let savedAt = now();
   let flushing = false;
 
   const attempt = (): boolean => {
@@ -147,7 +169,7 @@ export function createAutosave({ saves, collect, now, writable = () => true, aft
     saves.save(game).catch(() => {});
     flushing = false;
     changedDue = null;
-    periodicDue = now() + everyS;
+    savedAt = now();
     return true;
   };
 
@@ -155,8 +177,10 @@ export function createAutosave({ saves, collect, now, writable = () => true, aft
     changed() {
       changedDue ??= now() + afterChangeS;
     },
-    tick(active: boolean) {
+    /** `fast`: the piece is changing on its own (`savesFast`), so the periodic save comes every `fastEveryS`. */
+    tick(active: boolean, fast = false) {
       const t = now();
+      const periodicDue = savedAt + (fast ? fastEveryS : everyS);
       if (flushing || (changedDue !== null && t >= changedDue) || (active && t >= periodicDue)) attempt();
     },
     flush() {

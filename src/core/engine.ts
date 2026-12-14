@@ -30,7 +30,7 @@ import { createHammerRig } from './hammerRig';
 import { createInput } from './input';
 import { createPresence } from './presence';
 import { createReadouts } from './readouts';
-import { createAutosave } from './save';
+import { createAutosave, savesFast } from './save';
 import { createSettings } from './settings';
 import { createSimClient } from './simClient';
 import { createAnvil } from './stations/anvil';
@@ -77,7 +77,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
   const anvil = createAnvil({ world, billet, hammerRig, hands });
   const grindstone = createGrindstone({ world, billet, sound: (s) => audio.setBench(s) });
   const stations: Record<StationId, StationController> = {
-    roam: createRoam({ world, player, billet, hands, findTarget }),
+    roam: createRoam({ world, player, billet, hands, findTarget, restoredAt: saved?.location }),
     anvil,
     inspect: createInspect({ billet, hands }),
     vise: createVise({ world, billet, sound: (s) => audio.setBench(s) }),
@@ -152,6 +152,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     },
   });
   store.subscribe(() => autosave.changed());
+  // docs/18 Q2: a reload or a closed tab, as well as a hidden one.
+  window.addEventListener('pagehide', () => autosave.flush());
   // M1: a trim or a new bite can leave the hearth draw out of reach.
   store.subscribe((change) => {
     if (change === 'shape' || change === 'grip') hands.fit(forge.lengthM(store.piece().shape), store.piece().grip.fromEndM);
@@ -212,7 +214,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     // The grindstone wheel runs down in play time while the smith works elsewhere.
     if (active && effects.active().id !== 'grindstone') grindstone.idle(dtS);
     presence.set(active);
-    autosave.tick(active);
+    autosave.tick(active, savesFast(store.location(), sim.latest()?.surfaceK ?? null));
     // Read after the input: a fresh bar discards the old bar's snapshot.
     const snapshot = sim.latest();
 

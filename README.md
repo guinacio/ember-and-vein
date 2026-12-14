@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Click the game to capture the mouse and enable audio. Press `Esc` to pause and release the pointer. Click again to resume. The game saves itself in the browser a second after each change, every 10 seconds while you play, and at once when you pause or switch to another window, so a reload brings back the piece, its heat, where it lies and where you stand.
+Open the local URL printed by Vite. Click the game to capture the mouse and enable audio. Press `Esc` to pause and release the pointer. Click again to resume. The game saves itself in the browser a second after each change, every 10 seconds while you play (every second while the piece is in a quench, on the temper plate or still hot), and at once when you pause, switch to another window or leave the page, so a reload brings back the piece, its heat, where it lies and where you stand.
 
 ## Your first session
 

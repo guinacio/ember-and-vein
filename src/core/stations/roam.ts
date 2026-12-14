@@ -69,10 +69,17 @@ export interface RoamDeps {
   billet: Pick<ReturnType<typeof createBilletRig>, 'place'>;
   hands: Hands;
   findTarget: ReturnType<typeof createTargeting>;
+  /** docs/18 Q2: where a loaded save left the piece; omitted for a fresh game. */
+  restoredAt?: PieceLocation;
 }
 
-export function createRoam({ world, player, billet, hands, findTarget }: RoamDeps): StationController {
+export function createRoam({ world, player, billet, hands, findTarget, restoredAt }: RoamDeps): StationController {
   let pumping = false;
+  /**
+   * docs/18 Q2: the bath a loaded save left the piece in, until the first active frame with a snapshot. A watch opened
+   * on that frame reads a quench part way through, not the piece going in (`quenchEntry`'s `restored`).
+   */
+  let restoredIn: PieceLocation | null = restoredAt && QUENCHES.includes(restoredAt) ? restoredAt : null;
   /**
    * Q1: the quench the piece is in, or was lifted from before its watch was done (round 3): the bath it is in (null
    * out of it, round 3b), the stations under it (last under it, out of it), what it was like going in and what has
@@ -145,7 +152,7 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
       const span = spanUnder(frame);
       if (quench?.at !== location) {
         const stations = { surfaceK: snapshot.surfaceK, ...snapshot.phases };
-        const entry = quenchEntry(stations, forge.summarize(piece.shape).area, span, steel);
+        const entry = quenchEntry(stations, forge.summarize(piece.shape).area, span, steel, restoredIn === location);
         // Carried in hand, its watch not done (before its verdict, or before the finish that comes with it): the same
         // quench goes on.
         quench = quench && quench.at === null
@@ -248,6 +255,7 @@ export function createRoam({ world, player, billet, hands, findTarget }: RoamDep
       const move = effects.find((e) => e.type === 'move');
       if (!move) effects.push(...watchQuench(frame));
       else if (move.to === 'held') effects.push(...liftOut(frame));
+      if (frame.snapshot) restoredIn = null;
       pumping = out.state.pumping;
       return { effects, pumping, walkSpeed: out.walkSpeed, camera: out.camera };
     },

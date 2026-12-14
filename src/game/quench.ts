@@ -177,16 +177,26 @@ export function stationSpan(ds: ArrayLike<number>, from01: number, to01: number)
   return { first, last };
 }
 
-/** The quench's memory of the piece going in. `area` is each station's cross-section (m²). */
-export function quenchEntry(s: QuenchStations, area: ArrayLike<number>, span: StationSpan, steel: SteelPoints): QuenchEntry {
+/**
+ * The quench's memory of the piece going in. `area` is each station's cross-section (m²).
+ *
+ * docs/18 Q2: `restored` is a piece a loaded save left in the bath, read part way through its quench. The save cannot
+ * know how it went in, so no station counts as late (cooled in the bath is not cooled before it); any station under
+ * the bath still holding live austenite makes it a hardening quench, so its verdict is still said.
+ */
+export function quenchEntry(
+  s: QuenchStations, area: ArrayLike<number>, span: StationSpan, steel: SteelPoints, restored = false,
+): QuenchEntry {
   const late = new Uint8Array(s.surfaceK.length);
   let hardening = false, minArea = Infinity, maxArea = 0;
   for (let i = span.first; i <= span.last; i++) {
     const tK = s.surfaceK[i]!;
     if (s.austenite[i]! >= AUSTENITIZED01 || tK >= HOT_ENTRY_K) hardening = true;
-    // Review C5: austenite now, not at its peak this cycle. A hardened piece keeps its peak (retained austenite never
-    // ends the cycle) and its count, so a re-dip, or a dip after the plate, would otherwise read as late.
-    if (s.austenite[i]! >= LIVE_AUSTENITE01 && tK < steel.ac1K && s.incubation[i]! >= LATE_INCUBATION) {
+    if (restored) {
+      if (s.austenite[i]! >= LIVE_AUSTENITE01) hardening = true;
+    } else if (s.austenite[i]! >= LIVE_AUSTENITE01 && tK < steel.ac1K && s.incubation[i]! >= LATE_INCUBATION) {
+      // Review C5: austenite now, not at its peak this cycle. A hardened piece keeps its peak (retained austenite never
+      // ends the cycle) and its count, so a re-dip, or a dip after the plate, would otherwise read as late.
       late[i] = 1;
       hardening = true;
     }
