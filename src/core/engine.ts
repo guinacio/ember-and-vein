@@ -15,6 +15,7 @@ import { BELLOWS_NOTE, restingBellows, stepBellows } from '../game/bellows';
 import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
 import { hardnessReading, resultRange } from '../game/quench';
 import { discardPrompt, stepDiscard, type DiscardState } from '../game/discard';
+import { holdDip } from '../game/hands';
 import { guideAwayRemark } from '../game/guidance';
 import { toSave } from '../game/save';
 import { scaleOver } from '../game/finish';
@@ -87,6 +88,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     vise: world.bench.viseCamera, grindstone: world.bench.grindCamera,
   };
   for (const station of Object.values(stations)) station.reset(store.piece());
+  // docs/18 review: a piece left in a shallow dip comes back at that depth, before the first placement reads it.
+  if (saved) hands.state = holdDip(hands.state, saved.hold);
 
   let bellows = restingBellows;
   let target: InteractableId | null = null;
@@ -148,7 +151,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
       const snapshot = sim.settled();
       if (!snapshot) return null;
       const piece = store.piece();
-      return toSave(piece, store.location(), player, snapshot, effects.lit(), forge.summarize(piece.shape), new Date().toISOString());
+      return toSave(piece, store.location(), player, snapshot, effects.lit(), forge.summarize(piece.shape), new Date().toISOString(),
+        hands.state.quenchDepthM ?? null);
     },
   });
   store.subscribe(() => autosave.changed());
