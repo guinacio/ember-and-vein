@@ -103,15 +103,15 @@ function nearBurn(heat: HeatFacts, location: PieceLocation): boolean {
 const RESULT_SOFT_HRC = 20;
 
 /**
- * The result line under a finished piece in hand or in a quench. Round 3: with the hardness of its hardest part now
- * (`hardestHRC`, from the live snapshot), so the quench's verdict can be read again after its remark is gone, and
- * follows the plate's temper.
+ * The result line under a finished piece in hand or in a quench. Round 3: with its hardness, so the quench's verdict
+ * can be read again after its remark is gone. Round 3b: `hardestHRC` is the verdict's own reading (`resultHRC`),
+ * null until the piece has settled: a piece still hot from the fire shows the plain line, not its austenite.
  */
 export function resultLine(
-  location: PieceLocation, status: Readonly<PieceStatus>, lengthM: number, hardestHRC?: number,
+  location: PieceLocation, status: Readonly<PieceStatus>, lengthM: number, hardestHRC?: number | null,
 ): string | null {
   if (!status.finished || (location !== 'held' && !QUENCHED_IN.includes(location))) return null;
   const line = `Finished  ·  ${(lengthM * 100).toFixed(1)} cm  ·  ${status.decorativeGrip ? 'Wood and brass' : 'Bare metal'}`;
-  if (hardestHRC === undefined || !Number.isFinite(hardestHRC)) return line;
+  if (hardestHRC === undefined || hardestHRC === null || !Number.isFinite(hardestHRC)) return line;
   return `${line}  ·  ${hardestHRC < RESULT_SOFT_HRC ? 'soft' : `about ${Math.round(hardestHRC)} HRC`}`;
 }

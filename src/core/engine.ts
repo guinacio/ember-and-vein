@@ -13,6 +13,7 @@ import { createAudio } from '../audio';
 import { forge } from '../forge';
 import { restingBellows, stepBellows } from '../game/bellows';
 import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
+import { hardnessReading, resultHRC } from '../game/quench';
 import { discardPrompt, stepDiscard, type DiscardState } from '../game/discard';
 import { guideAwayRemark } from '../game/guidance';
 import { toSave } from '../game/save';
@@ -37,7 +38,7 @@ import { createEffects } from './stations/effects';
 import { createHands } from './stations/hands';
 import { createGrindstone } from './stations/grindstone';
 import { createInspect } from './stations/inspect';
-import { createRoam } from './stations/roam';
+import { createRoam, quenchedStations, steelPoints } from './stations/roam';
 import type { StationController, StationFrame } from './stations/station';
 import { createVise } from './stations/vise';
 import { createTargeting } from './targeting';
@@ -256,9 +257,14 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     audio.setFlare(active ? (snapshot?.flare01 ?? 0) : 0);
 
     const view = effects.active().hud(frameNow());
-    // Round 3: the result line carries the piece's hardness, where the quench's verdict can be found again.
-    const hardestHRC = snapshot ? Math.max(...snapshot.hardnessHRC) : undefined;
-    hud.setResult(active ? resultLine(store.location(), store.piece().status, forge.lengthM(piece.shape), hardestHRC) : null);
+    // Round 3: the result line carries the piece's hardness, where the quench's verdict can be found again. Round 3b:
+    // the verdict's own reading of it, over the whole bar, and only once settled (never a hot piece's austenite).
+    const held = store.piece();
+    const hardness = active && snapshot && held.status.finished
+      ? resultHRC(hardnessReading(quenchedStations(snapshot, held.steel, store.location()),
+        { first: 0, last: snapshot.surfaceK.length - 1 }, steelPoints(held.steel)))
+      : null;
+    hud.setResult(active ? resultLine(store.location(), held.status, forge.lengthM(piece.shape), hardness) : null);
     hud.setAnvil(view.anvil);
     hud.setHeat(view.heat ?? null);
     // A scrap is asked for: the prompt says only what the second Backspace does, not the station's hints.

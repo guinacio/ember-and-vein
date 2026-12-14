@@ -339,7 +339,7 @@ describe('narration', () => {
 
   it('a bar that has cooled from finishing the U1 way keeps its finish and reads as bare metal', () => {
     const watch = newQuenchWatch({ hardening: false, late: new Uint8Array(1), thickEnd: false });
-    const now = { hottestK: 400, hardestHRC: 10, settledHRC: 10, lateSoftM: 0 };
+    const now = { hottestK: 400, hardestHRC: 10, settledHRC: 10, lateSoftM: 0, settled: true };
     const steel = { ac1K: 1000, msK: 724, noseK: 820 };
     const [patch] = stepQuench(watch, now, { maxSurfaceK: 400, status: status({ worked: true }), inHand: false }, steel).effects;
     const after = { ...status({ worked: true }), ...(patch as Extract<typeof patch, { type: 'status' }>).patch };
