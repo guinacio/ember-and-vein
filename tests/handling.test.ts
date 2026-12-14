@@ -5,7 +5,9 @@ import { BILLET, IMMERSION_FROM, STOCK, STRIKE_ENERGY_J } from '../src/contracts
 import { createKeys } from '../src/core/input';
 import { createHands } from '../src/core/stations/hands';
 import { createWorkpieceStore } from '../src/core/workpiece';
+import { extentAlong } from '../src/forge/bench';
 import { planCut } from '../src/forge/cut';
+import { STRIKE } from '../src/forge/tuning';
 import type { BarPose } from '../src/contracts/handling';
 import type { Grip, PieceStatus } from '../src/contracts/workpiece';
 import { forge } from '../src/forge';
@@ -736,10 +738,14 @@ describe('anvil rule: blows use the pose as shown', () => {
   });
 
   it('the playtest dead end: a tip flattened on one face and turned over is set down by the first blow, and the blows after it land (S1)', () => {
-    // 45 heavy blows over the last 6 cm leave a 3 mm tip, its centre 10.5 mm toward the face it was struck on.
+    // 45 heavy blows over the last 6 cm leave a 3 mm tip, its centre 10.5 mm toward the face it was struck on. Since
+    // strike v2 phase C the face thins below 3 mm, so the smith stops striking a spot once it is there (as in
+    // tests/bend.test.ts `flattened`).
     const shape = forge.createStock(STOCK);
     for (let n = 0; n < 45; n++) {
-      forge.applyStrike(shape, hot(1350), { atM: forge.lengthM(shape) - .06 * ((n % 5) + .5) / 5, rollRad: 0, energyJ: 90, hammer: 'face' }, STOCK.carbonPct);
+      const atM = forge.lengthM(shape) - .06 * ((n % 5) + .5) / 5;
+      if (extentAlong(shape, stationAt(shape, atM), 0, 1) <= STRIKE.minThicknessM + 2e-4) continue;
+      forge.applyStrike(shape, hot(1350), { atM, rollRad: 0, energyJ: 90, hammer: 'face' }, STOCK.carbonPct);
     }
     // Q Q: turned over, the tip stands 21 mm off the face (the playtest's "18 mm" on a thicker tip).
     const turned = { ...start(), hands: { ...restingHands, rollTargetRad: Math.PI, rollRad: Math.PI } };

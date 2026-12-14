@@ -6,6 +6,7 @@ import { SUPPORT_KINDS, type BarPose } from '../src/contracts/handling';
 import type { Grip } from '../src/contracts/workpiece';
 import { newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
+import { extentAlong } from '../src/forge/bench';
 import { plasticMomentNm, setDown } from '../src/forge/bend';
 import { flowStressPa, REF_STRAIN_RATE } from '../src/forge/flow';
 import { STRIKE, SUPPORT } from '../src/forge/tuning';
@@ -39,13 +40,19 @@ const centre = (shape: BilletShape, i: number) => {
 /**
  * The playtest's bar: `blows` heavy blows at 1350 K over the last 6 cm of the free end, all from one side, the bar
  * held by `grip` at the hand roll `handRoll`. 45 of them leave a 3 mm tip whose centre sits 10.5 mm toward that side.
+ *
+ * The playtest's tip ended at the old 3 mm floor. Since strike v2 phase C the face goes on thinning below it (more
+ * slowly, by the friction hill), so the smith here stops striking a spot once it is at the 3 mm a hammer finishes
+ * cleanly (`STRIKE.minThicknessM`, with a 0.2 mm margin): the tip is 2.5 to 3.2 mm, as the playtest's was.
  */
 function flattened(blows = 45, grip: Grip = TANG_GRIP, handRoll = 0): BilletShape {
   const shape = forge.createStock(STOCK);
+  const rollRad = materialRoll(grip, handRoll);
   for (let n = 0; n < blows; n++) {
     const fromFree = (.06 * ((n % 5) + .5)) / 5;
     const atM = grip.end === 'tang' ? forge.lengthM(shape) - fromFree : fromFree;
-    forge.applyStrike(shape, at(1350), { atM, rollRad: materialRoll(grip, handRoll), energyJ: 90, hammer: 'face' }, C);
+    if (extentAlong(shape, stationAt(shape, atM), -Math.sin(rollRad), Math.cos(rollRad)) <= STRIKE.minThicknessM + 2e-4) continue;
+    forge.applyStrike(shape, at(1350), { atM, rollRad, energyJ: 90, hammer: 'face' }, C);
   }
   return shape;
 }
@@ -111,9 +118,14 @@ describe('set-down: the playtest cantilever (a tip flattened on one face, turned
 
   it('turned over at the home pose the thin tip stands 21 mm off the face, past its last rest: proud', () => {
     const { contact } = laid(base, TANG_GRIP, Math.PI);
-    for (let i = 44; i < N; i++) expect(contact.clearanceM[i]).toBeCloseTo(.021, 4);
-    // The gap is stock thickness less tip thickness: 24 − 3 mm. Since strike v2 phase A the friction hill slows the
-    // last millimetres, so station 43 is the root of the tip, 5.1 mm thick: 18.9 mm up.
+    // The gap is stock thickness less tip thickness: about 24 − 3 mm (20.8 to 21.6 mm since phase C, the tip being
+    // 2.5 to 3.2 mm). Since strike v2 phase A the friction hill slows the last millimetres, so station 43 is the root
+    // of the tip, 5.1 mm thick: 18.9 mm up.
+    for (let i = 44; i < N; i++) {
+      expect(contact.clearanceM[i]).toBeCloseTo(STOCK.thicknessM - extentAlong(base, i, 0, 1), 4);
+      expect(contact.clearanceM[i]).toBeGreaterThan(.0205);
+      expect(contact.clearanceM[i]).toBeLessThan(.022);
+    }
     expect(contact.clearanceM[43]).toBeGreaterThan(.018);
     expect(contact.clearanceM[36]).toBeLessThan(.0005);
     expect(strikeSupport(base, TANG_GRIP, ANVIL_HOME, contact, N - 1)).toBe('proud');
@@ -149,7 +161,9 @@ describe('set-down: the playtest cantilever (a tip flattened on one face, turned
       return { result, gap: after.clearanceM[N - 1]!, heldY: after.heldY - contact.heldY };
     };
     const hot = blow(1350);
-    expect(hot.result.setDownM).toBeCloseTo(.021, 4);
+    // The whole clearance of the tip end (20.9 mm).
+    expect(hot.result.setDownM).toBeCloseTo(laid(base, TANG_GRIP, Math.PI).contact.clearanceM[N - 1]!, 6);
+    expect(hot.result.setDownM).toBeCloseTo(.021, 3);
     expect(hot.result.bendJ).toBeLessThan(2);
     expect(hot.gap).toBeLessThan(1e-5);
     const dull = blow(800);
@@ -176,10 +190,11 @@ describe('set-down: the playtest cantilever (a tip flattened on one face, turned
     const hot = hinge(1350);
     expect(hot.count).toBe(1);
     // At the root of the 3 mm tip. The design report's prototype hinged at 43 and turned 0.297 rad; since strike v2
-    // phase A the 3 mm tip starts a station nearer the end (the friction hill), so the lever is shorter.
+    // phase A the 3 mm tip starts a station nearer the end (the friction hill), so the lever is shorter. 0.396 rad
+    // before phase C; the tip the smith stops at 3 mm (`flattened`) is a little shorter and stands 20.9 mm up.
     expect(hot).toMatchObject({ kind: 'cantilever', station: 44 });
-    expect(hot.angleRad).toBeCloseTo(.396, 2);
-    expect(hot.dropM).toBeCloseTo(.021, 4);
+    expect(hot.angleRad).toBeCloseTo(.372, 2);
+    expect(hot.dropM).toBeCloseTo(.021, 3);
     expect(hot.workJ).toBeCloseTo(hot.mp * hot.angleRad, 9);
     // The same bend takes more work the colder the steel: about 0.55, 3.9, 11 and 24 J.
     const work = [1350, 1000, 800, 293].map((k) => hinge(k).workJ);
@@ -546,7 +561,7 @@ describe('set-down: a save keeps it', () => {
     piece.shape = flattened();
     const { rest } = laid(piece.shape, TANG_GRIP, Math.PI);
     const result = forge.applyStrike(piece.shape, at(1350), { atM: forge.lengthM(piece.shape) - .005, rollRad: Math.PI, energyJ: 15, hammer: 'face', rest }, C);
-    expect(result.setDownM).toBeCloseTo(.021, 4);
+    expect(result.setDownM).toBeCloseTo(.021, 3);
     const player = { x: 0, z: 0, yaw: 0, pitch: 0 };
     const game = toSave(piece, 'anvil', player, createSimCore().snapshot(), true, forge.summarize(piece.shape), '2026-12-13T00:00:00.000Z');
     const back = parseSave(structuredClone(game));
