@@ -9,12 +9,13 @@ function rig() {
   const world = { bench: { setGrindstone: (s: (typeof shown)[number]) => shown.push({ ...s }) } };
   const grind = createGrindstone({ world: world as never, billet: {} as never, sound: () => {} });
   let pedal = false, fill = false;
+  const scroll = { notches: 0, shift: false };
   const input = {
     pressed: (key: string) => key === 'KeyT' && fill,
-    held: (key: string) => key === 'Space' && pedal,
+    held: (key: string) => (key === 'Space' && pedal) || (key === 'ShiftLeft' && scroll.shift),
     leftHeld: () => false,
     look: () => ({ dx: 0, dy: 0 }),
-    wheel: () => 0,
+    wheelDelta: () => scroll.notches,
   };
   const piece = newPiece();
   const frame = (timeS: number, dtS = 1 / 60) => ({ dtS, timeS, active: true, input, piece, snapshot: null }) as never;
@@ -34,8 +35,56 @@ function rig() {
   };
   const wheel = () => (grind.debugState!() as { wheel01: number }).wheel01;
   const trough = () => (grind.debugState!() as { trough01: number }).trough01;
-  return { grind, frame, pedalFor, fillTrough, wheel, trough, shown, piece, now: () => t };
+  /** Scrolls `perFrame` notches on each of `frames` frames, then lets go. */
+  const scrollFor = (perFrame: number, frames = 1) => {
+    for (let k = 0; k < frames; k++, t += 1 / 60) {
+      scroll.notches = perFrame;
+      grind.step(frame(t));
+    }
+    scroll.notches = 0;
+  };
+  const tiltDeg = () => ((grind.debugState!() as { grindTiltRad: number }).grindTiltRad * 180) / Math.PI;
+  return { grind, frame, pedalFor, fillTrough, wheel, trough, shown, piece, scroll, scrollFor, tiltDeg, now: () => t };
 }
+
+// G3 (docs/18): the tilt read `input.wheel()`, one step per scroll gesture (160 ms quiet window), so three quick
+// notches tilted 5°, not 15°. It now counts every notch.
+describe('the grindstone tilt counts every wheel notch', () => {
+  const after = (scroll: (r: ReturnType<typeof rig>) => void) => {
+    const r = rig();
+    r.grind.enter(r.frame(0), 'roam');
+    scroll(r);
+    return r.tiltDeg();
+  };
+
+  it('tilts a step per notch, however close together the notches come', () => {
+    expect(after((r) => r.scrollFor(3))).toBeCloseTo(15, 9);
+    expect(after((r) => r.scrollFor(1, 3))).toBeCloseTo(15, 9);
+    expect(after((r) => r.scrollFor(-2))).toBeCloseTo(-10, 9);
+  });
+
+  it('adds a trackpad\'s fractions up to whole steps, and pins 1.2 notches an event as the anvil roll does', () => {
+    expect(after((r) => r.scrollFor(0.4, 3))).toBeCloseTo(5, 9);
+    expect(after((r) => r.scrollFor(0.4, 2))).toBeCloseTo(0, 9);
+    expect(after((r) => r.scrollFor(1.2, 5))).toBeCloseTo(30, 9);
+  });
+
+  it('takes fine steps with Shift', () => {
+    expect(after((r) => {
+      r.scroll.shift = true;
+      r.scrollFor(1);
+    })).toBeCloseTo(1, 9);
+  });
+
+  it('forgets a part-notch on leaving the wheel', () => {
+    expect(after((r) => {
+      r.scrollFor(0.6);
+      r.grind.exit(r.frame(r.now()));
+      r.grind.enter(r.frame(r.now()), 'roam');
+      r.scrollFor(0.6);
+    })).toBeCloseTo(0, 9);
+  });
+});
 
 describe('the grindstone between visits', () => {
   it('runs down on screen while the smith works elsewhere', () => {

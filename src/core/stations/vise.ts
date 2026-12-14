@@ -11,7 +11,7 @@ import { DRILL_BITS_M, drillReadout, holeTip, normalAngle, planDrill, throughDep
 import { bandOf, fitVise, kerfAtM, newVise, releaseVise, rollOf, stepVise, TOOLS, type ViseIntents, type ViseState, type ViseTool, type ViseWork } from '../../game/stations/vise';
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
-import { benchReadout, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn, passEffects, toolPose, type BarPose } from './bench';
+import { benchReadout, createNotchCounter, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn, passEffects, toolPose, type BarPose } from './bench';
 import type { StationController, StationFrame } from './station';
 
 export interface ViseDeps {
@@ -35,10 +35,12 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
   let shownRoll = 0;
   let lastRemoved = 0;
   const shown = createReadoutMemory();
+  const notches = createNotchCounter();
   const bar: BarPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), rollRad: 0 };
 
   const settle = () => {
     state = releaseVise(state);
+    notches.reset();
     sound(null);
     world.bench.holdTool(null);
     world.bench.setVise(0);
@@ -49,7 +51,7 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
     digit: input.pressed('Digit1') ? 1 : input.pressed('Digit2') ? 2 : input.pressed('Digit3') ? 3 : input.pressed('Digit4') ? 4 : null,
     slide: (Number(input.held('KeyD')) - Number(input.held('KeyA'))) as -1 | 0 | 1,
     turn: input.pressed('KeyX') ? 2 : input.pressed('KeyQ') ? 1 : 0,
-    tilt: input.wheel(),
+    tilt: notches.take(input.wheelDelta()),
     fine: input.held('ShiftLeft') || input.held('ShiftRight'),
     // The bar runs to the smith's right in the vise: mouse right moves the tool toward the tip.
     alongPx: input.look().dx,
@@ -117,6 +119,7 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
     enter(frame) {
       // The piece may come back shorter: grip it on the bar and keep the aim out of the jaws.
       state = fitVise(state, forge.lengthM(frame.piece.shape));
+      notches.reset();
       shownRoll = rollOf(state);
     },
     exit: settle,

@@ -72,7 +72,8 @@ function rig(make: (deps: never) => StationController, start: Workpiece = newPie
     held: (key: string) => held.has(key),
     leftHeld: () => mouse.left,
     look: () => ({ dx: mouse.dx, dy: 0 }),
-    wheel: () => mouse.wheel,
+    // Scroll travel in notches this frame, as input.ts gives it; the bench stations no longer read `wheel()`.
+    wheelDelta: () => mouse.wheel,
   };
   // As the engine's `frameNow`: every call reads the piece and the snapshot as they are now.
   const frame = () => ({ dtS: DT, timeS: t, active: true, input, piece, snapshot }) as never;
@@ -239,6 +240,25 @@ describe('the vise readout', () => {
     }
     // 60 um a stroke at 15 degrees is 0.24 mm of facet.
     expect(last).toBeCloseTo(0.7, 1);
+  });
+
+  // G3 (docs/18): the tilt read one step per scroll gesture, so quick notches were swallowed.
+  it('tilts the tool a step per wheel notch, notches in one frame and fractions included', () => {
+    const tiltAfter = (perFrame: number, frames: number, fine = false) => {
+      const r = rig(createVise);
+      if (fine) r.held.add('ShiftLeft');
+      for (let k = 0; k < frames; k++) {
+        r.mouse.wheel = perFrame;
+        r.tick();
+      }
+      return r.tick().hud.anvil!.name;
+    };
+    expect(tiltAfter(3, 1)).toContain('tilt 15°');
+    expect(tiltAfter(1, 3)).toContain('tilt 15°');
+    expect(tiltAfter(-2, 1)).toContain('tilt -10°');
+    expect(tiltAfter(0.4, 3)).toContain('tilt 5°');
+    expect(tiltAfter(1.2, 5)).toContain('tilt 30°');
+    expect(tiltAfter(1, 1, true)).toContain('tilt 1°');
   });
 
   it('with a stone in hand, the prompt points to the file and the wheel for cutting a bevel', () => {

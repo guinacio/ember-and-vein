@@ -73,7 +73,8 @@ export interface GrindIntents {
   /** Shift: bear down, and fine aim and tilt. */
   fine: boolean;
   alongPx: number;
-  tilt: -1 | 0 | 1;
+  /** Wheel notches this frame, signed: each tilts the piece one step. */
+  tilt: number;
   turn: 0 | 1 | 2;
   /** T: fill the trough from the bucket. */
   fill: boolean;

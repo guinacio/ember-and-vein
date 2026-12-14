@@ -92,8 +92,8 @@ export interface ViseIntents {
   slide: -1 | 0 | 1;
   /** Q a quarter turn, X over. */
   turn: 0 | 1 | 2;
-  /** Wheel: tilt the tool. */
-  tilt: -1 | 0 | 1;
+  /** Wheel notches this frame, signed: each tilts the tool one step. */
+  tilt: number;
   /** Shift: fine tilt, fine aim, and bear down on a stroke. */
   fine: boolean;
   /** Mouse movement along the bar this frame (px). */

@@ -9,7 +9,7 @@ import { stationsIn, supportOf, toolNormal } from '../../forge/bench';
 import { GRIND, grindRoll, idleGrind, isWet, newGrind, releaseGrind, stepGrind, type GrindIntents, type GrindState } from '../../game/stations/grindstone';
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
-import { benchReadout, contactText, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn, passEffects, type BarPose } from './bench';
+import { benchReadout, contactText, createNotchCounter, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn, passEffects, type BarPose } from './bench';
 import type { StationController, StationFrame } from './station';
 
 export interface GrindDeps {
@@ -50,12 +50,14 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
   let lift = 0.01;
   let heatSentJ = 0;
   const shown = createReadoutMemory();
+  const notches = createNotchCounter();
   const bar: BarPose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), rollRad: 0 };
   const tiltQ = new THREE.Quaternion();
   const axis = new THREE.Vector3(), normal = new THREE.Vector3();
 
   const settle = () => {
     state = releaseGrind(state);
+    notches.reset();
     sound(null);
   };
 
@@ -67,7 +69,7 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
     // Facing the wheel, the bar's tip is to the smith's left: mouse right moves the contact toward the tang, which is
     // to the right on screen and on the mirrored strip (`hud`).
     alongPx: -input.look().dx,
-    tilt: input.wheel(),
+    tilt: notches.take(input.wheelDelta()),
     turn: input.pressed('KeyX') ? 2 : input.pressed('KeyQ') ? 1 : 0,
     fill: input.pressed('KeyT'),
   });
@@ -76,6 +78,7 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
     id: 'grindstone',
     enter(frame: StationFrame) {
       state = { ...state, aimM: Math.min(state.aimM, forge.lengthM(frame.piece.shape)) };
+      notches.reset();
       shownRoll = grindRoll(state);
       shownTilt = state.tiltRad;
     },

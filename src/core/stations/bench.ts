@@ -70,6 +70,27 @@ export function toolPose(bar: BarPose, piece: Readonly<Workpiece>, band: { fromM
   return { position, quaternion: new THREE.Quaternion().setFromRotationMatrix(basis) };
 }
 
+/**
+ * Wheel notches as whole tilt steps (G3). Scroll travel adds up frame by frame and whole notches come out, signed, the
+ * rest kept for the next frame. `input.wheel()` gives one step per gesture, so notches scrolled closer together than
+ * its quiet window, or in the same frame, were lost. A trackpad's fractions add up to steps too.
+ */
+export function createNotchCounter() {
+  let notches = 0;
+  return {
+    take(delta: number): number {
+      if (Number.isFinite(delta)) notches += delta;
+      // A hair over the sum keeps 0.8 + 1.2 a whole 2 in floating point.
+      const whole = Math.trunc(notches + Math.sign(notches) * 1e-9);
+      notches -= whole;
+      return whole;
+    },
+    reset() {
+      notches = 0;
+    },
+  };
+}
+
 /** The hardest steel under a band (HRC), or 0 without a snapshot. */
 export function hardestIn(piece: Readonly<Workpiece>, snapshot: SimSnapshot | null, fromM: number, toM: number): number {
   if (!snapshot) return 0;
