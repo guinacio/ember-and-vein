@@ -46,15 +46,17 @@ export const SUPPORT_REMARK_KEYS: ReadonlySet<string> = new Set(Object.values(SU
  * levelling alone lays the aim down: the right mouse button only tilts, and with a prop under the free end no tilt
  * in reach lays the middle down (the replay's sword).
  */
-function wayOutWords({ way, levelFirst }: WayOutAdvice, prop: Readonly<Prop> | null): string {
+function wayOutWords({ way, levelFirst, squareFirst }: WayOutAdvice, prop: Readonly<Prop> | null): string {
   const first = levelFirst ? 'level it (X), then ' : '';
   const end = !prop || prop.fromFreeEndM <= PROP_AT_END_M;
+  // Off square, the first Q only squares the bar (review C1). X squares it as well, so a level needs no Q.
+  const square = squareFirst ? 'square it (Q), ' : '';
   switch (way) {
     case 'level': return 'lower them: X levels the bar, or hold the right mouse button and move the mouse toward you';
-    case 'turnOver': return `${first}turn it over (Q twice) and it lies flat`;
+    case 'turnOver': return `${levelFirst ? first : squareFirst ? 'square it (Q), then ' : ''}turn it over (Q twice) and it lies flat`;
     case 'slideHeel': return `${first}hold D to slide the bar toward the heel until ${end ? 'the end' : 'that spot'} hangs past the face`;
     case 'otherEnd': return `${first}take the other end in the tongs (tap G)`;
-    case 'dressEnd': return `dress it: strike ${end ? 'the end' : 'the high spot'} flat, turn it over (Q twice), strike it again`;
+    case 'dressEnd': return `dress it: ${square}strike ${end ? 'the end' : 'the high spot'} flat, turn it over (Q twice), strike it again`;
   }
 }
 
@@ -426,7 +428,7 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     // forged in the air beside its prop. The trials solve into their own contact; this blow's is left as it is.
     const advise = () => {
       const prop = propOf(facts.shape, grip, contact, at);
-      return { prop, advice: wayOut(facts.shape, grip, pose, hands.rollRad, facts.anvil, at) };
+      return { prop, advice: wayOut(facts.shape, grip, pose, hands.rollRad, facts.anvil, at, hands.rollTargetRad) };
     };
     if (!supported) {
       const text = unsupportedRemark(support, supportKind(contact.support[at]!), () => {

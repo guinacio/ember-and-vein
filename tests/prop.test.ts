@@ -16,9 +16,9 @@ import { TANG_GRIP } from '../src/game/grip';
 import { HAMMERING, newHammer } from '../src/game/hammering';
 import { restingHands } from '../src/game/hands';
 import { ANVIL_HOME } from '../src/game/pose';
-import { onAnvil, propOf, REACH_FULL_M, wayOut, type WayOut } from '../src/game/prop';
+import { onAnvil, propOf, REACH_FULL_M, wayOut, type WayOut, type WayOutAdvice } from '../src/game/prop';
 import {
-  newAnvil, stationAt, stepAnvil, SUPPORT_REMARK, type AnvilFacts, type AnvilIntents, type AnvilState,
+  HANDLING, newAnvil, stationAt, stepAnvil, SUPPORT_REMARK, type AnvilFacts, type AnvilIntents, type AnvilState,
 } from '../src/game/stations/anvil';
 import { ANVIL_GEOMETRY } from '../src/world/layout';
 import { chiselAt18, swordAt17, type ReplayBar } from './helpers/replayBars';
@@ -64,8 +64,10 @@ class AtTheAnvil {
   }
 
   /** Take the named way out with the keys. */
-  take(way: WayOut, levelFirst: boolean) {
+  take({ way, levelFirst, squareFirst }: WayOutAdvice) {
     if (levelFirst || way === 'level') this.step({ level: true });
+    // "square it (Q), then turn it over (Q twice)": off square, the first Q only squares the bar.
+    else if (squareFirst && way === 'turnOver') this.step({ quarter: true });
     if (way === 'turnOver') for (let n = 0; n < 2; n++) this.step({ quarter: true });
     if (way === 'slideHeel') this.step({ slideX: 1 }, { dtS: 2 });
     if (way === 'otherEnd') {
@@ -99,10 +101,30 @@ describe('the replay sword: the end it was struck on edge props the whole bar (d
       expect(remark).toMatchObject({ key: SUPPORT_REMARK.unsupported });
       expect(remark.text).toBe('The end holds the bar up off the face — turn it over (Q twice) and it lies flat.');
       expect(remark.text).not.toMatch(/lower|right mouse/i);
-      anvil.take('turnOver', false);
+      anvil.take({ way: 'turnOver', levelFirst: false, squareFirst: false });
       expect(anvil.support(), `aim ${aimM}`).toBe('touching');
       expect(strikeOf(anvil.blow()).blow.energyJ).toBe(STRIKE_ENERGY_J.heavy);
     }
+  });
+
+  it('off square, the advice squares the bar first: Q twice there only squares it and turns it a quarter (review C1)', () => {
+    const sword = swordAt17();
+    const aimM = 0.1745;
+    // A wheel notch short of the quarter it was struck at.
+    const notch = -HANDLING.rollRadPerNotch;
+    const anvil = new AtTheAnvil(sword.shape, sword.grip, sword.pose, sword.rollRad + notch, aimM);
+    expect(anvil.support()).toBe('lifted');
+    const remark = remarkOf(anvil.blow())!;
+    expect(remark.text).toBe('The end holds the bar up off the face — square it (Q), then turn it over (Q twice) and it lies flat.');
+    // The keys as the old words had them: Q twice from here only squares the bar and turns it a quarter, on edge.
+    const twice = new AtTheAnvil(sword.shape, sword.grip, sword.pose, sword.rollRad + notch, aimM);
+    for (let n = 0; n < 2; n++) twice.step({ quarter: true });
+    expect(twice.state.hands.rollRad).toBeCloseTo(sword.rollRad + Math.PI / 2, 9);
+    // As the advice says: square it, then turn it over.
+    anvil.take({ way: 'turnOver', levelFirst: false, squareFirst: true });
+    expect(anvil.state.hands.rollRad).toBeCloseTo(sword.rollRad + Math.PI, 9);
+    expect(anvil.support()).toBe('touching');
+    expect(strikeOf(anvil.blow()).blow.energyJ).toBe(STRIKE_ENERGY_J.heavy);
   });
 
   it('the caption names the prop instead of blaming the tongs: "Lifted 4 mm: the end holds it up"', () => {
@@ -186,11 +208,14 @@ describe('the way out is the one the keys give (seeded)', () => {
     const random = rng(1606);
     const seen = new Map<WayOut, number>();
     let cases = 0;
-    for (let trial = 0; trial < 400 && cases < 120; trial++) {
+    let offSquareTurns = 0;
+    for (let trial = 0; trial < 1000 && cases < 200; trial++) {
       const kind = (['bump', 'bow', 'bulb'] as const)[Math.floor(random() * 3)]!;
       const shape = bumped(0.002 + 0.012 * random(), 1 + Math.floor(random() * 6), kind);
       const grip: Grip = random() < .7 ? TANG_GRIP : { end: 'tip', fromEndM: 0 };
-      const rollRad = Math.floor(random() * 4) * Math.PI / 2;
+      // A quarter turn, or (review C1) one or two wheel notches either side of one.
+      const notches = random() < .5 ? 0 : (random() < .5 ? -1 : 1) * (1 + Math.floor(random() * 2));
+      const rollRad = Math.floor(random() * 4) * Math.PI / 2 + notches * HANDLING.rollRadPerNotch;
       const pose: BarPose = { ...ANVIL_HOME, x: ANVIL_HOME.x + .1 * random() - .05, tiltRad: random() < .3 ? .06 * random() : 0 };
       const aimM = HAMMERING.jawClearM + random() * (forge.lengthM(shape) - HAMMERING.jawClearM);
       const at = stationAt(shape, aimM);
@@ -202,10 +227,14 @@ describe('the way out is the one the keys give (seeded)', () => {
       seen.set(advice.way, (seen.get(advice.way) ?? 0) + 1);
       if (advice.way === 'dressEnd') continue;
       const anvil = new AtTheAnvil(shape, grip, pose, rollRad, aimM);
-      anvil.take(advice.way, advice.levelFirst);
+      expect(advice.squareFirst, `trial ${trial}`).toBe(notches !== 0);
+      if (advice.squareFirst && advice.way === 'turnOver' && !advice.levelFirst) offSquareTurns++;
+      anvil.take(advice);
       expect(onAnvil(anvil.support()), `trial ${trial}: ${JSON.stringify(advice)}`).toBe(true);
     }
-    expect(cases).toBeGreaterThan(40);
+    expect(cases).toBeGreaterThan(100);
+    // Bars off square that must be squared before they turn over (review C1): the case the old test never drew.
+    expect(offSquareTurns).toBeGreaterThan(10);
     // The trials reach every way out the keys can take.
     for (const way of ['level', 'turnOver', 'slideHeel', 'otherEnd'] as const) expect(seen.get(way) ?? 0, way).toBeGreaterThan(0);
   });
