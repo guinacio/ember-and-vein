@@ -107,8 +107,9 @@ export interface AdviceFacts {
   /**
    * The guide's errors at the aim after one full blow at each power key, and after a tap (the least blow, a short
    * wind-up), struck as the bar lies now with the die in hand: trial blows through the forge
-   * (`core/stations/nextBlow`). The line reads the key in use and the lighter ones. Omitted, it never says to strike
-   * lighter.
+   * (`core/stations/nextBlow`). The line reads the key in use and the lighter ones, and the tap: when the tap goes past
+   * too and the line would hand over to the face, it names the face instead of a tap. Omitted, it never says to
+   * strike lighter.
    */
   afterBlow?: Partial<Record<LighterBlow, { thicknessErrM: number; widthErrM: number }>>;
 }
@@ -197,6 +198,12 @@ function goesPast(errM: number, afterM: number, tolM: number): boolean {
   return (errM > 0 && afterM < -tolM) || (errM < 0 && afterM > tolM);
 }
 
+/** Whether a trial blow's errors `after` carry the station `n` past the guide on either axis; false without a trial. */
+function pastGuide(n: GuideNumbers, after: { thicknessErrM: number; widthErrM: number } | undefined): boolean {
+  return !!after && (goesPast(n.thicknessErrM, after.thicknessErrM, toleranceM(n.targetThicknessM))
+    || goesPast(n.widthErrM, after.widthErrM, toleranceM(n.targetWidthM)));
+}
+
 /**
  * The lighter blow to ask for, when a full blow at the key in use would carry the station past the guide on either
  * axis (`afterBlow`): the heaviest lighter key whose full blow does not, else a tap, the least blow there is. Null when
@@ -204,9 +211,7 @@ function goesPast(errM: number, afterM: number, tolM: number): boolean {
  */
 function lighterBlow(n: GuideNumbers, facts: AdviceFacts): LighterBlow | null {
   const power = facts.power ?? 3;
-  const past = (after: { thicknessErrM: number; widthErrM: number } | undefined) => !!after &&
-    (goesPast(n.thicknessErrM, after.thicknessErrM, toleranceM(n.targetThicknessM))
-      || goesPast(n.widthErrM, after.widthErrM, toleranceM(n.targetWidthM)));
+  const past = (after: { thicknessErrM: number; widthErrM: number } | undefined) => pastGuide(n, after);
   if (!past(facts.afterBlow?.[power])) return null;
   for (let key = power - 1; key >= 1; key--) {
     const after = facts.afterBlow?.[key as PowerKey];
@@ -279,12 +284,6 @@ export function adviceFor(facts: AdviceFacts | null): string | null {
     // The width back by the die that spreads most for the thickness it costs.
     return `${mmOf(n.widthErrM)} too narrow here: ${spreadBy(hammer, flat, T)}, but only by thinning it`;
   }
-  // Still work to do on the axis struck as the bar lies, but a full blow would go past the guide: lighter first, before
-  // any die or turn. (Struck on an axis with nothing to lose, the line's turn is the answer, not a lighter blow.)
-  const excess = flat ? n.thicknessErrM > toleranceM(n.targetThicknessM) : n.widthErrM > toleranceM(n.targetWidthM);
-  const lighter = excess ? lighterBlow(n, facts) : null;
-  if (lighter) return lighterAdvice(lighter, facts.power ?? 3);
-
   const worst = Math.max(n.thicknessErrM, n.widthErrM);
   const tip = facts.tipwardWork ? '; start nearer the tip' : '';
   // Short on the other axis, the blow's sideways spread is wanted.
@@ -296,6 +295,16 @@ export function adviceFor(facts: AdviceFacts | null): string | null {
     : hammer === 'peenAcross' ? (worst <= DRESS_M || short ? 'face' : null)
     : draw ? 'peenAcross' : 'face';
   const press = want ? pressesTo(hammer, want) : '';
+  // Still work to do on the axis struck as the bar lies, but a full blow would go past the guide: lighter first, before
+  // any die or turn. (Struck on an axis with nothing to lose, the line's turn is the answer, not a lighter blow.) A tap
+  // its own trial says goes past too is no answer where the line below hands over to the face, which lands: that line
+  // is said instead (round 4 review). Elsewhere the tap still comes first; falling through on every such tap left
+  // more stations thin.
+  const excess = flat ? n.thicknessErrM > toleranceM(n.targetThicknessM) : n.widthErrM > toleranceM(n.targetWidthM);
+  const lighter = excess ? lighterBlow(n, facts) : null;
+  const tapPast = lighter === 'tap' && pastGuide(n, facts.afterBlow?.tap);
+  if (lighter && !(tapPast && want === 'face')) return lighterAdvice(lighter, facts.power ?? 3);
+
   // The face to dress the last millimetre or so; further off, only the die to change to.
   const peen = !press ? '' : want === 'peenAcross' ? `; ${press}, the peen across the bar, draws faster`
     : worst <= DRESS_M ? `; ${press}, then dress it with the face` : `; ${press}, then the face`;

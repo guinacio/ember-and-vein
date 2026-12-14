@@ -624,7 +624,8 @@ describe('the line asks for a lighter blow before a full one goes past the guide
     return signs.slice(1).filter((s, k) => s !== signs[k]).length;
   };
 
-  it.each([['Short sword', 24], ['Paddle', 44]] as const)(
+  // Spatula 30 (round 4 review): a tap the trial says goes past was asked for, and the station ended thin.
+  it.each([['Short sword', 24], ['Paddle', 44], ['Spatula', 30]] as const)(
     '%s station %s at 90 J: at most two die changes, no ping-pong, and it gets there', (pattern, i) => {
       const run = followKeeping90(pattern, i);
       const why = run.lines.join('\n');
@@ -662,6 +663,24 @@ describe('the line asks for a lighter blow before a full one goes past the guide
     expect(adviceFor({ ...base, struck: 'width', power: 3, afterBlow: past })).not.toMatch(/lighter/);
     // Heat and parting still come first.
     expect(adviceFor({ ...base, heat: 'cold', power: 3, afterBlow: past })).toBe(HEAT_ADVICE.cold);
+  });
+
+  it('a tap its own trial says goes past too is not asked for where the line hands over to the face (round 4 review)', () => {
+    // Spatula station 30 at blow 5: the peen across, on edge, 1.1 mm too wide (tolerance 0.54 mm); key 1 and a tap
+    // both take the width past the guide. The face dresses it: the line says so.
+    const n = { thicknessErrM: -0.00022, widthErrM: 0.00114, targetThicknessM: 0.006, targetWidthM: 0.018, unreachable: false };
+    const pastWidth = { thicknessErrM: -0.0002, widthErrM: -0.0006 };
+    const base = { numbers: n, struck: 'width' as const, lie: null, hammer: 'peenAcross' as const, heat: 'ok' as const, tipwardWork: false };
+    const line = adviceFor({ ...base, power: 1, afterBlow: { 1: { thicknessErrM: -0.0002, widthErrM: -0.002 }, tap: pastWidth } });
+    expect(line).toMatch(/dress it with the face/);
+    expect(line).not.toMatch(/^Tap it/);
+    expect(line).toBe(adviceFor({ ...base, power: 1 }));
+    // A tap that lands is still asked for.
+    expect(adviceFor({ ...base, power: 1, afterBlow: { 1: pastWidth, tap: { thicknessErrM: -0.0002, widthErrM: 0.0002 } } }))
+      .toBe(lighterAdvice('tap', 1));
+    // Where the line would keep the die in hand (the face, near the guide), a tap that goes past is still the least
+    // blow there is: falling through on every such tap left more stations thin.
+    expect(adviceFor({ ...base, hammer: 'face', power: 1, afterBlow: { 1: pastWidth, tap: pastWidth } })).toBe(lighterAdvice('tap', 1));
   });
 });
 
