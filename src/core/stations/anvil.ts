@@ -4,7 +4,7 @@
  * the 3D view and the diagram come from the same numbers.
  */
 import * as THREE from 'three';
-import { BILLET, STEELS, STRIKE_ENERGY_J } from '../../contracts/constants';
+import { BILLET, burnPointK, STEELS, STRIKE_ENERGY_J } from '../../contracts/constants';
 import type { BarContact, BarPose } from '../../contracts/handling';
 import type { AnvilReadout, SectionSupport } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
@@ -29,6 +29,7 @@ import {
 } from '../../game/hammering';
 import { quarterTurnsOf } from '../../game/hands';
 import { lieOf, type Lie } from '../../game/lie';
+import { NEAR_BURN_K } from '../../game/narration';
 import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
 import {
   adviceFor, fitText, freehandAdvice, heatTier, markIndex, markOf, stationStatus, type AdviceFacts, type DieSpread,
@@ -49,6 +50,8 @@ export interface AnvilDeps {
   billet: ReturnType<typeof createBilletRig>;
   hammerRig: ReturnType<typeof createHammerRig>;
   hands: Hands;
+  /** The Real damage setting, for the label over a burnt station (docs/18 H1). Off when omitted. */
+  realDamage?(): boolean;
 }
 
 /** Dev tooling (M1 exit check): the solver's view of the bar beside the mesh's. */
@@ -91,12 +94,33 @@ const SURFACE_NAME: Record<string, string> = {
   face: 'anvil face', nearEdge: "anvil's near edge", farEdge: "anvil's far edge", step: 'step', horn: 'horn',
 };
 
+/** What the anvil label knows of overheating at the aim (docs/18 H1). */
+export interface BurnFacts {
+  /** The station's burn, 0..1 (`SimSnapshot.burn`). */
+  burn01: number;
+  /** The steel's burn point (K, `burnPointK`). */
+  burnK: number;
+  /** The Real damage setting: a burnt section then crumbles under the hammer. */
+  realDamage: boolean;
+}
+
 /**
- * The anvil label for steel of `carbonPct` at `tempK` under the aim point. Below the steel's working floor
- * (`forgeFloorK`) it is exactly "Too cold" (the e2e reads it); in the cooling band above it (`coolingBandK`) the
- * guide status stays and "Cooling, strike now" leads it. The advice line reads the same tiers (`heatTier`).
+ * The render draws a burn from the first of it (`render/damageLook.ts` `drawnDamage`), so a bar can look burnt while
+ * the label reads "Workable". From this much the label says so too (docs/18 H1).
  */
-export function workability(tempK: number, guideStatus: string | null, carbonPct: number): string {
+export const BURNT_SHOWN = 0.1;
+
+/**
+ * The anvil label for steel of `carbonPct` at `tempK` under the aim point. A station burnt as far as the render shows
+ * reads "Burnt", whatever the heat or the guide says (docs/18 H1): with Real damage on it crumbles under the hammer,
+ * off it is only brittle. Within `NEAR_BURN_K` of the burn point it reads "Too hot", as the hearth's `heatName` does.
+ * Below the steel's working floor (`forgeFloorK`) it is exactly "Too cold" (the e2e reads it); in the cooling band
+ * above it (`coolingBandK`) the guide status stays and "Cooling, strike now" leads it. The advice line reads the same
+ * tiers (`heatTier`).
+ */
+export function workability(tempK: number, guideStatus: string | null, carbonPct: number, burn?: Readonly<BurnFacts>): string {
+  if (burn && burn.burn01 >= BURNT_SHOWN) return burn.realDamage ? 'Burnt — it will crumble' : 'Burnt — brittle here';
+  if (burn && tempK > burn.burnK - NEAR_BURN_K) return 'Too hot';
   const tier = heatTier(tempK, carbonPct);
   if (tier === 'cold') return 'Too cold';
   const status = guideStatus ?? 'Workable';
@@ -156,7 +180,7 @@ function fromHeldMid(piece: Readonly<Workpiece>, n: number): number {
   return fromHeld(piece.grip, forge.lengthM(piece.shape), s + piece.shape.ds[n]! / 2);
 }
 
-export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): StationController & {
+export function createAnvil({ world, billet, hammerRig, hands, realDamage }: AnvilDeps): StationController & {
   probe(): BarProbe | null;
   /** Playtest F6: the span of the bar touching the anvil as `pose` last rested it (fractions from the tang), or null. */
   restSpan(): { from01: number; to01: number } | null;
@@ -324,7 +348,9 @@ export function createAnvil({ world, billet, hammerRig, hands }: AnvilDeps): Sta
     const compares = pattern ? Array.from(shape.ds, (_, j) => compareStation(shape, pattern, j)) : [];
     const marks = compares.map((c) => markOf(c));
     const carbonPct = STEELS[piece.steel].carbonPct;
-    const local = workability(temp, pattern ? stationStatus(marks[i] ?? 'none') : null, carbonPct);
+    const local = workability(temp, pattern ? stationStatus(marks[i] ?? 'none') : null, carbonPct, {
+      burn01: snapshot.burn[i] ?? 0, burnK: burnPointK(carbonPct), realDamage: realDamage?.() ?? false,
+    });
     const status = !finished ? local : local === 'Too cold' ? 'Finished' : `Finished   ·   ${local}`;
     const edges = [0];
     const top: number[] = [];

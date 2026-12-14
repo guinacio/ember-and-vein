@@ -74,7 +74,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     Object.assign(player, saved.player);
   }
 
-  const anvil = createAnvil({ world, billet, hammerRig, hands });
+  const anvil = createAnvil({ world, billet, hammerRig, hands, realDamage: () => settings.current().realDamage });
   const grindstone = createGrindstone({ world, billet, sound: (s) => audio.setBench(s) });
   const stations: Record<StationId, StationController> = {
     roam: createRoam({ world, player, billet, hands, findTarget }),

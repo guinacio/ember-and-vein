@@ -5,106 +5,11 @@
  * step, its effects through the one applier, pose, then the HUD.
  */
 import { describe, expect, it } from 'vitest';
-import { PerspectiveCamera, Quaternion } from 'three';
-import type { SimSnapshot } from '../src/contracts/sim';
-import type { StationId } from '../src/contracts/station';
-import { createAnvil } from '../src/core/stations/anvil';
-import { createEffects } from '../src/core/stations/effects';
-import { createHands } from '../src/core/stations/hands';
-import type { StationController, StationFrame, StationHud } from '../src/core/stations/station';
-import { createWorkpieceStore } from '../src/core/workpiece';
-import { abrade, stationAt } from '../src/forge/bench';
+import type { StationHud } from '../src/core/stations/station';
+import { abrade } from '../src/forge/bench';
 import { fit } from '../src/forge/patterns';
-import { projectRange } from '../src/forge/section';
 import { HAMMERING } from '../src/game/hammering';
-import { createSimCore } from '../src/sim/simCore';
-import { ANVIL_GEOMETRY } from '../src/world/layout';
-
-const DT = 1 / 60;
-
-function rig(tempK = 1250) {
-  const store = createWorkpieceStore();
-  store.move('anvil');
-  store.setGuide('Spatula');
-  const snapshot: SimSnapshot = createSimCore().snapshot();
-  snapshot.surfaceK.fill(tempK);
-  snapshot.coreK.fill(tempK);
-  const hands = createHands();
-  const billet = {
-    stationAt: (atM: number) => stationAt(store.piece().shape, atM),
-    extent(station: number, rollRad: number, scale = 1) {
-      const [low, high] = projectRange(store.piece().shape.section, station, -Math.sin(rollRad), Math.cos(rollRad));
-      return { min: low * scale, max: high * scale, lateral: 0 };
-    },
-    place() {}, previewCut() {}, anvilLiftM: () => 0, probeLowest: () => ({ x: [], y: [], z: [] }),
-  };
-  const world = { anvil: ANVIL_GEOMETRY, billetAnchors: { anvil: { quaternion: new Quaternion() } } };
-  const anvil = createAnvil({ world, billet, hammerRig: { pose() {}, hide() {} }, hands } as never);
-  const idle = (id: StationId): StationController => ({
-    id, enter() {}, exit() {}, release() {}, reset() {}, debugState: () => ({}), pose: () => null,
-    step: () => ({ effects: [], pumping: false, walkSpeed: 0, camera: { anvilFocus: false, watchHearth: false } }),
-    hud: () => ({ prompt: null, reticle: 'idle', charge01: null, anvil: null }),
-  });
-  let t = 0;
-  const effects = createEffects({
-    store, sim: { send() {}, latest: () => snapshot }, timeS: () => t, remark() {}, flint() {}, landed() {}, newPiece() {},
-  }, { roam: idle('roam'), anvil, inspect: idle('inspect'), vise: idle('vise'), grindstone: idle('grindstone') },
-  { station: 'anvil', lit: true });
-
-  const mouse = { pressed: false, released: false, dx: 0 };
-  /** Keys pressed this frame. */
-  const keys = new Set<string>();
-  const input = {
-    pressed: (code: string) => keys.has(code), held: () => false, down: () => false, look: () => ({ dx: mouse.dx, dy: 0 }),
-    rightPressed: () => false, rightHeld: () => false, wheelDelta: () => 0, wheel: () => 0 as const,
-    leftPressed: () => mouse.pressed, leftReleased: () => mouse.released, leftHeld: () => false,
-  };
-  const camera = new PerspectiveCamera();
-  const frame = (): StationFrame => ({
-    dtS: DT, timeS: t, active: true, input: input as never, camera, target: null,
-    piece: store.piece(), location: store.location(), lit: true, snapshot,
-  });
-  anvil.reset(store.piece());
-  anvil.enter(frame(), 'roam');
-
-  /** One frame as the engine runs it. */
-  const tick = (): StationHud => {
-    const step = anvil.step(frame());
-    effects.apply(step.effects, frame);
-    mouse.pressed = mouse.released = false;
-    mouse.dx = 0;
-    keys.clear();
-    // The engine eases the shown roll after the step, before the pose.
-    hands.settle(DT);
-    anvil.pose(frame());
-    const hud = anvil.hud(frame());
-    t += DT;
-    return hud;
-  };
-  return {
-    store, anvil, tick, frame,
-    /** Moves the aim along the bar by mouse travel (px); the stand-in camera looks straight along the anvil. */
-    aim(px: number) {
-      mouse.dx = px;
-      return tick();
-    },
-    /** A key pressed for one frame (`KeyQ`); the HUD of that frame. */
-    press(code: string) {
-      keys.add(code);
-      return tick();
-    },
-    /** A full-power blow at the aim; the HUD of the frame it landed on. */
-    blow(): StationHud {
-      mouse.pressed = true;
-      for (let s = 0; s < HAMMERING.windUpS + 0.05; s += DT) tick();
-      mouse.released = true;
-      tick();
-      let hud = tick();
-      for (let s = DT; s < HAMMERING.downswingS + DT; s += DT) hud = tick();
-      return hud;
-    },
-  };
-}
+import { rig, title } from './helpers/anvilRig';
 
 /** The "(+1.2)" after the fit on the panel, or null. */
 const change = (hud: StationHud): string | null => /fit (\([+-]\d+\.\d\))/.exec(hud.anvil?.name ?? '')?.[1] ?? null;
@@ -158,9 +63,6 @@ describe('the fit change on the anvil panel', () => {
     expect(change(r.tick())).toBeNull();
   });
 });
-
-/** The strip's title, before the guide and the hammer. */
-const title = (hud: StationHud): string | undefined => hud.anvil?.name.split('   /   ')[0];
 
 describe('the strip title says which face is up (round 3 item 3)', () => {
   it('nothing on the square stock; "bar flat" once blows make it plainly wide; "bar on edge" the frame Q turns it', () => {

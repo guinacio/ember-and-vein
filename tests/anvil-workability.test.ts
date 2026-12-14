@@ -1,8 +1,10 @@
 /** docs/15 R6, strike v2 phase A: the anvil label above and below the steel's working floor. */
 import { describe, expect, it } from 'vitest';
-import { STEELS, TEMP_K, coolingBandK, forgeFloorK } from '../src/contracts/constants';
-import { DIE_NAME, supportLabel, workability } from '../src/core/stations/anvil';
+import { STEELS, TEMP_K, burnPointK, coolingBandK, forgeFloorK } from '../src/contracts/constants';
+import { BURNT_SHOWN, DIE_NAME, supportLabel, workability } from '../src/core/stations/anvil';
 import { heatTier } from '../src/game/guidance';
+import { NEAR_BURN_K } from '../src/game/narration';
+import { rig } from './helpers/anvilRig';
 
 const MILD = STEELS.mild.carbonPct, HIGH = STEELS.highCarbon.carbonPct;
 
@@ -46,6 +48,40 @@ describe('the anvil workability label', () => {
     // High-carbon goes "Too cold" sooner than mild steel.
     expect(heatTier(950, HIGH)).toBe('cold');
     expect(heatTier(950, MILD)).toBe('ok');
+  });
+});
+
+// docs/18 H1: a bar burnt in the coals read "Workable" at the anvil, and "Matched here" with a guide.
+describe('the anvil label over an overheated or burnt station', () => {
+  const mild = (burn01: number, realDamage = false) => ({ burn01, burnK: burnPointK(MILD), realDamage });
+
+  it('reads "Burnt" from where the render shows it, whatever the guide says, with words that follow Real damage', () => {
+    expect(workability(1540, null, MILD, mild(0.5))).toBe('Burnt — brittle here');
+    expect(workability(1540, 'Matched here', MILD, mild(0.5))).toBe('Burnt — brittle here');
+    expect(workability(1540, 'Matched here', MILD, mild(0.5, true))).toBe('Burnt — it will crumble');
+    expect(workability(1540, null, MILD, mild(BURNT_SHOWN, true))).toBe('Burnt — it will crumble');
+    // Cooled down, it is still burnt: burn never heals.
+    expect(workability(700, null, MILD, mild(0.3))).toBe('Burnt — brittle here');
+    // A trace too faint to show leaves the label as it was.
+    expect(workability(1540, null, MILD, mild(BURNT_SHOWN - 0.01))).toBe('Workable');
+  });
+
+  it('reads "Too hot" within NEAR_BURN_K of the burn point, as the hearth does, and "Workable" below it', () => {
+    expect(workability(1600, null, MILD, mild(0))).toBe('Too hot');
+    expect(workability(1600, 'Matched here', MILD, mild(0))).toBe('Too hot');
+    expect(workability(burnPointK(MILD) - NEAR_BURN_K, null, MILD, mild(0))).toBe('Workable');
+    expect(workability(1540, null, MILD, mild(0))).toBe('Workable');
+    expect(workability(burnPointK(HIGH) - NEAR_BURN_K + 1, null, HIGH, { burn01: 0, burnK: burnPointK(HIGH), realDamage: false }))
+      .toBe('Too hot');
+  });
+
+  it('on the panel: the station at the aim reads burnt from the snapshot, and the setting picks the words', () => {
+    for (const realDamage of [false, true]) {
+      const r = rig(1500, { realDamage });
+      expect(r.tick().anvil!.stats).toMatch(/·   Workable$/);
+      r.snapshot.burn.fill(0.5);
+      expect(r.tick().anvil!.stats).toMatch(realDamage ? /·   Burnt — it will crumble$/ : /·   Burnt — brittle here$/);
+    }
   });
 });
 
