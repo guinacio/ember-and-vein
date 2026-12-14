@@ -1,6 +1,6 @@
 # Playtest fixes · readability, forging feel, straightening
 
-Status: planned on 2026-12-13 on `playtest/fixes` (based on the local `integration/tracks`, which holds M1, M5 and M6). It ships as one follow-up PR once #6 to #9 are merged, together with the integration-only commits. Parent plan: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md). Visual companion: [15_playtest_fixes_plan.html](./15_playtest_fixes_plan.html).
+Status: shipped in #10 on 2026-12-13, together with the integration fixes for M1, M5 and M6; the adversarial review's confirmed findings are fixed in #11 (see [Review notes](#review-notes)). Parent plan: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md). Visual companion: [15_playtest_fixes_plan.html](./15_playtest_fixes_plan.html).
 
 ## What the playtest found
 

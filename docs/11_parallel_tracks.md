@@ -1,6 +1,6 @@
 # Parallel tracks · M1, M5 and M6
 
-Status: started on 2026-12-13, after M0 (#5) merged.
+Status: done. Started on 2026-12-13 after M0 (#5) merged; the shared base (#6), M5 (#7), M1 (#8) and M6 (#9) merged on 2026-12-13, followed by the integration fixes in #10.
 Parent plan: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md). Visual companion: [09 · HTML](./09_end_to_end_smithing_plan.html).
 
 M0 gave every station the same shape: a pure rule, a controller and shared effects. Three milestones now run at the same time, one agent each, on separate branches and worktrees. This document covers what they share and how they avoid stepping on each other. Each track writes its own detailed plan first.

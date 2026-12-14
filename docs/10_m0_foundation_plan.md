@@ -1,6 +1,6 @@
 # M0 · Foundation
 
-Status: implemented on `m0/foundation` on 2026-12-13, after an adversarial review whose confirmed findings are fixed.
+Status: shipped in #5 on 2026-12-13, after an adversarial review whose confirmed findings are fixed.
 Parent plan: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md), milestone M0.
 
 M0 changes how the game is built, not how it plays. A player should not be able to tell the difference except for one feature: the game remembers the piece across a reload. Everything else is groundwork for the anvil, metallurgy and bench tracks that follow.

@@ -1,6 +1,6 @@
 # M6 · Vise, files, saw and grindstone
 
-Status: planned on 2026-12-13 on `m6/bench-tools` (Track C). Parent plan: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md), milestone M6. Track rules: [Parallel tracks](./11_parallel_tracks.md). e2e port **5206**.
+Status: shipped in #9 on 2026-12-13 (Track C, branch `m6/bench-tools`). Parent plan: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md), milestone M6. Track rules: [Parallel tracks](./11_parallel_tracks.md). e2e port **5206**.
 
 M6 is the cold bench work that turns a forging into a finished blade. Every step is a real tool at a real station: the piece is clamped in a leg vise and sawn, filed and stoned there, or held to a treadle grindstone. Each stroke removes material through the same section clipping the cuts use, and each face keeps its own surface finish, from mill scale to polished, which the billet shader shows.
 

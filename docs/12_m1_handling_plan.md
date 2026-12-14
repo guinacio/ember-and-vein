@@ -1,6 +1,6 @@
 # M1 · Free handling at the anvil
 
-Status: in progress on `m1/handling` (Track A), from `tracks/base` at `c552e7a`.
+Status: shipped in #8 on 2026-12-13 (Track A, branch `m1/handling`).
 Parent plans: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md) (M1), [Parallel tracks](./11_parallel_tracks.md), [Freehand forging](./08_freehand_forging_plan.md) steps 1–2. Visual companion: the M1 section of [09 · HTML](./09_end_to_end_smithing_plan.html), whose handling demo this milestone turns into game code.
 
 The left hand holds the tongs and the right hand holds the hammer. The player slides, pushes, rolls and tilts the bar over the face, edges, step, horn and hardy, sees what is under the aim point, and strikes the bar exactly as it is shown. Quarter-turn rounding is gone.
