@@ -7,10 +7,13 @@ import type { PieceLocation, SteelGrade } from '../../contracts/workpiece';
 import type { SmithyWorld } from '../../contracts/world';
 import type { PlayerPose } from '../../game/stations/roam';
 import { canSwapStock, freeEndPull, STEEL_NAMES, stepRoam } from '../../game/stations/roam';
-import { buryInHearth, hearthDrawFor, hearthRigDrawM, lengthInFireM, maxHearthDrawM, slideInHearth } from '../../game/hands';
+import {
+  buryInHearth, DIP_MIN_M, dipFull, dipLiftM, dipUnderM, fullDipM, hearthDrawFor, hearthRigDrawM, lengthInFireM, maxHearthDrawM,
+  slideInDip, slideInHearth, type DipMedium,
+} from '../../game/hands';
 import { alongLength, drawRemark, hearthPrompt, heatLabel, type HearthHold } from '../../game/heat';
 import {
-  liftRemark, newQuenchWatch, quenchEntry, quenchHeatTail, quenchNow, stationSpan, stepQuench,
+  dipHint, dipRemark, liftRemark, newQuenchWatch, quenchEntry, quenchHeatTail, quenchNow, stationSpan, stepQuench,
   type QuenchEntry, type QuenchedStations, type QuenchWatch, type StationSpan, type SteelPoints,
 } from '../../game/quench';
 import { placementFor, promptFor, QUENCHES } from '../../game/session';
@@ -63,6 +66,8 @@ const mergeEntries = (was: QuenchEntry, now: QuenchEntry): QuenchEntry => ({
 
 /** Wheel toward you (down) draws the bar back out of the coals; away from you (up) pushes it deeper. */
 const HEARTH_M_PER_NOTCH = 0.01;
+/** docs/18 Q1: the same at the tub and the oil pot: down lifts the tip, up dips it deeper. */
+const DIP_M_PER_NOTCH = 0.01;
 
 export interface RoamDeps {
   world: SmithyWorld;
@@ -146,9 +151,41 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     return text ? [{ type: 'remark', text }] : [];
   };
 
-  /** Q1: the stations under the water or the oil, by the same placement the heat solver gets. */
+  /**
+   * docs/18 Q1: the piece went into the bath it is in flat (Shift+E), as this controller sent it. A flat lay goes in
+   * whole, so the wheel's depth does not apply. False after a load: the plunge is not saved (the store's is edge).
+   */
+  let flatIn = false;
+  /** Q1: the tip-first dip the piece is in, or null (not in a bath, or laid in flat). */
+  const dipOf = (frame: StationFrame) => {
+    const { location } = frame;
+    if (flatIn || (location !== 'tub' && location !== 'oil')) return null;
+    const medium: DipMedium = location === 'tub' ? 'water' : 'oil';
+    const lengthM = lengthOf(frame), bite = frame.piece.grip.fromEndM, depth = hands.state.quenchDepthM;
+    const underM = dipUnderM(depth, medium, lengthM, bite);
+    return {
+      medium, lengthM, bite, underM,
+      liftM: dipLiftM(depth, medium, lengthM, bite),
+      canDeeper: underM < fullDipM(medium, lengthM, bite) - 1e-9,
+      canLift: underM > DIP_MIN_M + 1e-9,
+    };
+  };
+  /** Q1: at the tub or the oil pot the wheel sets how deep the tip goes, a centimetre a notch: up deeper, down lifts. */
+  const wheelInDip = (frame: StationFrame): StationEffect[] => {
+    const notches = frame.input.wheelDelta();
+    const dip = dipOf(frame);
+    if (notches === 0 || !dip) return [];
+    const deltaM = -notches * DIP_M_PER_NOTCH;
+    hands.state = slideInDip(hands.state, deltaM, dip.medium, dip.lengthM, dip.bite);
+    const underM = dipUnderM(hands.state.quenchDepthM, dip.medium, dip.lengthM, dip.bite);
+    const text = dipRemark(deltaM, underM - dip.underM, underM);
+    return text ? [{ type: 'remark', text }] : [];
+  };
+
+  /** Q1: the stations under the water or the oil, by the same placement the heat solver gets (with the dip's depth). */
   const spanUnder = (frame: StationFrame) => {
-    const { from01, to01 } = placementFor(frame.location, 0, frame.piece.grip, lengthOf(frame));
+    const { from01, to01 } = placementFor(frame.location, 0, frame.piece.grip, lengthOf(frame), 0,
+      flatIn ? 'flat' : 'edge', undefined, hands.state.quenchDepthM);
     return stationSpan(frame.piece.shape.ds, from01, to01);
   };
 
@@ -274,6 +311,13 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
       // H1: a bar buried in the coals goes in at full depth, before this frame's placement reads the draw.
       if (effects.some((e) => e.type === 'move' && e.to === 'hearth')) hands.state = buryInHearth(hands.state);
       if (frame.location === 'hearth' && frame.target === 'hearth') effects.push(...wheelInHearth(frame));
+      // Q1: each dip starts full, before this frame's placement reads the depth; a flat lay is remembered.
+      const dip = effects.find((e) => e.type === 'move' && QUENCHES.includes(e.to));
+      if (dip?.type === 'move') {
+        hands.state = dipFull(hands.state);
+        flatIn = dip.plunge === 'flat';
+      }
+      if (QUENCHES.includes(frame.location) && frame.target === frame.location) effects.push(...wheelInDip(frame));
       // C9: not on the frame the piece leaves: `frame.location` is still the quench, and "leave it in" would follow it
       // out. Round 3: leaving a quench before its verdict is said instead.
       const move = effects.find((e) => e.type === 'move');
@@ -286,7 +330,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     pose(frame) {
       const { status, shape, grip } = frame.piece;
       billet.place(frame.location, frame.camera, hands.state.rollRad, status.finished, null, status.decorativeGrip,
-        { hearthDrawM: hearthRigDrawM(hands.state.hearthDrawM, forge.lengthM(shape), grip.fromEndM) });
+        { hearthDrawM: hearthRigDrawM(hands.state.hearthDrawM, forge.lengthM(shape), grip.fromEndM), quenchLiftM: dipOf(frame)?.liftM ?? 0 });
       return findTarget(frame.camera, frame.location);
     },
     hud(frame) {
@@ -299,6 +343,10 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
         prompt = 'E — pick up finished piece';
       } else if (active && location === 'hearth' && target === 'hearth') {
         prompt = hearthPrompt(hold(frame));
+      } else if (active && prompt && location === target && (target === 'tub' || target === 'oil')) {
+        // Q1: a tip-first dip names the wheel and how much is under.
+        const dip = dipOf(frame);
+        if (dip) prompt = `${prompt}   ·   ${dipHint(dip.underM, dip.canDeeper, dip.canLift)}`;
       }
       if (active && canSwapStock({ location, target, worked: frame.piece.status.worked })) {
         const other = frame.piece.steel === 'mild' ? 'highCarbon' : 'mild';
@@ -321,6 +369,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     reset() {
       quench = null;
       film = null;
+      flatIn = false;
     },
     debugState: () => ({}),
   };

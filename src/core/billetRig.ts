@@ -38,6 +38,8 @@ export interface Hold {
    * deeper (`hearthRigDrawM`, docs/18 H2).
    */
   hearthDrawM?: number;
+  /** docs/18 Q1: at the tub or the oil pot, how far the hand holds the bar up out of a full dip (m), along the bath. */
+  quenchLiftM?: number;
 }
 
 /** The parts of the bar's transform, shared with tests that check it against the contact solver. */
@@ -259,6 +261,10 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
         // The tongs stay at the rim, so the part behind their bite never goes under either (`placementFor`).
         const back = Math.max(0, length - piece.grip.fromEndM - OIL_ENTRY_M - OIL_REACH_M);
         root.position.addScaledVector(axis.set(1, 0, 0).applyQuaternion(anchor.quaternion), -back);
+      }
+      if ((location === 'tub' || location === 'oil') && hold.quenchLiftM) {
+        // docs/18 Q1: a shallow dip: the bar held up its own axis, so only the depth the hand chose goes under.
+        root.position.addScaledVector(axis.set(1, 0, 0).applyQuaternion(anchor.quaternion), -hold.quenchLiftM);
       }
     },
 

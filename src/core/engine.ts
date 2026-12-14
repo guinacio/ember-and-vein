@@ -234,7 +234,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
     anvilSpan = store.location() === 'anvil' && effects.active().id === 'anvil' ? anvil.restSpan() : undefined;
     const placement = placementFor(
       store.location(), Math.round(step.walkSpeed * 2) / 2, piece.grip, forge.lengthM(piece.shape),
-      hands.state.hearthDrawM, store.plunge(), anvilSpan,
+      hands.state.hearthDrawM, store.plunge(), anvilSpan, hands.state.quenchDepthM,
     );
     const placementKey = JSON.stringify(placement);
     if (placementKey !== sentPlacement) {

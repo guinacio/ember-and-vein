@@ -2,6 +2,7 @@
  * The smith's hold on the bar: its roll in the tongs, and how far it is drawn back in the coals. It belongs to the
  * hand, not to a station: a piece carried away from the anvil keeps its roll, and every station reads it.
  */
+import { IMMERSION_FROM, OIL_REACH_M, STOCK } from '../contracts/constants';
 
 const QUARTER = Math.PI / 2;
 /** Within this of a quarter turn (rad), the bar counts as square. */
@@ -34,9 +35,14 @@ export interface HandsState {
   rollRad: number;
   /** How far the bar is drawn back from its deepest in the hearth (m). */
   hearthDrawM: number;
+  /**
+   * docs/18 Q1: how much of the bar the hand holds under the water or the oil (m from the free end), or null for a full
+   * dip, as deep as the tongs allow (absent reads the same). Each dip starts full (`dipFull`).
+   */
+  quenchDepthM?: number | null;
 }
 
-export const restingHands: HandsState = { rollTargetRad: 0, rollRad: 0, hearthDrawM: 0 };
+export const restingHands: HandsState = { rollTargetRad: 0, rollRad: 0, hearthDrawM: 0, quenchDepthM: null };
 
 /** Roll the bar by `rad`, continuously. */
 export const rollBy = (state: HandsState, rad: number): HandsState =>
@@ -114,3 +120,38 @@ export const lengthInFireM = (drawM: number, lengthM: number, biteM = 0): number
 /** Push the bar deeper (negative) or draw it back (positive) in the coals. */
 export const slideInHearth = (state: HandsState, deltaM: number, lengthM: number, biteM = 0): HandsState =>
   ({ ...state, hearthDrawM: Math.max(0, Math.min(maxHearthDrawM(lengthM, biteM), state.hearthDrawM + deltaM)) });
+
+/** docs/18 Q1: the two baths a bar is dipped in tip-first. */
+export type DipMedium = 'water' | 'oil';
+/** The shallowest dip the hand holds (m under). */
+export const DIP_MIN_M = 0.01;
+
+/**
+ * docs/18 Q1: how much of the bar goes under at a full tip-first dip (m): all of it past the tongs, which stay at the
+ * rim a stock bar's IMMERSION_FROM out, and in the oil no more than the pot's OIL_REACH_M. What `placementFor` has
+ * always put under.
+ */
+export function fullDipM(medium: DipMedium, lengthM: number, biteM = 0): number {
+  const under = Math.max(0, lengthM - IMMERSION_FROM[medium] * STOCK.lengthM - biteM);
+  return medium === 'oil' ? Math.min(under, OIL_REACH_M) : under;
+}
+
+/** The bar under the bath (m) at the hand's depth: never deeper than a full dip, never shallower than DIP_MIN_M. */
+export const dipUnderM = (depthM: number | null | undefined, medium: DipMedium, lengthM: number, biteM = 0): number => {
+  const full = fullDipM(medium, lengthM, biteM);
+  return depthM === null || depthM === undefined ? full : Math.min(full, Math.max(Math.min(DIP_MIN_M, full), depthM));
+};
+
+/** How far the hand holds the bar up out of a full dip (m): what the rig lifts it by along the bath's anchor. */
+export const dipLiftM = (depthM: number | null | undefined, medium: DipMedium, lengthM: number, biteM = 0): number =>
+  fullDipM(medium, lengthM, biteM) - dipUnderM(depthM, medium, lengthM, biteM);
+
+/** Q1: each dip starts as deep as the tongs allow, as each bury does (`buryInHearth`). */
+export const dipFull = (state: HandsState): HandsState => (state.quenchDepthM === null || state.quenchDepthM === undefined ? state : { ...state, quenchDepthM: null });
+
+/** Push the bar deeper (positive) or lift it (negative) in the bath. A dip back at full depth is a full dip again. */
+export function slideInDip(state: HandsState, deltaM: number, medium: DipMedium, lengthM: number, biteM = 0): HandsState {
+  const full = fullDipM(medium, lengthM, biteM);
+  const next = Math.min(full, Math.max(Math.min(DIP_MIN_M, full), dipUnderM(state.quenchDepthM, medium, lengthM, biteM) + deltaM));
+  return { ...state, quenchDepthM: next >= full - 1e-9 ? null : next };
+}

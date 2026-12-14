@@ -5,7 +5,7 @@ import type { StationId } from '../contracts/station';
 import type { InteractableId } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
 import { freeSpan, TANG_GRIP } from './grip';
-import { hearthHeldOutM } from './hands';
+import { dipUnderM, hearthHeldOutM } from './hands';
 import { hearthPrompt } from './heat';
 import { plateWindow } from './temper';
 
@@ -106,6 +106,8 @@ export function placementFor(
   plunge: 'edge' | 'flat' = 'edge',
   /** F6: where the bar touches the anvil, as fractions from the tang; null when it touches nowhere. */
   anvilSpan?: { from01: number; to01: number } | null,
+  /** docs/18 Q1: how much of the bar the hand holds under a tip-first dip (m); null for a full dip (`dipUnderM`). */
+  quenchDepthM: number | null | undefined = null,
 ): Placement {
   const medium = MEDIUM[location];
   let held01: number = IMMERSION_FROM[medium];
@@ -116,6 +118,10 @@ export function placementFor(
   if (medium !== 'air') held01 += grip.fromEndM / lengthM;
   // A long bar slides back out of the pot: only its last OIL_REACH_M fits under the oil.
   if (medium === 'oil') held01 = Math.max(held01, 1 - OIL_REACH_M / lengthM);
+  // Q1: a tip-first dip held shallower than full puts only that much under; a flat lay goes in whole as before.
+  if ((medium === 'water' || medium === 'oil') && plunge === 'edge' && quenchDepthM !== null && quenchDepthM !== undefined) {
+    held01 = 1 - dipUnderM(quenchDepthM, medium, lengthM, grip.fromEndM) / lengthM;
+  }
   const placement: Placement = {
     medium,
     // The plate is a fixed size: it touches only the metal lying on it (a long bar's last 30 cm, docs/18 Q3).

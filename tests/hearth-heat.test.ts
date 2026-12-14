@@ -272,7 +272,9 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     const sim = hotBar('highCarbon', 1100);
     const step = roam.step(frame({ location: 'oil', target: 'oil', sim }));
     expect(step.effects).toContainEqual({ type: 'remark', key: 'quenchLeaveIn', everyS: 8, text: expect.stringMatching(/still above the hardening point/) });
-    expect(roam.hud(frame({ location: 'oil', target: 'oil', sim })).prompt).toBe('E — take the bar in the tongs   ·   hottest 830 °C');
+    // docs/18 Q1: a full dip of stock puts 21 cm under; the wheel can only lift it.
+    expect(roam.hud(frame({ location: 'oil', target: 'oil', sim })).prompt)
+      .toBe('E — take the bar in the tongs   ·   Wheel down — lift it   ·   21 cm under   ·   hottest 830 °C');
     expect(roam.hud(frame({ location: 'held', target: 'tub', sim })).prompt).toContain('·   hottest 830 °C');
   });
 

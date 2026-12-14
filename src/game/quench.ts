@@ -163,6 +163,28 @@ export const LIFTED_GLOWING_REMARK = 'Out of the bath too soon: part of it is st
 export const LIFTED_ABOVE_MS_REMARK = 'Out of the bath above the hardening point: it goes on hardening in the air, and may come out less hard.';
 export const LIFTED_HARDENING_REMARK = 'Out of the bath below the hardening point: it finishes hardening in the air.';
 
+const underCm = (m: number) => `${Math.max(0, Math.round(m * 100))} cm under`;
+
+/**
+ * docs/18 Q1: what the wheel says at the tub or the oil pot: how much is under now, or why it did not move. `deltaM`
+ * is the change asked for (positive deeper), `movedM` the change made, `underM` the bar under the bath now.
+ */
+export function dipRemark(deltaM: number, movedM: number, underM: number): string | null {
+  if (deltaM === 0) return null;
+  if (Math.abs(movedM) > 1e-9) return movedM > 0 ? `Deeper: ${underCm(underM)}.` : `Lifted: ${underCm(underM)}.`;
+  return deltaM > 0 ? `That is as deep as the tongs allow: ${underCm(underM)}.` : `That is as shallow as it goes: ${underCm(underM)}.`;
+}
+
+/**
+ * docs/18 Q1: the tub's and the oil pot's prompt with the bar in a tip-first dip: the wheel directions that move it
+ * (up deeper, down lifts it, as at the hearth) and how much is under.
+ */
+export function dipHint(underM: number, canDeeper: boolean, canLift: boolean): string {
+  const wheel = canDeeper && canLift ? 'Wheel up — deeper, down — lift it'
+    : canDeeper ? 'Wheel up — deeper' : canLift ? 'Wheel down — lift it' : null;
+  return [wheel, underCm(underM)].filter(Boolean).join('   ·   ');
+}
+
 /**
  * The stations whose middles lie within `from01..to01` of the bar's length (fractions from the tang, as a
  * `Placement` gives them), by the stations' lengths `ds`: forging stretches stations, so an index fraction would not do.
