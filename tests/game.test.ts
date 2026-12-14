@@ -62,6 +62,13 @@ describe('session', () => {
     expect(promptFor(lit, 'tub')).toBeNull();
   });
 
+  it('names the anvil keys by what they do: A / D slide along, W / S push across', () => {
+    const prompt = promptFor({ location: 'anvil', lit: true }, null)!;
+    expect(prompt).toContain('A / D slide along');
+    expect(prompt).toContain('W / S push across');
+    expect(prompt).not.toContain('WASD');
+  });
+
   it('maps locations to what the solver sees', () => {
     expect(placementFor('hearth', 3)).toEqual({ medium: 'hearth', from01: IMMERSION_FROM.hearth, to01: 1, airSpeed: 0 });
     expect(placementFor('held', 1.9)).toMatchObject({ medium: 'air', airSpeed: 1.9 });

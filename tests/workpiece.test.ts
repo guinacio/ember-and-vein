@@ -74,12 +74,28 @@ describe('workpiece store', () => {
     expect(store.location()).toBe('held');
     store.fresh();
     expect(store.location()).toBe('rack');
-    expect(store.piece()).toMatchObject({ guide: null, status: { finished: false } });
+    // Scrapping keeps the guide: it is the player's goal, not part of the piece.
+    expect(store.piece()).toMatchObject({ guide: 'Spatula', status: { finished: false } });
     const saved = { ...newPiece(), guide: 'Knife' as const };
     store.load(saved, 'hearth');
     expect(store.piece()).toBe(saved);
     expect(store.location()).toBe('hearth');
     expect(changes).toEqual(['status', 'guide', 'location', 'replaced', 'replaced']);
+  });
+
+  it('keeps the guide through a scrap and through a steel swap, and starts clean otherwise', () => {
+    const { store } = watched();
+    store.fresh();
+    expect(store.piece().guide).toBeNull();
+    store.setGuide('Knife');
+    store.setStatus({ worked: true, finished: true });
+    store.fresh();
+    expect(store.piece()).toMatchObject({ guide: 'Knife', steel: 'mild', status: { worked: false, finished: false } });
+    store.fresh('highCarbon');
+    expect(store.piece()).toMatchObject({ guide: 'Knife', steel: 'highCarbon' });
+    store.setGuide(null);
+    store.fresh();
+    expect(store.piece().guide).toBeNull();
   });
 
   it('stops announcing to a listener that unsubscribed', () => {

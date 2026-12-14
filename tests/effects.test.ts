@@ -90,7 +90,8 @@ describe('effects applier', () => {
     ]);
     expect(t.effects.active().id).toBe('roam');
     expect(t.store.location()).toBe('rack');
-    expect(t.store.piece()).toMatchObject({ guide: null, status: { worked: false, finished: false, decorativeGrip: true } });
+    // The guide is the player's goal: the scrap keeps it.
+    expect(t.store.piece()).toMatchObject({ guide: 'Knife', status: { worked: false, finished: false, decorativeGrip: true } });
     expect(t.sent.at(-1)).toMatchObject({ type: 'reset', carbonPct: STOCK.carbonPct });
   });
 

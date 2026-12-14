@@ -121,14 +121,20 @@ ${ADVICE_CSS}
   margin: 8px 0; padding: 6px 4px; border-bottom: 1px solid ${EMBER};
   text-shadow: ${CHALK_SHADOW};
 }
-.ev-hud .ev-controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 18px 48px; }
+/* Four groups in two columns, scaled by the window's height: the card never scrolls, since the HUD lets the click
+   through to the canvas, and the sizes stay in em so the whole block shrinks together. */
+.ev-hud .ev-first { font-size: 14px; opacity: 0.88; }
+.ev-hud .ev-controls {
+  display: grid; grid-template-columns: repeat(2, max-content); justify-content: center; align-items: start;
+  gap: 1.3em 3.2em; font-size: clamp(9px, min(1.45vh, 0.85vw), 13.5px);
+}
 .ev-hud .ev-controls h2 {
   grid-column: 1 / -1; color: ${BRASS};
-  font-weight: 400; font-style: italic; font-size: 15px; margin-bottom: 4px;
+  font-weight: 400; font-style: italic; font-size: 1.1em; margin-bottom: 0.3em;
 }
 .ev-hud .ev-controls dl {
-  display: grid; grid-template-columns: auto auto; gap: 3px 14px;
-  font-size: 13.5px; text-align: left;
+  display: grid; grid-template-columns: auto auto; gap: 0.2em 1em;
+  text-align: left;
 }
 .ev-hud .ev-controls dt { text-align: right; white-space: nowrap; color: ${BRASS}; }
 .ev-hud .ev-controls dd { opacity: 0.88; }
@@ -152,10 +158,13 @@ ${ADVICE_CSS}
 .ev-hud .ev-option[aria-pressed='true'] { background: rgba(232, 93, 26, 0.28); color: #fff3dc; border-color: ${EMBER}; }
 .ev-hud .ev-toggle .ev-state { margin-left: 8px; font-style: italic; opacity: 0.85; }
 
-@media (max-height: 560px) {
-  .ev-hud .ev-title { gap: 8px; padding: 10px; }
+@media (max-height: 960px) {
+  .ev-hud .ev-title { gap: 8px; padding: 12px; }
   .ev-hud .ev-title h1 { font-size: 34px; }
+  .ev-hud .ev-mood { display: none; }
   .ev-hud .ev-enter { margin: 0; font-size: 17px; }
-  .ev-hud .ev-controls dl { font-size: 12px; gap: 1px 10px; }
+}
+@media (max-width: 1000px) {
+  .ev-hud .ev-controls { grid-template-columns: max-content; }
 }
 `;

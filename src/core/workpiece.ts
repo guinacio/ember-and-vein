@@ -70,7 +70,7 @@ export interface WorkpieceStore {
   move(to: PieceLocation, plunge?: 'edge' | 'flat'): void;
   /** M5: how the piece went into the quench it is in (`edge` anywhere else). Not saved. */
   plunge(): 'edge' | 'flat';
-  /** Discard the piece for fresh stock on the rack, of `steel` (M5) or else the current grade. */
+  /** Discard the piece for fresh stock on the rack, of `steel` (M5) or else the current grade. The guide carries over. */
   fresh(steel?: SteelGrade): void;
   /** Resume a saved piece. */
   load(piece: Workpiece, location: PieceLocation): void;
@@ -155,7 +155,10 @@ export function createWorkpieceStore(): WorkpieceStore {
     },
     plunge: () => plunge,
     fresh(steel) {
+      // The guide is the player's goal, not part of the piece: scrapping a failed blade keeps the outline to forge toward.
+      const guide = piece.guide;
       piece = newPiece(steel ?? piece.steel);
+      piece.guide = guide;
       location = 'rack';
       plunge = 'edge';
       changed('replaced');
