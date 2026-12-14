@@ -157,7 +157,12 @@ export const WORK = {
   /** Recrystallisation while simply held hot: wh decays with this time constant above recrystallizeK. */
   recrystallizeK: 1000,
   recoveryTauS: 4,
-  /** Crack growth starts once work hardening exceeds this… */
+  /**
+   * Strike v2 phase C: crack damage below this is incubation, which anneals out with `recoveryTauS` above
+   * `recrystallizeK`; from here up it shows and never falls (docs/17 §4.2; `game/breaking.ts` CRACK_SEEN).
+   */
+  crackSeen: 0.3,
+  /** The old cold-crack law, for a strike without the forge's `crackDelta`: growth starts once work hardening exceeds this… */
   crackHardeningThreshold: 0.6,
   /** …and per unit strain at full hardening, or for each blow below faint red. */
   crackPerStrain: 4,
