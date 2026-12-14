@@ -91,7 +91,7 @@ S1 changes three behaviours M1 pinned on purpose (`tests/handling.test.ts`: a de
 
 Recommendation: **S1**, with the contract change recorded below. Fallback without a contract change: S3 + S2.
 
-**Decided (Gui, 2026-12-13): S1.** The set-down bends only toward a finite gap (onto the anvil). A station over nothing (past an edge, off the horn's tip) stays lifted until M3 bends round an edge. No per-blow angle cap at first; add about 0.15 rad only if the kink looks wrong on screen. The one remaining true "lifted" case (rests only toward the free end, held up by the tongs or the tilt) keeps zero energy and says how to lower the tongs (right mouse).
+**Decided (Gui, 2026-12-13): S1.** The set-down bends only toward a finite gap (onto the anvil). A station over nothing (past an edge, off the horn's tip) stays lifted until M3 bends round an edge. No per-blow angle cap at first; add about 0.15 rad only if the kink looks wrong on screen. The one remaining true "lifted" case (rests only toward the free end, held up by the tongs or the tilt) keeps zero energy. Over the face it says how to lower the tongs (right mouse). Over the step or the horn, where no tilt in reach lays the bar down, it says to slide the bar toward the heel (`D`); the review after this PR found the first wording sent players back and forth there.
 
 **S1 as built (approved by the lead, 2026-12-13).** Two things differ from the sketch above.
 
