@@ -48,6 +48,16 @@ ${ADVICE_CSS}
 /* The rules above set display, which beats the [hidden] attribute: say it again for these two. */
 .ev-hud .ev-legend[hidden], .ev-hud .ev-advice[hidden] { display: none; }
 .ev-hud .ev-under { color: #dec795; margin: -2px 0 6px; text-align: right; }
+/* Replay fix H1: the hearth's heat, shown without Shift where the anvil panel would be. */
+.ev-hud .ev-heat {
+  position: absolute; top: 4%; left: 50%; transform: translateX(-50%);
+  width: min(440px, 90%); padding: 8px 14px 6px;
+  background: rgba(19,16,14,.78); border-top: 1px solid ${BRASS};
+  text-align: center;
+}
+.ev-hud .ev-heat[hidden] { display: none; }
+.ev-hud .ev-heat-label { color: #fff6e0; font: 14px/1.4 ${MONO}; letter-spacing: .02em; margin-bottom: 4px; }
+.ev-hud .ev-heat canvas { display: block; width: 100%; height: 16px; }
 .ev-hud .ev-reticle {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: 4px; height: 4px; border-radius: 50%;
@@ -109,7 +119,8 @@ ${ADVICE_CSS}
 .ev-hud.ev-title-open .ev-title { opacity: 1; visibility: visible; transition: opacity 0.25s; }
 .ev-hud.ev-title-open .ev-reticle,
 .ev-hud.ev-title-open .ev-charge,
-.ev-hud.ev-title-open .ev-prompt { visibility: hidden; }
+.ev-hud.ev-title-open .ev-prompt,
+.ev-hud.ev-title-open .ev-heat { visibility: hidden; }
 
 .ev-hud .ev-title h1 {
   font-weight: 400; font-size: clamp(36px, 7vw, 68px); letter-spacing: 0.05em;

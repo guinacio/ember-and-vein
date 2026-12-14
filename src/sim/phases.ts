@@ -116,6 +116,11 @@ export function oxideFromP(p: number): number {
   return clamp01((p - M.oxideStartP) / M.oxideSpanP);
 }
 
+/** The grain a station held at `tK` grows toward (it never shrinks by heat alone): 1 up to `grainK`, up to 4.5. */
+export function grainTargetAt(tK: number): number {
+  return 1 + M.grainSpan * clamp01((tK - M.grainK) / M.grainRangeK);
+}
+
 /** Ferromagnetic fraction: ferrite and martensite below the Curie point; austenite never. */
 export function magneticFraction(austenite: number, tK: number): number {
   const t = clamp01((TEMP_K.curie - tK) / 40);
@@ -216,7 +221,7 @@ function subStep(p: PhaseState, i: number, tK: number, h: number, c: number, k: 
 
   // Grain growth at high heat; it never shrinks by heat alone.
   if (tK > M.grainK) {
-    const target = 1 + M.grainSpan * clamp01((tK - M.grainK) / M.grainRangeK);
+    const target = grainTargetAt(tK);
     const g = p.grain[i]!;
     if (g < target) p.grain[i] = g + (target - g) * (1 - Math.exp(-h / M.grainTauS));
   }

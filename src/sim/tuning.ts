@@ -169,11 +169,16 @@ export const OIL = {
   bathK: 333,
   /** Below this surface temperature the oil only convects. */
   boilK: 600,
-  /** Above this a vapour blanket insulates the surface. */
-  vapourK: 870,
+  /**
+   * Above this a vapour blanket insulates the surface. Replay fix O1 (docs/16): the blanket breaks at Ac1 (it held
+   * down to 870 K, beside the C-curve nose at 820 K), so a thin blade crosses the nose near the critical rate and a
+   * 3.6 mm high-carbon blade reaches 62 HRC, 6 mm about 59. The lower boiling h keeps 24 mm stock shallow-hardening
+   * (about 44 HRC), and the higher convective h shortens the wait for Ms.
+   */
+  vapourK: 1000,
   hVapour: 650,
-  hBoiling: 2800,
-  hConvective: 350,
+  hBoiling: 2300,
+  hConvective: 450,
   blendK: 40,
   /** Oil flashes into flame where the surface is above this. */
   flashK: 600,

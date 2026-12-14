@@ -59,6 +59,8 @@ export interface RoamFacts {
   magnetPull01?: number;
   /** M5: the same behind the tip, over the outer 30 % (default: as the tip). */
   magnetBodyPull01?: number;
+  /** H1: the bar was drawn back in the coals for its last heat (default false). */
+  drawnBack?: boolean;
   /** R4: the temper plate under the piece, when it lies there. */
   temper?: PlateReading;
 }
@@ -105,12 +107,15 @@ export function freeEndPull(magnetic01: ArrayLike<number>, ds: ArrayLike<number>
 
 /**
  * What the smith learns from the magnet, in words (the hardening cue, docs/13 §4). The tip is where it touches; a
- * slack tip with a body that still snaps means the heat has not reached further up the bar yet.
+ * slack tip with a body that still snaps means the heat has not reached further up the bar yet. When the bar was
+ * drawn back in the coals for its last heat, that is why (replay fix H1).
  */
-export function magnetRemark(tip01: number, body01 = tip01): string {
+export function magnetRemark(tip01: number, body01 = tip01, drawnBack = false): string {
   if (tip01 >= 0.6) return 'The magnet snaps to the steel.';
   if (tip01 >= 0.15) return 'A weak pull. Nearly there.';
-  if (body01 >= 0.6) return 'The tip lets go; further up the magnet still snaps. Heat the rest.';
+  if (body01 >= 0.6) {
+    return `The tip lets go; further up the magnet still snaps. Heat the rest${drawnBack ? ' — push it deeper in the coals.' : '.'}`;
+  }
   return 'The magnet hangs slack. No pull at all.';
 }
 
@@ -152,7 +157,7 @@ export function stepRoam(state: RoamState, intents: RoamIntents, facts: RoamFact
     if (outcome.action?.type === 'ignite') {
       effects.push({ type: 'ignite' }, { type: 'remark', key: 'lit', text: 'The kindling catches.' });
     } else if (outcome.action?.type === 'magnet') {
-      effects.push({ type: 'remark', text: magnetRemark(facts.magnetPull01 ?? 1, facts.magnetBodyPull01) });
+      effects.push({ type: 'remark', text: magnetRemark(facts.magnetPull01 ?? 1, facts.magnetBodyPull01, facts.drawnBack) });
     } else if (outcome.action) {
       location = outcome.state.location;
       const flat = intents.lookCloser && outcome.action.type === 'place' && QUENCHES.includes(location);

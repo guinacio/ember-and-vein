@@ -90,9 +90,57 @@ describe('seeded heat-treatment paths, 0.8 % C blade (30 × 4 mm)', () => {
     lightFire(stock);
     soak(stock, HARDEN_K.highCarbon, 20);
     coolIn(stock, 'oil');
-    expect(midHRC(stock)).toBeLessThan(midHRC(hardened('highCarbon', 'oil')) - 3);
-    // M5 review: the stock stays soft in oil (docs/13 §1.1), well short of hardened.
-    expect(midHRC(stock)).toBeLessThan(45);
+    // M5 review: the stock stays soft in oil (docs/13 §1.1), well short of hardened. Replay fix O1 (docs/16): the
+    // recalibrated oil puts it near 44 HRC, so the pin is "under 47 and at least 12 below the blade".
+    expect(midHRC(stock)).toBeLessThan(47);
+    expect(midHRC(stock)).toBeLessThanOrEqual(midHRC(hardened('highCarbon', 'oil')) - 12);
+  });
+});
+
+/** A blade of `thicknessM`, austenitized right through at `entryK` and put straight into the oil. */
+function promptOil(thicknessM: number, entryK = 1060) {
+  const sim = newBar('highCarbon', bladeSummary(0.03, thicknessM));
+  sim.bar.surfaceK.fill(entryK);
+  sim.bar.coreK.fill(entryK);
+  const p = sim.phases;
+  p.austenite.fill(1);
+  p.peakAustenite.fill(1);
+  p.martensite.fill(0);
+  p.incubation.fill(0);
+  place(sim, 'oil');
+  return sim;
+}
+
+describe('replay fix O1: the oil hardens a thin high-carbon blade (docs/16)', () => {
+  it('a promptly quenched 3.6 mm blade reaches at least 62 HRC, and a 6 mm one about 59', () => {
+    const thin = promptOil(0.0036);
+    coolIn(thin, 'oil');
+    expect(midHRC(thin)).toBeGreaterThanOrEqual(62);
+    const six = promptOil(0.006);
+    coolIn(six, 'oil');
+    expect(midHRC(six)).toBeGreaterThanOrEqual(58.5);
+    expect(midHRC(six)).toBeLessThanOrEqual(60.5);
+  });
+
+  it('the vapour blanket breaks before the C-curve nose: a 3.6 mm surface passes 820 K within 2.2 s', () => {
+    const sim = promptOil(0.0036);
+    let t = 0;
+    while (sim.bar.surfaceK[N / 2]! >= 820) {
+      sim.step();
+      t += 0.05;
+    }
+    expect(t).toBeLessThanOrEqual(2.2);
+  });
+
+  it('a thin blade left in the air until it falls below critical heat stays soft in the oil', () => {
+    const sim = newBar('highCarbon', bladeSummary(0.03, 0.0036));
+    lightFire(sim);
+    soak(sim, HARDEN_K.highCarbon, 10);
+    place(sim, 'air');
+    // Wait, as the knife player did, until most of the blade's austenite has turned to pearlite.
+    while (mean(sim.snapshot().phases.austenite) > 0.3) run(sim, 0.5);
+    coolIn(sim, 'oil');
+    expect(midHRC(sim)).toBeLessThan(40);
   });
 });
 
