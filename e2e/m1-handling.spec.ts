@@ -1,5 +1,5 @@
 /** M1 free handling at the anvil, played with real keys, mouse and wheel (docs/12). */
-import { expect, test, type Page } from './fixtures';
+import { expect, test, watchErrors, type Page } from './fixtures';
 
 type Station = 'hearth' | 'bellows' | 'anvil' | 'tub' | 'rack';
 
@@ -70,19 +70,6 @@ async function use(page: Page, id: Station, expected: Partial<State>) {
   await expect.poll(() => state(page)).toMatchObject(expected);
 }
 
-/** Collects page errors, console errors and warnings; assert `errors` is empty at the end. */
-function watch(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('response', (response) => {
-    if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
-  });
-  page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
-  });
-  return errors;
-}
-
 /** Into the game with a cold bar laid on the anvil. */
 async function atAnvil(page: Page) {
   await page.goto('/');
@@ -141,7 +128,7 @@ const placements: Record<string, (page: Page) => Promise<void>> = {
 
 for (const [name, drive] of Object.entries(placements)) {
   test(`placement ${name}: the diagram matches the 3D view`, async ({ page }, info) => {
-    const errors = watch(page);
+    const errors = watchErrors(page);
     await atAnvil(page);
     await drive(page);
     await page.waitForTimeout(700);
@@ -211,7 +198,7 @@ for (const [name, drive] of Object.entries(placements)) {
 }
 
 test('a blow where the bar does not touch moves no metal', async ({ page }) => {
-  const errors = watch(page);
+  const errors = watchErrors(page);
   await atAnvil(page);
   await unsupported(page);
   const before = await state(page);
@@ -256,7 +243,7 @@ async function pumpUntil(page: Page, done: (s: State) => boolean, limitS: number
  * every blow on it did nothing. Now the first blow sets it down and the blows after it forge.
  */
 test('a tip turned over is knocked down onto the face, then forged', async ({ page }, info) => {
-  const errors = watch(page);
+  const errors = watchErrors(page);
   await page.goto('/');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
@@ -318,7 +305,7 @@ test('a tip turned over is knocked down onto the face, then forged', async ({ pa
 });
 
 test('G takes the other end', async ({ page }) => {
-  const errors = watch(page);
+  const errors = watchErrors(page);
   await atAnvil(page);
   expect((await state(page)).bar.grip).toBe('tang');
   await page.keyboard.down('g');
@@ -333,7 +320,7 @@ test('G takes the other end', async ({ page }) => {
 });
 
 test('G held with the mouse slides the tongs up the bar', async ({ page }) => {
-  const errors = watch(page);
+  const errors = watchErrors(page);
   await atAnvil(page);
   await page.mouse.move(700, 450);
   await page.keyboard.down('g');
@@ -346,7 +333,7 @@ test('G held with the mouse slides the tongs up the bar', async ({ page }) => {
 });
 
 test('R swaps the hammer face', async ({ page }) => {
-  const errors = watch(page);
+  const errors = watchErrors(page);
   await atAnvil(page);
   expect((await state(page)).kind).toBe('face');
   await page.keyboard.press('r', { delay: 60 });
@@ -356,7 +343,7 @@ test('R swaps the hammer face', async ({ page }) => {
 });
 
 test('Backspace asks before it discards', async ({ page }) => {
-  const errors = watch(page);
+  const errors = watchErrors(page);
   await atAnvil(page);
   await page.keyboard.press('Backspace', { delay: 60 });
   await expect(page.locator('.ev-prompt')).toContainText('Backspace again');
@@ -367,7 +354,7 @@ test('Backspace asks before it discards', async ({ page }) => {
 });
 
 test('the wheel pushes the bar deeper into the hearth and draws it back', async ({ page }) => {
-  const errors = watch(page);
+  const errors = watchErrors(page);
   await page.goto('/');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);

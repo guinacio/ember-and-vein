@@ -1,5 +1,5 @@
 /** Plays "cold hearth -> glowing taper" with real keyboard and mouse input. */
-import { expect, test, type Page } from './fixtures';
+import { expect, test, watchErrors, type Page } from './fixtures';
 
 type Station = 'hearth' | 'bellows' | 'anvil' | 'tub' | 'rack';
 
@@ -79,14 +79,7 @@ async function strike(page: Page) {
 }
 
 test('cold hearth to glowing taper', async ({ page }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('response', (response) => {
-    if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
-  });
-  page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
-  });
+  const errors = watchErrors(page);
   const shot = async (name: string) => {
     await page.screenshot({ path: info.outputPath(`${name}.png`) });
     // Match the four concept views without changing the camera or game state.
@@ -173,9 +166,7 @@ test('cold hearth to glowing taper', async ({ page }, info) => {
 });
 
 test('previews, cancels and commits edits on the actual workpiece', async ({ page }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  const errors = watchErrors(page);
   await page.goto('/');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
@@ -226,8 +217,7 @@ test('previews, cancels and commits edits on the actual workpiece', async ({ pag
 });
 
 test('finish belongs to the work across guide changes, edits and reheating', async ({ page }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
+  const errors = watchErrors(page);
   await page.goto('/');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
@@ -328,9 +318,11 @@ test('pattern selection and repeatable light blow', async ({ page }, info) => {
   await expect(panel).toContainText('Too cold');
   await page.screenshot({ path: info.outputPath('pattern.png') });
   await page.keyboard.press('F3');
+  // A quarter without a GPU (playwright.config.ts).
+  const scale = await page.evaluate(() => devicePixelRatio);
   for (const [quality, width] of [['High', 1600], ['Performance', 1152], ['Balanced', 1600]] as const) {
     await page.keyboard.press('F2');
     await expect(page.locator('.ev-debug')).toContainText(quality);
-    await expect(page.locator('#view')).toHaveJSProperty('width', width);
+    await expect(page.locator('#view')).toHaveJSProperty('width', width * scale);
   }
 });

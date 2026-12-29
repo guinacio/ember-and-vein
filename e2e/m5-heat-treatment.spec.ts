@@ -2,7 +2,7 @@
  * M5 with real keyboard and mouse input: choose high-carbon stock, read the magnet cold and hot, harden in the
  * oil, temper on the plate, and set the title-card settings (docs/13). Pointer lock is faked (e2e/fixtures.ts).
  */
-import { expect, test, type Page } from './fixtures';
+import { expect, test, watchErrors, type Page } from './fixtures';
 
 type Target = 'hearth' | 'bellows' | 'rack' | 'anvil' | 'oil' | 'plate' | 'magnet';
 
@@ -58,15 +58,6 @@ async function pumpUntil(page: Page, done: (s: State) => boolean, limitS: number
     await page.mouse.up();
     await page.waitForTimeout(450);
   }
-}
-
-function watchErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
-  });
-  return errors;
 }
 
 test('the settings on the title card stay put and do not start play', async ({ page }) => {
