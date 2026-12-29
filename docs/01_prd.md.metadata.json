@@ -1,5 +1,5 @@
 {
-  "summary":  "Complete Product Requirements Document (PRD) for Ember & Vein covering vision, personas, core loops, functional & non-functional requirements, browser budgets, MVP roadmap, KPIs, and risk register.",
-  "updatedAt":  "2026-12-06T13:13:40.133888700Z",
-  "userFacing":  true
+  "summary": "Product requirements for the base game: players, what finished means, prioritised requirements with acceptance checks (MIN, SMT, WKS, JRN, SYS), controls, playtest measures and risks.",
+  "updatedAt": "2026-12-29T01:46:32.000Z",
+  "userFacing": true
 }

@@ -4,7 +4,9 @@
 
 Ember & Vein is a first-person blacksmithing simulator built with TypeScript and Three.js. In a small workshop at dusk, you light the hearth, work the bellows, carry hot iron to the anvil and shape it one blow at a time. Turn the bar over and the marks you made are still there.
 
-**Playable today** — One workshop and one piece at a time, from bar stock to a hardened, sharpened blade. Choose mild or high-carbon steel, forge it freehand or against one of four optional guides, harden it in water or oil, temper it on a plate by colour, then saw, file, drill, grind and hone it at the bench. You decide when a piece is finished, and the game saves as you go. This is a desktop WebGL2 prototype. The wider journey from mining ore to building a workshop is in design.
+**Playable today** — One workshop and one piece at a time, from bar stock to a hardened, sharpened blade. Choose mild or high-carbon steel, forge it freehand or against one of four optional guides, harden it in water or oil, temper it on a plate by colour, then saw, file, drill, grind and hone it at the bench. You decide when a piece is finished, and the game saves as you go. This is a desktop WebGL2 prototype.
+
+**Being built** — The Journey: a ruined smithy, a hill you mine by splitting real blocks of rock along their joints, a bloomery, and tools forged from your own iron. Today's game stays as Free forge. See the [base game plan](./docs/19_base_game_plan.md).
 
 ## Run locally
 
@@ -194,12 +196,11 @@ The steel is plain carbon steel in two grades: mild (0.2 % carbon) and high-carb
 - M6, the vise, files, saw, drill and grindstone
 - the [playtest fixes](./docs/15_playtest_fixes_plan.md), which carry the first slice of M2: the set-down, the horn's spread, the shoulder and cooling only where the bar touches
 
-Next is the rest of M2: the angled blow, which forges a bevel or a wedge, and drawing across the horn, which waits for the bar to swing across the anvil. After it come:
+Next is the [base game](./docs/19_base_game_plan.md): mining, smelting, restoring the workshop and four commissions. From this roadmap it takes M3, bending, together with punched eyes, a simple form of M7's handles, and M8's record of each piece. Later come:
 
-- M3, bending: over an edge or round the horn, the curl of a bevelled blade and straightening it, and drawing a true point
+- the rest of M2: the angled blow, which forges a bevel or a wedge, and drawing across the horn
 - M4, hot cuts at the anvil
-- M7, the guard, handle and assembly
-- M8, tests at the bench, a record of each piece, and saves that hold more than one piece
+- the rest of M7: guards and full assembly
 
 ## Development
 
@@ -222,16 +223,17 @@ The [original prototype plan](./PLAN.md) records the first milestone. The roadma
 - [09 · End-to-end smithing roadmap](./docs/09_end_to_end_smithing_plan.md) ([visual companion](./docs/09_end_to_end_smithing_plan.html)), which supersedes [08 · Freehand forging](./docs/08_freehand_forging_plan.md)
 - [10 · M0 foundation](./docs/10_m0_foundation_plan.md) and [11 · Parallel tracks](./docs/11_parallel_tracks.md)
 - [12 · M1 handling](./docs/12_m1_handling_plan.md), [13 · M5 heat treatment](./docs/13_m5_heat_treatment_plan.md) and [14 · M6 bench tools](./docs/14_m6_bench_tools_plan.md)
-- [15 · Playtest fixes](./docs/15_playtest_fixes_plan.md) ([visual companion](./docs/15_playtest_fixes_plan.html))
+- [15 · Playtest fixes](./docs/15_playtest_fixes_plan.md) ([visual companion](./docs/15_playtest_fixes_plan.html)), [16 · Replay fixes and strike v2](./docs/16_replay_fixes_and_strike_v2_plan.md), [17 · Strike v2 design](./docs/17_strike_v2_design.md) and [18 · Bench and heat follow-ups](./docs/18_bench_and_heat_followups_plan.md)
+- [19 · The base game](./docs/19_base_game_plan.md) ([visual companion](./docs/19_base_game_plan.html)) and [20 · Design choices](./docs/20_design_choices.md)
 
-The design documents below describe the broader vision and include systems that have yet to ship.
+The design documents below describe the base game. Most of it has yet to ship; each says what exists today.
 
-| Vision and experience | Simulation and engineering |
+| The game | How it works |
 | --- | --- |
-| [00 · Master vision](./docs/00_master_index.md) | [03 · Mining and geology](./docs/03_mining_and_geology_system.md) |
-| [01 · Product requirements](./docs/01_prd.md) | [04 · Metallurgy and smithing](./docs/04_metallurgy_and_smithing_system.md) |
-| [02 · Art and audio](./docs/02_art_and_audio_direction.md) | [05 · Workshop and toolcraft](./docs/05_workshop_building_and_crafting.md) |
-| [06 · Gameplay and progression](./docs/06_gameplay_loop_progression_and_originality.md) | [07 · Technical architecture](./docs/07_system_architecture_and_tech_spec.md) |
+| [00 · Vision and index](./docs/00_master_index.md) | [03 · Mining and geology](./docs/03_mining_and_geology_system.md) |
+| [01 · Product requirements](./docs/01_prd.md) | [04 · Smelting and smithing](./docs/04_metallurgy_and_smithing_system.md) |
+| [02 · Art and audio](./docs/02_art_and_audio_direction.md) | [05 · Workshop and crafting](./docs/05_workshop_building_and_crafting.md) |
+| [06 · The Journey](./docs/06_gameplay_loop_progression_and_originality.md) | [07 · Architecture](./docs/07_system_architecture_and_tech_spec.md) |
 
 ## License
 

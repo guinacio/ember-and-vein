@@ -1,74 +1,107 @@
-# EMBER & VEIN — Master Vision & Documentation Index
+# 00 · Ember & Vein: vision and index
 
-> **Working Title:** *Ember & Vein: A Tactile Study in Stone, Iron, and Ash*  
-> **Platform:** Desktop & Laptop Web Browsers (WebGL2 / Three.js, WebGPU-ready)  
-> **Genre:** First-Person Tactile Smithing, Geological Mining & Workshop-Building Simulator  
-> **Aesthetic:** *Painterly Folk-Industrial* — handcrafted, tactile, atmospheric, zero HUD clutter  
+*A tactile study in stone, iron, and ash*
 
----
+**Status** — Rewritten on 2026-12-28 for the base game ([docs/19](./19_base_game_plan.md)). The first version of docs 00 to 07 described a much larger game; it is in the git history at `17f22bd`. Comments in the code that cite a section of docs 00 to 07, such as "doc 02 §6.1", mean that version.
 
-## 1. Executive Pitch
+Ember & Vein is a first-person mining and smithing simulator for desktop browsers. You take over a ruined smithy below an old mine. You read the rock, split ore out of the hill, smelt it, and hammer the bloom into bar. You forge that bar into the tools that take you deeper, and rebuild the smithy as you go. Nothing is made by pressing a button and waiting for a bar to fill.
 
-**Ember & Vein** is a deep, atmospheric browser-based 3D simulator built in **Three.js** where you restore an abandoned highland drift-mine and stone smithy from bare earth and cold ash into a masterwork metalworking workshop.
+## Two ways to play
 
-Unlike arcade crafting games where you click a button and watch a progress bar turn rock into a sword, **Ember & Vein** treats stone, fire, wood, and iron as living physical materials:
-- **In the mine**, you read geological strata, sound rock walls with a geology hammer to hear hollow seams, drive iron wedges along natural cleavage planes, timber-shore unstable ceilings, and roast/wash impure ore before it ever touches a furnace.
-- **At the hearth**, you build your own masonry forge and chimney flue (whose physical height and tuyere angle govern your airflow and peak temperature), pump handmade leather bellows, consolidate spongy bloomery iron by hammering out glowing slag, and read steel temperature purely by its **blackbody incandescence**.
-- **At the anvil**, you deform real 3D metal billets across the face, horn, and hardy hole—drawing out, upsetting, punching, forge-welding patterned layers, quenching in water, brine, or oil (even clay-coating blades for differential hardening), and reading temper oxide colors from pale straw to peacock blue.
-- **In the workshop**, every shelf, pegboard, coal bin, bellows frame, grindstone stand, and tool rack is **physically carpentered and placed in 3D space**. Where you put your anvil relative to your hearth dictates how many degrees of heat your billet loses in transit. Every pair of tongs, hammer, chisel, and hardy tool you forge hangs on the wall you built and changes how you physically manipulate hot steel.
+| Mode | What it is |
+| --- | --- |
+| **Journey** | The whole game. A ruined smithy, a worn pick and two old bars. All other iron comes out of the hill. It ends when a blade of your own steel hangs over the hearth, and you can keep working after that |
+| **Free forge** | The smithy as it plays today: every station working, and mild and high-carbon bar on the rack without end |
 
----
+Each mode has its own save.
 
-## 2. Core Design Pillars (The Shared Canon)
+## Pillars
 
-| Pillar | Definition | Gameplay Manifestation |
-| :--- | :--- | :--- |
-| **1. Material Truth** | Materials behave according to simplified, legible physical & metallurgical laws. | Ore impurities (S, P) cause cracking unless roasted/fined; cold hammering work-hardens and fractures; chimney height sets forge draft. |
-| **2. Diegetic Reading** | Information lives in sight, sound, and touch—never noisy arcade bars. | Judge temperature by blackbody color & scale flaking; judge rock voids by hammer ring pitch; test hardness with a file bite sound. |
-| **3. Spatial Ergonomics** | Your 3D workshop layout is a thermodynamic & mechanical circuit. | Distance from hearth to anvil = cooling loss; shelf proximity = reach speed; waterwheel raceway powers bellows & trip-hammers. |
-| **4. Self-Bootstrapped Craft** | Tools make tools, which make better workshops, which make finer tools. | Carve wooden wedges -> split stone -> build bloomery -> smelt iron -> forge tongs & hammers -> build masonry forge & lathe/grindstone. |
-| **5. Wabi-Sabi Provenance** | Imperfections, hammer marks, and repair stories give every object soul. | Every item carries a **Metallurgical Biography** (ore vein, fuel, strike count, temper curve, maker's mark, acoustic pitch). |
+When two ideas compete, the one that serves these better wins.
 
----
+1. **Material truth.** Rock, iron, wood and fire behave by simplified real laws. If the game says a tool broke, there is a cause a smith would name.
+2. **Read it, don't look it up.** The state of things shows in colour, sound, shape and smoke. Words say what a person standing there could notice. Numbers appear only where a tool would give them.
+3. **One world, one cause.** Systems share the same objects. Sulphur left in the ore tears the bar on the anvil. A soft drill point blunts in the rock. The chimney you built sets the heat you can weld at.
+4. **Tools make tools.** Every new ability comes from something you made. There are no levels, points or recipes to unlock.
+5. **Marks stay.** Dents, cuts, repairs and choices remain on the piece and in its record.
 
-## 3. Documentation Suite Architecture
+## How real, and where it stops
 
-All design, product, and technical specifications live in the following interconnected documents:
+The user's direction is authentic, simulated mining, and crafting that is simpler without being basic.
 
-| Document | Scope & Contents | Link |
-| :--- | :--- | :--- |
-| **01. Product Requirements Document (PRD)** | Vision, player personas, market positioning, core/meta loops, functional & non-functional requirements, browser performance budgets, MVP vs. Roadmap, KPIs, and risk register. | [01_prd.md](./01_prd.md) |
-| **02. Art, Shaders & Audio Direction** | "Painterly Folk-Industrial" visual manifesto, color scripts, Three.js custom GLSL shaders (blackbody glow, painterly brushwork, Damascus/scale, ink creases), lighting budgets, and procedural Web Audio foley. | [02_art_and_audio_direction.md](./02_art_and_audio_direction.md) |
-| **03. Mining & Geological Simulation** | Stratigraphy, acoustic rock sounding, fracture-plane wedging, shoring & cave-in mechanics, damp air/ventilation, water seepage, ore roasting/crushing/sluicing, and impurity chemistry. | [03_mining_and_geology_system.md](./03_mining_and_geology_system.md) |
-| **04. Metallurgy & Smithing Mechanics** | Thermodynamic node solver, hearth zones, bellows rhythm, bloomery consolidation, crucible steel, 3D billet deformation, anvil geometry zones, forge-welding, differential clay quenching, tempering, grinding & assembly. | [04_metallurgy_and_smithing_system.md](./04_metallurgy_and_smithing_system.md) |
-| **05. Workshop Building & Toolcrafting** | Spatial grid + free-mount building, masonry hearth/chimney physics, timber joinery (shelves, racks, bins), toolsmithing (tongs, hammers, hardies, files), and waterwheel/treadle mechanization. | [05_workshop_building_and_crafting.md](./05_workshop_building_and_crafting.md) |
-| **06. Gameplay Loops, Progression & Originality** | Micro/meso/macro loops, diagnostic commissions, metallurgical provenance, seasonal/weather dynamics, diegetic workshop ledger UI, accessibility modes, and progression pacing. | [06_gameplay_loop_progression_and_originality.md](./06_gameplay_loop_progression_and_originality.md) |
-| **07. System Architecture & Tech Spec (Three.js)** | TypeScript + Three.js + Web Worker + Rapier3D architecture, deformable billet mesh engine, SDF/Dual-Contouring mine engine, thermodynamic/metallurgy solver, save serialization (OPFS/IndexedDB), and strict browser performance budgets. | [07_system_architecture_and_tech_spec.md](./07_system_architecture_and_tech_spec.md) |
+| Area | Depth |
+| --- | --- |
+| Mining | **Simulated.** Real blocks and joints, drilling, wedging, roof load, air |
+| Fire, smelting and heat | **Simulated.** Air, fuel and chimney set the temperature; chemistry carries through to the bar |
+| Forging and heat treatment | **Simulated**, as today, plus bends and eyes |
+| Building, timber, joinery, handles | **Hands-on but simple.** A few physical steps for each piece, right material and right order, with no scoring of each cut |
+| Time | **Shortened.** Slow jobs finish when you rest |
 
----
+Where a real process is shortened or simplified, its design doc says so.
 
-## 4. High-Level World & System Topology
+## What is in the base game, and what is later
+
+| In the base game | Later |
+| --- | --- |
+| One designed hill: bog iron, hematite, magnetite | More ores: copper, tin, zinc, siderite. More hills |
+| Charcoal | Coal and coke |
+| Bloomery iron, folded bar, steel made in a charcoal box | Crucible steel, casting, bronze, brass, pattern welding |
+| Picking, drilling and wedging, prying, fire-setting | Quicklime splitting, rails and carts, hoists |
+| Roof load, timber sets, bad air, damp | Flooding, pumps, firedamp |
+| Hearth, chimney, bloomery, bench, grindstone, storage, roof | Waterwheel, trip hammer, moving the heavy stations |
+| Water and oil quench, tempering by colour | Clay-coated quench, brine, etching |
+| Four commissions, a letter box, a ledger, a touchmark | More commissions, characters in person, trade and money |
+| Day and night | Weather and seasons |
+
+**Later things need no code now.** They need the base game not to stand in their way: ores, layers, builds and commissions are data, and composition is a record that can gain elements.
+
+## Shared facts
+
+Every doc uses these. Code constants win if they ever differ: `src/contracts/constants.ts`.
+
+- **Scale.** One unit is one metre. Eye height 1.68 m. Anvil face 0.78 m.
+- **Temperature.** Kelvin inside, shown by colour: 750 K faint red, 1073 K cherry, 1273 K orange, 1473 K lemon, 1623 K white. The HUD may give °C where a prompt already does.
+- **A bar.** 300 × 24 × 24 mm, 1.36 kg. One good smelt makes one to three, by the ore.
+- **Composition.** Mass percent of carbon, sulphur, phosphorus and slag; the rest is iron. Written `{ c, s, p, slag }`.
+- **Thresholds in finished iron.**
+
+  | | Harmless below | Clearly felt | Ruinous above |
+  | --- | --- | --- | --- |
+  | Sulphur: tears when hot | 0.03 % | 0.05 % | 0.10 % |
+  | Phosphorus: snaps when cold | 0.08 % | 0.12 % | 0.30 % |
+  | Slag: splits along the bar | 2 % | 4 % | 8 % |
+  | Carbon: hardens in a quench | above 0.3 % partly | above 0.5 % well | above 0.9 % brittle |
+
+- **Clock.** One real minute is ten minutes of the day in a Journey. Heat, blows and rock always run in real seconds. Free forge stays at dusk.
+- **Pace.** The existing *Heating pace* setting becomes *Pace*. **Workshop**, the default, shortens heating (3.5×) and drilling (8×). **Realistic** uses true rates.
+- **Simulation.** Fixed 20 Hz steps in workers. Same input, same result, at any frame rate.
+- **Browser target.** 60 frames a second at 1080p on a mid-range laptop. Budgets are in [docs/07](./07_system_architecture_and_tech_spec.md).
+
+## The loop
 
 ```mermaid
 flowchart LR
-    M["Drift Mine & Quarry<br/>(Strata, Sounding, Wedging, Shoring)"] -->|"Raw Ore, Coal, Clay, Stone"| P["Ore Yard & Prep<br/>(Crushing, Washing, Roasting)"]
-    F["Highland Timber & Stream<br/>(Coppice Wood, Charcoal Kiln, Waterwheel)"] -->|"Charcoal, Timber, Water Flow"| P
-    P -->|"Dressed Charge & Flux"| H["Hearth & Smelter<br/>(Bloomery, Crucible, Bellows Draft)"]
-    H -->|"Incandescent Billet / Ingot"| A["Anvil & Tool Bench<br/>(3D Forging, Quench, Temper, Grind)"]
-    A -->|"Hand Tools, Fasteners, Hinges"| W["Workshop Construction<br/>(Masonry, Shelves, Racks, Mechanization)"]
-    A -->|"Bespoke Tools, Blades, Instruments"| C["Village & Expedition Commissions<br/>(Diagnostic Orders & Field Testing)"]
-    W -->|"Higher Draft, Closer Ergonomics, Power"| H
-    W -->|"Better Tongs, Hardies, Grindstones"| A
-    C -->|"Coin, Rare Alloys, Blueprints, Reputation"| W
+    Hill["The hill<br/>read, drill, split, timber"] -->|raw ore, stone, clay| Yard["The yard<br/>dress, wash, roast, burn charcoal"]
+    Yard -->|dressed ore, charcoal| Smelt["Bloomery and stump<br/>smelt, consolidate, fold"]
+    Smelt -->|bar and its chemistry| Forge["Hearth and anvil<br/>forge, harden, temper, grind"]
+    Forge -->|drill, wedges, pick, bar| Hill
+    Forge -->|brackets, nails, hinges| Shop["The smithy<br/>chimney, bench, racks, roof"]
+    Shop -->|more heat, more tools| Smelt
+    Forge -->|a tool that must work| Jobs["Four commissions"]
+    Jobs -->|knowledge, salvage| Shop
 ```
 
----
+## The documents
 
-## 5. Canonical Shared Constants (Reference Across All Docs)
+| Doc | Read it for |
+| --- | --- |
+| [01 · Product requirements](./01_prd.md) | Scope, requirements with acceptance checks, measures of success |
+| [02 · Art and audio](./02_art_and_audio_direction.md) | How it looks and sounds, and how sound carries information |
+| [03 · Mining and geology](./03_mining_and_geology_system.md) | The hill, blocks and joints, extraction, the roof, air |
+| [04 · Smelting and smithing](./04_metallurgy_and_smithing_system.md) | Ore to bar to steel, and what chemistry does at the anvil |
+| [05 · Workshop and crafting](./05_workshop_building_and_crafting.md) | The restoration, chimney draft, timber, storage, tools and handles |
+| [06 · Journey](./06_gameplay_loop_progression_and_originality.md) | Progress, the first ten minutes, commissions, ledger, time |
+| [07 · Architecture](./07_system_architecture_and_tech_spec.md) | Layers, workers, contracts, saves, budgets, tests |
+| [19 · Base game plan](./19_base_game_plan.md) | Decisions, tracks, briefs, gate |
 
-To keep all system designs mathematically aligned:
-- **World Scale:** `1 Three.js unit = 1.0 meter`. Player eye height = `1.68 m`. Standard anvil face height = `0.78 m`.
-- **Temperature Scale:** Internal simulation uses **Kelvin (`K`)**, displayed diegetically via blackbody curve (`750 K` faint dull red -> `1073 K` cherry red -> `1273 K` bright orange -> `1473 K` lemon yellow -> `1623 K` sparkling white/burn threshold).
-- **Alloy System:** Composition vector `{ Fe, C, Cu, Sn, Zn, Mn, P, S, Slag }` where `C` (Carbon `0.0%–2.1%`), `S` (Sulfur, hot-shortness risk), `P` (Phosphorus, cold-shortness risk), and `Slag` (`%` entrapped silicate) drive every downstream behavior.
-- **Simulation Tick:** Physics/Interaction @ `60 Hz` (main thread / Rapier worker), Thermal/Metallurgy/Airflow @ `20 Hz` deterministic fixed step, Mine structural stability evaluated on excavation events.
-- **Browser Target:** `60 FPS` @ `1920x1080` on mid-tier integrated/entry discrete GPUs (e.g., Apple M1 / Intel Iris Xe / GTX 1650), `< 450 MB` total JS + GPU heap, `< 20 MB` initial bundle download.
+Docs 08 to 18 are the plans and records of what has shipped at the forge. They stay as written. [09](./09_end_to_end_smithing_plan.md) is still the roadmap for smithing: the base game takes its M3 (bending) and a simple form of its M7 (handles), and leaves the rest of M2 and M4 for later.
