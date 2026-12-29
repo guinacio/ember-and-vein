@@ -91,7 +91,7 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
     step({ dtS }) {
       const { input } = host;
       if (!held) return;
-      hit = aim.look(held.is === 'drill');
+      hit = aim.look({ tool: true, cracks: held.is === 'drill' });
       let tool: MiningIntent['tool'] = held;
       const hammer = kit.hammer();
       if (strikesWithHammer() && !hammer) {

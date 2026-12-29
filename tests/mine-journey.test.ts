@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HeapItem, NewItem, PieceItem, Where } from '../src/contracts/item';
 import type { Happening } from '../src/contracts/journey';
-import type { RockCommand } from '../src/contracts/rock';
+import type { RockCommand, Vec3 } from '../src/contracts/rock';
 import { SITE } from '../src/contracts/site';
 import { STUFF } from '../src/contracts/stuff';
 import type { AreaHost } from '../src/core/areas/area';
@@ -385,6 +385,57 @@ describe('drilling and wedging', () => {
     }
     expect(says.get('along the crack')).toBeGreaterThan(3);
     expect(says.get('along the bed')).toBeGreaterThan(3);
+  });
+
+  /** Something loose before the face, and what is in the hands on it. Gives what the reticle found and what a blow went for. */
+  const strikeOver = (stuff: string, massKg: number, key: string) => {
+    toFace();
+    rig.rock.send({ type: 'put', stuff, massKg, at: [19.9, 0, 5.2] });
+    rig.seconds(0.5);
+    const [body] = rig.rock.near().bodies;
+    if (key) rig.press(key);
+    rig.lookAt(body!.position[0], body!.position[1] + 0.06, body!.position[2]);
+    rig.frame(2);
+    const sent = watch();
+    const { aimed } = rig.state(), { setPrompt: prompt } = rig.hud;
+    rig.swing();
+    rig.frame(3);
+    const blow = sent().find((command) => command.type === 'blow' || command.type === 'drill');
+    return { body: body!, aimed, prompt: String(prompt), blow };
+  };
+  it.each([['pick', ''], ['drill', 'Digit3']])('a heap is not in the way of the %s: it goes for the rock behind', (name, key) => {
+    open();
+    equip();
+    if (name === 'pick') rig.use(`item:${pick().id}`);
+    const { body, prompt, blow } = strikeOver('rubble', 25, key);
+    expect(body.kind).toBe('heap');
+    expect(prompt).toMatch(/swing|start a hole/);
+    expect(blow, 'the floor under it, or the wall').toBeDefined();
+    expect(rig.said.join()).not.toContain('no rock there');
+    const [x, y] = (blow as { at: Vec3 }).at;
+    expect(y! < 0.02 || x! > 20, `struck at ${x}, ${y}`).toBe(true);
+  });
+  it('a heap is found first with the basket on the back, whatever is in the hands', () => {
+    open();
+    equip();
+    give({ kind: 'thing', thing: 'basket', where: { at: 'back' } });
+    const { body, aimed } = strikeOver('rubble', 25, 'Digit3');
+    expect(aimed).toBe(`rock:${body.id}`);
+  });
+  it('a block that lies loose is not looked through: the sledge breaks it', () => {
+    open();
+    rig.use(`item:${thing('sledge').id}`);
+    toFace();
+    rig.rock.send({ type: 'blow', at: [20.21, 1.3, 5.2], dir: [1, 0, 0], energyJ: 2500, edge: { hardnessHV: 250, toughness01: 0.8, radiusM: 0.001, angleRad: 0.7, widthM: 0.02, massKg: 2 } });
+    rig.seconds(1.5);
+    const [body] = rig.rock.near().bodies;
+    expect(body!.kind).toBe('block');
+    rig.lookAt(...body!.position);
+    rig.frame(2);
+    expect(rig.hud.setPrompt).toContain('break it');
+    const sent = watch();
+    rig.swing(1.2);
+    expect(Math.hypot(...(sent().find((command) => command.type === 'blow') as { at: Vec3 }).at.map((v, i) => v - body!.position[i]!))).toBeLessThan(0.3);
   });
 
   it('gives a wedge back that the hole would not take', () => {

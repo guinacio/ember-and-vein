@@ -75,12 +75,15 @@ export function createAim(host: AreaHost, view: RockView) {
       const roomM = along(from, out, outM * 2)?.distance ?? Infinity;
       return tuple(from.addScaledVector(out, Math.min(outM, roomM / 2)));
     },
-    /** `cracks`: say so when it rests on a crack, which only a drill asks. */
-    look(cracks: boolean): RockHit | null {
+    /**
+     * `tool`: for one that works on rock, which goes through a heap of loose stuff to the rock behind it, but not through a
+     * block. `cracks`: say so when it rests on a crack, which only a drill asks.
+     */
+    look({ tool = false, cracks = false }: { tool?: boolean; cracks?: boolean } = {}): RockHit | null {
       raycaster.setFromCamera(centre, camera);
       raycaster.far = REACH_M;
       const { origin, direction } = raycaster.ray;
-      const hit = raycaster.intersectObject(view.group, true)[0];
+      const hit = raycaster.intersectObject(view.group, true).find(({ object }) => !(tool && object.userData.heap));
       let distanceM = hit?.distance ?? REACH_M;
       const { holes, props } = rock.near();
       let on: RockHit['on'] | null = null;

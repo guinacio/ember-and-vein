@@ -16,7 +16,7 @@ export interface RockView {
   readonly group: THREE.Group;
   /** Solid rock, for the reticle: a hit's `faceIndex` counts triangles of the chunk in `userData.chunk`. */
   readonly solid: THREE.Group;
-  /** Each loose piece, for the reticle. They are drawn all at once, so these are not visible themselves. */
+  /** Each loose piece, for the reticle; `userData.heap` says which are heaps. They are drawn all at once, so these are not visible themselves. */
   readonly bodies: ReadonlyMap<number, THREE.Mesh>;
   apply(snapshot: Pick<RockSnapshot, 'chunks' | 'dropped' | 'bodies'>, layers: readonly string[]): void;
   /** A heap as an item, in the same stone. Whoever has it frees it. */
@@ -89,7 +89,7 @@ export function createRockView(): RockView {
           bodies.set(body.id, mesh);
           group.add(mesh);
         }
-        mesh.userData = { body: body.id, massKg: body.massKg, shape: body.mesh };
+        mesh.userData = { body: body.id, heap: body.kind === 'heap', massKg: body.massKg, shape: body.mesh };
         mesh.position.fromArray(body.position);
         mesh.quaternion.fromArray(body.rotation);
         mesh.updateMatrix();

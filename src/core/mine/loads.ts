@@ -92,12 +92,12 @@ export function createLoads(host: AreaHost, view: RockView, aim: Aim, kit: Kit) 
 
   /** Rubble in the hands goes back on the ground, to fill a hole or build a step. */
   let load: Readonly<Item> | null = null;
-  const canTip = () => load?.kind === 'heap' && aim.look(false)?.on.is !== undefined;
+  const canTip = () => load?.kind === 'heap' && aim.look()?.on.is !== undefined;
   const tip: Activity = {
     id: 'tip', view: null, rooted: () => false, begin() {}, end() {}, release() {}, pose() {},
     step() {
       if (!host.input.leftPressed() || load?.kind !== 'heap') return;
-      const hit = aim.look(false);
+      const hit = aim.look();
       if (!hit) return;
       const { stuff, massKg, id } = load;
       if (!items.remove(id, 'hill').ok) return;

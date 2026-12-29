@@ -85,7 +85,7 @@ export function createLamp(host: AreaHost, state: MineState, lights: MineLights,
     if (!lamp) return;
     const direction = camera.getWorldDirection(target);
     const hit = aim.along(camera.position, direction, 2.4);
-    const prop = aim.look(false);
+    const prop = aim.look();
     const onProp = prop?.on.is === 'prop' ? prop : null;
     if (!hit && !onProp) return host.say('There is nothing here to hang it on.', 'hang', 4);
     if (onProp) {
