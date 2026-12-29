@@ -19,6 +19,16 @@ function timberShape(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
   return geometry;
 }
 
+type Prop = RockSnapshot['props'][number];
+/**
+ * The feet of a prop's posts: one, or two across the way that a set stands over. At yaw 0 that way runs along x, as the
+ * rock has it (`rock/roof.ts`).
+ */
+export function feetOf({ at: [x, , z], yaw, kind, widthM, thicknessM }: Pick<Prop, 'at' | 'yaw' | 'kind' | 'widthM' | 'thicknessM'>): { x: number; z: number }[] {
+  const out = (widthM - thicknessM) / 2;
+  return (kind === 'set' ? [-out, out] : [0]).map((far) => ({ x: x + Math.sin(yaw) * far, z: z + Math.cos(yaw) * far }));
+}
+
 export interface Fittings {
   readonly group: THREE.Group;
   setProps(props: RockSnapshot['props']): void;
@@ -70,7 +80,9 @@ export function createFittings(): Fittings {
     group,
     setProps(props) {
       clear(posts, caps);
-      for (const { at: foot, yaw, kind, heightM, widthM, thicknessM, load01 } of props) {
+      for (const { at: foot, yaw: along, kind, heightM, widthM, thicknessM, load01 } of props) {
+        // Across the way it stands over.
+        const yaw = along - Math.PI / 2;
         turn.setFromAxisAngle(UP, yaw);
         // A post under load bows a little, which a miner sees before he hears it.
         lean.setFromAxisAngle(X, 0.035 * load01);

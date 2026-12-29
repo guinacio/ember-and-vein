@@ -6,11 +6,12 @@
 import * as THREE from 'three';
 import type { Item } from '../../contracts/item';
 import type { RockEvent, Vec3 } from '../../contracts/rock';
-import { BODY, type PlaceId } from '../../contracts/place';
+import { BODY, type PlaceId, type WalkSpace } from '../../contracts/place';
 import { SITE } from '../../contracts/site';
 import { STUFF } from '../../contracts/stuff';
+import { PLAYER } from '../../game/movement';
 import { createRockView } from '../../render/rock';
-import { addMineLights, createFittings, createMineAir, createVeil, foundTool, setSmoke } from '../../world/mine';
+import { addMineLights, createFittings, createMineAir, createVeil, feetOf, foundTool, setSmoke } from '../../world/mine';
 import type { Activity, Area, AreaFrame, AreaHost, Ground } from '../areas/area';
 import { rockWalk } from '../rockWalk';
 import { createAim } from './aim';
@@ -44,7 +45,17 @@ export function createMine(host: AreaHost): Area {
   const noise = createNoise(host);
 
   // ---- the ground
-  const walk = rockWalk(() => rock.near().chunks);
+  const inRock = rockWalk(() => rock.near().chunks);
+  let posts: { x: number; z: number; y0: number; y1: number; r: number }[] = [];
+  const walk: WalkSpace = {
+    floorAt: inRock.floorAt,
+    blocked(x, z, y, heightM) {
+      for (const post of posts) {
+        if (y + heightM > post.y0 && y < post.y1 && (x - post.x) ** 2 + (z - post.z) ** 2 < (post.r + PLAYER.radius) ** 2) return true;
+      }
+      return inRock.blocked(x, z, y, heightM);
+    },
+  };
   const { bog } = SITE;
   const grounds: Record<PlaceId, Ground> = {
     smithy: { covers: (x, z) => x > bog.minX && x < bog.maxX && z > bog.minZ && z < bog.maxZ, walk },
@@ -147,6 +158,7 @@ export function createMine(host: AreaHost): Area {
         view.apply(snapshot, rock.hello()?.layers ?? []);
         loads.changed();
         fittings.setProps(snapshot.props);
+        posts = snapshot.props.flatMap((prop) => feetOf(prop).map((foot) => ({ ...foot, y0: prop.at[1], y1: prop.at[1] + prop.heightM, r: prop.thicknessM / 2 })));
         fittings.setHoles(snapshot.holes);
         // A fire is told by the face it works on; its wood stands on the floor before it.
         const fires = snapshot.fires.map(({ at, heat01 }) => ({ at: standsBefore(at), heat01 }));

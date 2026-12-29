@@ -130,7 +130,7 @@ export function heapBuffers(kg: Readonly<Record<string, number>>, seed: number):
       if (normal.lengthSq() < 1e-14) normal.set(0, -1, 0);
       normal.normalize();
       // Half way between the flat face and a round stone: worn, not cut like a gem.
-      for (let k = 0; k < 3; k++) side.subVectors(v[k]!, at).normalize().multiplyScalar(0.8).add(normal).normalize().toArray(normals, (o + k) * 3);
+      for (let k = 0; k < 3; k++) side.subVectors(v[k]!, at).normalize().multiplyScalar(1.5).add(normal).normalize().toArray(normals, (o + k) * 3);
     }
   }
   return { positions, normals, ground, planes: new Uint8Array(count * 20).fill(BROKEN), loose: true };

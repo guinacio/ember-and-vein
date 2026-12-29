@@ -31,7 +31,7 @@ export function createMineAir(): MineAir {
     return made;
   };
   const dust = pool(150, 'puff', 'dust'), grit = pool(120, 'streak', 'grit'), sparks = pool(64, 'streak', 'sparks');
-  const smoke = pool(70, 'puff', 'smoke'), flames = pool(48, 'flame', 'flames');
+  const smoke = pool(70, 'puff', 'smoke'), flames = pool(64, 'flame', 'flames');
   const around = () => random() - 0.5;
   const tint = new THREE.Color();
   let gritOwed = 0, dripOwed = 0, smokeOwed = 0, flameOwed = 0;
@@ -151,15 +151,20 @@ export function createMineAir(): MineAir {
         smoke.setVisual(i, 0, 0, 0, 0.05 + light * 0.5, 0.045 + light * 0.44, 0.04 + light * 0.36, 0.2 * Math.sin(k * Math.PI), smoke.a[i]! * (1 + 1.8 * k));
       });
       for (const { at, heat01 } of fires) {
-        flameOwed += dt * heat01 * 26;
+        flameOwed += dt * heat01 * 60;
         for (; flameOwed >= 1; flameOwed--) {
-          const i = flames.spawn(at[0] + around() * 0.45, at[1] + 0.1 + random() * 0.15, at[2] + around() * 0.45, 0, 0.5 + 0.4 * random(), 0, 0.35 + 0.35 * random());
-          if (i >= 0) flames.a[i] = (0.2 + 0.32 * random()) * (0.4 + 0.6 * heat01);
+          // Tongues come out between the logs and on top, taller in the middle.
+          const [dx, dz] = [around() * 0.62, around() * 0.62], middle = 1 - Math.hypot(dx, dz);
+          const i = flames.spawn(at[0] + dx, at[1] + 0.12 + 0.3 * middle * random(), at[2] + dz, -dx * 0.5, 0.5 + 0.7 * random(), -dz * 0.5, 0.4 + 0.4 * random());
+          if (i < 0) break;
+          flames.a[i] = (0.25 + 0.4 * random()) * (0.4 + 0.6 * heat01) * middle;
+          if (random() < 0.08) sparks.spawn(at[0] + dx, at[1] + 0.4, at[2] + dz, around() * 0.6, 1.4 + random(), around() * 0.6, 0.5 + 0.5 * random());
         }
       }
-      run(flames, dt, 0, 0, (i, k) => {
-        const tall = flames.a[i]! * Math.sin(k * Math.PI);
-        flames.setVisual(i, 0, -tall, 0, 3.4, 1.35, 0.3, 0.65 * (1 - k), 0.055 + 0.05 * tall);
+      if (fires.length === 0) flameOwed = 0;
+      run(flames, dt, 0.6, 0, (i, k) => {
+        const tall = flames.a[i]! * (0.4 + 0.6 * Math.sin(k * Math.PI));
+        flames.setVisual(i, 0.05 * Math.sin(timeS * 7 + i), -tall, 0.05 * Math.cos(timeS * 6 + i), 3.2, 1.25 - 0.4 * k, 0.26, 0.8 * Math.min(1, k * 6) * (1 - k), 0.075 + 0.07 * tall);
       });
     },
   };

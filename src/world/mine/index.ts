@@ -8,7 +8,7 @@ import { buildAdit } from '../adit';
 
 export { createLampModel, type LampModel } from './lamp';
 export { compassLook, foundTool } from './tools';
-export { createFittings, type Fittings } from './fittings';
+export { createFittings, feetOf, type Fittings } from './fittings';
 export { createMineAir, type MineAir } from './air';
 export { createVeil, type Veil } from './veil';
 

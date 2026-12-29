@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { RockHit } from '../../contracts/mining';
 import { PLANES, type RockChunk, type Vec3 } from '../../contracts/rock';
 import type { RockView } from '../../render/rock';
+import { feetOf } from '../../world/mine';
 import type { AreaHost } from '../areas/area';
 
 const REACH_M = 2.2;
@@ -79,10 +80,10 @@ export function createAim(host: AreaHost, view: RockView) {
         on = { is: 'hole', hole: id, wedged: wedge !== null };
         point = new THREE.Vector3().fromArray(at);
       }
-      if (!on) for (const { id, at, yaw, kind, widthM, heightM, thicknessM } of props) {
-        for (const side of kind === 'set' ? [-1, 1] : [0]) {
-          const out = side * (widthM - thicknessM) / 2;
-          a.set(at[0] + Math.cos(yaw) * out, at[1], at[2] - Math.sin(yaw) * out);
+      if (!on) for (const prop of props) {
+        const { id, at, heightM, thicknessM } = prop;
+        for (const { x, z } of feetOf(prop)) {
+          a.set(x, at[1], z);
           const { alongM, besideM } = passes(origin, direction, a, b.copy(a).setY(at[1] + heightM));
           if (besideM > thicknessM / 2 || alongM > distanceM) continue;
           distanceM = alongM;

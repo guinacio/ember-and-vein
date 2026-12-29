@@ -17,6 +17,8 @@ export const EDGE_FAR_M = 4;
 
 const FORM = { band: 0, lump: 1, stain: 2 } as const;
 const rows = GROUND_IDS.map((id) => GROUNDS[id]);
+/** The table names colours as they are seen by daylight; the smithy's scene is lit as if they reflected this much of that. */
+const REFLECTS = 0.62;
 
 const vertexHead = /* glsl */ `
 #include <common>
@@ -48,7 +50,7 @@ flat varying int vRow;
 flat varying int vPlane;
 flat varying float vTone;
 uniform sampler3D uNoise;
-uniform vec3 uBase[${rows.length}];
+uniform vec4 uBase[${rows.length}];
 uniform vec3 uDark[${rows.length}];
 uniform vec4 uSurf[${rows.length}];
 uniform vec3 uOre[${rows.length}];
@@ -69,23 +71,26 @@ Rock rockAt(vec3 p) {
   // Bedding: thin layers, a little wavy, seen edge-on in every face but the bed itself.
   float along = dot(p, up) + (broad.r - .5) * .05 + (mid.r - .5) * .012;
   float layer = texture(uNoise, vec3(along * surf.z * .15, .37, .71)).r * .65 + texture(uNoise, vec3(.13, along * surf.z * .47, .53)).g * .35;
-  float band = smoothstep(.38, .62, layer);
+  float band = smoothstep(.41, .52, layer);
   // Whole beds differ too, right through all their blocks.
   float bedTone = texture(uNoise, vec3(.61, along * .16, .27)).g;
 
   Rock rock;
   float shade = mix(.55 + (mid.g - .5) * 1.4, band, surf.y * .8) + (fine.r - .5) * .5 + (broad.g - .5) * .5;
-  rock.colour = mix(uDark[vRow], uBase[vRow], clamp(shade, 0., 1.));
+  rock.colour = mix(uDark[vRow], uBase[vRow].rgb, clamp(shade, 0., 1.));
+  // Veins of white quartz, which glitters and stands proud.
+  float vein = uBase[vRow].w * smoothstep(.93, .97, 1. - 8. * abs(ev_vnoise(p * 2.3 + 7.) - .5)) * smoothstep(.45, .53, broad.g);
+  rock.colour = mix(rock.colour, vec3(.37, .36, .33), vein);
   // An old face is dull with dust and lamp soot; a fresh break is paler and cleaner.
-  rock.colour *= mix(.78 + .2 * broad.b, 1.22, fresh);
+  rock.colour *= mix(.78 + .2 * broad.b, 1.15, fresh);
   // No two blocks weathered quite alike.
   rock.colour *= (.86 + .28 * vTone) * (.55 + .85 * smoothstep(.32, .68, bedTone));
   rock.rough = surf.x + (fine.g - .5) * .2 - (bed ? .06 : 0.);
   rock.metal = 0.;
-  rock.glint = surf.w * (.35 + .65 * fresh);
+  rock.glint = max(surf.w * (.35 + .65 * fresh), vein * .8);
   // The relief is worked out rather than read from the texture, whose facets would show in the slope.
   float lumps = ev_vnoise(flatly * 6.), pits = ev_vnoise(p * 19.);
-  rock.height = lumps * .006 + pits * .0022 + (fine.r - .5) * .0016 + band * surf.y * (bed ? 0. : .0035);
+  rock.height = lumps * .009 + pits * .003 + (fine.r - .5) * .0016 + vein * .004 + band * surf.y * (bed ? 0. : .0035);
   if (broken) rock.height += lumps * .016 + pits * .004;
   // Walls that were dressed with a pick long ago are all hollows and ridges.
   if (cut) rock.height += ev_vnoise(p * vec3(2.9, 3.7, 2.9)) * .05 + lumps * .012;
@@ -94,10 +99,12 @@ Rock rockAt(vec3 p) {
   if (share > .004) {
     float seam = oreSurf.w < .5 ? layer * .72 + mid.r * .28 : oreSurf.w < 1.5 ? mid.g * .6 + broad.g * .4 : 0.;
     if (oreSurf.w < 1.5) {
-      // The noise is densest round its middle, so this cuts off about 'share' of it.
-      float level = mix(.70, .30, smoothstep(0., 1., share));
-      float ore = smoothstep(level - .025, level + .025, seam);
-      rock.colour = mix(rock.colour, uOre[vRow] * (.6 + .8 * fine.r), ore);
+      // Cuts off just about 'share' of all rock: these lines follow how often the noise reaches a height.
+      float level = oreSurf.w < .5 ? .565 - .19 * share : .62 - .23 * share;
+      float ore = smoothstep(level - .012, level + .012, seam);
+      // Ore is not one colour: metal-grey where it is dense, red or black where it is earthy.
+      vec3 dense = mix(uOre[vRow], vec3(.085, .08, .082), .75 * oreSurf.y / .55);
+      rock.colour = mix(rock.colour, mix(uOre[vRow], dense, smoothstep(.42, .6, mid.g)) * (.55 + .9 * fine.r), ore);
       rock.colour = mix(rock.colour, uOre[vRow] * 1.1, (1. - ore) * share * .5 * smoothstep(.4, .7, mid.r));
       rock.rough = mix(rock.rough, oreSurf.x, ore);
       rock.metal = oreSurf.y * ore;
@@ -140,10 +147,13 @@ Rock rockAt(vec3 p) {
 export function createRockMaterial(): MeshStandardMaterial {
   const uniforms: Record<string, IUniform> = {
     uNoise: { value: rockNoise() },
-    uBase: { value: rows.map((row) => new Color(row.base)) },
-    uDark: { value: rows.map((row) => new Color(row.dark)) },
+    uBase: { value: rows.map((row) => {
+      const { r, g, b } = new Color(row.base).multiplyScalar(REFLECTS);
+      return new Vector4(r, g, b, row.veins01 ?? 0);
+    }) },
+    uDark: { value: rows.map((row) => new Color(row.dark).multiplyScalar(REFLECTS)) },
     uSurf: { value: rows.map((row) => new Vector4(row.roughness, row.bands01, row.bandsPerM, row.glint01)) },
-    uOre: { value: rows.map((row) => new Color(row.ore.colour)) },
+    uOre: { value: rows.map((row) => new Color(row.ore.colour).multiplyScalar(REFLECTS)) },
     uOreSurf: { value: rows.map(({ ore }) => new Vector4(ore.roughness, ore.metalness, ore.glint01, FORM[ore.form])) },
   };
   const material = new MeshStandardMaterial({ roughness: 1 });
