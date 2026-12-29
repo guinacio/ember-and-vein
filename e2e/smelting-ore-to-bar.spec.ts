@@ -1,6 +1,6 @@
 /**
  * The smelter's scenario in the browser, with real input: a dried furnace charged and tapped, the bloom beaten to bars on
- * the stump, and one of them laid on the anvil. The works stand where the workshop will build them, through its contract,
+ * the stump, and one of them laid on the anvil. The works stand where the workshop builds them, through its contract,
  * and what a day of digging and dressing gives lies beside them. Neither is in the game: the test wraps two modules as
  * the dev server sends them.
  */
@@ -35,7 +35,7 @@ async function wrap(page: Page, path: string, name: string, body: string) {
 async function standTheWorks(page: Page) {
   await wrap(page, '/src/core/building/index.ts', 'createBuilding', `
     const area = real(...given);
-    let units = Object.entries(${JSON.stringify(PLACES)}).map(([id, [x, z, yaw, y = 0]]) => ({
+    let units = Object.entries(${JSON.stringify(PLACES)}).map(([id, [x, z, yaw, y]]) => ({
       id, kind: id, place: 'smithy', pose: { x, y, z, yaw }, spent() { units = units.filter((unit) => unit.id !== id); },
     }));
     let last = null;
@@ -128,7 +128,7 @@ test('ore to bar: the furnace is dried, charged, tapped and broken open, and the
     await expect.poll(async () => (await items(page)).find((item) => item.stuff === 'rawBrick')?.massKg ?? 0, { timeout: 30_000 }).toBeGreaterThan(9);
     await page.mouse.up();
     await page.keyboard.press('e', { delay: 60 });
-    await ev(page, 'put', { x: 4.4, z: 3.6, yaw: Math.PI, pitch: -0.45 });
+    await ev(page, 'put', { x: PLACES.dressingStone[0] - 0.2, z: PLACES.dressingStone[1] - 2, yaw: Math.PI, pitch: -0.45 });
     await page.waitForTimeout(800);
     await shot(page, '1-stone');
     await ev(page, 'put', { x: 2.4, z: 5.2, yaw: Math.atan2(3.4, -5.5), pitch: -0.12 });
@@ -196,7 +196,7 @@ test('ore to bar: the furnace is dried, charged, tapped and broken open, and the
   });
 
   await test.step('the bloom, tapped shut and beaten out on the stump', async () => {
-    for (const [x, z] of [[1.4, 5], [1.4, 3.6], [1.4, 1.9]] as const) await walkTo(page, x, z);
+    for (const [x, z] of [[1.4, 11.8], [1.4, 9.6]] as const) await walkTo(page, x, z);
     await use(page, 'smelt:stump');
     await expect.poll(async () => (await state(page)).work).toBe('stump');
     // One picture a second is drawn without a GPU, and the eye glides.

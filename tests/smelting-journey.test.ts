@@ -263,7 +263,7 @@ describe('dressing ore', () => {
     expect(kg('rubble')).toBeCloseTo(12 - sorted.massKg, 6);
 
     rig.use(`item:${sorted.id}`);
-    for (const [wx, wz] of [[4.6, 4.4], [0.9, 5.4], [0.9, 9], [1.4, 12], [2.4, 13.2]] as const) expect(rig.walkTo(wx, wz), `to ${wx}, ${wz}`).toBe(true);
+    for (const [wx, wz] of [[1.4, 7.2], [1.4, 13.2], [2.4, 13.2]] as const) expect(rig.walkTo(wx, wz), `to ${wx}, ${wz}`).toBe(true);
     rig.lookAt(2.4, 0, 14.3);
     expect(prompt()).toContain('wash the magnetite');
     rig.press('KeyE');
@@ -282,7 +282,7 @@ describe('dressing ore', () => {
     const wood = heaps('cordwood')[0]!;
     rig.use(`item:${wood.id}`);
     for (let i = 0; i < 3; i++) rig.use('smelt:roastPit');
-    rig.walkTo(1.4, 5.6);
+    for (const wz of [8.8, 5.6]) expect(rig.walkTo(1.4, wz)).toBe(true);
     Object.assign(rig.player, { yaw: 0.6, pitch: -0.4 });
     rig.frame();
     rig.press('KeyE');
@@ -419,8 +419,8 @@ describe('from ore to a bar on the anvil', () => {
     expect(kg('slag')).toBeGreaterThan(5);
     expect(rig.said.join(' ')).toContain('Slag gurgles');
 
-    // Carried in through the door while it is hot.
-    for (const [wx, wz] of [[1.4, 5], [1.4, 3.6], [1.4, 1.9]] as const) expect(rig.walkTo(wx, wz)).toBe(true);
+    // Carried round to the stump while it is hot.
+    for (const [wx, wz] of [[1.4, 11.8], [1.4, 9.6]] as const) expect(rig.walkTo(wx, wz)).toBe(true);
     rig.use('smelt:stump');
     expect(rig.state().work).toBe('stump');
     expect(smelting().lumps[0]!.nowK).toBeGreaterThan(1380);
