@@ -23,18 +23,27 @@ function write(settings: GameSettings): void {
   }
 }
 
-/** Loads the settings, shows them on the title card and keeps the worker in step with every change. */
-export function createSettings(hud: Pick<Hud, 'setSettings'>, sim: Pick<SimClient, 'send'>) {
+export type Settings = ReturnType<typeof createSettings>;
+
+/** Loads the settings, shows them on the title card and keeps every worker given to it in step with each change. */
+export function createSettings(hud: Pick<Hud, 'setSettings'>, ...sims: Pick<SimClient, 'send'>[]) {
   let current = parseSettings(read());
-  const apply = () => sim.send({ type: 'settings', ...simSettings(current) });
+  const tell = (sim: Pick<SimClient, 'send'>) => sim.send({ type: 'settings', ...simSettings(current) });
   const show = () =>
     hud.setSettings(current, (next) => {
       current = parseSettings(next);
       write(current);
-      apply();
+      sims.forEach(tell);
       show();
     });
-  apply();
+  sims.forEach(tell);
   show();
-  return { current: () => current };
+  return {
+    current: () => current,
+    /** A place's worker joins: it hears the settings now and after every change. */
+    follow(sim: Pick<SimClient, 'send'>) {
+      sims.push(sim);
+      tell(sim);
+    },
+  };
 }

@@ -5,9 +5,10 @@
  * Drafted by the lead session for M0 (docs/10) and refined while moving today's code in. It is frozen when M0
  * merges, before the M1, M5 and M6 tracks start.
  *
- * A frame runs in this order (today's `engine.ts` order, kept so behaviour does not change):
- *   1. Global keys (F2 quality, F3 debug, Backspace twice for fresh stock). Their effects go through the same applier, so fresh
- *      stock hands control to `roam` before any station reads input.
+ * A frame runs in this order. 1 to 3 are the smithy's `step` and 4 to 7 its `update` (`core/smithy.ts`; the loop's own
+ * part of the frame is in `core/place.ts`):
+ *   1. Keys that work at every station (Backspace twice for fresh stock). Their effects go through the same applier, so
+ *      fresh stock hands control to `roam` before any station reads input.
  *   2. `step` on the active controller: input, rules, hammer timing. Its effects are applied in order.
  *   3. Station changes asked for by `enter` effects: `exit` on the old controller, then `enter` on the new one.
  *      The new controller first steps on the next frame.
@@ -47,7 +48,7 @@ export interface StationFrame {
 
 /** The first half of a frame: input, rules and effects. */
 export interface StationStep {
-  /** Applied by the engine in order, before the camera moves. */
+  /** Applied by the smithy in order, before the camera moves. */
   effects: StationEffect[];
   /** The smith's hand is on the bellows lever this frame. */
   pumping: boolean;

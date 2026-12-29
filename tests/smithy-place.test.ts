@@ -1,0 +1,134 @@
+/** The smithy as a place, with its real world and stations, and a loop, page and worker that are fakes. */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Scene } from 'three';
+import { WORLD } from '../src/contracts/constants';
+import type { Stance } from '../src/contracts/place';
+import type { SaveGame } from '../src/contracts/save';
+import type { SimSnapshot, WorkerMessage } from '../src/contracts/sim';
+import type { SmithyWorld } from '../src/contracts/world';
+import { createCameraRig } from '../src/core/cameraRig';
+import type { Host, PlaceFrame } from '../src/core/place';
+import { createMemorySaves } from '../src/core/save';
+import { createSettings } from '../src/core/settings';
+import { createSmithyPlace } from '../src/core/smithy';
+import { createSimCore } from '../src/sim/simCore';
+import { createSmithy } from '../src/world';
+
+let world: SmithyWorld;
+beforeAll(() => {
+  world = createSmithy();
+}, 60_000);
+
+/** Everything the smithy says to one part of the host, by method: the last value given. */
+function recorder() {
+  const last: Record<string, unknown> = {};
+  return { last, api: new Proxy({}, { get: (_t, key: string) => (value: unknown) => void (last[key] = value) }) };
+}
+
+let sent: WorkerMessage[], reply: () => void;
+beforeEach(() => {
+  sent = [];
+  vi.stubGlobal('Worker', class {
+    onmessage: (event: { data: SimSnapshot }) => void = () => {};
+    onerror = null;
+    constructor() {
+      const core = createSimCore();
+      let handled = 0;
+      reply = () => {
+        for (const message of sent.slice(handled)) if (message.type !== 'pause') core.handle(message);
+        handled = sent.length;
+        this.onmessage({ data: core.snapshot() });
+      };
+    }
+    postMessage(message: WorkerMessage) {
+      sent.push(message);
+    }
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function open(saved: SaveGame | null = null) {
+  const hud = recorder(), audio = recorder(), saves = createMemorySaves();
+  const pressed = new Set<string>();
+  const player: Stance = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  const host: Host = {
+    input: {
+      active: () => true, pressed: (code: string) => pressed.has(code), held: () => false, down: () => false,
+      leftHeld: () => false, leftPressed: () => false, leftReleased: () => false, rightPressed: () => false, rightHeld: () => false,
+      wheel: () => 0, wheelDelta: () => 0, look: () => ({ dx: 0, dy: 0 }), endFrame() {}, forceActive() {},
+    },
+    hud: hud.api as Host['hud'], audio: audio.api as Host['audio'],
+    settings: createSettings({ setSettings() {} }), cameraRig: createCameraRig(world.anvilCamera, 16 / 9), player,
+    renderer: { info: { render: { calls: 0, triangles: 0 } } } as never,
+    timeS: () => 0, fps: () => 60, quality: () => 'Balanced', go() {},
+  };
+  const place = createSmithyPlace(host, { world, saves, saved, canSave: () => true });
+  const frame = (patch: Partial<PlaceFrame> = {}) => {
+    const now = { dtS: 1 / 60, timeS: 0, active: true, showDebug: false, ...patch };
+    place.step(now);
+    place.update(now);
+  };
+  return { place, host, hud: hud.last, audio: audio.last, saves, pressed, frame };
+}
+
+describe('the smithy as a place', () => {
+  it('waits paused, and hears the settings before its bar', () => {
+    const { place } = open();
+    expect(sent.map((m) => m.type)).toEqual(['settings', 'pause', 'reset']);
+    expect(place.start).toEqual({ x: world.spawn.x, y: 0, z: world.spawn.z, yaw: world.spawn.yaw, pitch: -0.12 });
+    expect((place.scene as Scene).name).toBe('smithy');
+  });
+
+  it('puts the player where they enter, and the eye at its old height', () => {
+    const { place, host, frame } = open();
+    expect(host.player.x, 'building it moves nobody').toBe(0);
+    place.enter(place.start);
+    frame();
+    expect(host.player).toEqual(place.start);
+    expect(host.cameraRig.camera.position.y).toBe(WORLD.eyeHeightM);
+  });
+
+  it('stops the clock and saves when the player steps out, without the floor height, and resumes from that save', async () => {
+    const { place, saves } = open();
+    place.enter({ x: 1, y: 0, z: 1.2, yaw: 0.3, pitch: 0.1 });
+    reply();
+    place.presence(true);
+    expect(sent.at(-1)).toEqual({ type: 'pause', paused: false });
+    place.presence(false);
+    expect(sent.at(-1)).toEqual({ type: 'pause', paused: true });
+    const saved = await saves.load();
+    expect(saved!.player).toEqual({ x: 1, z: 1.2, yaw: 0.3, pitch: 0.1 });
+    expect(open(saved).place.start).toEqual({ x: 1, y: 0, z: 1.2, yaw: 0.3, pitch: 0.1 });
+  });
+
+  it('leaves the HUD clear and the fire silent for the next place', () => {
+    const { place, hud, audio, pressed, frame } = open();
+    place.enter(place.start);
+    pressed.add('Backspace');
+    frame();
+    expect(hud.setPrompt, 'the scrap prompt is up').not.toBeNull();
+    place.leave();
+    expect(hud).toMatchObject({ setResult: null, setAnvil: null, setHeat: null, setPrompt: null, setCharge: null });
+    expect(audio).toMatchObject({ setHearth: { fire01: 0, airflow01: 0 }, setQuench: 0, setFlare: 0, setBench: null });
+  });
+
+  // F2's words are the loop's now. Said past the effects, the next move would take them down as if they were old advice.
+  it('keeps the loop\'s remark on screen when the bar moves, as it clears its own', () => {
+    for (const loopSpeaks of [true, false]) {
+      const { place, host, hud, pressed, frame } = open();
+      const useAt = (at: Partial<Stance>) => {
+        place.enter({ ...host.player, ...at });
+        frame();
+        pressed.add('KeyE');
+        frame();
+        pressed.clear();
+      };
+      useAt({ x: -1, z: -1, yaw: 0, pitch: -0.6 });
+      expect(hud.remark).toBe('The kindling catches.');
+      if (loopSpeaks) place.remark('Graphics · High');
+      useAt({ x: 1.45, z: -1.3, yaw: 0, pitch: -0.75 });
+      expect(place.state().location).toBe('held');
+      expect(hud.remark).toBe(loopSpeaks ? 'Graphics · High' : '');
+    }
+  });
+});
