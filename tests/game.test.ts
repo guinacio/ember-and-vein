@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BELLOWS, restingBellows, stepBellows, type BellowsState } from '../src/game/bellows';
 import { HAMMERING, moveAim, newHammer, rebaseAim, release, startWindUp, stepHammer, tickHammer } from '../src/game/hammering';
-import { isBlocked, stepPlayer } from '../src/game/movement';
+import { floorBoxes, isBlocked, stepPlayer } from '../src/game/movement';
 import { newSession, placementFor, promptFor, use, type SessionState } from '../src/game/session';
 import { IMMERSION_FROM, STRIKE_ENERGY_J } from '../src/contracts/constants';
 
@@ -136,15 +136,15 @@ describe('movement', () => {
   const box = { minX: -0.5, maxX: 0.5, minZ: -1.5, maxZ: -1 };
 
   it('walks down -Z at yaw 0 and stops at a prop', () => {
-    let pos = { x: 0, z: 0 };
-    for (let i = 0; i < 200; i++) pos = stepPlayer(pos, 0, { forward: 1, strafe: 0 }, 1 / 60, [box], bounds);
+    let pos = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < 200; i++) pos = stepPlayer(pos, 0, { forward: 1, strafe: 0 }, 1 / 60, floorBoxes([box], bounds));
     expect(pos.z).toBeLessThan(-0.6);
     expect(isBlocked(pos.x, pos.z, [box], bounds)).toBe(false);
   });
 
   it('does not move faster diagonally', () => {
-    const moved = stepPlayer({ x: 0, z: 0 }, 0, { forward: 1, strafe: 1 }, 0.1, [], bounds);
-    const straight = stepPlayer({ x: 0, z: 0 }, 0, { forward: 1, strafe: 0 }, 0.1, [], bounds);
+    const moved = stepPlayer({ x: 0, y: 0, z: 0 }, 0, { forward: 1, strafe: 1 }, 0.1, floorBoxes([], bounds));
+    const straight = stepPlayer({ x: 0, y: 0, z: 0 }, 0, { forward: 1, strafe: 0 }, 0.1, floorBoxes([], bounds));
     expect(moved.speed).toBeCloseTo(straight.speed);
   });
 });

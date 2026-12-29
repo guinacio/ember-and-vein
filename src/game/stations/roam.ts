@@ -6,7 +6,7 @@
 import type { StationEffect } from '../../contracts/station';
 import type { FloorBox, InteractableId } from '../../contracts/world';
 import type { Grip, PieceLocation, SteelGrade } from '../../contracts/workpiece';
-import { stepPlayer } from '../movement';
+import { floorBoxes, stepPlayer } from '../movement';
 import { freeSpan } from '../grip';
 import { hardOffRemark, plateRemark, type PlateReading } from '../temper';
 import { FOCUS_STATION, QUENCHES, use } from '../session';
@@ -16,6 +16,8 @@ export const MAX_PITCH = 1.45;
 
 export interface PlayerPose {
   x: number;
+  /** The floor under them (m). Absent: 0, the smithy's. */
+  y?: number;
   z: number;
   yaw: number;
   pitch: number;
@@ -181,17 +183,16 @@ export function stepRoam(state: RoamState, intents: RoamIntents, facts: RoamFact
   const yaw = state.player.yaw - intents.lookDx * LOOK_RAD_PER_PX;
   const pitch = clamp(state.player.pitch - intents.lookDy * LOOK_RAD_PER_PX, -MAX_PITCH, MAX_PITCH);
   const moved = stepPlayer(
-    state.player,
+    { x: state.player.x, y: state.player.y ?? 0, z: state.player.z },
     yaw,
     { forward: intents.forward, strafe: intents.strafe },
     facts.dtS,
-    facts.colliders,
-    facts.walkBounds,
+    floorBoxes(facts.colliders, facts.walkBounds),
   );
   const canPump = facts.target === 'bellows' || (facts.target === 'hearth' && location === 'hearth');
   const pumping = canPump && intents.pumpHeld && (state.pumping || intents.pumpPressed);
   return {
-    state: { player: { x: moved.x, z: moved.z, yaw, pitch }, pumping },
+    state: { player: { x: moved.x, y: moved.y, z: moved.z, yaw, pitch }, pumping },
     effects,
     walkSpeed: moved.speed,
     camera: { anvilFocus: false, watchHearth: location === 'hearth' && facts.target === 'hearth' && intents.lookCloser },
