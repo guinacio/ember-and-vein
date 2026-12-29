@@ -37,12 +37,12 @@ describe('a dead aim gets the way out, not blow advice (docs/18 U14)', () => {
     r.blow();
     expect(r.store.piece().shape.section).toEqual(shape);
     expect(r.remarks.at(-1)).toBe(way);
-    // D until the aim lies on the face: the way out is gone. By the tongs the aim is on the guide's handle, which has no
-    // line; aimed back along the blade, the guide's advice is there again.
+    // D until the aim lies on the face: the way out is gone. By the tongs the aim is on the guide's handle, whose
+    // line only points to the work; aimed back along the blade, the guide's advice is there again.
     for (let n = 0; n < 120 && /step/.test(under(hud)); n++) hud = r.hold('KeyD', 1);
     expect(under(hud)).toMatch(/anvil face/);
     expect(hud.anvil!.stats).toMatch(/Outside pattern$/);
-    expect(advice(hud)).toBeUndefined();
+    expect(advice(hud)).toMatch(/^Outside the guide: the most to do is \d+ cm toward the free end$/);
     hud = r.aim((0.85 * forge.lengthM(r.store.piece().shape) - aimM(r)) / AIM_M_PER_PX);
     expect(under(hud)).toMatch(/anvil face/);
     expect(advice(hud)).toMatch(/too thick/);

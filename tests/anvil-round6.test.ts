@@ -8,12 +8,37 @@ import {
   STILL_HARDENING_REMARK, TO_COME_HRC,
 } from '../src/game/quench';
 import { steelPoints } from '../src/core/stations/roam';
+import { leansTo } from '../src/game/stations/roam';
+import { HEARTH, PLATE } from '../src/world/layout';
+import { PLATE_VIEW } from '../src/world/quench';
 import { settledHRC } from '../src/sim/phases';
 import { SimEngine } from '../src/sim/simCore';
 import { rig } from './helpers/anvilRig';
 import { bladeSummary, newBar, place, run } from './helpers/heatTreat';
 
 const MILD = STEELS.mild.carbonPct, HIGH = STEELS.highCarbon.carbonPct;
+
+describe('F3: the temper colours are read leaning over the plate', () => {
+  const plate = { x: (PLATE.minX + PLATE.maxX) / 2, z: (PLATE.minZ + PLATE.maxZ) / 2 };
+
+  it('the smith leans while they face the plate from beside it, and stands up as they look or walk away', () => {
+    const before = { x: plate.x, z: plate.z + 0.9, yaw: 0, pitch: -0.7 };
+    expect(leansTo(before, plate.x, plate.z)).toBe(true);
+    expect(leansTo({ ...before, yaw: 2 * Math.PI }, plate.x, plate.z)).toBe(true);
+    expect(leansTo({ ...before, yaw: 0.8 }, plate.x, plate.z)).toBe(false);
+    expect(leansTo({ ...before, z: plate.z + 2 }, plate.x, plate.z)).toBe(false);
+  });
+
+  it('from there the bar looks at least twice as wide as it did, and the plate fills the middle of the picture', () => {
+    const eyeTo = Math.hypot(0.9, 1.68 - PLATE.baseY);
+    expect(PLATE_VIEW.position.distanceTo(PLATE_VIEW.target)).toBeLessThan(eyeTo / 2);
+    // Well above the bar, not along it.
+    const down = PLATE_VIEW.target.clone().sub(PLATE_VIEW.position).normalize();
+    expect(-down.y).toBeGreaterThan(0.75);
+    // And under the hood.
+    expect(PLATE_VIEW.position.y).toBeLessThan(HEARTH.hoodBottomY - 0.2);
+  });
+});
 
 describe('F6: clicking the bellows wildly overblows the fire', () => {
   /** The bed after `forS` of clicks `perS` a second, the button down for `duty` of each, from a cold fire or a hot one. */

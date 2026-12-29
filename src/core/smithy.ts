@@ -26,6 +26,7 @@ import { actionFor, FOCUS_STATION, placementFor, promptFor } from '../game/sessi
 import { damageIsReal } from '../game/settings';
 import { freeEndPull } from '../game/stations/roam';
 import { grainTargetAt } from '../sim/phases';
+import { PLATE_VIEW } from '../world/quench';
 import type { ActivityHud } from './areas/area';
 import type { Journey, SmithySide } from './areas/journey';
 import { createSmithySide, readForge, type SavedForge } from './areas/smithySide';
@@ -378,8 +379,9 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
       const snapshot = sim.latest();
       pumpBellows();
       const view = roaming() ? journey?.runner.work()?.view ?? null : null;
-      cameraRig.update(now.dtS, player, view !== null || stepped.camera.anvilFocus, now.active && stepped.camera.watchHearth,
-        view ?? focusCameras[effects.active().id] ?? world.anvilCamera);
+      const lean = view ?? (roaming() && stepped.camera.overPlate ? PLATE_VIEW : null);
+      cameraRig.update(now.dtS, player, lean !== null || stepped.camera.anvilFocus, now.active && stepped.camera.watchHearth,
+        lean ?? focusCameras[effects.active().id] ?? world.anvilCamera);
       hands.settle(now.dtS);
       if (roaming()) journey?.runner.pose(now, 'smithy');
       target = effects.active().pose(frameNow());

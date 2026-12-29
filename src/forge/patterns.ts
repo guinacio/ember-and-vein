@@ -19,7 +19,9 @@ const outlines: Record<ForgePattern, Knot[]> & Partial<Record<ToolPattern, Knot[
 /** Stands in for a tool guide nobody has drawn yet: a plain taper. */
 const UNDRAWN: Knot[] = [[0, 1, 1], [1, .6, 1.4]];
 
-const start = Math.ceil(N * .42);
+/** The last station of the handle: the guide scores those past it. */
+export const HANDLE_TO = Math.ceil(N * .42);
+const start = HANDLE_TO;
 
 export function profile(pattern: Pattern, i: number) {
   const t = Math.max(0, (i - start) / (N - 1 - start));
@@ -105,7 +107,7 @@ export function compareStation(shape: BilletShape, pattern: Pattern, i: number):
 }
 
 /** Log distance from the current section to the reachable target (the larger of each axis and the area). */
-function difference(shape: BilletShape, pattern: Pattern, i: number, floorAreaM2?: number) {
+export function difference(shape: BilletShape, pattern: Pattern, i: number, floorAreaM2?: number) {
   const current = dimensions(shape, i);
   const target = reachableTarget(shape, pattern, i, floorAreaM2);
   const u = Math.log(target.width / current.width);
@@ -127,4 +129,16 @@ export function fit(shape: BilletShape, pattern: Pattern) {
     remaining += difference(shape, pattern, i);
   }
   return Math.max(0, 1 - remaining / total);
+}
+
+/** The mean over the guide's stations of the squared log errors of both spans: smooth where the fit has corners. */
+export function squaredError(shape: BilletShape, pattern: Pattern): number {
+  let sum = 0;
+  for (let i = start + 1; i < N; i++) {
+    const current = dimensions(shape, i);
+    const target = reachableTarget(shape, pattern, i);
+    const u = Math.log(target.width / current.width), v = Math.log(target.height / current.height);
+    sum += u * u + v * v;
+  }
+  return sum / (N - 1 - start);
 }

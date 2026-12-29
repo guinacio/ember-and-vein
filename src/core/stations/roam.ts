@@ -7,7 +7,7 @@ import type { SimSnapshot } from '../../contracts/sim';
 import type { PieceLocation, SteelGrade } from '../../contracts/workpiece';
 import type { SmithyWorld } from '../../contracts/world';
 import type { PlayerPose } from '../../game/stations/roam';
-import { canSwapStock, freeEndPull, STEEL_NAMES, stepRoam } from '../../game/stations/roam';
+import { canSwapStock, freeEndPull, leansTo, STEEL_NAMES, stepRoam } from '../../game/stations/roam';
 import {
   buryInHearth, DIP_MIN_M, dipLiftM, dipUnderM, flatLayM, fullDipM, hearthDrawFor, hearthRigDrawM, lengthInFireM, maxHearthDrawM,
   slideInDip, slideInHearth, toggleDip, type DipMedium,
@@ -339,7 +339,10 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
       else if (move.to === 'held') effects.push(...liftOut(frame), ...liftOffPlate(frame, plate));
       if (frame.snapshot) restoredIn = null;
       pumping = out.state.pumping;
-      return { effects, pumping, walkSpeed: out.walkSpeed, camera: out.camera };
+      // F3: with the bar on the plate, looking at it leans the smith over it, where the colours can be read.
+      const at = world.billetAnchors?.plate.position;
+      const overPlate = !move && frame.location === 'plate' && frame.target === 'plate' && !!at && leansTo(player, at.x, at.z);
+      return { effects, pumping, walkSpeed: out.walkSpeed, camera: { ...out.camera, overPlate } };
     },
     pose(frame) {
       const { status, shape, grip } = frame.piece;
