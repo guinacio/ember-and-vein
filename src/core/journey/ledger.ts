@@ -94,7 +94,7 @@ export interface LedgerWork extends Activity {
   shown(): { section: string; entry: string | null; text: string } | null;
 }
 
-export function ledgerActivity(host: AreaHost, state: () => JourneyState, book: LedgerBook | null, turned: () => void, hold: (on: boolean) => void): LedgerWork {
+export function ledgerActivity(host: AreaHost, state: () => JourneyState, book: LedgerBook | null, turned: () => void): LedgerWork {
   let open = false;
   let section = 0, entry = 0, overleaf = false;
   let all: LedgerSection[] = [];
@@ -116,13 +116,11 @@ export function ledgerActivity(host: AreaHost, state: () => JourneyState, book: 
       host.camera.getWorldPosition(position);
       host.camera.getWorldDirection(target).setY(target.y - 0.25).add(position);
       view = { position: position.clone(), target: target.clone() };
-      hold(true);
       turned();
       show();
     },
     end() {
       open = false;
-      hold(false);
       book?.show(null);
     },
     release() {},

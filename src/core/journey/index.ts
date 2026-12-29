@@ -1,7 +1,7 @@
 /** The Journey (track J, docs/06): the day, pieces as tools, the ledger, the letters and the four trials, and the end. */
 import type { Happening, SavedPart } from '../../contracts/journey';
 import type { Handle } from '../../contracts/tool';
-import { morningsAt, untilMorning, type RunningClock } from '../../game/journey/clock';
+import { morningsAt, untilMorning } from '../../game/journey/clock';
 import { notTheBlade } from '../../game/journey/ending';
 import { noted } from '../../game/journey/known';
 import { createLedgerBook } from '../../ui/ledger';
@@ -26,17 +26,14 @@ const AT_WORK = ['anvil', 'vise', 'grindstone', 'held'];
 
 export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyArea {
   const state = saved ? readState(saved) : freshState();
-  const { items } = host;
-  const clock = host.clock as RunningClock;
+  const { items, clock } = host;
   const props = createJourneyProps(host.scenes.smithy);
   props.letter.visible = !state.letterRead;
 
   const root = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('#hud');
-  const ledger = ledgerActivity(host, () => state, root && createLedgerBook(root), () => play(host.audio(), 'page'), (on) => clock.hold(on));
+  const ledger = ledgerActivity(host, () => state, root && createLedgerBook(root), () => play(host.audio(), 'page'));
   // Tab must not walk the focus out of the game.
   if (root) window.addEventListener('keydown', (event) => { if (event.code === 'Tab' && host.input.active()) event.preventDefault(); });
-  /** The book was open a frame ago: the key that closed it is still down. */
-  let wasOpen = false;
   /** Says why when it cannot, and whether it did. */
   const openLedger = (at?: 'letters'): boolean => {
     if (AT_WORK.includes(host.forge.live()?.location ?? '')) {
@@ -148,8 +145,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       hungUp.clear();
       if (!active) return;
       burnHandle();
-      if (host.input.pressed('Tab') && !wasOpen) openLedger();
-      wasOpen = ledger.shown() !== null;
+      if (host.input.pressed('Tab')) openLedger();
       const morning = morningsAt(clock.atH);
       if (morning > state.morning) {
         state.morning = morning;
@@ -160,6 +156,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
         later = null;
       }
     },
+    reading: () => ledger.shown() !== null,
     save: () => saveState(state),
     debugState: () => ({
       happened: happened.map((what) => what.type), ledger: ledger.shown(),

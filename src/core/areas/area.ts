@@ -10,7 +10,7 @@
  *      (or `Area.elsewhere`), and the tool in the hands works as `Area.inHand` says.
  *   2. The camera moves.
  *   3. `Activity.pose`, with the camera where it will be drawn from.
- *   4. `Area.update` of every area, in either place, also while the game is paused (`frame.active` false).
+ *   4. `Area.update` of every area, in either place, also while the game is paused or the player reads (`frame.active` false).
  *   5. The HUD shows the activity's, or the prompt of the fixture under the reticle.
  *
  * Lead-owned and frozen with the contracts: a track fills in its own `index.ts` and leaves this file alone.
@@ -108,6 +108,8 @@ export interface Area {
   look?(item: Readonly<Item>): THREE.Object3D | null;
   /** Everything that goes on by itself: what moves, sounds, grows or drips. */
   update(frame: AreaFrame): void;
+  /** The player is reading something of this area's. The world stands still until they are done, as on the title card. */
+  reading?(): boolean;
   /** Hours of the day passed at once. One call of 9 must end as nine of 1 do. */
   advance?(hours: number): void;
   /**

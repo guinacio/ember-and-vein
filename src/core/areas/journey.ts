@@ -252,6 +252,8 @@ export function createJourney(host: Host, options: JourneyOptions): Journey {
   };
 
   let active = false;
+  /** The player is in the world and not reading. The forge, the rock, the clock and every area stand still while it is false. */
+  let goesOn = false;
   /** The hour the rock has lived up to. Awake it lives by itself; asleep it falls behind the clock. */
   let rockAtH = saved?.rockAtH ?? clock.atH;
   const catchUp = () => {
@@ -269,8 +271,15 @@ export function createJourney(host: Host, options: JourneyOptions): Journey {
   };
   const tendRock = () => {
     if (rock.awake()) rockAtH = clock.atH;
-    rock.setAwake(active && nearRock(host.player));
+    rock.setAwake(goesOn && nearRock(host.player));
     if (rock.awake()) catchUp();
+  };
+  const goOnOrStandStill = () => {
+    const on = active && !areas.some((one) => one.reading?.());
+    if (on === goesOn) return;
+    goesOn = on;
+    side().run(on);
+    tendRock();
   };
 
   return {
@@ -287,10 +296,9 @@ export function createJourney(host: Host, options: JourneyOptions): Journey {
     hoursNow: () => clock.atH,
     presence(on) {
       active = on;
-      side().run(on);
+      goOnOrStandStill();
       if (!on) {
         runner.release();
-        tendRock();
         autosave.flush();
       }
     },
@@ -299,13 +307,12 @@ export function createJourney(host: Host, options: JourneyOptions): Journey {
     },
     leave: () => runner.leave(),
     update(frame, fastSave) {
-      if (frame.active) {
-        clock.run(frame.dtS);
-        tellUnsaved();
-      }
+      if (goesOn) clock.run(frame.dtS);
+      if (frame.active) tellUnsaved();
       looks.sweep();
       tendRock();
-      for (const one of areas) one.update(frame);
+      for (const one of areas) one.update({ ...frame, active: goesOn });
+      goOnOrStandStill();
       const next = building.provides();
       if (next !== provided) {
         provided = next;

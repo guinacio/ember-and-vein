@@ -9,11 +9,11 @@ import { drawnK, drawnTo, make, RIGHT, STEEL } from './helpers/madePieces';
 
 vi.setConfig({ testTimeout: 60_000 });
 /** An empty area in another track's place, to ask the ports as that track does. */
-const other = vi.hoisted(() => ({ host: null as AreaHost | null }));
+const other = vi.hoisted(() => ({ host: null as AreaHost | null, goesOn: false }));
 vi.mock('../src/core/smelting', () => ({
   createSmelting: ((host) => {
     other.host = host;
-    return { id: 'smelting', fixtures: () => [], update() {} };
+    return { id: 'smelting', fixtures: () => [], update: ({ active }) => void (other.goesOn = active) };
   }) satisfies CreateArea,
 }));
 let rig: JourneyRig;
@@ -98,6 +98,46 @@ describe('the first morning', () => {
     rig.press('Tab');
     rig.seconds(1);
     expect(rig.journey.hoursNow()).toBeGreaterThan(at);
+  });
+
+  it('while the book is open the world stands still as it does on the title card: the bar in the fire, the hill, every area', () => {
+    open();
+    const bar = items().all().find((item) => item.kind === 'piece' && item.name === 'Bar')!;
+    rig.use(`item:${bar.id}`);
+    while (rig.state().location !== 'hearth') rig.use('hearth');
+    rig.standAt('bellows');
+    for (let i = 0; i < 6; i++) {
+      rig.swing(0.3);
+      rig.seconds(1.2);
+    }
+    rig.host.go('mine', { x: 17, y: 0, z: 5.2, yaw: 0, pitch: 0 });
+    rig.frame(3);
+    const now = () => ({ hour: rig.journey.hoursNow(), barK: rig.journey.live()!.hottestK });
+    const goesOn = () => {
+      const { hour, barK } = now();
+      rig.seconds(2);
+      expect(now().hour).toBeGreaterThan(hour);
+      expect(now().barK).not.toBe(barK);
+      expect(rig.rock.awake()).toBe(true);
+      expect(other.goesOn).toBe(true);
+    };
+    goesOn();
+    rig.press('Tab');
+    rig.frame();
+    const opened = now();
+    rig.seconds(30);
+    // Away to the title card and back: the book still lies open.
+    rig.frame(5, false);
+    rig.seconds(5);
+    expect(book()).not.toBeNull();
+    expect(now()).toEqual(opened);
+    expect(rig.rock.awake()).toBe(false);
+    expect(other.goesOn).toBe(false);
+    rig.press('Tab');
+    expect(book()).toBeNull();
+    expect(now()).toEqual(opened);
+    goesOn();
+    expect(book()).toBeNull();
   });
 
   it('the letter stays on its nail while the hands are too full to open it', () => {
