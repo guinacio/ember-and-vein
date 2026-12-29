@@ -1,7 +1,8 @@
 /**
- * What Free forge does, as numbers: scripted blows, cuts, a drill and whole heat treatments, each boiled down to a hash of
- * every bit of the result. `tests/anvil-golden.test.ts` holds them to the values frozen when the round 6 fixes merged
- * (docs/04 §9.7, docs/19 gate 4). Nothing here may use what only a Journey has.
+ * What Free forge does, as numbers: scripted blows, cuts, a drill, whole heat treatments, a quench saved and taken up
+ * again, and a bar forged by the advice line, each boiled down to a hash of every bit of the result.
+ * `tests/anvil-golden.test.ts` holds them to the values Free forge had before a Journey's anvil (docs/04 §9.7, docs/19
+ * gate 4). Nothing here may use what only a Journey has.
  */
 import type { BilletMaterialState, StrikeInput, StrikeRest } from '../../src/contracts/billet';
 import { BILLET, STEELS, STOCK } from '../../src/contracts/constants';
@@ -13,9 +14,12 @@ import { fit } from '../../src/forge/patterns';
 import { sever } from '../../src/forge/sever';
 import { solveContact, strikeRest, strikeMovesMetal, strikeSupport } from '../../src/game/contact';
 import { materialRoll, stationAt } from '../../src/game/stations/anvil';
+import { holdDip, restingHands, savedDipM, savedFlat } from '../../src/game/hands';
+import { parseSave, toSave } from '../../src/game/save';
 import { placementFor } from '../../src/game/session';
 import { SimEngine } from '../../src/sim/simCore';
 import { ANVIL_GEOMETRY } from '../../src/world/layout';
+import { followAdvice } from './adviceSmith';
 
 const N = BILLET.stations;
 
@@ -136,6 +140,46 @@ function heatTreat(steel: keyof typeof STEELS, bath: 'tub' | 'oil'): string {
   return hash(...out, shape.section, shape.ds);
 }
 
+/** A quench saved part way and taken up again as a reload does: laid in flat, or the tip `dipM` under. */
+function reloaded(dipM: 'flat' | number): string {
+  const first = createWorkpieceStore();
+  first.fresh('highCarbon');
+  const { shape, grip } = first.piece(), lengthM = forge.lengthM(shape), geometry = forge.summarize(shape);
+  const hands = dipM === 'flat' ? restingHands : { ...restingHands, quenchDepthM: dipM };
+  const sim = new SimEngine();
+  const run = (on: SimEngine, s: number) => { for (let k = Math.round(s * 20); k > 0; k--) on.step(); };
+  sim.handle({ type: 'reset', geometry, carbonPct: STEELS.highCarbon.carbonPct });
+  sim.handle({ type: 'ignite' });
+  sim.handle({ type: 'airflow', flow01: 0.7 });
+  run(sim, 30);
+  sim.handle({ type: 'placement', placement: placementFor('hearth', 0, grip, lengthM) });
+  run(sim, 40);
+  const plunge = dipM === 'flat' ? 'flat' : 'edge';
+  sim.handle({ type: 'placement', placement: placementFor('oil', 0, grip, lengthM, 0, plunge, undefined, hands.quenchDepthM) });
+  run(sim, 4);
+  const saved = parseSave(structuredClone(toSave(first.piece(), 'oil', { x: 0, z: 0, yaw: 0, pitch: 0 }, sim.snapshot(), true, geometry,
+    '2026-01-01T00:00:00.000Z', savedDipM(hands, plunge === 'flat', lengthM))))!;
+
+  const flat = savedFlat(saved.hold, forge.lengthM(saved.piece.shape));
+  const next = createWorkpieceStore();
+  next.load(saved.piece, saved.location, flat ? 'flat' : 'edge');
+  const held = flat ? restingHands : holdDip(restingHands, saved.hold);
+  const again = new SimEngine();
+  again.handle({ type: 'restore', state: { ...saved.sim, geometry, carbonPct: next.carbonPct() } });
+  const placement = placementFor('oil', 0, next.piece().grip, lengthM, 0, next.plunge(), undefined, held.quenchDepthM);
+  again.handle({ type: 'placement', placement });
+  run(again, 40);
+  const s = again.snapshot();
+  return hash(saved.hold!.quenchDepthM!, Number(flat), placement.from01, placement.to01, s.surfaceK, s.coreK, s.hardnessHRC, s.crack, ...Object.values(s.phases));
+}
+
+/** The bar a player made who did what the advice line says for two minutes; its words are free to change. */
+function advised(): string {
+  const { blows: struck, store } = followAdvice('Knife', { maxMinutes: 2 });
+  const { shape } = store.piece();
+  return hash(struck, shape.ds, shape.section, shape.offset);
+}
+
 export const GOLDEN: Readonly<Record<string, () => string>> = {
   'mild, yellow heat': () => blows(0.2, 1400, 11),
   'mild, dull red': () => blows(0.2, 880, 12),
@@ -145,4 +189,7 @@ export const GOLDEN: Readonly<Record<string, () => string>> = {
   'cut, filed and sawn': bench,
   'mild in the tub': () => heatTreat('mild', 'tub'),
   'high-carbon in the oil': () => heatTreat('highCarbon', 'oil'),
+  'laid flat in the oil, saved and taken up again': () => reloaded('flat'),
+  'the tip in the oil, saved and taken up again': () => reloaded(0.08),
+  'a knife by the advice line': advised,
 };
