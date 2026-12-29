@@ -196,7 +196,7 @@ A green or badly fitted handle works loose with use: first a rattle, then the he
 
 There is no inventory screen. Things are where they were put.
 
-- **Hands** hold one thing, or two small ones. **Belt**: three small tools. **Back**: a basket of 25 kg.
+- **Hands** hold one thing, up to a green post of 50 kg. **Belt**: three small tools. **Back**: a basket of 25 kg.
 - Racks have places that fit what they are for. A shelf holds what fits on it.
 - Ore, charcoal, sand and nails are **heaps**: a mass and a make-up, seen as the level in a bin or basket.
 - A hot bar can be laid down but not racked. It keeps cooling where it lies.

@@ -88,8 +88,8 @@ export const PARTS: Readonly<Record<string, Part>> = {
 export interface Thing {
   name: string;
   massKg: number;
-  /** One long tool goes in the hands, small ones on the belt. */
-  size: 'small' | 'long';
+  /** Small things hang on the belt, long ones go in the hands, and a basket is worn on the back. */
+  size: 'small' | 'long' | 'worn';
   /** Found tools that cut or strike: the same numbers a forged one has. */
   edge?: ToolEdge;
 }
@@ -102,7 +102,7 @@ export const THINGS: Readonly<Record<string, Thing>> = {
     edge: { hardnessHV: 260, toughness01: 0.85, radiusM: 0.002, angleRad: 0.6, widthM: 0.03, massKg: 5 },
   },
   lamp: { name: 'Lamp', massKg: 0.9, size: 'small' },
-  basket: { name: 'Basket', massKg: 1.5, size: 'long' },
+  basket: { name: 'Basket', massKg: 1.5, size: 'worn' },
   waterFlask: { name: 'Water flask', massKg: 1.2, size: 'small' },
   compass: { name: 'Compass', massKg: 0.1, size: 'small' },
   woodSaw: { name: 'Wood saw', massKg: 1.1, size: 'long' },

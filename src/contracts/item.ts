@@ -7,6 +7,7 @@
  *
  * Frozen for the base game (docs/19). New stuff, woods, parts and things are rows in `stuff.ts`, not changes here.
  */
+import type { Holder } from './building';
 import type { PlaceId, Stance } from './place';
 import type { SimRestore } from './sim';
 import type { Handle, PartQuality } from './tool';
@@ -156,6 +157,9 @@ export type NewItem = Item extends infer I ? (I extends Item ? Omit<I, 'id'> : n
 export type Where =
   | { at: 'hands' }
   | { at: 'belt'; slot: number }
+  /** Worn: the basket itself. */
+  | { at: 'back' }
+  /** In the basket, wherever it is. Things go in only while it is worn. */
   | { at: 'basket' }
   | { at: 'barrow' }
   /** On a rack, a shelf, a hook, or in a bin (`Holder` in building.ts). */
@@ -168,13 +172,25 @@ export type Where =
 
 /** Where mass comes from and where it goes. The ledger sums by these, so a test can say "nothing appeared". */
 export type MassSource = 'hill' | 'wood' | 'yard' | 'salvage' | 'gift' | 'furnace' | 'forge' | 'build';
-export type MassSink = 'hill' | 'furnace' | 'forge' | 'build' | 'fire' | 'commission' | 'lost';
+/** `air`: water and gas that leave as timber dries and ore roasts. */
+export type MassSink = 'hill' | 'furnace' | 'forge' | 'build' | 'fire' | 'air' | 'commission' | 'lost';
 
 /** Why something cannot be done, in words a prompt can show: "It is too heavy to carry." */
 export type Refusal = { ok: false; why: string };
 export type Done<T = ItemId> = { ok: true; id: T } | Refusal;
 
-export const CARRY = { beltSlots: 3, basketKg: 25, barrowKg: 80, handsKg: 25 } as const;
+export const CARRY = {
+  beltSlots: 3,
+  basketKg: 25,
+  barrowKg: 80,
+  /** The heaviest single thing one person lifts: a green post. Loose stuff is carried by the armful, `basketKg`. */
+  handsKg: 50,
+  /** The heaviest thing that hangs on a belt or counts as small on a shelf. */
+  smallKg: 2.5,
+} as const;
+
+/** Part of a heap, or some of a set. */
+export type Amount = { massKg: number } | { count: number };
 
 /** What areas may do with items. Every call checks the rules and either does all of it or nothing. */
 export interface ItemStore {
@@ -187,17 +203,22 @@ export interface ItemStore {
   add(item: NewItem, from: MassSource): Done;
   move(id: ItemId, to: Where): Done;
   /** Takes part of a heap or a set to a new place, as a new item. All of it: the same as `move`. */
-  split(id: ItemId, amount: { massKg: number } | { count: number }, to: Where): Done;
-  /** Pours a heap into another of the same stuff, averaging its make-up by mass; or joins two sets of equal quality. */
-  merge(id: ItemId, into: ItemId): Done;
+  split(id: ItemId, amount: Amount, to: Where): Done;
+  /**
+   * Pours a heap, or part of it, into another of the same stuff, averaging its make-up by mass; or joins two sets of
+   * equal quality. Gives the id that was poured into.
+   */
+  merge(id: ItemId, into: ItemId, amount?: Amount): Done;
   /**
    * Replaces facts about an item (a roasted heap, a handle, a record). `id`, `kind` and `where` stay. If its mass falls,
-   * say where the rest went.
+   * say where the rest went. It can never rise.
    */
   change(id: ItemId, patch: Partial<NewItem>, lost?: MassSink): Done;
   /** Takes it out of the world. */
   remove(id: ItemId, to: MassSink): Done;
   subscribe(listener: (change: ItemChange) => void): () => void;
+  /** The racks, shelves and bins there are now. Called by the lead when `Provides` changes. */
+  setHolders(holders: readonly Holder[]): void;
   /** Kilograms in and out by source and sink since the Journey began. */
   ledger(): Readonly<{ in: Partial<Record<MassSource, number>>; out: Partial<Record<MassSink, number>> }>;
 }
