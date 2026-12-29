@@ -14,8 +14,6 @@ import type { PlayerPose } from './stations/roam';
 
 const N = BILLET.stations;
 const R = BILLET.radial;
-/** docs/18 review: where the hand's hold is saved: the baths, where the dip depth says how much of the bar is under. */
-const HOLD_LOCATIONS = new Set<PieceLocation>(['tub', 'oil']);
 
 /**
  * A save of the piece and the latest snapshot of it. The snapshot must be of the current generation (the sim
@@ -31,7 +29,7 @@ export function toSave(
   geometry: BilletGeometrySummary,
   /** ISO 8601 time of the save, from the caller: rules do not read the clock. */
   savedAt: string,
-  /** docs/18 review: the hand's dip depth (`HandsState.quenchDepthM`); kept only while the piece is in a bath. */
+  /** docs/18 review: the dip depth the hand has set (`savedDipM`), which it keeps wherever the piece is; null for a full dip. */
   quenchDepthM: number | null = null,
 ): SaveGame {
   const { x, z, yaw, pitch } = player;
@@ -41,7 +39,7 @@ export function toSave(
     piece,
     location,
     player: { x, z, yaw, pitch },
-    ...(HOLD_LOCATIONS.has(location) ? { hold: { quenchDepthM } } : {}),
+    ...(quenchDepthM === null ? {} : { hold: { quenchDepthM } }),
     sim: {
       geometry,
       carbonPct: STEELS[piece.steel].carbonPct,
@@ -164,13 +162,13 @@ export function parseSave(raw: unknown): SaveGame | null {
 
 /**
  * docs/18 review: the hold is a nicety on top of the piece, so a bad one is dropped (the piece loads at a full dip)
- * rather than the save refused. Kept only as written: in a bath, a depth that is null or a finite length ≥ 0.
+ * rather than the save refused. Kept only as written: a depth that is null or a finite length ≥ 0.
  */
 function fitHold(game: SaveGame): SaveGame {
   const hold: unknown = game.hold;
   if (hold === undefined) return game;
   const depth = isObj(hold) ? hold.quenchDepthM : undefined;
-  if (HOLD_LOCATIONS.has(game.location) && (depth === null || (finite(depth) && depth >= 0))) return { ...game, hold: { quenchDepthM: depth } };
+  if (depth === null || (finite(depth) && depth >= 0)) return { ...game, hold: { quenchDepthM: depth } };
   const { hold: _dropped, ...rest } = game;
   return rest;
 }

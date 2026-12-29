@@ -188,6 +188,26 @@ describe('a reload in a bath (round 6 F1, F4)', () => {
   });
 });
 
+describe('a reload with the bar in hand (round 6 F1)', () => {
+  it('keeps the depth set before the bar goes in', async () => {
+    const before = await openWith('held');
+    before.place.presence(true);
+    expect(standAtStation(before.host, before.place.internals, 'tub')).toBe(true);
+    before.frame();
+    before.pressed.add('KeyQ');
+    before.frame();
+    before.pressed.clear();
+    const prompt = before.hud.setPrompt;
+    expect(prompt).toMatch(/ 3 cm under when it goes in/);
+    const after = open(await savedBy(before));
+    after.place.enter(after.place.start);
+    after.place.presence(true);
+    after.frame();
+    after.frame();
+    expect(after.hud.setPrompt).toBe(prompt);
+  });
+});
+
 describe('leaning over the temper plate (round 6 F3)', () => {
   /** Standing at (x, z), looking at the middle of the plate. */
   const facing = (x: number, z: number): Stance => {

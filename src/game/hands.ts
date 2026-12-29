@@ -186,7 +186,7 @@ export const savedFlat = (hold: { quenchDepthM: number | null } | undefined, len
 
 /**
  * docs/18 review: the dip a save was written at (`SaveGame.hold`), back in the hand on load, so the first placement,
- * the rig and the prompt hold the bar as it was left. No hold (an older save, or not in a bath) is a full dip.
+ * the rig and the prompt hold the bar as it was left. No hold (an older save, or no depth set) is a full dip.
  */
 export const holdDip = (state: HandsState, hold: { quenchDepthM: number | null } | undefined): HandsState =>
   hold?.quenchDepthM === null || hold?.quenchDepthM === undefined ? dipFull(state) : { ...state, quenchDepthM: hold.quenchDepthM };
