@@ -39,7 +39,7 @@ export function createRockView(): RockView {
   /** A body the core gives no shape for: a lump of its mass. */
   const lump = (body: RockBody) => {
     const r = Math.cbrt((3 * body.massKg) / (4 * Math.PI * 1600));
-    const made = new THREE.IcosahedronGeometry(r, 0).toNonIndexed().translate(0, r * 0.7, 0);
+    const made = new THREE.IcosahedronGeometry(r, 0).translate(0, r * 0.7, 0);
     const colour = new THREE.Color('hematite' in body.kg ? COLOURS.ironstone : 'bogIron' in body.kg ? COLOURS.bog : COLOURS.limestone);
     made.setAttribute('color', new THREE.BufferAttribute(new Float32Array(made.getAttribute('position').count * 3).map((_, i) => colour.toArray()[i % 3]!), 3));
     return made;

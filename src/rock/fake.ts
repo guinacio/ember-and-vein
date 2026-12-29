@@ -173,7 +173,10 @@ export const createFakeRock: CreateRockCore = (options, saved) => {
       const layer = layerAt(x, y, z);
       if (!layer) continue;
       for (const { step, plane } of SIDES) {
-        if (!isOpen(x + step[0], y + step[1], z + step[2])) continue;
+        const beside: Vec3 = [x + step[0], y + step[1], z + step[2]];
+        if (!isOpen(...beside)) continue;
+        // The old lining stands before these.
+        if (middle(beside[0]) < SITE.adit.linedToX && inAdit(...(beside.map(middle) as [number, number, number]))) continue;
         const axis = step.findIndex((v) => v !== 0), side = step[axis]! > 0 ? 1 : 0;
         const [u, v] = side ? [(axis + 1) % 3, (axis + 2) % 3] : [(axis + 2) % 3, (axis + 1) % 3];
         for (const [du, dv] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] as const) {

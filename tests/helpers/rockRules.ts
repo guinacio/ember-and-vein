@@ -71,6 +71,18 @@ export function rockRules(name: string, create: CreateRockCore): void {
       expect(chunksOf(core, new Map()).size, 'a chunk that has not changed is not sent again').toBe(0);
     });
 
+    it('gives no faces where the old lining stands before the rock', () => {
+      const core = create(HILL);
+      core.handle(player([12, 0, 7]));
+      for (const { positions } of chunksOf(core).values()) {
+        for (let t = 0; t < positions.length; t += 9) {
+          const [x, y, z] = [0, 1, 2].map((axis) => (positions[t + axis]! + positions[t + 3 + axis]! + positions[t + 6 + axis]!) / 3) as [number, number, number];
+          if (x < adit.line[0][0] || x > adit.linedToX - 0.3 || y > adit.heightM + 0.5) continue;
+          throw new Error(`A face at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`);
+        }
+      }
+    });
+
     it('lets a person walk the old adit from the mouth to the face, and no further', () => {
       const core = create(HILL);
       const chunks = new Map<number, RockChunk>();

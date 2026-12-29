@@ -5,15 +5,13 @@
 import * as THREE from 'three';
 import { SITE } from '../contracts/site';
 
-/** How far in the lining goes (m along x): past the bend, to where the bare rock of the mine is seen. */
-const TO_X = 15;
 const SET_EVERY_M = 1.5;
 
 export function buildAdit(): THREE.Group {
-  const { line, widthM, heightM, floorY } = SITE.adit;
+  const { line, widthM, heightM, floorY, linedToX } = SITE.adit;
   const group = new THREE.Group();
   group.name = 'adit';
-  const path = line.filter(([x]) => x <= TO_X).map(([x, z]) => new THREE.Vector2(x, z));
+  const path = line.filter(([x]) => x <= linedToX).map(([x, z]) => new THREE.Vector2(x, z));
   /** Corners of the floor to the left and right of each point, mitred where the line turns. */
   const sides = path.map((p, i) => {
     const before = i > 0 ? p.clone().sub(path[i - 1]!).normalize() : null;

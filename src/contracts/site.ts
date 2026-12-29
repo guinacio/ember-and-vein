@@ -24,6 +24,11 @@ export const SITE = {
     widthM: 1.6,
     heightM: 2,
     floorY: 0,
+    /**
+     * From the mouth to here (x) the old lining stands before the rock, and `world/adit.ts` draws it. The rock knows the open
+     * space there, but gives no faces for it, so it can neither be seen nor dug.
+     */
+    linedToX: 15,
   },
   /**
    * Where the scenes change places: across the adit at x = 13.8, half way along its slanting leg, where neither the
