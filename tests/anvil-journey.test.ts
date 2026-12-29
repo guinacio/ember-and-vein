@@ -268,11 +268,13 @@ it('the record keeps the blows, the heats, the hottest it was and the quench, an
   const id = lay(1300);
   strike(3);
   // A piece of a Journey is worked on for as long as it is used: the finish and the grip are Free forge's.
+  const { status } = get(id).piece;
+  expect(status.finished).toBe(false);
   rig.press('KeyF');
   rig.press('KeyH');
   rig.frame(2);
   expect(rig.said.join(' ')).not.toMatch(/[Ff]inished|grip/);
-  expect(get(id).piece.status).toMatchObject({ finished: false, decorativeGrip: false });
+  expect(get(id).piece.status).toEqual(status);
   rig.press('KeyE');
   rig.frame(3);
   expect(get(id).record).toMatchObject({ blows: 3 });
