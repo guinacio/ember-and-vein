@@ -33,8 +33,12 @@ export const asPole = ({ wood, moisture01 }: Handle): Omit<TimberItem, 'id' | 'w
 export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools): Fixture {
   const { items } = host;
   const sets = createSets(host);
-  const near = ({ where }: Readonly<Item>): boolean =>
-    where.at === 'floor' && where.place === 'smithy' && Math.hypot(where.pose.x - BLOCK.x, where.pose.z - BLOCK.z) < NEAR_M;
+  /** On the floor, or on a rack or in a bin that stands there. */
+  const near = ({ where }: Readonly<Item>): boolean => {
+    const holder = where.at === 'holder' ? host.holder(where.holder) : undefined;
+    const lies = where.at === 'floor' ? { place: where.place, ...where.pose } : where.at === 'holder' && holder ? { place: holder.place, ...holder.slots[where.slot]! } : null;
+    return lies?.place === 'smithy' && Math.hypot(lies.x - BLOCK.x, lies.z - BLOCK.z) < NEAR_M;
+  };
   /** The best wood at hand: an old handle, then dry ash, then what there is. */
   const findWood = (): { item: Readonly<TimberItem | HeapItem>; wood: Wood } | null => {
     let best: { item: Readonly<TimberItem | HeapItem>; wood: Wood; worth: number } | null = null;

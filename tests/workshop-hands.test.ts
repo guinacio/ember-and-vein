@@ -246,6 +246,51 @@ describe('cutting timber, and standing it in the mine', () => {
     expect(balance().held).toBeCloseTo(balance().owed, 5);
   });
 
+  it('an ash billet from the trestles makes the handle at the block, off the floor or off a rack that stands by it', () => {
+    open();
+    toYard();
+    bring({ thing: 'woodSaw' }, -0.9, 11.6);
+    items().add({ kind: 'timber', ...log('ash'), moisture01: 0.15, where: floor(-0.6, 11.6) }, 'wood');
+    rig.use('trestles');
+    for (let i = 0; i < 3; i++) notch();
+    workOn(4);
+    const billets = timbers('billet');
+    expect(billets).toHaveLength(6);
+    const pick = named('Pick').id;
+    const wants = () => {
+      rig.standAt('block');
+      return prompt();
+    };
+    items().change(pick, { handle: undefined }, 'lost');
+    items().move(pick, { at: 'hands' });
+    Object.assign(rig.player, { x: 1.4, z: 1.2 });
+    expect(wants()).toContain('It wants a handle');
+    items().move(billets[0]!.id, floor(-1.8, 0.6));
+    expect(wants()).toContain('fit a handle');
+    items().move(billets[0]!.id, { at: 'away', why: 'elsewhere' });
+    expect(wants()).toContain('It wants a handle');
+    // The drying rack, across the room before the anvil.
+    for (const need of buildOf('dryingRack').steps.flatMap((step) => step.takes)) bring(need, 1, 1);
+    items().move(pick, { at: 'away', why: 'laid aside' });
+    carrying('dryingRack', -0.8, -0.2);
+    rig.player.yaw = -Math.PI / 2;
+    notch();
+    rig.press('KeyE');
+    workOn();
+    const rack = provides().holders.find(({ name }) => name === 'Drying rack')!.id;
+    expect(items().move(billets[1]!.id, { at: 'holder', holder: rack, slot: 0 }).ok).toBe(true);
+    items().move(pick, { at: 'hands' });
+    rig.use('block');
+    expect(rig.state().work).toBe('handle');
+    for (let i = 0; i < 40 && rig.state().work; i++) {
+      if (prompt().includes('is right')) rig.press('KeyE');
+      rig.swing(0.1);
+    }
+    expect(named('Pick')).toMatchObject({ handle: { wood: 'ash', kind: 'eye' } });
+    expect(items().get(billets[1]!.id)).toBeUndefined();
+    expect(balance().held).toBeCloseTo(balance().owed, 5);
+  });
+
   /** In the drift with a post in the hands, under a roof this high. */
   const inDrift = (roofM?: number) => {
     open();
