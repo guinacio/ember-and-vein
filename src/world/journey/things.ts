@@ -27,38 +27,38 @@ const THINGS: Readonly<Record<string, readonly Part[]>> = {
   graver: [wood('rod', 0.012, 0.05, -0.05, 0), iron('rod', 0.003, 0.08, 0.02, 0)],
   touchmarkBlank: [iron('box', 0.09, 0.014, 0.014, 0, 0)],
 };
-const LOOKS = {
-  wood: { color: 0x5e4730, roughness: 0.85, metalness: 0 }, iron: { color: 0x55524e, roughness: 0.55, metalness: 0.55 },
-  leather: { color: 0x4a3222, roughness: 0.8, metalness: 0 },
-} as const;
+const COLOURS: Readonly<Record<Part['of'], THREE.Color>> = { wood: new THREE.Color(0x5e4730), iron: new THREE.Color(0x4c4a47), leather: new THREE.Color(0x4a3222) };
 
 /** Lying flat, the middle of its underside at the origin. Null: not one of these. It owns everything in it. */
 export function thingLook(thing: string): THREE.Object3D | null {
   const parts = Object.hasOwn(THINGS, thing) ? THINGS[thing]! : null;
   if (!parts) return null;
   const meshes: THREE.Mesh[] = [];
-  const materials = new Map<Part['of'], THREE.MeshStandardMaterial>();
+  // A score of these hang and lie about, so each is one draw: its stuffs are colours, and it casts no shadow.
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.3 });
   let lowest = 0;
   for (const { of, shape } of parts) {
-    if (!materials.has(of)) materials.set(of, new THREE.MeshStandardMaterial(LOOKS[of]));
     let mesh: THREE.Mesh, halfH: number;
     if (shape[0] === 'box') {
       const [, l, h, w, x, z, turn = 0] = shape;
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(l, h, w), materials.get(of));
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(l, h, w), material);
       mesh.position.set(x, 0, z);
       mesh.rotation.y = turn;
       halfH = h / 2;
     } else {
       const [, radius, length, x, z, along = 'x'] = shape;
-      mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 10), materials.get(of));
+      mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 10), material);
       mesh.position.set(x, 0, z);
       if (along === 'x') mesh.rotation.z = Math.PI / 2;
       if (along === 'z') mesh.rotation.x = Math.PI / 2;
       halfH = along === 'y' ? length / 2 : radius;
     }
+    const colours = new Float32Array(mesh.geometry.getAttribute('position').count * 3);
+    for (let i = 0; i < colours.length; i += 3) COLOURS[of].toArray(colours, i);
+    mesh.geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
     lowest = Math.max(lowest, halfH);
     meshes.push(mesh);
   }
   for (const mesh of meshes) mesh.position.y = lowest;
-  return merged(meshes);
+  return merged(meshes, false);
 }
