@@ -17,6 +17,8 @@ export interface PieceStation extends Metal {
   /** The least width of the outline, and its width square to that (m). */
   thickM: number;
   wideM: number;
+  /** The unit direction (u, v) of the least width. Of the two ways along it, the one toward +v; toward +u if it lies along u. */
+  thin: readonly [u: number, v: number];
   areaM2: number;
   /** The sharpest corner of the outline (rad): a right angle on bar stock, a fine one on a bevelled blade. */
   cornerRad: number;
@@ -33,16 +35,11 @@ export interface PieceReading {
   composition: Composition;
 }
 
-interface Outline {
-  thickM: number;
-  wideM: number;
-  areaM2: number;
-  cornerRad: number;
-}
+export type Outline = Pick<PieceStation, 'thickM' | 'wideM' | 'thin' | 'areaM2' | 'cornerRad'>;
 
-function outlineOf(section: Float32Array, i: number): Outline {
+export function outlineOf(section: Float32Array, i: number): Outline {
   const u = (j: number) => section[(i * R + ((j + R) % R)) * 2]!, v = (j: number) => section[(i * R + ((j + R) % R)) * 2 + 1]!;
-  let thickM = Infinity, wideM = 0, twice = 0, cornerRad = Math.PI;
+  let thickM = Infinity, wideM = 0, twice = 0, cornerRad = Math.PI, thinU = 0, thinV = 1;
   for (let j = 0; j < R; j++) {
     const eu = u(j + 1) - u(j), ev = v(j + 1) - v(j);
     twice += u(j) * v(j + 1) - u(j + 1) * v(j);
@@ -56,13 +53,14 @@ function outlineOf(section: Float32Array, i: number): Outline {
       high = Math.max(high, along);
     }
     // A convex outline is thinnest square to one of its sides.
-    if (far < thickM) [thickM, wideM] = [far, high - low];
+    if (far < thickM) [thickM, wideM, thinU, thinV] = [far, high - low, -ev / length, eu / length];
     let next = j + 1;
     while (next < j + R && Math.hypot(u(next + 1) - u(next), v(next + 1) - v(next)) < 1e-7) next++;
     const nu = u(next + 1) - u(next), nv = v(next + 1) - v(next);
     cornerRad = Math.min(cornerRad, Math.PI - Math.abs(Math.atan2(eu * nv - ev * nu, eu * nu + ev * nv)));
   }
-  return { thickM: Number.isFinite(thickM) ? thickM : 0, wideM, areaM2: Math.abs(twice) / 2, cornerRad };
+  const way = thinV < -1e-6 || (thinV < 1e-6 && thinU < 0) ? -1 : 1;
+  return { thickM: Number.isFinite(thickM) ? thickM : 0, wideM, thin: [way * thinU, way * thinV], areaM2: Math.abs(twice) / 2, cornerRad };
 }
 
 export interface Measured {

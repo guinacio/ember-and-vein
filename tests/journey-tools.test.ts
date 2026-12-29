@@ -119,6 +119,45 @@ describe('wear', () => {
     }
   });
 
+  it.each([
+    ['Wedge', make({ name: 'Wedge', lengthM: 0.15, outline: [[0, 0.026, 0.024], [0.97, 0.024, 0.0006], [1, 0.024, 0.0006]] })],
+    ['Drill', make({ name: 'Drill', lengthM: 0.3, outline: [[0, 0.024, 0.024], [0.8, 0.022, 0.022], [0.97, 0.028, 0.0006], [1, 0.028, 0.0006]] })],
+  ])('a flat edge thickens as it dulls and never gets wider: a keen %s stays one until its point has rolled over', (name, made) => {
+    for (const endScale of [undefined, 0.8]) {
+      const item = asItem(made);
+      let shape = { ...item.piece.shape, ...(endScale ? { endScale } : {}) };
+      const at = () => reading({ ...item, piece: { ...item.piece, shape } });
+      const [volumeM3, widthM] = [forge.volumeM3(shape), edgeAt(at(), 'tip', 1).widthM];
+      let halfM = endHalfM(shape, 'tip');
+      expect(halfM).toBeLessThan(0.00031);
+      while (halfM < 0.0044) {
+        shape = wornShape(shape, 'tip', { ...NONE, dullM: 1e-4 });
+        expect(endHalfM(shape, 'tip') - halfM).toBeCloseTo(1e-4, 7);
+        halfM = endHalfM(shape, 'tip');
+        expect(edgeAt(at(), 'tip', 1).widthM).toBeLessThanOrEqual(widthM + 1e-7);
+        expect(forge.volumeM3(shape) / volumeM3).toBeCloseTo(1, 5);
+        expect(nameFor(at(), name)).toBe(name);
+      }
+    }
+  });
+
+  it('a square point stays square, and an end with no iron left behind it stops instead of making some', () => {
+    const point = asItem(make({ lengthM: 0.3, outline: [[0, 0.024, 0.024], [0.6, 0.02, 0.02], [1, 0.002, 0.002]] }));
+    for (const endScale of [undefined, 0.2]) {
+      let shape = { ...point.piece.shape, ...(endScale ? { endScale } : {}) };
+      for (let i = 0; i < 40; i++) shape = wornShape(shape, 'tip', { ...NONE, dullM: 1e-4 });
+      const end = reading({ ...point, piece: { ...point.piece, shape } }).stations.at(-1)!;
+      expect(end.wideM / end.thickM).toBeCloseTo(1, 3);
+      expect(forge.volumeM3(shape) / volume(point)).toBeCloseTo(forge.volumeM3({ ...point.piece.shape, ...(endScale ? { endScale } : {}) }) / volume(point), 5);
+    }
+    let shape = drill().piece.shape;
+    for (let i = 0; i < 400; i++) {
+      const next = wornShape(shape, 'tip', { ...NONE, dullM: 1e-3, chipM: i % 9 ? 0 : 1e-3 });
+      expect(forge.volumeM3(next)).toBeLessThanOrEqual(forge.volumeM3(shape) * (1 + 1e-6));
+      shape = next;
+    }
+  });
+
   it('a chip takes iron away, a spread head only moves it, a bend moves nothing', () => {
     const item = drill();
     const { shape } = item.piece;

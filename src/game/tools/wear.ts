@@ -5,12 +5,11 @@
 import type { BilletShape } from '../../contracts/billet';
 import { BILLET } from '../../contracts/constants';
 import type { PartQuality, ToolWear } from '../../contracts/tool';
-import type { PieceEnd } from './reading';
-import { readPiece } from './reading';
+import { outlineOf, type PieceEnd } from './reading';
 
 const N = BILLET.stations;
 const R = BILLET.radial;
-/** The last slab keeps at least this much of its length (m). */
+/** A slab keeps at least this much of its length (m). */
 const LEAST_DS_M = 2e-4;
 
 const copy = (shape: Readonly<BilletShape>): BilletShape => ({
@@ -18,44 +17,59 @@ const copy = (shape: Readonly<BilletShape>): BilletShape => ({
 });
 const frustum = (s: number) => (1 + s + s * s) / 3;
 
-/** Makes a slab fatter by `f` and as much shorter, so no iron comes or goes. */
-function upset(shape: BilletShape, i: number, f: number): void {
-  for (let k = i * R * 2; k < (i + 1) * R * 2; k++) shape.section[k]! *= f;
-  shape.ds[i] = Math.max(LEAST_DS_M, shape.ds[i]! / (f * f));
-}
+/** The slab at an end, the one behind it, and how much a tapered tip narrows (1: not at all). */
+const endOf = (shape: Readonly<BilletShape>, end: PieceEnd) =>
+  (end === 'tip' ? { last: N - 1, behind: N - 2, cap: shape.endScale ?? 1 } : { last: 0, behind: 1, cap: 1 });
 
-/** Rounds an end by `byM`: metal rolls back from the edge into the body behind it. */
-function blunt(shape: BilletShape, end: PieceEnd, halfM: number, byM: number): void {
-  if (!(byM > 0)) return;
-  const i = end === 'tip' ? N - 1 : 0;
-  const cap = end === 'tip' ? shape.endScale : undefined;
-  if (cap !== undefined && cap < 1) {
-    const bodyM = halfM > 0 ? halfM / cap : 0;
-    const next = Math.min(1, bodyM > 0 ? (halfM + byM) / bodyM : cap + 0.05);
-    shape.ds[i] = Math.max(LEAST_DS_M, (shape.ds[i]! * frustum(cap)) / frustum(next));
-    shape.endScale = next;
-    return;
-  }
-  if (halfM > 0) upset(shape, i, 1 + byM / halfM);
-}
-
-const COLD = { atH: 0, bar: { surfaceK: [], coreK: [], scale01: [], workHardening: [], crack: new Array<number>(N).fill(0), burn: new Array<number>(N).fill(0) } };
 /** Half the thickness at an end. */
-export const endHalfM = (shape: Readonly<BilletShape>, end: PieceEnd): number =>
-  readPiece({ shape, rest: COLD as never, composition: { c: 0, s: 0, p: 0, slag: 0 }, hv: new Array<number>(N).fill(0) }).endRadiusM[end];
+export const endHalfM = (shape: Readonly<BilletShape>, end: PieceEnd): number => {
+  const { last, cap } = endOf(shape, end);
+  return (outlineOf(shape.section, last).thickM / 2) * cap;
+};
+
+/** Scales a section by `f` along the unit direction (nu, nv) and by `g` square to it. */
+function scaleSection(section: Float32Array, i: number, [nu, nv]: readonly [number, number], f: number, g: number): void {
+  for (let k = i * R * 2; k < (i + 1) * R * 2; k += 2) {
+    const through = section[k]! * nu + section[k + 1]! * nv, across = section[k + 1]! * nu - section[k]! * nv;
+    section[k] = f * through * nu - g * across * nv;
+    section[k + 1] = f * through * nv + g * across * nu;
+  }
+}
+
+/**
+ * Rounds an end by `byM`: metal rolls back from the edge into the body behind it, which gets thicker by that much on each
+ * side and shorter for it. A flat edge never gets wider. Only a point is as wide as it is thick, and stays so.
+ */
+function blunt(shape: BilletShape, end: PieceEnd, byM: number): void {
+  const { last, behind, cap } = endOf(shape, end);
+  const { thickM, wideM, thin, areaM2 } = outlineOf(shape.section, last);
+  if (!(byM > 0 && thickM > 0)) return;
+  const nextM = cap * thickM + 2 * byM;
+  const thicker = nextM / (cap * thickM), wider = Math.max(1, nextM / (cap * wideM));
+  // The taper of a tip fills up first, as far as the iron behind it goes.
+  const filled = Math.min(Math.sqrt(thicker * wider), 1 / cap);
+  const nextM2 = ((areaM2 * thicker * wider) / filled ** 2) * frustum(cap * filled);
+  const dsM = (shape.ds[last]! * areaM2 * frustum(cap)) / nextM2;
+  if (dsM < LEAST_DS_M) {
+    // The end is used up: the slab behind it gives what is missing. When that has nothing left either, nothing more rolls back.
+    const takenM = ((LEAST_DS_M - dsM) * nextM2) / outlineOf(shape.section, behind).areaM2;
+    if (shape.ds[behind]! - takenM < LEAST_DS_M) return;
+    shape.ds[behind]! -= takenM;
+  }
+  shape.ds[last] = Math.max(LEAST_DS_M, dsM);
+  scaleSection(shape.section, last, thin, thicker / filled, wider / filled);
+  if (cap < 1) shape.endScale = cap * filled;
+}
 
 /** The shape after `wear`; the same object when nothing happened. A tool that broke is cut by the caller. */
 export function wornShape(shape: Readonly<BilletShape>, end: PieceEnd, wear: ToolWear): BilletShape {
   if (!(wear.dullM > 0 || wear.chipM > 0 || wear.mushroomM > 0 || Math.abs(wear.bendRad) > 0)) return shape as BilletShape;
   const next = copy(shape);
-  const last = end === 'tip' ? N - 1 : 0;
+  const { last } = endOf(shape, end);
   if (wear.chipM > 0) next.ds[last] = Math.max(LEAST_DS_M, next.ds[last]! - wear.chipM);
   // A lost flake leaves about its own half behind as bluntness.
-  blunt(next, end, endHalfM(shape, end), wear.dullM + wear.chipM / 2);
-  if (wear.mushroomM > 0) {
-    const head = end === 'tip' ? 'tang' : 'tip';
-    blunt(next, head, endHalfM(next, head), wear.mushroomM / 2);
-  }
+  blunt(next, end, wear.dullM + wear.chipM / 2);
+  blunt(next, end === 'tip' ? 'tang' : 'tip', wear.mushroomM / 2);
   if (wear.bendRad !== 0) {
     next.bend ??= new Float32Array(N * 2);
     const at = end === 'tip' ? N - 4 : 4;
