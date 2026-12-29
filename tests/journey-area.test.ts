@@ -374,6 +374,22 @@ describe('a tool in use', () => {
     balanced();
   });
 
+  it('a chip off an edge that was hardened and never tempered says what was left out, in the smithy', () => {
+    const chip = (record: Partial<PieceItem['record']>) => {
+      const item = drill();
+      const id = hold({ ...item, record: { ...item.record, quenches: ['water'], ...record } } as NewItem);
+      other.host!.tools.wear(id, { ...none, chipM: 1e-3 });
+      rig.seconds(3);
+      expect(items().move(id, { at: 'floor', place: 'smithy', pose: { x: 1, y: 0, z: 1, yaw: 0 } }).ok).toBe(true);
+      return rig.said.filter((line) => line.includes('never tempered')).length;
+    };
+    open();
+    expect(chip({ temperedK: 560 })).toBe(0);
+    expect(chip({ quenches: [] })).toBe(0);
+    expect(chip({})).toBe(1);
+    expect(rig.said).toContain('That drill was hardened and never tempered, so it chips. Heat it again, dip only the tip, and let the colours run to bronze.');
+  });
+
   it('that breaks leaves both its halves', () => {
     open();
     const id = hold(drill());
@@ -603,6 +619,8 @@ describe('a commission', () => {
     close();
     const broken = items().all().find((item) => item.kind === 'piece' && item.name === "Alden's wedge") as PieceItem;
     expect(broken.piece.composition!.p).toBeGreaterThan(0.25);
+    rig.standAt(`item:${broken.id}`);
+    expect(rig.hud.setPrompt).toContain('pick up the wedge');
     rig.use(`item:${broken.id}`);
     expect(rig.said.at(-1)).toContain('flat and bright');
     // The broken one is not tried again.

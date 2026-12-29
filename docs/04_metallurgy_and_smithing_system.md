@@ -53,6 +53,8 @@ So one clamp is one smelt and an evening at the forge. A starting stock of 30 kg
 
 Roasting shows itself: white steam (none from magnetite, which holds no water), then a sharp yellow-blue haze while sulphur burns off, then clear shimmer. Stopped in the haze, sulphur stays. Too hot, above about 1150 K, the ore fuses and locks the rest in.
 
+Before it is lit, the pit says what its wood is good for: too little to heat the load through, as much as it needs, or so much that the ore would run together. For ore that is about 15 to 25 kg, whatever the load; for lime and brick it is about the weight of what is burnt.
+
 Waste rock matters because it leaves the furnace as slag, and **each kilogram of silica takes nearly two of iron with it.** Crushed limestone, a scoop for every seven of ore, takes the iron's place. Too much stiffens the slag.
 
 ### 3.1 Lime and brick
@@ -129,7 +131,7 @@ Needs **1480 to 1580 K** in the metal, which needs the chimney ([05](./05_worksh
 
 1. Draw the block out, cut it half through, fold it.
 2. Sand on the faces at orange heat. It melts and carries the scale out.
-3. Back to the fire until the surface looks wet and slick. Sparks mean it is already burning.
+3. Back to the fire until the surface looks wet and slick. Sparks mean it is already burning. Under a chimney of 3 m the slow stroke that serves a bar stops at yellow, so a weld is blown at a quicker beat. The game says so when the lump is as hot as such a fire makes it, and again when it is ready.
 4. Quick firm blows from the middle outward.
 
 A good weld is silent and seamless. A cold or dirty one leaves a dark line that opens later. Each fold cuts the slag by about half, and evens out the carbon:
@@ -242,7 +244,19 @@ Wedges, nails and hinges are made from the end of a bar, so a bar has to come ap
 - **A part made on the end of a bar gets its name when it is cut off.** Wedge, Feather, Nail and Pin are the guides whose last step is parting. The piece that holds the whole shape is the part, whatever its length, when the bar was cut and did not break, the cut lies at or behind where the shape begins, and the bar was at least half way to its guide. Usually that is the piece that falls. Held by the tip, it is the one that stays in the tongs. The other piece is a bar again.
 - **A cut through an eye leaves two open forks**, and no eye on either. The line at the hardy says so before the blow. No iron is lost by it.
 
-### 8.6 Not in the base game
+### 8.6 Hard at the end, in one heat
+
+In a Journey a tool can be hardened and tempered from one heat, as a smith does it who has no plate.
+
+1. Heat it to cherry and put **only its tip** in the water until a file skates off it. The body still glows.
+2. Take it out. The hard end is rubbed bright, and the heat of the body runs back into it. The film on the steel is the one the temper plate shows, worked out from the real heat of the edge at each moment, so a hotter body gives less time.
+3. Pale straw comes after 7 to 10 s, bronze after 13 to 17 s from a cherry heat. Water stops it there. The body is left to lose its glow in the air, about a minute, and is then cooled whole.
+
+Taken to bronze, a pick is under 640 HV and over 0.35 in toughness, and no blow takes a flake off it. Water before any colour leaves it brittle, and after blue it is soft. Hardening all of it and heating it again over the coals or on the plate works as before.
+
+**The tongs follow the hammer** in a Journey: they go up and down so that the bar lies flat under the next blow. A thick part, such as the eye of a pick, would otherwise hold the end off the face, and each blow would bend it down before forging it.
+
+### 8.7 Not in the base game
 
 The angled hammer die, slitting and shaping with the hardy, the shoulder and fuller dies, and drawing across the horn stay in [09](./09_end_to_end_smithing_plan.md) and [17](./17_strike_v2_design.md) for later.
 

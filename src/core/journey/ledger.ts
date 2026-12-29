@@ -56,7 +56,10 @@ export function sections(state: JourneyState, host: Pick<AreaHost, 'items' | 'cl
   const plans: LedgerEntry[] = [
     ...host.plans().map((plan): LedgerEntry => ({
       id: `plan:${plan.id}`, title: plan.name, his: true, done: plan.state === 'done', drawing: 'hearth',
-      body: [plan.state === 'done' ? 'It stands.' : plan.state === 'begun' ? 'Begun.' : 'Not begun.'],
+      body: [
+        plan.state === 'done' ? 'It stands.' : plan.state === 'begun' ? 'Begun.' : 'Not begun.',
+        ...(plan.state === 'done' ? [] : new Set(plan.needs.flatMap(({ whence }) => whence ?? []))),
+      ],
       needs: plan.state === 'done' ? [] : plan.needs.map(({ what, unit, want, have }) => {
         const amount = (n: number) => (unit === 'kg' ? `${Math.round(n)} kg` : String(Math.floor(n)));
         return { what, want: amount(want), have: amount(have), met: have >= want };
@@ -81,7 +84,7 @@ export function sections(state: JourneyState, host: Pick<AreaHost, 'items' | 'cl
     { id: 'plans', name: 'Plans', empty: '', entries: plans },
     { id: 'pieces', name: 'Pieces', empty: 'Nothing made yet.', entries: pieces },
     {
-      id: 'hill', name: 'The hill', empty: known.taps.length ? '○ clear   ● heavy   ◎ hollow   × loose' : 'The old drift, as far as it goes. Nothing sounded yet.', entries: [],
+      id: 'hill', name: 'The hill', empty: known.taps.length ? '○ clear   ● heavy   ◎ hollow   × loose' : 'The old drift, as far as it goes. It goes into the hill across the yard, on the left from the door. Nothing sounded yet.', entries: [],
       sketch: { line: SITE.adit.line, marks: known.taps },
     },
   ];

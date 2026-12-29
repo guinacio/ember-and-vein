@@ -4,7 +4,7 @@ import { FORGE_PATTERNS, TOOL_PATTERNS, type ToolPattern } from '../src/contract
 import { BILLET, STOCK } from '../src/contracts/constants';
 import { forge } from '../src/forge';
 import { compareStation, fit, HANDLE_TO, journeyPatterns, patterns, profile } from '../src/forge/patterns';
-import { nextStep } from '../src/game/anvilTools';
+import { nextStep, temperFor } from '../src/game/anvilTools';
 import { lastGuide, nextGuide } from '../src/game/guidance';
 
 const stock = () => forge.createStock(STOCK);
@@ -38,28 +38,32 @@ it.each(TOOL_PATTERNS)('%s has an outline of its own that a hammer can reach, an
   expect(nextStep(pattern, { eye: false, turnedRad: 0, carbonPct: 0.05 })).toBeTruthy();
 });
 
-it('after the hammering, a pick wants its eye, then hard points, a hook its curve first; a blade of Free forge nothing', () => {
+it('after the hammering, a pick wants its eye, then hard points, a hook its curve first, and a bent one its hump struck down', () => {
   const carbonPct = 0.6;
   expect(nextStep('Pick', { eye: false, turnedRad: 0, carbonPct })).toMatch(/eye/);
   expect(nextStep('Pick', { eye: true, turnedRad: 0, carbonPct })).toMatch(/harden/);
   expect(nextStep('Pruning hook', { eye: true, turnedRad: 0, carbonPct })).toMatch(/horn/);
   expect(nextStep('Pruning hook', { eye: true, turnedRad: 1, carbonPct })).toMatch(/harden/);
   expect(nextStep('Bracket', { eye: false, turnedRad: 0, carbonPct })).toMatch(/square/);
-  expect(nextStep('Knife', { eye: false, turnedRad: 0, carbonPct })).toBeNull();
+  expect(nextStep('Knife', { eye: false, turnedRad: 0, carbonPct })).toMatch(/harden it all.*bronze.*edge/);
+  expect(nextStep('Knife', { eye: false, turnedRad: 0, carbonPct: 0.1 })).toMatch(/Steel it first/);
+  expect(nextStep('Knife', { eye: false, turnedRad: 0.3, carbonPct })).toMatch(/It is bent/);
+  expect(nextStep('Spatula', { eye: false, turnedRad: 0.3, carbonPct })).toBeNull();
 });
 
 describe('hardening', () => {
-  const done = { eye: true, turnedRad: 3 };
-  const line = (pattern: ToolPattern, carbonPct: number) => nextStep(pattern, { ...done, carbonPct })!;
+  const BENT: readonly ToolPattern[] = ['Bracket', 'Strap hinge', 'Pry bar', 'Crank', 'Pruning hook'];
+  const line = (pattern: ToolPattern, carbonPct: number) => nextStep(pattern, { eye: true, turnedRad: BENT.includes(pattern) ? 3 : 0, carbonPct })!;
 
   it('is asked only of iron that has the carbon for it: the rest wants steeling first', () => {
-    const hardened = TOOL_PATTERNS.filter((pattern) => /temper it to/.test(line(pattern, 0.6)));
+    const hardened = TOOL_PATTERNS.filter((pattern) => /magnet/.test(line(pattern, 0.6)));
     expect(hardened).toEqual(expect.arrayContaining(['Drill', 'Gad', 'Chisel', 'Pick', 'Pry bar', 'Pruning hook', 'Flat spring', 'Touchmark']));
     expect(hardened).toHaveLength(8);
     for (const pattern of hardened) {
       expect(line(pattern, 0.05), pattern).toMatch(/will not harden.*Steel it first/);
       expect(line(pattern, 0.29), pattern).toMatch(/Steel it first/);
-      expect(line(pattern, 0.3), pattern).toMatch(/temper it to/);
+      // At the end alone it is tempered by the heat left behind it, and all through on the plate. Either way to its own colour.
+      expect(line(pattern, 0.3), pattern).toMatch(new RegExp(`(back in when it shows|temper it to) ${temperFor(pattern)}`));
       // Cherry is enough and orange makes the grain coarse: the magnet says when.
       expect(line(pattern, 0.6), pattern).toMatch(/cherry, until the magnet lets go/);
       expect(line(pattern, 0.6), pattern).not.toMatch(/orange/);

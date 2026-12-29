@@ -8,10 +8,10 @@ import { crack, layOut, runsClear, startWash, stepWash, sweepBack, throwOut, unb
 import { createSmeltCore } from '../src/smelt';
 import { bears01, cooledK, foldLump, freshDetail, heatLump, LUMP, notReady, partLump, sandLump, strikeLump, turnLump, type Lump } from '../src/smelt/bloom';
 import { CLAMP } from '../src/smelt/clamp';
-import { ROAST } from '../src/smelt/roast';
+import { newPit, ROAST, woodFor } from '../src/smelt/roast';
 import { breaksOpen, newShaft, SHAFT, slagRuns, takesScoop } from '../src/smelt/shaft';
 import { BOX } from '../src/smelt/steeling';
-import { SMELT, type Shaft, type SmeltCommand, type SmeltEvent } from '../src/smelt/types';
+import { SMELT, type Pit, type Shaft, type SmeltCommand, type SmeltEvent } from '../src/smelt/types';
 
 type Heap = { massKg: number; ore: OreMake };
 type Core = ReturnType<typeof createSmeltCore>;
@@ -317,6 +317,27 @@ describe('lime and brick (docs/04 §3.1)', () => {
     const big = night('buildingStone', 34, 45);
     expect(big.limestone).toBeGreaterThan(10);
     expect(big.quicklime).toBeGreaterThan(1);
+  });
+  it('the pit says before it is lit whether its wood will do, and it is right', () => {
+    const words = (load: NonNullable<Pit['load']>, woodKg: number) => woodFor({ ...newPit(), load, woodKg, woodLaidKg: woodKg });
+    for (const woodKg of [10, 15, 20, 25, 30, 40]) {
+      const lime = night('limestone', 25, woodKg).quicklime ?? 0;
+      expect(lime > 10, `${woodKg} kg of wood`).toBe(words({ stuff: 'limestone', massKg: 25 }, woodKg) === 'enough');
+    }
+    const ore = raw('magnetite').ore!, fate = (woodKg: number) => {
+      const core = createSmeltCore();
+      core.handle({ type: 'loadPit', unit: 'pit', stuff: 'magnetite', massKg: 30, ore });
+      core.handle({ type: 'feedPit', unit: 'pit', massKg: woodKg });
+      core.handle({ type: 'lightPit', unit: 'pit' });
+      core.handle({ type: 'advance', hours: 3, resting: true });
+      core.handle({ type: 'emptyPit', unit: 'pit' });
+      return heard(core, 'pitEmptied').roasted?.stopped;
+    };
+    for (const [woodKg, says] of [[10, 'little'], [20, 'enough'], [25, 'enough'], [35, 'fierce']] as const) {
+      expect(words({ stuff: 'magnetite', massKg: 30, ore }, woodKg)).toBe(says);
+      expect(fate(woodKg) === 'fused', `${woodKg} kg of wood`).toBe(says === 'fierce');
+    }
+    expect(woodFor({ ...newPit(), woodKg: 10, woodLaidKg: 10 })).toBeNull();
   });
   it('dry bricks fire; damp ones burst', () => {
     expect(night('rawBrick', 30, 35).firebrick).toBeCloseTo(27.6, 1);

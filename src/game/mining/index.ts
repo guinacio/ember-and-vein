@@ -27,6 +27,8 @@ const SAME_HOLE_M = 0.05;
 const DUSTY = 0.6;
 /** Rounder than this (m), a point presses more than it tears: about one blow in three brings nothing out of the bog. */
 const ROUND_M = 0.0045;
+/** The end of a drill rounder than this (m) crushes the rock and hardly cuts it: twice the blows, and more. */
+const THICK_M = 0.002;
 
 interface Drilling { hole: number; at: Vec3; depthM: number; dust01: number; jammed: boolean }
 interface State {
@@ -41,7 +43,7 @@ interface State {
   /** Time pushed that no command has gone out for yet, and whether the rock said no to this push. */
   pushedS: number;
   balked: boolean;
-  /** The last blow was struck at standing rock with a pick that has lost its point. */
+  /** The last blow was struck at standing rock with a pick that has lost its point, or with a drill that has no edge. */
   blunt: boolean;
   /** Said by the next step. */
   remark: { text: string; key: string } | null;
@@ -135,7 +137,8 @@ function step(was: State, intent: MiningIntent): MiningStep<State> {
   if (intent.workReleased) {
     const command = hit && was.tool === tool.is && was.heldS > 0 ? strike(state, intent, hit, tool.is, reach01, heldS < TAP_S) : null;
     if (command) commands.push(command);
-    const blunt = command?.type === 'blow' && tool.is === 'pick' && hit!.on.is !== 'body' && tool.edge.radiusM > ROUND_M;
+    const blunt = command?.type === 'drill' ? tool.edge.radiusM > THICK_M
+      : command?.type === 'blow' && tool.is === 'pick' && hit!.on.is !== 'body' && tool.edge.radiusM > ROUND_M;
     state = { ...state, heldS: 0, blunt, ...(command?.type === 'drill' ? { turnRad: 0 } : {}) };
   }
 
@@ -171,7 +174,7 @@ function step(was: State, intent: MiningIntent): MiningStep<State> {
 }
 
 const HEARD: Readonly<Record<Extract<RockEvent, { type: 'heard' }>['kind'], string>> = {
-  ring: 'It rings clear', knock: 'A dull, heavy knock', drum: 'Hollow behind', rattle: 'It rattles: this piece is loose',
+  ring: 'It rings clear: sound rock', knock: 'A dull, heavy knock: ore, or something as heavy', drum: 'Hollow behind', rattle: 'It rattles: this piece is loose',
 };
 const ROOF = ['Grit trickles from the roof', 'The roof is cracking', 'A sharp crack overhead'] as const;
 
@@ -180,7 +183,8 @@ function heard(state: State, event: RockEvent): State {
     case 'drilled': {
       const { hole, at, depthM, dust01, jammed } = event;
       const first = event.jammed && !state.drilling?.jammed ? { text: 'The bit has fallen back into its own slot. Turn it a little after each blow.', key: 'mining:jam' } : null;
-      return { ...state, drilling: { hole, at, depthM, dust01, jammed }, remark: first ?? state.remark };
+      const thick = state.blunt && !jammed ? { text: 'It goes in by a hair at each blow: the edge of the drill is too thick. The wheel would thin it.', key: 'mining:thick' } : null;
+      return { ...state, drilling: { hole, at, depthM, dust01, jammed }, remark: first ?? thick ?? state.remark };
     }
     case 'chipped':
       if (event.bounced && event.sparks01 > 0.3) return { ...state, remark: { text: 'It sparks and bounces. This rock is too hard for the pick as it is.', key: 'mining:bounce' } };

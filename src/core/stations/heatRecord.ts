@@ -52,6 +52,7 @@ export interface HeatRecord {
   reset(): void;
 }
 
+const UNTEMPERED: Partial<PieceRecord> = { temperedK: undefined, temperFilm01: undefined };
 const cracked = (now: SimSnapshot) => now.crack.some((c) => c >= 0.3);
 
 export function createHeatRecord({ item, record, piece, location, snapshot, happen }: HeatRecordPorts): HeatRecord {
@@ -66,6 +67,9 @@ export function createHeatRecord({ item, record, piece, location, snapshot, happ
   /** The ledger has heard of a temper since the last quench. */
   let told = false;
 
+  /** The film on the very edge. */
+  const filmOn = (now: SimSnapshot): number => now.oxide01[piece().grip.end === 'tang' ? now.oxide01.length - 1 : 0]!;
+
   const tell = () => {
     if (!owed) return;
     happen({ type: 'tempered', item: owed.item, peakK: owed.peakK });
@@ -79,6 +83,9 @@ export function createHeatRecord({ item, record, piece, location, snapshot, happ
     const { austenite } = now.phases;
     const hot = [...austenite.keys()].filter((i) => austenite[i]! >= LIVE_AUSTENITE01);
     if (hot.length === 0) return;
+    // The end that works is hard already, and goes in to stop its temper: what glows behind it makes no new quench of it.
+    const end = workingEnd(shape.ds, grip.end === 'tang' ? 'tip' : 'tang');
+    if (!hot.some((i) => i >= end.first && i <= end.last) && now.phases.martensite[grip.end === 'tang' ? now.surfaceK.length - 1 : 0]! > HARD_FROM01) return;
     // Taken up again with its free end cold and this quench in the record: what still glows is the end over the bath.
     const freeK = now.surfaceK[grip.end === 'tang' ? now.surfaceK.length - 1 : 0]!;
     if (unmoved && bar.record.quenches.at(-1) === medium && freeK < QUENCHED_K) return;
@@ -100,7 +107,7 @@ export function createHeatRecord({ item, record, piece, location, snapshot, happ
     tell();
     told = false;
     highK.fill(0);
-    record(({ quenches }) => ({ quenches: [...quenches, medium], temperedK: undefined }));
+    record(({ quenches }) => ({ quenches: [...quenches, medium], ...UNTEMPERED }));
     // The reading behind the verdict on the screen, over what this quench cooled.
     const carbonPct = carbonOf(piece());
     const came = quenchNow(quenchedStations(now, carbonPct, location()), piece().shape.ds,
@@ -119,18 +126,18 @@ export function createHeatRecord({ item, record, piece, location, snapshot, happ
       const end = workingEnd(shape.ds, grip.end === 'tang' ? 'tip' : 'tang');
       if (heatedThrough(austenite, end)) {
         owed = null;
-        if (temperedK > 0) record(() => ({ temperedK: undefined }));
+        if (temperedK > 0) record(() => UNTEMPERED);
         return;
       }
       followTemper(highK, { surfaceK, martensite, msLowK });
       const atK = temperedAtK(highK, martensite, end);
       const hotter = atK >= Math.max(TEMPER_FROM_K, temperedK + HEAT_STEP_K);
-      if (hotter) record(() => ({ temperedK: atK }));
+      if (hotter) record(() => ({ temperedK: atK, temperFilm01: filmOn(now) }));
       if (!told && (owed ? atK > owed.peakK + WARMING_K : hotter)) owed = { item: bar.id, peakK: atK, sinceTick: now.tick };
     }
     if (!owed || HEATS.has(location()) || now.tick - owed.sinceTick < STILL_TICKS) return;
     const { peakK } = owed;
-    record(() => ({ temperedK: Math.max(temperedK, peakK) }));
+    record(() => ({ temperedK: Math.max(temperedK, peakK), temperFilm01: filmOn(now) }));
     tell();
   };
 

@@ -274,6 +274,7 @@ Later come:
 | --- | --- |
 | `npm run typecheck` | Check TypeScript without emitting files |
 | `npm test` | Run the Vitest suite |
+| `npm run journey` | Play a whole Journey without a browser, from the letter to the blade over the hearth. It takes minutes, so `npm test` leaves it out |
 | `npm run build` | Typecheck and produce the production build in `dist/` |
 | `npm run preview` | Serve the production build locally |
 | `npm run e2e` | Run the browser suite in Chromium: the forge from cold hearth to finished piece, heat treatment, the bench, bends and eyes, the rock face and the mine, ore to bar, a day in the workshop, and saves |

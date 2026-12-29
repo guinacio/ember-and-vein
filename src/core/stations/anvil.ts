@@ -46,6 +46,7 @@ import { carbonOf } from '../workpiece';
 import type { AnvilTools } from '../../world/anvilTools';
 import { eyeAtM } from '../../forge/hotWork';
 import { nextStep } from '../../game/anvilTools';
+import { createTongsHand } from './tongsHand';
 import type { Hands } from './hands';
 import { createCoach } from './coach';
 import { createDeadAim, createNextBlow } from './nextBlow';
@@ -200,9 +201,14 @@ function fromHeldMid(piece: Readonly<Workpiece>, n: number): number {
 const DONE_FIT = 78;
 /** An end no more than this much over its guide, as a share of it, is there. The fit hardly sees it: it is a few stations of many. */
 const DONE_END = 0.2;
+/** An end drawn about as wide as it is thick is a point: its thinner side is what bites, whichever way up that lies. */
+const POINT_ASPECT = 1.5;
 const endThere = (compares: readonly (StationCompare | null)[]): boolean => {
   const end = compares.at(-1);
-  return !end || (end.thicknessErrM <= DONE_END * end.targetThicknessM && end.widthErrM <= DONE_END * end.targetWidthM);
+  if (!end) return true;
+  const { targetThicknessM: t, targetWidthM: w, thicknessErrM, widthErrM } = end;
+  if (Math.max(t, w) <= POINT_ASPECT * Math.min(t, w)) return Math.min(t + thicknessErrM, w + widthErrM) <= (1 + DONE_END) * Math.min(t, w);
+  return thicknessErrM <= DONE_END * t && widthErrM <= DONE_END * w;
 };
 const TOOL_NAME = { hardy: 'Hardy', punch: 'Eye punch', drift: 'Drift' } as const;
 
@@ -241,6 +247,14 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
   const keep = ({ hands: held, ...rest }: AnvilState) => {
     hands.state = held;
     state = rest;
+  };
+
+  /** Base game: the tongs go up and down after the hammer. In Free forge they stay where the smith holds them. */
+  const tongs = tools ? createTongsHand(world.anvil) : null;
+  const followHammer = ({ shape, grip }: Readonly<Workpiece>, dtS: number) => {
+    if (!tongs) return;
+    const tiltRad = tongs.follow({ ...state, shape, grip, rollRad: hands.state.rollTargetRad, aimM: state.hammer.aimM }, dtS);
+    if (tiltRad !== state.pose.tiltRad) state = { ...state, pose: { ...state.pose, tiltRad } };
   };
 
   const settle = () => {
@@ -453,7 +467,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
       } else if (pattern) {
         const coaching = coached ? coach.look({
           shape, state: snapshot, composition: piece.composition, grip: piece.grip, pose: state.pose, rollTargetRad, rollSettled: rollSettled(hands.state),
-          aimM: hammer.aimM, acrossM: hammer.acrossM, journey: !!tools, off: dead || hungInAir(support, contact, i), die, power, pattern, carbonPct,
+          aimM: hammer.aimM, acrossM: hammer.acrossM, journey: !!tools, follows: tongs?.follows() ?? false, off: dead || hungInAir(support, contact, i), die, power, pattern, carbonPct,
         }, frame.timeS) : NOT_LOOKED;
         advice = after !== null && coaching.do === 'done' ? after : adviceFor({
           numbers: here ?? null, struck: side === 'width' ? 'width' : 'thickness', hammer: die, heat: tier, power, webM: dead ? Infinity : webM, coaching,
@@ -503,9 +517,11 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
 
   return {
     id: 'anvil',
-    enter() {
+    enter({ piece }) {
       // The bar is laid down where the anvil anchor always put it; the roll is the hand's and carries over.
       state = { ...state, pose: newAnvil(state.hammer, hands.state).pose, tool: 'hammer' };
+      tongs?.free();
+      followHammer(piece, Infinity);
       // Work elsewhere moved the fit with no blow: the first look back starts afresh.
       fitSeen = fitChange = tierSeen = null;
       struck = false;
@@ -531,8 +547,10 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
         hasSnapshot: frame.snapshot !== null,
         plan: plan && { blocked: plan.blocked, removed: plan.removed, lengthAfterM: forge.lengthM(plan.shape) },
       });
-      const before = state.tool;
+      const before = state.tool, { tiltRad } = state.pose;
       keep(out.state);
+      if (state.pose.tiltRad !== tiltRad) tongs?.held(state.pose.tiltRad);
+      followHammer(piece, frame.dtS);
       if (state.tool !== before) state = { ...state, pose: { ...state.pose, x: state.pose.x - toEyeM(state.tool, piece, state.hammer.aimM) } };
       hands.still = holdsRoll(out.state);
       const effects: StationEffect[] = out.effects;

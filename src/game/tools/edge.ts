@@ -44,6 +44,10 @@ export const partEdge = ({ hardnessHV, toughness01: tough, fit01 }: PartQuality,
   hardnessHV, toughness01: tough, radiusM: 0.0008 + 0.003 * (1 - fit01), angleRad: 0.2 + 0.4 * (1 - fit01), widthM: 0.024, massKg,
 });
 
+/** How much of its length has a side sharp enough to cut (0..1). A forged corner is square, and does not. */
+export const edged01 = ({ stations, lengthM }: PieceReading): number =>
+  stations.filter((one) => one.cornerRad < 1.05).reduce((sum, one) => sum + one.ds, 0) / lengthM;
+
 /** So much of a turn makes a hook (rad), and no pick has one. */
 const HOOK_RAD = 0.8;
 
@@ -60,8 +64,9 @@ export function nameFor(reading: PieceReading, was?: string): string {
   if (was === 'Pick' && lengthM > 0.2 && bent < HOOK_RAD) return 'Pick';
   if (eyes.some((eye) => eye.depth01 >= 1)) return lengthM > 0.25 && tapered && bent < HOOK_RAD ? 'Pick' : 'Strap hinge';
   const flat = stations.filter((one) => one.wideM > 2 * one.thickM).reduce((sum, one) => sum + one.ds, 0) / lengthM;
-  const edged = stations.filter((one) => one.cornerRad < 1.05).reduce((sum, one) => sum + one.ds, 0) / lengthM;
-  if (flat > 0.4 && bent > 0.5) return edged > 0.15 || tapered ? 'Pruning hook' : 'Bracket';
+  const edged = edged01(reading);
+  // Less than a hook, and it is a blade or a strap that wants straightening.
+  if (flat > 0.4 && bent > HOOK_RAD) return edged > 0.15 || tapered ? 'Pruning hook' : 'Bracket';
   if (flat > 0.4 && edged > 0.2) return 'Knife';
   if (flat > 0.6 && bodyM < 0.0065 && lengthM > 0.2) return 'Flat spring';
   if (flat > 0.4 && lengthM > 0.2) return tapered ? 'Knife' : 'Strap';

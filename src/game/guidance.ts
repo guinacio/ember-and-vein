@@ -238,10 +238,10 @@ export function doneAdvice({ over, short, bent }: { over: boolean; short: boolea
   return short ? `${bench}. Where it is too thin or too narrow it is past the guide, and nothing puts that metal back` : bench;
 }
 
-/** Where to move the aim, after what there is to say of this spot. */
-export function moveAdvice(here: string, { moveM, underTongs, slide }: Readonly<BetterSpot>): string {
-  if (underTongs) return `${here}: the most to do is in the tongs' jaws. Take the other end in them (tap G)`;
-  const where = `${here}: the most to do is ${Math.max(1, Math.round(Math.abs(moveM) * 100))} cm toward the ${moveM > 0 ? 'free end' : 'tongs'}`;
+/** Where to move the aim. What to do comes first: "Leave it here: the most to do is 5 cm on" was read as an order to stop. */
+export function moveAdvice({ moveM, underTongs, slide }: Readonly<BetterSpot>): string {
+  if (underTongs) return "Take the other end in the tongs (tap G): the most to do is in their jaws";
+  const where = `Aim ${Math.max(1, Math.round(Math.abs(moveM) * 100))} cm toward the ${moveM > 0 ? 'free end' : 'tongs'}: the most to do is there`;
   return slide ? `${where}. Hold ${slide} to slide it back over the face` : where;
 }
 
@@ -254,7 +254,7 @@ export function moveAdvice(here: string, { moveM, underTongs, slide }: Readonly<
 export function adviceFor(facts: Readonly<AdviceFacts>): string | null {
   const { numbers: n, struck, hammer, coaching } = facts, heatWords = facts.byTongs ? BY_TONGS_ADVICE : HEAT_ADVICE;
   if (!n) {
-    if (coaching.do === 'go') return moveAdvice('Outside the guide', coaching);
+    if (coaching.do === 'go') return moveAdvice(coaching);
     // Nothing found on a bar gone cold says nothing about the guide.
     return coaching.do === 'done' && facts.heat === 'ok' ? doneAdvice(coaching) : null;
   }
@@ -267,7 +267,7 @@ export function adviceFor(facts: Readonly<AdviceFacts>): string | null {
     case 'look': return errorWords(n);
     case 'strike': return `${errorWords(n)}: ${stepsTo(coaching, facts)}`;
     case 'lay': return coaching.words;
-    case 'go': return moveAdvice('Leave it here', coaching);
+    case 'go': return moveAdvice(coaching);
     case 'done': return doneAdvice(coaching);
   }
 }

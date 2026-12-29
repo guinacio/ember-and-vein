@@ -33,7 +33,7 @@ import { fromHeld, otherEnd, TANG_GRIP } from '../../game/grip';
 import { blowEnergyJ, HAMMERING, PEEN_YAW_RAD, POWER_CAPS, type HammerDie, type PowerKey } from '../../game/hammering';
 import { quarterFrom } from '../../game/hands';
 import { lieOf } from '../../game/lie';
-import { ANVIL_HOME } from '../../game/pose';
+import { ANVIL_HOME, lieAbout } from '../../game/pose';
 import { slideToFace, type Stance } from '../../game/prop';
 import { turnOf } from '../../game/spine';
 import { blowOn, materialRoll, offAnvil, stationAt, type OffAnvil } from '../../game/stations/anvil';
@@ -75,6 +75,8 @@ export interface CoachAsk {
   /** Where across the bar the hammer stands (m), and whether the bar can bend under it: a Journey's anvil. */
   acrossM: number;
   journey: boolean;
+  /** The tongs go after the hammer (`tongsHand.ts`), so the bar will lie some other way where the aim is sent. */
+  follows: boolean;
   /** The aim is off the anvil as the bar is shown now (`offAnvil`), as the caption beside the line says it. */
   off: boolean;
   die: HammerDie;
@@ -260,7 +262,7 @@ export function createCoach(anvil: AnvilGeometry): Coach {
   }
 
   function* find(): Generator<undefined, Found> {
-    const { shape, grip, pose, rollTargetRad, aimM, pattern } = asked, { spots, taken } = walk!;
+    const { shape, grip, pose, rollTargetRad, aimM, pattern, follows } = asked, { spots, taken } = walk!;
     const stance: Stance = { grip, pose, rollRad: rollTargetRad }, station = stationAt(shape, aimM);
     // What the hand has done since the last answer: gone where it was sent, or taken a way out.
     const last = answer && !stands(answer) ? answer : null;
@@ -290,7 +292,9 @@ export function createCoach(anvil: AnvilGeometry): Coach {
         continue;
       }
       if (gain <= enough) continue;
-      const there = yield* workAt(atM, underTongs(shape, grip, atM) ? { ...stance, grip: otherEnd(grip) } : stance, KEYS_ELSEWHERE);
+      const held = underTongs(shape, grip, atM) ? otherEnd(grip) : grip;
+      const lies = follows ? { ...pose, tiltRad: lieAbout(atM, pose, { shape, grip: held, rollRad: rollTargetRad, anvil, overFace: true }) } : pose;
+      const there = yield* workAt(atM, { ...stance, grip: held, pose: lies }, KEYS_ELSEWHERE);
       if (there && there.gain > enough) return { do: 'go', atM, slide: there.off?.way === 'A' || there.off?.way === 'D' };
       if (!there) spot.gain = 0;
     }

@@ -1,16 +1,18 @@
 /** The smelter's work by hand, in a Journey without a browser: from ore and wood to a bar on the anvil. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FINISHED_HEARTH } from '../src/contracts/building';
+import { FINISHED_HEARTH, RUINED_HEARTH } from '../src/contracts/building';
 import { STEELS } from '../src/contracts/constants';
 import type { BloomItem, HeapItem, NewItem, PieceItem } from '../src/contracts/item';
 import type { Happening } from '../src/contracts/journey';
 import { STUFF } from '../src/contracts/stuff';
 import { thicknessM } from '../src/core/smelting/fires';
+import { hearthCurve } from '../src/game/building/hearth';
 import { foldLump, freshDetail, LUMP, lumpOf, type LumpDetail } from '../src/smelt/bloom';
 import { CLAMP, newClamp } from '../src/smelt/clamp';
 import { newPit, ROAST } from '../src/smelt/roast';
 import { newShaft, noSlag, SHAFT, stack01 } from '../src/smelt/shaft';
 import { BOX, newBox } from '../src/smelt/steeling';
+import { weldWords } from '../src/smelt/signs';
 import type { SmeltState } from '../src/smelt/types';
 import { ROOM } from '../src/world/layout';
 import { STUMP_TOP_M } from '../src/world/smelting/units';
@@ -588,6 +590,7 @@ describe('welding heat', () => {
     rig.frame(2);
     intoCoals();
     const hotK = pump(1545);
+    expect(said()).toContain('it will weld now');
     expect(hotK).toBeGreaterThan(1500);
     expect(hotK).toBeLessThan(LUMP.burnsK);
     toStump();
@@ -606,6 +609,15 @@ describe('welding heat', () => {
     expect(balance().held).toBeCloseTo(balance().owed, 5);
   });
 
+  it('under a chimney of 3 m the slow stroke of a bar is said to bring no welding heat, and the ruin to have none', () => {
+    const { peakK } = hearthCurve(3, 0.14);
+    expect(weldWords(1425, 1436, peakK)).toContain('quicker beat');
+    expect(weldWords(1425, 1520, peakK), 'still on its way').toBeNull();
+    expect(weldWords(1535, 1560, peakK)).toContain('will weld now');
+    expect(weldWords(940, 950, peakK), 'nobody blows').toBeNull();
+    expect(weldWords(1310, 1330, RUINED_HEARTH.peakK)).toContain('taller chimney');
+  });
+
   it('a clean fold struck too cold is said to be too cold, and a black sponge not to close at all', () => {
     open(undefined, true);
     const [x, z] = PLACES.stump, onStump = { at: 'floor', place: 'smithy', pose: { x, y: STUMP_TOP_M, z, yaw: 0 } } as const;
@@ -618,6 +630,7 @@ describe('welding heat', () => {
     }
     rig.frame(4);
     expect(said()).toContain('springs open again. It was not hot enough');
+    expect(said()).toContain('Blow at a quicker beat');
     expect(said()).not.toContain('clean');
     items().change(id, { solid01: 0.52, tempK: 700, atH: rig.journey.hoursNow(), detail: freshDetail() });
     rig.swing(0.05);

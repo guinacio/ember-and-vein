@@ -129,10 +129,12 @@ describe('a bright strip off the plate (T2)', () => {
       const flipped = plateReading(tipStrip.shape, tipStrip.surface, TIP_GRIP, oxide, warm);
       expect(flipped.bright01).toBe(0);
       expect(plateRemark(flipped)).toBe(OFF_PLATE_REMARK);
+      // Held by the other end, as the words say, both lie on it.
+      expect(plateRemark(plateReading(tangStrip.shape, tangStrip.surface, TIP_GRIP, oxide, warm))).toBeNull();
+      expect(plateRemark(plateReading(tipStrip.shape, tipStrip.surface, TANG_GRIP, oxide, warm))).toBeNull();
     }
-    expect(OFF_PLATE_REMARK).not.toMatch(/G/);
     expect(OFF_PLATE_REMARK).toBe(
-      'The bright strip lies off the plate — no colour will show there. Stone or grind a strip on the part that lies on it.');
+      'The bright strip is by the tongs, off the plate: no colour will show there. At the anvil, take the bar by its other end (tap G).');
   });
 
   it('Q3: the strip that lay past the plate on a 41.8 cm bar now lies on it and shows its colour', () => {

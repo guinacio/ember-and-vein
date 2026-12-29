@@ -9,7 +9,7 @@ import { swingAngle } from '../../game/hammering';
 import { stumpHints } from '../../game/lessons';
 import { dropWork, startWork, stepWork } from '../../game/smelting/stump';
 import { bears01, cooledK, foldLump, heatLump, LUMP, lumpOf, notReady, partLump, sandLump, strikeLump, turnLump, type Lump, type WeldFault } from '../../smelt/bloom';
-import { heatWord } from '../../smelt/signs';
+import { heatWord, WELD_HEAT, weldWords } from '../../smelt/signs';
 import { HEARTH } from '../../world/layout';
 import { bloomLook, type BloomLook } from '../../world/smelting/bloom';
 import { createWorkHammer } from '../../world/smelting/hands';
@@ -96,6 +96,8 @@ export function createLumps(host: AreaHost, sparks: Yard['air']['sparks']) {
       const hot = now(lump);
       // Every change of an item is told to everyone and saved, so only what has changed is written down.
       if (Math.abs(hot.tempK - lump.tempK) > 2 || lump.massKg - hot.massKg > 0.001 || clock.atH - lump.atH > KEPT_H) set(lump.id, hot);
+      const weld = hot.detail.seam ? weldWords(hot.tempK, host.forge.fire().bedK, host.provides().hearth.peakK) : null;
+      if (weld && hot.tempK < LUMP.burnsK) host.say(weld, 'weld heat', 30);
       if (hot.tempK < LUMP.burnsK) return;
       sparks(COALS.x, COALS.y + 0.12, COALS.z, 14, 1650, 1);
       host.caption('Sparks hiss from the iron in the fire');
@@ -121,7 +123,7 @@ function bar({ iron, origin, tempK }: Lump, lengthM: number, flaw01: number, atH
 }
 
 const SPRANG: Readonly<Record<WeldFault, string>> = {
-  dirty: 'The faces were not clean.', cold: 'It was not hot enough to weld.', light: 'The blows were too light to close it.',
+  dirty: 'The faces were not clean.', cold: `It was not hot enough to weld. ${WELD_HEAT}`, light: 'The blows were too light to close it.',
   inward: 'Struck from the ends inward, it had its slag shut in.', burnt: 'The iron was burning, and burnt faces do not hold.',
 };
 
@@ -158,7 +160,7 @@ export function stumpWork({ host, bench, air, sound }: Yard, unit: SmeltUnit, vi
       host.happen({ type: 'folded', took: weld === 'took', folds: lump.origin.folds ?? 0 });
       host.say(fault ? `The fold springs open again. ${SPRANG[fault]}`
         : lump.detail.flaw01 > 0.1 ? 'It holds, but a dark line runs along the edge.' : 'It is one piece. No line shows.');
-    } else if (before.detail.seam && before.tempK < LUMP.weldFromK) host.say('It only thuds. The faces slide on each other: it is not hot enough to weld.', 'cold weld', 6);
+    } else if (before.detail.seam && before.tempK < LUMP.weldFromK) host.say(`It only thuds. The faces slide on each other: it is not hot enough to weld. ${WELD_HEAT}`, 'cold weld', 6);
     else if (before.solid01 < LUMP.block01 && before.tempK < LUMP.worksK) host.say('It is too cold to close. The blows only crack it.', 'too cold', 8);
     else if (before.solid01 < LUMP.block01 && before.tempK < LUMP.slagRunsK - 50) host.say('No more slag runs. It has gone stiff inside, and the blows shut it in.', 'stiff', 8);
     else if (before.solid01 < LUMP.block01 && before.detail.run >= 5) host.say('It only spreads. Turn it.', 'turn', 5);

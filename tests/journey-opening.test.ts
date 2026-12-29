@@ -159,7 +159,7 @@ describe('before anything has come', () => {
     Object.assign(rig.player, { x: 1.4, z: 3.4 });
     rig.walkTo(0.9, 11.6);
     rig.use('tree:larch');
-    expect(rig.said.at(-1)).toBe('That wants an axe. One hangs in the smithy.');
+    expect(rig.said.at(-1)).toBe('That wants an axe. One hangs in the smithy, on the wall by the door.');
   });
 });
 

@@ -73,7 +73,7 @@ export const stumpHints = (state: string, now: 'sponge' | 'block' | 'flat' | 'fo
     ? [teach('sand', ['KeyR'], 'R — sand on the seam'), teach('along', ['KeyA', 'KeyD'], 'A / D — along the seam')]
     : [teach('bloomTurn', ['right'], 'Right mouse — turn it', 2)]),
   ...(now === 'flat' ? [teach('fold', ['KeyF'], 'F — cut it half through and fold it')] : []),
-  ...(now === 'flat' || now === 'folded' ? [{ words: 'G — cut it into bars' }] : []),
+  ...(now === 'flat' ? [{ words: 'G — cut it into bars' }] : []),
   { words: 'E — lift it' },
 ];
 

@@ -164,7 +164,7 @@ A build is a short list of physical acts on parts that are visibly there: lift t
 | **Gad and chisel** | Point or edge | As the drill | As the drill |
 | **Pick** | Two tapers and a drifted eye. From one bar, a light one of 1.2 kg | Hard points, soft eye | Eye splits, points roll over |
 | **Pry bar** | Long, a bent foot | Tempered blue | Takes a bend |
-| **Knife and other blades** | As today | As today | As today |
+| **Knife and other blades** | As today, straight | Hard all through, tempered bronze, and an edge ground on the wheel | Bends under the hammer, and is struck straight again. Bent like a hook, it is one |
 
 Each comes with a guide at the anvil and a page in the ledger. Guides only advise, as today. **Any piece can be used as a tool.** What it does depends on what it is, so a badly shaped drill is still a drill, only a bad one.
 

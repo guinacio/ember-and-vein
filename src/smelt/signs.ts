@@ -2,8 +2,9 @@
  * What a person standing there sees, hears and could say of a fire (docs/04 §2 to §4). Pictures, sound and words all read
  * these, so they never disagree, and none of them gives a number.
  */
+import { LUMP } from './bloom';
 import { CLAMP } from './clamp';
-import { ROAST, takesLoad } from './roast';
+import { ROAST, takesLoad, woodFor } from './roast';
 import { drowned01, SHAFT, stack01 } from './shaft';
 import { ramp, type Clamp, type Pit, type Shaft } from './types';
 
@@ -25,9 +26,29 @@ export function heatWord(k: number): string {
   return k < 750 ? 'black' : k < 950 ? 'dull red' : k < 1150 ? 'cherry red' : k < 1340 ? 'orange' : k < 1540 ? 'yellow' : 'white';
 }
 
+/** What a weld wants of the fire. A bar's slow stroke brings the coals to yellow and no further. */
+export const WELD_HEAT = 'Blow at a quicker beat until it looks wet and slick.';
+/** So hot in the coals, a fold is still at welding heat after the way to the stump and the first blows (K). */
+const WELD_READY_K = LUMP.weldK + 50;
+/** A lump this near to a bed that is blown gets no hotter by waiting (K). */
+const AS_HOT_AS_K = 40, BLOWN_K = 1300;
+
+/** A folded lump in the coals: that it is ready, or what is wrong when waiting will not make it so. */
+export function weldWords(tempK: number, bedK: number, peakK: number): string | null {
+  if (tempK >= WELD_READY_K) return 'The fold looks wet and slick: it will weld now.';
+  if (bedK < BLOWN_K || tempK < bedK - AS_HOT_AS_K) return null;
+  return peakK < WELD_READY_K ? 'It gets no hotter in this hearth, and yellow does not weld. It wants a taller chimney and a deeper firepot.'
+    : `It is as hot as these coals are, and that is not enough to weld. ${WELD_HEAT}`;
+}
+
+/** What the wood on a cold pit is good for, to one who has burnt a few. */
+const WOOD_WORDS = {
+  little: 'Wood laid on, too little yet to heat it through', enough: 'Wood laid on, as much as it needs', fierce: 'So much wood would run the lumps together',
+} as const;
+
 export function pitSigns(pit: Pit): { steam01: number; haze01: number; words: string } {
   const { steam01, haze01, load, lit, tempK, fused01, roast01 } = pit;
-  const wood = pit.woodKg > 0 ? 'Wood laid on' : null;
+  const laid = woodFor(pit), wood = laid ? WOOD_WORDS[laid] : pit.woodKg > 0 ? 'Wood laid on' : null;
   const sees = !lit ? (load?.dryInH && takesLoad(pit) ? `${wood ?? 'No wood yet'}, and the bricks are dark with damp: they would burst` : wood)
     : load && !load.ore ? (steam01 > 0.5 ? 'Steam, and a crack like a shot' : `Coals ${heatWord(tempK)}`)
       : steam01 > 0.05 ? 'White steam'

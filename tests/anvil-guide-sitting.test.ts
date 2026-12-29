@@ -66,9 +66,21 @@ describe('a guide is finished in one sitting by following the advice line', () =
 });
 
 describe('in a Journey, where a bar past the edge bends, the same player still gets there', () => {
-  it.each([['Knife', 0.8], ['Wedge', 0.8], ['Pick', 0.8], ['Drill', 0.77]] as const)('%s', (pattern, least) => {
-    const s = followAdvice(pattern, { journey: true, untilFit: least, maxMinutes: 10 });
-    expect(s.fit, s.lines.slice(-8).join('\n')).toBeGreaterThanOrEqual(least);
+  it('Knife', () => {
+    const s = followAdvice('Knife', { journey: true, untilFit: 0.8, maxMinutes: 10 });
+    expect(s.fit, s.lines.slice(-8).join('\n')).toBeGreaterThanOrEqual(0.8);
     expect(s.blows).toBeLessThanOrEqual(100);
+  });
+
+  // A tool is not done with its outline: the line goes on to the punch, the hardy or the water, and that is where it is followed to.
+  it.each([
+    ['Wedge', 'Now part it'], ['Pick', 'Now its eye'], ['Drill', 'This iron will not harden'], ['Pry bar', 'Now bend the foot'], ['Strap', 'Now drill its holes'],
+  ] as const)('%s, as far as the line "%s"', (pattern, next) => {
+    for (const seed of [1, 7]) {
+      const s = followAdvice(pattern, { journey: true, maxMinutes: 15, aimErrorM: 0.006, seed });
+      expect(s.lines.at(-1), s.lines.slice(-8).join('\n')).toContain(next);
+      expect(s.fit).toBeGreaterThanOrEqual(0.78);
+      expect(s.blows).toBeLessThanOrEqual(130);
+    }
   });
 });

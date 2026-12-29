@@ -87,8 +87,8 @@ The player should be able to plan a cut by looking and listening. There are no o
 
 | Sound | Meaning | Pitch | Lasts | Caption |
 | --- | --- | --- | --- | --- |
-| Clear ring | Solid rock | 620–920 Hz | 0.2 s | "It rings clear" |
-| Dull heavy knock | Ore, or anything much denser | 175–310 Hz | 0.1 s | "A dull, heavy knock" |
+| Clear ring | Solid rock | 620–920 Hz | 0.2 s | "It rings clear: sound rock" |
+| Dull heavy knock | Ore, or anything much denser | 175–310 Hz | 0.1 s | "A dull, heavy knock: ore, or something as heavy" |
 | Drum | A void or an old working behind | 90–165 Hz | 0.45 s | "Hollow behind" |
 | Rattle | This slab is loose from what is behind it | 120–210 Hz with 1.5–4 kHz grit | 0.08 s | "It rattles: this piece is loose" |
 
