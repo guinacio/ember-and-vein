@@ -243,19 +243,21 @@ The model uses accelerated heating and simplified support. The bar moves, tilts 
 
 The steel is plain carbon steel in two grades: mild (0.2 % carbon) and high-carbon (0.8 %). The carbon sets the temperatures at which the steel transforms and burns, how fast a quench has to be, and how hard it gets. The worker tracks the steel's structure along the bar: heating past the transformation turns it to austenite, a quench fast enough to beat pearlite turns that to hard martensite, tempering draws the hardness back over time, and overheating coarsens the grain until a normalizing cycle refines it ([M5 plan](./docs/13_m5_heat_treatment_plan.md)). The bench tools cut the same mesh the hammer shapes, and the grindstone heats the edge by friction.
 
-**Roadmap** — [End-to-end smithing](./docs/09_end_to_end_smithing_plan.md), with a [visual companion](./docs/09_end_to_end_smithing_plan.html). Shipped so far:
+**Roadmap** — Built so far, from [End-to-end smithing](./docs/09_end_to_end_smithing_plan.md) ([visual companion](./docs/09_end_to_end_smithing_plan.html)) and the [base game](./docs/19_base_game_plan.md) ([visual companion](./docs/19_base_game_plan.html)):
 
 - M0, the foundation: station controllers, the workpiece and saves
 - M1, free handling at the anvil
 - M5, steel and heat treatment
 - M6, the vise, files, saw, drill and grindstone
 - the [playtest fixes](./docs/15_playtest_fixes_plan.md), which carry the first slice of M2: the set-down, the horn's spread, the shoulder and cooling only where the bar touches
+- the base game: the hill and its mine, smelting from ore to steel, the workshop to restore, and the Journey that ties them together. From the smithing roadmap it took M3, bending, together with punched eyes, a simple form of M7's handles, and M8's record of each piece
 
-Next is the [base game](./docs/19_base_game_plan.md): mining, smelting, restoring the workshop and four commissions. From this roadmap it takes M3, bending, together with punched eyes, a simple form of M7's handles, and M8's record of each piece. Later come:
+Later come:
 
 - the rest of M2: the angled blow, which forges a bevel or a wedge, and drawing across the horn
 - M4, hot cuts at the anvil
 - the rest of M7: guards and full assembly
+- more ores, coal, casting, pumps and weather: [docs/00](./docs/00_master_index.md) keeps the list
 
 ## Development
 
@@ -265,7 +267,7 @@ Next is the [base game](./docs/19_base_game_plan.md): mining, smelting, restorin
 | `npm test` | Run the Vitest suite |
 | `npm run build` | Typecheck and produce the production build in `dist/` |
 | `npm run preview` | Serve the production build locally |
-| `npm run e2e` | Run the browser suite in Chromium: the workshop loop, anvil handling, heat treatment, the bench tools and saves |
+| `npm run e2e` | Run the browser suite in Chromium: the forge from cold hearth to finished piece, heat treatment, the bench, bends and eyes, the rock face and the mine, ore to bar, a day in the workshop, and saves |
 
 Install Chromium once with `npx playwright install chromium`. Stop the local Vite dev server before running the default browser suite. Playwright starts its own server on port 5199; set `EV_E2E_PORT` to run a second suite from another checkout at the same time. On Windows the suite runs full Chromium on the GPU through Direct3D 11. Elsewhere, or with `EV_E2E_GL=software`, it draws on the CPU, which is much slower ([playwright.config.ts](./playwright.config.ts)). It plays in real time, so a busy machine can make its timing-sensitive checks fail. Import `test` from [the browser fixtures](./e2e/fixtures.ts) to fake pointer lock and keep automated tests from capturing the desktop cursor.
 
@@ -281,7 +283,7 @@ The [original prototype plan](./PLAN.md) records the first milestone. The roadma
 - [15 · Playtest fixes](./docs/15_playtest_fixes_plan.md) ([visual companion](./docs/15_playtest_fixes_plan.html)), [16 · Replay fixes and strike v2](./docs/16_replay_fixes_and_strike_v2_plan.md), [17 · Strike v2 design](./docs/17_strike_v2_design.md) and [18 · Bench and heat follow-ups](./docs/18_bench_and_heat_followups_plan.md)
 - [19 · The base game](./docs/19_base_game_plan.md) ([visual companion](./docs/19_base_game_plan.html)), [20 · Design choices](./docs/20_design_choices.md) and [21 · The six briefs](./docs/21_track_briefs.md)
 
-The design documents below describe the base game. Most of it has yet to ship; each says what exists today.
+The design documents below describe the base game as it is built. Each says what was left for later.
 
 | The game | How it works |
 | --- | --- |

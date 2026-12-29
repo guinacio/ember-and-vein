@@ -1,6 +1,6 @@
 # 19 · The base game: mining and crafting
 
-**Status** — Decisions 1 to 16 were made by the user on 2026-12-28. The user gave the go-ahead the same day. Wave 0 is done: the docs are rewritten, the contracts are frozen, and the walking skeleton stands on `base-game`. There is a [visual companion](./19_base_game_plan.html).
+**Status** — Decisions 1 to 16 were made by the user on 2026-12-28. The user gave the go-ahead the same day. Waves 0 and 1 are done: all six tracks went through the gate below and are merged into `base-game`, the last on 2026-12-29. Wave 2, playing it from the ruin to the blade, has begun. There is a [visual companion](./19_base_game_plan.html).
 
 The request: "finish the base game to have the mining + crafting part, keeping the authenticity and simulation/reality style for the mining. Crafting could be a bit simpler, although not very basic", built by cloud agents.
 
@@ -64,7 +64,18 @@ docs/07 has the whole of it. The rules that make parallel work possible:
 6. A review by four readers and four sceptics. What they confirmed is fixed, each bug with a regression test.
 7. One cloud run of the whole gate on `base-game`, which passed on 2026-12-29: 23 browser tests in 12.7 minutes.
 
-## Wave 1 · six agents at once
+## Wave 1 · six agents at once (done)
+
+| Track | Pull request | Confirmed findings of its review, all fixed |
+| --- | --- | --- |
+| S · Smelting | #17 | 29 |
+| A · Anvil: the round 6 fixes, then bends, eyes and chemistry | #22, #23 | 40 |
+| W · Workshop | #20 | 29 |
+| R · Rock | #18 | 28 |
+| M · Mine | #21 | 26 |
+| J · Journey | #19 | 27 |
+
+What follows is the plan as the agents had it.
 
 Each agent works on its own branch from `base-game`, owns the folders below, and opens one PR into `base-game`.
 
