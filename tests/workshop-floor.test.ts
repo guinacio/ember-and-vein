@@ -150,7 +150,7 @@ describe('what is laid on the floor', () => {
     expect(kgOf('mortar')).toBe(27);
   });
 
-  it('logs lie on level ground, and every cut has a pile of its own that the hands can reach', () => {
+  it('logs lie on level ground, and what is sawn from them in piles that the hands can reach, no piece inside another', () => {
     open();
     toYard();
     rig.walkTo(0.9, 11.6);
@@ -171,7 +171,6 @@ describe('what is laid on the floor', () => {
       const [w, d] = across ? [widthM, lengthM] : [lengthM, widthM];
       return { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 };
     };
-    const piles: FloorBox[][] = [];
     const wheel = vi.spyOn(rig.host.input, 'wheelDelta');
     for (const [n, form] of ['post', 'plank', 'beam', 'billet'].entries()) {
       Object.assign(rig.player, { x: -1.9, z: 11.6 });
@@ -179,17 +178,20 @@ describe('what is laid on the floor', () => {
       wheel.mockReturnValue(1);
       for (let i = 0; i < 6 && !rig.hud.setPrompt?.toString().includes(['a post', 'three planks', 'a beam', 'six billets'][n]!); i++) rig.frame();
       wheel.mockReturnValue(0);
-      workOn(4);
+      // Two logs, one after the other: the second's pieces go on top of the first's.
+      workOn(8);
       if (rig.state().work) rig.press('KeyE');
       const pieces = timbers(form);
       expect(pieces.length, form).toBeGreaterThan(0);
       for (const piece of pieces) expect(YARD_THINGS.some((box) => overlap(box, ground(piece))), `${form} in a build`).toBe(false);
       expect(canTake(pieces.at(-1)!.id), form).toBe(true);
-      piles.push(pieces.map(ground));
     }
-    piles.push(logs.filter((one) => items().get(one.id)).map(ground));
-    piles.forEach((pile, i) => piles.slice(i + 1).forEach((other) => {
-      for (const a of pile) for (const b of other) expect(overlap(a, b), `pile ${i}`).toBe(false);
+    const lies = items().all().filter((item): item is TimberItem => item.kind === 'timber' && item.where.at === 'floor');
+    expect(lies.length).toBe(18 - 8 + 2 * (1 + 3 + 1 + 6));
+    const y = ({ where }: TimberItem) => (where.at === 'floor' ? where.pose.y : NaN);
+    lies.forEach((a, i) => lies.slice(i + 1).forEach((b) => {
+      const apart = y(a) + a.thicknessM <= y(b) || y(b) + b.thicknessM <= y(a);
+      expect(apart || !overlap(ground(a), ground(b)), `a ${a.form} at ${y(a)} in a ${b.form} at ${y(b)}`).toBe(true);
     }));
   });
 });

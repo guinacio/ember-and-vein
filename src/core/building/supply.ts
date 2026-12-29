@@ -74,19 +74,31 @@ export function createSupply(host: AreaHost, { barrow, binOf }: SupplyPorts) {
         return as as NewItem;
       });
     },
-    /** Where things lie that are put down together there, or as near to it as they fit: timber in one pile, the rest side by side. */
+    /**
+     * Where things lie that are put down together there, or as near to it as they fit: timber in one pile of three rows, on
+     * top of what lies in it already, the rest side by side.
+     */
     spread(things: readonly Readonly<NewItem | Item>[], { x, z, yaw = 0 }: Spread): Pose[] {
       const long = Math.max(0, ...things.map((one) => (one.kind === 'timber' ? one.lengthM : 0)));
       const pile = long > 0 ? floor.nearest(long, { x, z, yaw }) : null;
-      let piled = 0, beside = 0;
+      const piled = pile ? items.all().flatMap((one) => (one.kind === 'timber' && one.where.at === 'floor' && one.where.place === host.place()
+        ? [{ lengthM: one.lengthM, widthM: one.widthM, thicknessM: one.thicknessM, ...one.where.pose }] : [])) : [];
+      let beside = 0;
       return things.map((one) => {
         if (one.kind !== 'timber' || !pile) {
           const along = 0.35 * beside++;
           return floor.nearest(0, { x: x + Math.cos(yaw) * along, z: z - Math.sin(yaw) * along, yaw });
         }
-        // In threes, layer on layer.
-        const across = ((piled % 3) - 1) * (one.widthM + 0.03), up = Math.floor(piled++ / 3) * one.thicknessM * 1.2;
-        return { ...pile, x: pile.x + Math.sin(pile.yaw) * across, y: pile.y + up, z: pile.z + Math.cos(pile.yaw) * across };
+        const [s, c] = [Math.sin(pile.yaw), Math.cos(pile.yaw)];
+        const rows = [-1, 0, 1].map((n) => {
+          const across = n * (one.widthM + 0.03), at = { ...pile, x: pile.x + s * across, z: pile.z + c * across };
+          const under = piled.filter((lies) => Math.abs((lies.x - at.x) * s + (lies.z - at.z) * c) < (lies.widthM + one.widthM) / 2
+            && Math.abs((lies.x - at.x) * c - (lies.z - at.z) * s) < (lies.lengthM + one.lengthM) / 2);
+          return { ...at, y: Math.max(pile.y, ...under.map((lies) => lies.y + 1.2 * lies.thicknessM)) };
+        });
+        const lowest = rows.reduce((a, b) => (b.y < a.y - 1e-6 ? b : a));
+        piled.push({ lengthM: one.lengthM, widthM: one.widthM, thicknessM: one.thicknessM, ...lowest });
+        return lowest;
       });
     },
     /** Lays new things on the floor of the place the player is in. Loose stuff and parts join their like that lie right there. */
