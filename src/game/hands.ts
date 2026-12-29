@@ -127,8 +127,8 @@ export const slideInHearth = (state: HandsState, deltaM: number, lengthM: number
 export type DipMedium = 'water' | 'oil';
 /** The shallowest dip the hand holds (m under). */
 export const DIP_MIN_M = 0.01;
-/** Round 6 F1: a dip of the edge alone (m under), one key away from a full one. */
-export const EDGE_DIP_M = 0.03;
+/** Round 6 F1: a dip of the tip alone (m under), one key away from a full one. */
+export const TIP_DIP_M = 0.03;
 
 /** Where the bath's anchor has the bar meet the surface (m past the bite): a stock bar's IMMERSION_FROM. */
 const bathAnchorM = (medium: DipMedium): number => IMMERSION_FROM[medium] * STOCK.lengthM;
@@ -163,11 +163,11 @@ export const dipLiftM = (underM: number, medium: DipMedium, lengthM: number, bit
   return (medium === 'oil' ? Math.min(atAnchor, OIL_REACH_M) : atAnchor) - underM;
 };
 
-/** Round 6 F1, Q at the tub or the oil pot: from a full dip to the edge alone, and from any other back to a full one. */
+/** Round 6 F1, Q at the tub or the oil pot: from a full dip to the tip alone, and from any other back to a full one. */
 export function toggleDip(state: HandsState, medium: DipMedium, lengthM: number, biteM = 0): HandsState {
   const full = fullDipM(medium, lengthM, biteM);
   const isFull = dipUnderM(state.quenchDepthM, medium, lengthM, biteM) >= full - 1e-9;
-  return { ...state, quenchDepthM: isFull && full > EDGE_DIP_M ? EDGE_DIP_M : null };
+  return { ...state, quenchDepthM: isFull && full > TIP_DIP_M ? TIP_DIP_M : null };
 }
 
 /** The dip as deep as the tongs allow. */

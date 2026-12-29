@@ -53,7 +53,7 @@ describe('the quench verdict rule', () => {
   it('says to leave it in until the hottest station under the quench passes the hardening point', () => {
     expect(quenchVerdict(entry(), now(1000), STEEL)).toEqual({ kind: 'leaveIn', text: LEAVE_IN_REMARK });
     expect(quenchVerdict(entry(), now(HIGH.ms + 1), STEEL)!.text).toBe(LEAVE_IN_REMARK);
-    expect(LEAVE_IN_REMARK).toBe('The thick end is still too hot to be hard — leave it in, or it will come out softer.');
+    expect(LEAVE_IN_REMARK).toBe('The thick end is still too hot to be hard — leave it in, or it may come out softer.');
     expect(quenchVerdict(entry({ thickEnd: false }), now(700), STEEL)!.text).toMatch(/^It is still too hot to be hard/);
   });
 
@@ -68,6 +68,8 @@ describe('the quench verdict rule', () => {
     expect(quenchVerdict(entry(), cold(62.4 - TO_COME_HRC), STEEL)).toEqual(still);
     // The number said is the settled one.
     expect(quenchVerdict(entry(), cold(62.4 - TO_COME_HRC * 0.9), STEEL)).toEqual({ kind: 'hard', text: 'Hard: about 62 HRC at the edge.' });
+    // Only the tip under: a blade's edge, along its side, stays soft (review of round 6).
+    expect(quenchVerdict(entry(), { ...cold(62.4), tipOnly: true }, STEEL)!.text).toBe('Hard: about 62 HRC at the tip.');
     expect(quenchVerdict(entry(), now(340, 43.8, { settledHRC: 44.2 }), STEEL)!.text).toBe('Only partly hardened: about 44 HRC at its hardest.');
     expect(quenchVerdict(entry(), now(340, 12), STEEL)!.text).toBe('It stayed soft.');
     // Steel staying soft is not "still hardening": it waits quietly for its verdict.

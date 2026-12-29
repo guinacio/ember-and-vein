@@ -275,7 +275,7 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     expect(step.effects).toContainEqual({ type: 'remark', key: 'quenchLeaveIn', everyS: 8, text: expect.stringMatching(/still too hot to be hard/) });
     // docs/18 Q1: a full dip of stock puts 21 cm under; the wheel can only lift it.
     expect(roam.hud(frame({ location: 'oil', target: 'oil', sim })).prompt)
-      .toBe('E — take the bar in the tongs   ·   Wheel down — lift it   ·   Q — only the edge   ·   21 cm under   ·   hottest 830 °C');
+      .toBe('E — take the bar in the tongs   ·   Wheel down — lift it   ·   Q — only the tip (3 cm)   ·   21 cm under   ·   hottest 830 °C');
     expect(roam.hud(frame({ location: 'held', target: 'tub', sim })).prompt).toContain('·   hottest 830 °C');
   });
 
@@ -322,6 +322,13 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     const settled = oil();
     expect(settled).toContainEqual({ type: 'status', patch: { finished: true, decorativeGrip: false } });
     expect(remarks(settled)).toEqual([expect.stringMatching(/^Hard: about \d+ HRC at the edge\. Finished — H adds a grip at the anvil\.$/)]);
+    // Dipped 3 cm deep (Q), it is the tip that is hard: an edge along the bar is not (review of round 6).
+    const dipped = roamRig();
+    dipped.roam.step(dipped.frame({ location: 'held', target: 'oil', piece, sim, press: 'KeyQ' }));
+    const hot = hotBar('highCarbon', 1100);
+    dipped.roam.step(dipped.frame({ location: 'oil', target: 'oil', piece, sim: hot }));
+    expect(remarks(dipped.roam.step(dipped.frame({ location: 'oil', target: 'oil', piece, sim })).effects))
+      .toEqual([expect.stringMatching(/^Hard: about \d+ HRC at the tip\. Finished/)]);
     // Once the store has the finish, nothing more is said.
     sim.tick += 20;
     const finished = { ...piece, status: { worked: true, finished: true, decorativeGrip: false } };

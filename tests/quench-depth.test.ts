@@ -15,7 +15,7 @@ import type { StationFrame } from '../src/core/stations/station';
 import { createWorkpieceStore, newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { TANG_GRIP } from '../src/game/grip';
-import { DIP_MIN_M, dipFull, dipLiftM, dipUnderM, EDGE_DIP_M, flatLayM, fullDipM, restingHands, slideInDip, toggleDip } from '../src/game/hands';
+import { DIP_MIN_M, dipFull, dipLiftM, dipUnderM, TIP_DIP_M, flatLayM, fullDipM, restingHands, slideInDip, toggleDip } from '../src/game/hands';
 import { dipHint, dipRemark } from '../src/game/quench';
 import { placementFor } from '../src/game/session';
 import { SimEngine } from '../src/sim/simCore';
@@ -63,7 +63,7 @@ describe('the dip depth in the placement', () => {
     expect(dipRemark(-0.01, 0, 0.01)).toBe('That is as shallow as it goes: 1 cm under.');
     expect(dipRemark(0, 0, 0.21)).toBeNull();
     expect(dipHint(0.03, true, true)).toBe('Wheel up — deeper, down — lift it   ·   Q — all of it   ·   3 cm under');
-    expect(dipHint(0.21, false, true)).toBe('Wheel down — lift it   ·   Q — only the edge   ·   21 cm under');
+    expect(dipHint(0.21, false, true)).toBe('Wheel down — lift it   ·   Q — only the tip (3 cm)   ·   21 cm under');
     expect(dipHint(0.01, true, false)).toBe('Wheel up — deeper   ·   Q — all of it   ·   1 cm under');
   });
 });
@@ -196,12 +196,12 @@ describe('the rig holds a shallow dip up out of the bath', () => {
   });
 });
 
-describe('round 6: the dip is one key from the edge alone, and goes by the piece', () => {
-  it('F1: Q before the bar goes in, or in the bath, dips the edge alone, and Q again all of it', () => {
+describe('round 6: the dip is one key from the tip alone, and goes by the piece', () => {
+  it('F1: Q before the bar goes in, or in the bath, dips the tip alone, and Q again all of it', () => {
     const { hands, roam, frame } = roamRig();
-    expect(roam.hud(frame({ location: 'held', target: 'tub' })).prompt).toMatch(/Wheel down — lift it   ·   Q — only the edge   ·   21 cm under when it goes in$/);
+    expect(roam.hud(frame({ location: 'held', target: 'tub' })).prompt).toMatch(/Wheel down — lift it   ·   Q — only the tip \(3 cm\)   ·   21 cm under when it goes in$/);
     roam.step(frame({ location: 'held', target: 'tub', press: 'KeyQ' }));
-    expect(hands.state.quenchDepthM).toBe(EDGE_DIP_M);
+    expect(hands.state.quenchDepthM).toBe(TIP_DIP_M);
     expect(roam.hud(frame({ location: 'held', target: 'tub' })).prompt).toMatch(/Q — all of it   ·   3 cm under when it goes in$/);
     // It goes in at the edge from the first frame: the body never touches the water.
     roam.step(frame({ location: 'held', target: 'tub', press: 'KeyE' }));
@@ -210,7 +210,7 @@ describe('round 6: the dip is one key from the edge alone, and goes by the piece
     expect(remarks(roam.step(frame({ location: 'tub', target: 'tub', press: 'KeyQ' })).effects)).toEqual(['Lifted: 3 cm under.']);
     // Away from the baths Q and the wheel leave the depth alone.
     roam.step(frame({ location: 'held', target: 'rack', press: 'KeyQ', wheel: 3 }));
-    expect(hands.state.quenchDepthM).toBe(EDGE_DIP_M);
+    expect(hands.state.quenchDepthM).toBe(TIP_DIP_M);
     // A new piece starts with a full dip.
     hands.reset();
     expect(hands.state.quenchDepthM ?? null).toBeNull();
@@ -232,7 +232,7 @@ describe('round 6: the dip is one key from the edge alone, and goes by the piece
     expect(fullDipM('water', 0.5)).toBeCloseTo(0.41, 12);
     // Nothing jumps as a bar grows, and Q still has an edge to go to on a short piece.
     for (let l = 0.06; l < 0.5; l += 0.01) expect(fullDipM('water', l + 0.01)).toBeGreaterThan(fullDipM('water', l));
-    expect(toggleDip(restingHands, 'water', 0.1).quenchDepthM).toBe(EDGE_DIP_M);
+    expect(toggleDip(restingHands, 'water', 0.1).quenchDepthM).toBe(TIP_DIP_M);
   });
 
   it('F4, F5: the drawn bar is under as far as the heat is: a short piece, and one laid flat', () => {

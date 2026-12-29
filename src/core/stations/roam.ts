@@ -105,10 +105,10 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
   let restoredIn: PieceLocation | null = restoredAt && QUENCHES.includes(restoredAt) ? restoredAt : null;
   /**
    * Q1: the quench the piece is in, or was lifted from before its watch was done (round 3): the bath it is in (null
-   * out of it, round 3b), the stations under it (last under it, out of it), what it was like going in and what has
-   * been said. `generation` is the bar's: new stock ends it.
+   * out of it, round 3b), the stations under it and whether that is only the tip (both as they were last under it, out
+   * of it), what it was like going in and what has been said. `generation` is the bar's: new stock ends it.
    */
-  let quench: { at: PieceLocation | null; span: StationSpan; generation: number; watch: QuenchWatch } | null = null;
+  let quench: { at: PieceLocation | null; span: StationSpan; tipOnly: boolean; generation: number; watch: QuenchWatch } | null = null;
 
   /** The temper plate under the piece this frame, or undefined away from the plate or before a snapshot. */
   const plateOf = (frame: StationFrame): PlateReading | undefined => frame.location === 'plate' && frame.snapshot
@@ -176,7 +176,7 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
   };
   /**
    * Q1: at the tub or the oil pot the wheel sets how deep the tip goes, a centimetre a notch: up deeper, down lifts. Q
-   * goes straight to the edge alone, or back to all of it (round 6 F1).
+   * goes straight to the tip alone, or back to all of it (round 6 F1).
    */
   const setDip = (frame: StationFrame): StationEffect[] => {
     const dip = dipOf(frame);
@@ -226,7 +226,7 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
     const steel = steelPoints(piece.steel);
     if (inBath) {
       // Round 3b: the stations under the bath, every frame: a re-dip after G holds others.
-      const span = spanUnder(frame);
+      const span = spanUnder(frame), tipOnly = dipOf(frame)?.canDeeper ?? false;
       if (quench?.at !== location) {
         const stations = { surfaceK: snapshot.surfaceK, ...snapshot.phases };
         const entry = quenchEntry(stations, forge.summarize(piece.shape).area, span, steel, restoredIn === location);
@@ -234,12 +234,12 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
         // quench goes on.
         quench = quench && quench.at === null
           ? { ...quench, watch: { ...quench.watch, entry: mergeEntries(quench.watch.entry, entry) } }
-          : { at: location, span, generation: snapshot.generation, watch: newQuenchWatch(entry) };
+          : { at: location, span, tipOnly, generation: snapshot.generation, watch: newQuenchWatch(entry) };
       }
-      quench = { ...quench, at: location, span };
+      quench = { ...quench, at: location, span, tipOnly };
     } else quench!.at = null;
     const q = quench!;
-    const now = quenchNow(quenchedStations(snapshot, piece.steel, location), piece.shape.ds, q.span, q.watch.entry, steel);
+    const now = { ...quenchNow(quenchedStations(snapshot, piece.steel, location), piece.shape.ds, q.span, q.watch.entry, steel), tipOnly: q.tipOnly };
     let maxSurfaceK = -Infinity;
     for (const k of snapshot.surfaceK) maxSurfaceK = Math.max(maxSurfaceK, k);
     const out = stepQuench(q.watch, now, { maxSurfaceK, status: piece.status, inHand: !inBath }, steel);
