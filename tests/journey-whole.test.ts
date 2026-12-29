@@ -1,13 +1,12 @@
 /**
  * A Journey from the letter to the blade over the hearth (docs/19: the gate for `main`), in one save, by the hands of
- * `helpers/journeyPlayer.ts`: they walk, look, press and strike, and are given nothing. Each chapter opens the save that
+ * `helpers/journeyPlayer.ts`: they press, strike and wait, and are given nothing. Each chapter opens the save that
  * the one before it left. Run alone, a chapter first plays those before it.
  * `JOURNEY_SAVES=folder` keeps every chapter's save and what was seen and said in it, and goes on from there.
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { deserialize, serialize } from 'node:v8';
 import { expect, it, vi } from 'vitest';
-import type { PieceItem } from '../src/contracts/item';
 import { createMiner, type Laid } from './helpers/journeyMiner';
 import { createPlayer, type Player, type Tally } from './helpers/journeyPlayer';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
@@ -252,6 +251,111 @@ const CHAPTERS: readonly (readonly [name: string, play: (p: Player, rig: Journey
     p.rig.seconds(20);
     p.tendClamps();
   }],
+  ['day 4: a wedge for Alden, a box for steel, and a pot for oil', (p, rig) => {
+    p.use('gate');
+    rig.press('Tab');
+    p.use(p.the("Alden's wedge"));
+    p.setDown(8, 4.6);
+    p.fromBelt('wedge', 7, 5.2);
+    p.use('gate');
+    p.workOn();
+    p.use('smelt:roastPit');
+    p.chargePit('rawBrick', 33);
+    p.bring('clay', 20, 0.5, 0.7, 'dig:clay');
+    p.bring('sand', 10, 0.1, 1.1, 'heap');
+    p.work('site:steelBox');
+    p.lay(p.the('oilPot'), 1.1, 0.3);
+    p.lay(p.the('oak plank'), 1.4, 0.8);
+    p.work('site:oilPot');
+  }],
+  ['day 4: a day without charcoal, and three more loads of ore', (p) => {
+    p.bog(3);
+    p.sleep();
+    p.rig.seconds(20);
+    p.tendClamps();
+  }],
+  ['day 5: charcoal, a firebrick pot, and the plate on its shoulder', (p) => {
+    p.use('smelt:clamp1');
+    p.use('smelt:clamp2');
+    p.use('smelt:roastPit');
+    p.roast('bogIron', 25);
+    p.bring('firebrick', 72, 0, 0.5, 'heap', 2.4);
+    p.bring('clay', 22, 0.5, 0.7, 'dig:clay', 1);
+    p.work('site:firepot14');
+    p.lay(p.the('temperPlate'), -1.4, 0.2);
+    p.work('site:temperPlate');
+    p.work('tree:larch');
+    p.saw(/firewood/, 14);
+    for (const clamp of ['smelt:clamp1', 'smelt:clamp2']) {
+      p.lookAt(clamp);
+      p.use(clamp);
+    }
+    expect(p.kg('charcoal')).toBeGreaterThan(90);
+  }],
+  ['day 5: the third smelt, and iron folded twice', (p) => {
+    p.feed();
+    p.bring('charcoal', 72, -0.8, 11.4, 'heap', 1);
+    p.bring('bogIron', p.kg('bogIron'), 0.7, 9.2, 'heap', 1);
+    p.bring('sand', 5, 1.5, 11.6, 'dig:sand', 1);
+    p.bring('clay', 8, 0.3, 12.4, 'dig:clay', 1);
+    p.smelt(p.kg('bogIron'));
+    p.consolidate();
+    p.fold(2);
+    p.cutBars();
+    p.note(JSON.stringify(p.pieces('Bar').map((one) => one.piece.composition)));
+  }],
+  ['day 5: a blade out of the folded iron, and into the clay box for the night', (p, rig) => {
+    const folded = () => p.the('Bar', (one) => one.kind === 'piece' && (one.piece.origin?.folds ?? 0) > 1);
+    p.whenCool(folded());
+    p.use(folded());
+    p.forge('Knife', { untilFit: 85, enough: 80, share: 0.6, heats: 10 });
+    p.straighten(0.3);
+    p.holdBy('tang');
+    p.lift();
+    p.cool(1.4, 1.2);
+    p.bring('clay', 5, 0.4, 0.1, 'heap', 0.4);
+    p.bring('charcoal', 9, -0.6, 0.35, 'heap', 0.6);
+    p.whenCool(p.the('Knife'));
+    p.use(p.the('Knife'));
+    p.use('smelt:steelBox');
+    for (let n = 0; n < 7 && !rig.said.some((line) => line.startsWith('Lit')) && p.lookAt('smelt:steelBox').includes('E — '); n++) {
+      if (/break it open|take the bars out/.test(p.prompt())) break;
+      p.use('smelt:steelBox');
+    }
+  }],
+  ['day 5: a clamp for the days to come, and to bed', (p) => {
+    p.bring('cordwood', 300, -0.6, 8.9, 'heap', 1.2);
+    p.work('site:clamp1');
+    p.use('smelt:clamp1');
+    p.tendClamps();
+    p.sleep();
+    p.rig.seconds(20);
+    p.tendClamps();
+    p.use('smelt:steelBox');
+    p.note(JSON.stringify(p.pieces('Knife').map((one) => one.piece.composition)));
+  }],
+  ['day 6: the blade hardened, ground, tempered, and over the hearth', (p, rig) => {
+    p.use('gate');
+    rig.press('Tab');
+    p.feed();
+    p.use(p.the('Knife'));
+    p.heat(1110, 0.55);
+    p.go('tub');
+    p.note(`at the tub: ${p.prompt()}`);
+    rig.press('KeyE');
+    for (let n = 0; n < 40 && !/E — take the knife/.test(p.prompt()); n++) rig.seconds(1);
+    rig.seconds(10);
+    p.note(`in the tub: ${p.prompt()}`);
+    rig.press('KeyE');
+    rig.frame(2);
+    p.grindBright();
+    p.temper(/golden straw|bronze/);
+    p.whenCool(p.the('Knife'));
+    p.use(p.the('Knife'));
+    p.use('holder:pegs');
+    expect(rig.said).toContain('It hangs over the hearth.');
+    expect(rig.state()).toMatchObject({ ended: true, ledger: { section: 'letters', entry: 'ending' } });
+  }],
 ];
 
 // ---- one save through all of it
@@ -291,5 +395,3 @@ async function play(n: number): Promise<void> {
 }
 
 CHAPTERS.forEach(([name], n) => it(name, () => play(n)));
-
-void (null as unknown as PieceItem);

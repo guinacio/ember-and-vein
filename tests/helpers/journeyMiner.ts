@@ -161,7 +161,8 @@ export function createMiner(p: Player, laid: Laid) {
   const dig = (box: readonly [Vec3, Vec3], toward: Vec3, most = 40, enough: () => boolean = () => false): number => {
     const [min, max] = box;
     const inBox = ({ at: { x, y, z } }: Trace) => x > min[0] && x < max[0] && y > min[1] && y < max[1] && z > min[2] && z < max[2];
-    const given = new Set<number>();
+    /** Blocks that would not come, with where they are. Another try is worth it once one beside them is out. */
+    const given = new Map<number, Vector3>();
     let came = 0, stubborn = false;
     while (came < most && !enough()) {
       const seen = traces().filter(inBox);
@@ -179,15 +180,16 @@ export function createMiner(p: Player, laid: Laid) {
         given.clear();
         continue;
       }
+      const own = seen.filter((one) => one.block === block), middle = own.reduce((sum, { at }) => sum.add(at), new Vector3()).divideScalar(own.length);
       if (winBlock(block, stubborn, () => traces().filter((one) => inBox(one) && one.block === block))) {
         came++;
         stubborn = false;
-        given.clear();
+        for (const [other, at] of given) if (at.distanceTo(middle) < 0.8) given.delete(other);
         rig.seconds(1);
         const body = near().sort((a, b) => b.id - a.id)[0];
         p.note(`block ${came} is out: ${body ? `${body.massKg.toFixed(0)} kg ${JSON.stringify(body.kg)} at ${body.position.map((v) => v.toFixed(1)).join(', ')}` : 'it fell apart'}`);
         if (looseKg() > 200) tidy();
-      } else given.add(block);
+      } else given.set(block, middle);
     }
     return came;
   };
@@ -227,7 +229,7 @@ export function createMiner(p: Player, laid: Laid) {
   };
   /** What lies loose here. */
   const near = () => rig.rock.near().bodies.filter(({ position: [x, , z] }) => Math.hypot(x - rig.player.x, z - rig.player.z) < 4);
-  const looseKg = () => near().reduce((sum, one) => sum + one.massKg, 0);
+  const looseKg = (stuff?: string) => near().reduce((sum, one) => sum + (stuff ? one.kg[stuff] ?? 0 : one.massKg), 0);
   const far = ({ position: [x, , z] }: { position: Vec3 }) => Math.hypot(x - rig.player.x, z - rig.player.z);
   /** One stone may lie on top of another. False: it cannot be got at now. */
   const reached = (id: string): boolean => {

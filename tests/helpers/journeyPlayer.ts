@@ -1,6 +1,8 @@
 /**
- * The hands of somebody who plays the Journey in the rig: they walk, look, press and strike, and nothing else. What it
- * takes is counted: seconds of play, blows, nights.
+ * The hands of somebody who plays the Journey in the rig: they go to a thing, look, press and strike, and nothing else. What
+ * it takes is counted: seconds of play, blows, nights. Between the smithy, the yard and the mine they walk. To a thing
+ * nearby they do not: they stand before it at once and wait as long as the way takes, so nothing here proves that the way
+ * is clear. They find things by what lies in the save, and read the bar's true shape and heat where a person would look.
  */
 import { Box3, Vector3 } from 'three';
 import type { AnvilReadout, HeatReadout } from '../../src/contracts/presentation';
@@ -49,9 +51,9 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
   /** What a thing is called: "Drill", "sledge", "charcoal", "oak post". */
   const called = (item: Readonly<Item>): string => (item.kind === 'thing' ? item.thing : item.kind === 'piece' ? item.name ?? 'Bar' : item.kind === 'part' ? item.part
     : item.kind === 'heap' ? item.stuff : item.kind === 'timber' ? `${item.wood} ${item.form}` : item.kind);
-  /** The fixture of the nearest thing of that name which `may` be it. */
+  /** The fixture of the nearest thing of that name which `may` be it: of a stack, the one on top. */
   const the = (name: string, may: (item: Readonly<Item>) => boolean = () => true): string => {
-    const farM = ({ where }: Readonly<Item>) => (where.at === 'floor' && where.place === rig.place().id ? Math.hypot(where.pose.x - rig.player.x, where.pose.z - rig.player.z) : 1e3);
+    const farM = ({ where }: Readonly<Item>) => (where.at === 'floor' && where.place === rig.place().id ? Math.hypot(where.pose.x - rig.player.x, where.pose.z - rig.player.z) - 9 * where.pose.y : 1e3);
     const found = items().all().filter((item) => called(item) === name && may(item)).sort((a, b) => farM(a) - farM(b))[0];
     if (!found) throw new Error(`There is no ${name}`);
     return `item:${found.id}`;
@@ -343,7 +345,7 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
   const toYard = () => walk(...[...TO_ADIT].reverse().slice(0, 3));
 
   // ---- the fire and the anvil
-  const state = () => rig.state() as { location: string; live: number | null; lit: boolean; aimM: number; lengthM: number; tool: string; swing: string; bar: { grip: string; x: number }; surfaceK: number[] };
+  const state = () => rig.state() as { location: string; live: number | null; lit: boolean; aimM: number; lengthM: number; tool: string; swing: string; bar: { grip: string; x: number; rollRad: number }; surfaceK: number[] };
   const anvil = () => rig.hud.setAnvil as AnvilReadout | null;
   const advice = () => anvil()?.advice ?? '';
   const heatSeen = () => rig.hud.setHeat as HeatReadout | null;
@@ -560,11 +562,13 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
     use('smelt:coals');
     go('bellows');
     let was = 0, still = 0, s = 0;
-    for (; s < maxS && lumpK() < toK && still < 12; s += 1.1) {
+    // The slow stroke that the bellows ask for brings no welding heat under a chimney of 3.0 m.
+    const restS = toK > 1450 ? 0.45 : 0.75;
+    for (; s < maxS && lumpK() < toK && still < 12; s += 0.35 + restS) {
       rig.left(true);
       rig.seconds(0.35);
       rig.left(false);
-      rig.seconds(0.75);
+      rig.seconds(restS);
       still = lumpK() - was < 0.5 ? still + 1 : 0;
       was = lumpK();
     }
@@ -574,8 +578,7 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
   /** The lump from the hands onto the stump, and beaten: lightly while it is a sponge, harder as it closes, until it is a long flat. */
   const consolidate = (toK = 1440) => {
     for (let heats = 0; heats < 12; heats++) {
-      use('smelt:stump');
-      if (!rig.state().work) use('smelt:stump');
+      for (let n = 0; n < 2 && !rig.state().work; n++) use('smelt:stump');
       const had = rig.said.length;
       for (let n = 1; n < 60 && !/long flat/.test(prompt()); n++) {
         if (/^(Cherry|Dull|Black)/.test(prompt()) || rig.said.slice(had).some((line) => /too cold|gone stiff/i.test(line))) break;
@@ -594,6 +597,29 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
       heatTheLump(toK);
     }
     throw new Error('The lump does not close');
+  };
+  /** The long flat on the stump is folded on itself so many times: sand in the seam, a white heat, and blows from the middle outward. */
+  const fold = (times: number) => {
+    for (let n = 0; n < times; n++) {
+      rig.press('KeyF');
+      rig.press('KeyR');
+      note(`folded: ${prompt()}`);
+      const had = rig.said.length, sprang = () => rig.said.slice(had).find((line) => /springs open/.test(line));
+      for (let heats = 0; heats < 3 && !rig.said.slice(had).some((line) => /one piece|It holds/.test(line)); heats++) {
+        rig.press('KeyE');
+        rig.frame(2);
+        heatTheLump(1535);
+        use('smelt:stump');
+        if (!rig.state().work) use('smelt:stump');
+        note(`to weld: ${prompt().split('   ·   ')[0]}`);
+        for (const moves of ['', 'D', 'D', 'AAA', 'A']) {
+          for (const move of moves) rig.press(`Key${move}`);
+          swing(0.5, 0.2);
+        }
+        if (sprang()) throw new Error(sprang());
+      }
+      consolidate();
+    }
   };
   /** The long flat on the stump is cut into bars. */
   const cutBars = () => {
@@ -771,6 +797,56 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
     }
   };
   /**
+   * Strikes a bar that has bent under the hammer straight again: first through its thickness, then on its edge. A blow on a
+   * hump that stands off the face brings it down. Where nothing gives, the bar goes on its other side.
+   */
+  const straighten = (toRad = 0.15, { toK = 1200, heats = 4 } = {}) => {
+    const shape = () => rig.journey.live()!.piece.shape;
+    const turned = () => turnOf(shape());
+    /** Through the thickness (0), and to the side (1). */
+    const bends = (side: 0 | 1) => Array.from(shape().ds, (_, i) => shape().bend?.[2 * i + side] ?? 0);
+    const most = (side: 0 | 1) => Math.max(...bends(side).map((_, i, all) => Math.abs(all.slice(0, i + 1).reduce((sum, one) => sum + one, 0))));
+    for (let n = 0; n < heats; n++) {
+      if (state().location !== 'anvil') {
+        heat(toK, 0.6);
+        use('anvil');
+      }
+      if (turned() <= toRad) return;
+      tool('hammer');
+      const from = turned();
+      for (let k = 0, idle = 0; k < 40 && turned() > toRad && idle < 8; k++) {
+        const side = most(0) > toRad ? 0 : 1, all = bends(side);
+        const quarter = () => Math.round(state().bar.rollRad / (Math.PI / 2)) & 1;
+        if (quarter() !== side) rig.press('KeyQ');
+        const i = [...all.keys()].sort((a, b) => Math.abs(all[b]!) - Math.abs(all[a]!))[Math.floor(idle / 2)]!;
+        aim(shape().ds.slice(0, i).reduce((sum, one) => sum + one, 0) + shape().ds[i]! / 2);
+        rig.seconds(0.3);
+        for (let way = 0; way < 3 && /[Hh]old [AD]|\([AD]\)/.test(advice()); way++) wayOut(advice());
+        if (/Too cold/.test(advice())) {
+          idle += 2;
+          continue;
+        }
+        const was = turned(), had = rig.said.length;
+        swing(0.4);
+        const slide = /slide the .* \(([AD])\)/.exec(rig.said.slice(had).join())?.[1];
+        if (slide) {
+          rig.hold(`Key${slide}`);
+          rig.seconds(0.5);
+          rig.hold();
+        }
+        if (turned() < was - 0.01) idle = 0;
+        else {
+          rig.press('KeyQ');
+          rig.press('KeyQ');
+          rig.seconds(0.3);
+          idle++;
+        }
+      }
+      note(`bent by ${from.toFixed(2)} rad, straightened to ${turned().toFixed(2)}: ${advice()}`);
+      if (turned() > toRad) lift();
+    }
+  };
+  /**
    * Grinds the free end of what the hands hold, both faces by turns, treading in rhythm and bearing down, until the wheel can make
    * it no finer. `edges`: the two narrow sides, not the faces. `tilt` in notches of the wheel.
    */
@@ -808,6 +884,65 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
     rig.press('KeyE');
     rig.frame(2);
   };
+  /** Grinds both faces of what the hands hold bright, from the free end up so far, sweeping it along the wheel. */
+  const grindBright = (reachM = 0.15, passes = 3) => {
+    use('grindstone');
+    if (state().location !== 'grindstone') throw new Error(`Not at the grindstone: ${prompt()}`);
+    rig.press('KeyT');
+    count();
+    const from = tally.playS;
+    let beat = 0;
+    const tread = (s: number, press: boolean, alongPx = 0) => {
+      for (let n = 0; n < s / FRAME_S; n++) {
+        beat += FRAME_S;
+        rig.hold(...(beat % 0.85 < 0.4 ? ['Space'] : []));
+        rig.left(press);
+        rig.mouse(alongPx);
+      }
+      rig.left(false);
+      rig.hold();
+    };
+    // The end of the bar is as far as it goes, and there its readout says 0 mm to the tip.
+    const toEnd = () => / 0 mm to (tip|tang)/.test(anvil()?.stats ?? '');
+    const way = (rig.mouse(400), rig.mouse(400), toEnd()) ? 1 : -1;
+    for (let n = 0; n < 6 && !toEnd(); n++) rig.mouse(400 * way);
+    tread(6, false);
+    const sweepS = 4, px = (reachM / 0.0004 / (sweepS / FRAME_S)) * way;
+    for (let face = 0; face < 2; face++) {
+      for (let n = 0; n < passes; n++) {
+        tread(sweepS, true, -px);
+        tread(sweepS, true, px);
+      }
+      rig.press('KeyX');
+      tread(0.5, false);
+    }
+    count();
+    note(`ground bright for ${(tally.playS - from).toFixed(0)} s: ${anvil()?.stats}`);
+    rig.press('KeyE');
+    rig.frame(2);
+  };
+  /** What the tongs hold goes on the warm plate until its bright strip shows this colour, and into the tub so that it goes no further. */
+  const temper = (colour: RegExp, maxS = 400) => {
+    use('plate');
+    let shown = '';
+    for (let s = 0; s < maxS && !colour.test(prompt()); s += 0.5) {
+      rig.seconds(0.5);
+      const now = prompt().replace(/\d+ °C/, '');
+      if (now !== shown) note(`on the plate: ${prompt()}`);
+      shown = now;
+    }
+    note(`off the plate: ${prompt()}`);
+    if (!colour.test(prompt())) throw new Error(`No such colour: ${prompt()}`);
+    rig.press('KeyE');
+    rig.frame(2);
+    cool(0.4, 1.6);
+  };
+  /** Turns the bar on the anvil end for end in the tongs, if they hold the wrong one. */
+  const holdBy = (end: 'tang' | 'tip') => {
+    if (state().bar.grip !== end) rig.press('KeyG');
+    rig.frame(3);
+    if (state().bar.grip !== end) throw new Error(`Held by the ${state().bar.grip}: ${rig.said.at(-1)}`);
+  };
   /** `T` until this is in the hammer hand. */
   const tool = (name: string) => {
     for (let n = 0; n < 4 && state().tool !== name; n++) rig.press('KeyT');
@@ -841,7 +976,7 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
   };
 
   return {
-    rig, tally, note, count, prompt, called, the, go, stand, use, setDown, swing, workOn, leave, beside, work, bring, kgNear, basketKg, digBog, unload, dressOre, washOre, walk, tendClamps, whenCool, toBelt, fromBelt, offBelt, saw, toMine, toYard, hour, state, anvil, advice, heatSeen, blow, coldest, heat, lift, feed, aim, guide, fitSeen, forge, tool, bend, grindEnd, part, cool, toBlock, lookAt, lay, washAll, haul, chargePit, roast, bog, smelt, lumpK, heatTheLump, consolidate, cutBars, sleep,
+    rig, tally, note, count, prompt, called, the, go, stand, use, setDown, swing, workOn, leave, beside, work, bring, kgNear, basketKg, digBog, unload, dressOre, washOre, walk, tendClamps, whenCool, toBelt, fromBelt, offBelt, saw, toMine, toYard, hour, state, anvil, advice, heatSeen, blow, coldest, heat, lift, feed, aim, guide, fitSeen, forge, tool, bend, straighten, grindEnd, grindBright, temper, holdBy, part, cool, toBlock, lookAt, lay, washAll, haul, chargePit, roast, bog, smelt, lumpK, heatTheLump, consolidate, fold, cutBars, sleep,
     items: () => items().all() as Item[],
     held: () => items().inHands(),
     piece: (id: number) => items().get(id) as PieceItem,
