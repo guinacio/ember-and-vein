@@ -330,6 +330,9 @@ function join(target: Item, taken: HeapItem | PartItem | Item): Item | string {
     if (target.iron && taken.iron) mixed.iron = blend<Composition>(target.iron, taken.iron, share);
     if (origin) mixed.origin = origin;
     else delete mixed.origin;
+    // One damp brick in a stack is enough.
+    const dryAtH = Math.max(target.dryAtH ?? 0, taken.dryAtH ?? 0);
+    if (dryAtH > 0) mixed.dryAtH = dryAtH;
     return mixed;
   }
   if (target.kind === 'part' && taken.kind === 'part') {
