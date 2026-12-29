@@ -8,7 +8,7 @@ import { BUILDS, buildOf, type Build, type Need } from '../src/game/building/bui
 import { banked, burnFuel, burning, burnsAs, CHIMNEY, FUEL, FULL_FIRE_K, hearthCurve, inFullFireS, NIGHT_H, warmHours, type PotM } from '../src/game/building/hearth';
 import { covers, waysThrough, whyNot, type Surroundings } from '../src/game/building/placing';
 import { act, blown, chimneyM, gather, isBuilt, lacking, newSite, next, pass, potM, stillNeeds, takenDown, takesOf, works, type Site } from '../src/game/building/site';
-import { CUTS, GREEN, log, saw, SEASON_H, SEASONED, seasoned, timberKg } from '../src/game/building/timber';
+import { CUTS, GREEN, log, LOGS_PER_TREE, saw, SEASON_H, SEASONED, seasoned, timberKg } from '../src/game/building/timber';
 import { HEARTH } from '../src/sim/tuning';
 import { DOOR } from '../src/world/layout';
 import { createFurniture } from '../src/world/workshop/furniture';
@@ -262,6 +262,8 @@ describe('building', () => {
       expect(planks(id).count * lengthM * widthM * thicknessM, id).toBeGreaterThan(drawnM3);
     }
     expect(planks('door').count * widthM, 'side by side in the doorway').toBeGreaterThan(DOOR.maxX - DOOR.minX);
+    // The first things to be built from a tree, and one tree does for both.
+    expect(planks('oreBin').count + planks('bunker').count).toBeLessThanOrEqual(LOGS_PER_TREE * CUTS.plank.count);
   });
 
   it('takes nothing while anything is lacking, and says what is still needed', () => {

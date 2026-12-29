@@ -65,7 +65,7 @@ const PIECES: Readonly<Record<string, readonly Draw[]>> = {
     }
   }],
   oreBin: [bin(0.8, 0.6, 0.55)],
-  bunker: [bin(1, 0.7, 0.75)],
+  bunker: [bin(0.9, 0.7, 0.7)],
   // The barrow goes toward -z, as a player at yaw 0 does. The wheel touches the ground at z = -0.75.
   barrow: [
     (b) => {

@@ -211,8 +211,9 @@ export const BUILDS: readonly Build[] = [
     holder: { name: 'Ore bin', takes: ['heap'], maxKg: 300, slots: [lying(0, 0.04, 0)] },
   },
   {
-    id: 'bunker', name: 'Charcoal bunker', stand: free(1, 0.7, 0.8, 'floor', true),
-    steps: [{ acts: ['saw the boards', 'nail the sides', 'nail the bottom in'], sound: 'nail', takes: [{ timber: 'plank', count: 12, wood: 'larch' }, { part: 'nail', count: 10 }] }],
+    // No larger than this, or one larch would not give the boards for both bins.
+    id: 'bunker', name: 'Charcoal bunker', stand: free(0.9, 0.7, 0.75, 'floor', true),
+    steps: [{ acts: ['saw the boards', 'nail the sides', 'nail the bottom in'], sound: 'nail', takes: [{ timber: 'plank', count: 10, wood: 'larch' }, { part: 'nail', count: 10 }] }],
     holder: { name: 'Charcoal bunker', takes: ['heap'], maxKg: 90, slots: [lying(0, 0.04, 0)] },
   },
 ];
