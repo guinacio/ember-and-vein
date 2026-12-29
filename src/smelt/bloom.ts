@@ -29,14 +29,16 @@ export const LUMP = {
   shortestM: 0.1,
 } as const;
 
+/** Why a fold springs open: the worst of what each part of the seam was struck under. */
+export type WeldFault = 'dirty' | 'cold' | 'burnt' | 'light' | 'inward';
 export interface LumpDetail {
   /** Quarter turns: the side that is up, and blows in a row on it. */
   side: number;
   run: number;
   /** Beaten out ready to be cut: 0 a block, 1 a long flat. */
   drawn01: number;
-  /** Folded and not yet welded: how well each part of the seam holds, from one end to the other. */
-  seam: { held: number[]; sand: boolean } | null;
+  /** Folded and not yet welded: how well each part of the seam holds, from one end to the other, and what held it back most. */
+  seam: { held: number[]; sand: boolean; worst: { by: number; fault: WeldFault }[] } | null;
   /** The worst fault left inside, 0 sound, 1 falls apart. */
   flaw01: number;
 }
@@ -81,8 +83,9 @@ export interface LumpBlowResult {
   scaleKg: number;
   /** A piece knocked off, with its make-up. */
   knocked: { massKg: number; iron: Composition } | null;
-  /** The seam closed or fell open with this blow. */
+  /** The seam closed or fell open with this blow, and why. */
   weld: 'took' | 'opened' | null;
+  fault: WeldFault | null;
 }
 
 /** The hardest blow a sponge takes whole, as a share of a full swing. Loose or cold, it takes little. */
@@ -95,10 +98,12 @@ export function strikeLump(before: Lump, { energy01, zone }: LumpBlow): LumpBlow
   const runs = ramp(lump.tempK, LUMP.slagRunsK - 70, LUMP.slagRunsK + 10);
   const result = (after: Lump, more: Partial<LumpBlowResult> = {}): LumpBlowResult => {
     const slagKg = Math.max(0, (before.iron.slag * before.massKg - after.iron.slag * after.massKg) / 100 - (more.knocked ? (more.knocked.massKg * more.knocked.iron.slag) / 100 : 0));
-    return { lump: after, slagKg, scaleKg: before.massKg - after.massKg - slagKg - (more.knocked?.massKg ?? 0), knocked: null, weld: null, ...more };
+    return { lump: after, slagKg, scaleKg: before.massKg - after.massKg - slagKg - (more.knocked?.massKg ?? 0), knocked: null, weld: null, fault: null, ...more };
   };
   if (lump.detail.seam) return weldBlow(lump, energy01, zone, result);
   const flaw = (by: number) => ({ ...lump.detail, flaw01: clamp01(lump.detail.flaw01 + by) });
+  // Only hot iron scales. Cold, it sheds a few crumbs.
+  const scales = 0.15 + 0.85 * ramp(lump.tempK, 800, 1200);
 
   if (lump.solid01 < LUMP.block01) {
     const over = energy01 - bears01(lump);
@@ -106,15 +111,15 @@ export function strikeLump(before: Lump, { energy01, zone }: LumpBlow): LumpBlow
       const massKg = lump.massKg * Math.min(0.35, 0.1 + 0.4 * over);
       return result({ ...lump, massKg: lump.massKg - massKg, solid01: Math.max(0.3, lump.solid01 - 0.03), detail: flaw(0.05) }, { knocked: { massKg, iron: lump.iron } });
     }
-    // The same side again and again only flattens it. Cold, it closes over its slag and cracks.
-    const closes = (0.06 + 0.075 * energy01) * (0.25 + 0.75 * runs) / (1 + 0.6 * Math.max(0, run - 4));
+    // The same side again and again only flattens it. Cooler, it closes over its slag and cracks. Cold, it only cracks.
+    const closes = (0.06 + 0.075 * energy01) * (0.25 + 0.75 * runs) * ramp(lump.tempK, LUMP.worksK, LUMP.worksK + 80) / (1 + 0.6 * Math.max(0, run - 4));
     const solid01 = lump.solid01 + closes * (1.02 - lump.solid01);
     const out = 1 - Math.pow((1.02 - solid01) / (1.02 - lump.solid01), 1.1 * runs);
-    return result({ ...lose(lump, 0.014, out), solid01, detail: runs < 0.5 && energy01 > 0.25 ? flaw(0.02) : lump.detail });
+    return result({ ...lose(lump, 0.014 * scales, out), solid01, detail: flaw(0.02 * (1 - runs)) });
   }
   const gives = ramp(lump.tempK, LUMP.worksK - 80, LUMP.worksK + 80);
   const drawn01 = clamp01(lump.detail.drawn01 + (0.05 + 0.1 * energy01) * gives);
-  return result({ ...lose(lump, 0.004, 0), detail: { ...(gives < 0.3 && energy01 > 0.3 ? flaw(0.03) : lump.detail), drawn01 } });
+  return result({ ...lose(lump, 0.004 * scales, 0), detail: { ...(gives < 0.3 && energy01 > 0.3 ? flaw(0.03) : lump.detail), drawn01 } });
 }
 
 function weldBlow(lump: Lump, energy01: number, zone: number, result: (after: Lump, more?: Partial<LumpBlowResult>) => LumpBlowResult): LumpBlowResult {
@@ -122,13 +127,20 @@ function weldBlow(lump: Lump, energy01: number, zone: number, result: (after: Lu
   const middle = (LUMP.zones - 1) / 2;
   const inner = zone === middle ? null : zone < middle ? zone + 1 : zone - 1;
   // Struck before its neighbour toward the middle, a part shuts the slag in. A tap does not reach the seam.
-  const good = ramp(lump.tempK, LUMP.weldFromK, LUMP.weldK) * (seam.sand ? 1 : 0.35)
-    * (inner !== null && seam.held[inner]! === 0 ? 0.5 : 1) * ramp(energy01, 0.12, 0.35) * (lump.tempK > LUMP.burnsK ? 0.6 : 1);
-  const held = seam.held.map((was, i) => (i === zone ? Math.max(was, good) : was));
-  const open = { ...lump, detail: { ...lump.detail, seam: { ...seam, held } } };
+  const shares: Readonly<Record<WeldFault, number>> = {
+    cold: ramp(lump.tempK, LUMP.weldFromK, LUMP.weldK), dirty: seam.sand ? 1 : 0.35, inward: inner !== null && seam.held[inner]! === 0 ? 0.5 : 1,
+    light: ramp(energy01, 0.12, 0.35), burnt: lump.tempK > LUMP.burnsK ? 0.6 : 1,
+  };
+  const good = Object.values(shares).reduce((all, share) => all * share, 1);
+  const [fault, by] = (Object.entries(shares) as [WeldFault, number][]).reduce((least, one) => (one[1] < least[1] ? one : least));
+  const better = good > seam.held[zone]!;
+  const held = seam.held.map((was, i) => (better && i === zone ? good : was));
+  const worst = seam.worst.map((was, i) => (better && i === zone ? { by, fault } : was));
+  const open = { ...lump, detail: { ...lump.detail, seam: { ...seam, held, worst } } };
   if (held.some((one) => one === 0)) return result(open);
   const quality = held.reduce((a, b) => a + b, 0) / held.length;
-  if (quality < 0.5) return result({ ...lump, detail: { ...lump.detail, seam: null, drawn01: 1, flaw01: clamp01(lump.detail.flaw01 + 0.1) } }, { weld: 'opened' });
+  if (quality < 0.5) return result({ ...lump, detail: { ...lump.detail, seam: null, drawn01: 1, flaw01: clamp01(lump.detail.flaw01 + 0.1) } },
+    { weld: 'opened', fault: worst.reduce((least, one) => (one.by < least.by ? one : least)).fault });
   const welded = lose(lump, 0.1, 1 - (1 - 0.55 * quality) * 0.9);
   return result({
     ...welded, iron: { ...welded.iron, c: welded.iron.c * 0.97 }, origin: { ...lump.origin, folds: (lump.origin.folds ?? 0) + 1 },
@@ -146,7 +158,7 @@ export function notReady({ solid01, tempK, detail }: Lump, to: 'fold' | 'part'):
   return tempK < LUMP.worksK ? 'It is too cold to cut.' : null;
 }
 export const foldLump = (lump: Lump): Lump =>
-  ({ ...lump, detail: { ...lump.detail, seam: { held: new Array<number>(LUMP.zones).fill(0), sand: false } } });
+  ({ ...lump, detail: { ...lump.detail, seam: { held: new Array<number>(LUMP.zones).fill(0), sand: false, worst: new Array(LUMP.zones).fill({ by: 0, fault: 'cold' }) } } });
 /** Sand melts on orange iron and floats the scale out of the seam. On cooler iron it only lies there. */
 export const sandLump = (lump: Lump): Lump =>
   (lump.detail.seam && lump.tempK >= LUMP.worksK ? { ...lump, detail: { ...lump.detail, seam: { ...lump.detail.seam, sand: true } } } : lump);

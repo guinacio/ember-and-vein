@@ -423,6 +423,26 @@ describe('from bloom to bar (docs/04 §5)', () => {
     const cold = consolidated(lump({ tempK: 1250 }), 1250), hot = consolidated(lump(), 1480);
     expect(cold.lump.iron.slag).toBeGreaterThan(2.5 * hot.lump.iron.slag);
     expect(cold.lump.detail.flaw01).toBeGreaterThan(0.1);
+    // Nor do light taps get round it.
+    const tapped = (tempK: number, blows = 80) => {
+      let now = lump({ tempK });
+      for (let i = 1; i <= blows && now.solid01 < LUMP.block01; i++) {
+        const { lump: after, knocked } = strikeLump(now, { energy01: 0.19, zone: 2 });
+        expect(knocked).toBeNull();
+        now = i % 3 === 0 ? turnLump(after) : after;
+      }
+      return now;
+    };
+    expect(tapped(1250).detail.flaw01).toBeGreaterThan(0.5);
+    expect(tapped(1500).detail.flaw01).toBe(0);
+    // Below the heat at which iron gives, nothing closes, and only crumbs come off.
+    for (const tempK of [293, 800, 1100]) {
+      const black = tapped(tempK);
+      expect(black.solid01, `${tempK} K`).toBeCloseTo(lump().solid01, 9);
+      expect(black.detail.flaw01).toBe(1);
+    }
+    expect(tapped(293, 20).massKg).toBeGreaterThan(0.96 * 7);
+    expect(tapped(1250, 20).massKg).toBeLessThan(0.85 * 7);
   });
   it('balances: the lump, its slag, its scale and what was knocked off are what there was, at every blow', () => {
     for (const energy01 of [0.2, 0.5, 1]) for (const tempK of [1200, 1500]) {
@@ -464,6 +484,27 @@ describe('from bloom to bar (docs/04 §5)', () => {
     const inward = welded(block, 1520, { order: [0, 4, 1, 3, 2] });
     expect(inward.lump.detail.flaw01).toBeGreaterThan(0.2);
     expect(inward.lump.iron.slag).toBeGreaterThan(welded(block, 1520).lump.iron.slag);
+  });
+  it('a fold that springs open says what was wrong with it, whichever blow came last', () => {
+    const block = consolidated(lump()).lump;
+    const why = (tempK: number, { sand = true, energy01 = 0.6, order = OUTWARD, lastK = tempK } = {}) => {
+      let now: Lump = { ...foldLump(drawn(block)), tempK: 1300 };
+      if (sand) now = sandLump(now);
+      for (const [i, zone] of order.entries()) {
+        const struck = strikeLump({ ...now, tempK: i === order.length - 1 ? lastK : tempK }, { energy01, zone });
+        if (struck.weld) return struck.weld === 'took' ? 'took' : struck.fault;
+        now = struck.lump;
+      }
+      return null;
+    };
+    for (const tempK of [1425, 1435, 1445, 1449]) expect(why(tempK), `${tempK} K`).toBe('cold');
+    expect(why(1455)).toBe('took');
+    expect(why(1520, { sand: false })).toBe('dirty');
+    expect(why(1520, { energy01: 0.2 })).toBe('light');
+    expect(why(1500, { energy01: 0.27, order: [0, 4, 1, 3, 2] })).toBe('inward');
+    expect(why(1610, { energy01: 0.3 })).toBe('burnt');
+    // Four parts closed too cold, and the last one hot.
+    expect(why(1430, { lastK: 1520 })).toBe('cold');
   });
   it('a bar cut from a cold fold has a flaw in it that opens under the hammer where a sound one holds', () => {
     const block = consolidated(lump()).lump;

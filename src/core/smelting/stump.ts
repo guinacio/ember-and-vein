@@ -2,12 +2,12 @@
 import * as THREE from 'three';
 import type { SmeltUnit } from '../../contracts/building';
 import { BILLET } from '../../contracts/constants';
-import type { BloomItem, Item, PieceItem } from '../../contracts/item';
+import type { BloomItem, Item, ItemId, PieceItem } from '../../contracts/item';
 import { DAY } from '../../contracts/journey';
 import { forge } from '../../forge';
 import { swingAngle } from '../../game/hammering';
 import { dropWork, startWork, stepWork } from '../../game/smelting/stump';
-import { bears01, cooledK, foldLump, heatLump, LUMP, lumpOf, notReady, partLump, sandLump, strikeLump, turnLump, type Lump } from '../../smelt/bloom';
+import { bears01, cooledK, foldLump, heatLump, LUMP, lumpOf, notReady, partLump, sandLump, strikeLump, turnLump, type Lump, type WeldFault } from '../../smelt/bloom';
 import { heatWord } from '../../smelt/signs';
 import { HEARTH } from '../../world/layout';
 import { bloomLook, type BloomLook } from '../../world/smelting/bloom';
@@ -22,19 +22,29 @@ import { target, type Work, type Yard } from './yard';
 const COALS = { x: HEARTH.fire.x, y: HEARTH.fire.y - 0.05, z: HEARTH.fire.z, yaw: Math.PI / 2 } as const;
 /** A gap this long is a rest: the fire was banked and the lump went cold with it (hours). */
 const REST_H = 0.05;
+/** A lump in the coals whose heat has settled is written down this often: well within a rest's gap (hours). */
+const KEPT_H = 10 * DAY.hoursPerRealS;
 
 /** Every lump there is: how hot each is now, how it looks, and the one in the coals. */
 export function createLumps(host: AreaHost, sparks: Yard['air']['sparks']) {
   const { items, clock } = host;
   const looks = new Map<number, BloomLook>();
-  const nowK = (item: Readonly<BloomItem>) => cooledK(item.tempK, (clock.atH - item.atH) / DAY.hoursPerRealS, item.massKg);
+  const inCoals = (item: Readonly<Item>): item is BloomItem => item.kind === 'bloom' && item.where.at === 'floor' && item.where.place === 'smithy'
+    && item.where.pose.x === COALS.x && item.where.pose.z === COALS.z;
+  /** The lump as it is now: what it went through since it was written down, in the coals or out of them. */
+  const now = (item: Readonly<BloomItem>, buried = inCoals(item)): Lump => {
+    const lump = lumpOf(item), gapH = clock.atH - item.atH, seconds = gapH / DAY.hoursPerRealS;
+    const fire = buried && gapH <= REST_H ? host.forge.fire() : null;
+    return fire?.lit ? heatLump(lump, fire.bedK, seconds, host.provides().hearth.rawAir) : { ...lump, tempK: cooledK(lump.tempK, seconds, lump.massKg) };
+  };
+  const nowK = (item: Readonly<BloomItem>) => now(item).tempK;
   const set = (id: number, { massKg, iron, origin, solid01, tempK, detail }: Lump) => {
     const kept = items.change(id, { massKg, iron, origin, solid01, tempK, detail, atH: clock.atH }, 'forge');
     if (!kept.ok) console.error(`The lump stays as it was: ${kept.why}`);
   };
-  const inCoals = (item: Readonly<Item>): item is BloomItem => item.kind === 'bloom' && item.where.at === 'floor' && item.where.place === 'smithy'
-    && item.where.pose.x === COALS.x && item.where.pose.z === COALS.z;
   let owedS = 0;
+  /** The one that lay in the coals a frame ago. */
+  let buried: ItemId | null = null;
 
   const object = target(0.5, 0.24, 0.46, 0);
   object.position.set(COALS.x, COALS.y + 0.1, COALS.z);
@@ -47,12 +57,13 @@ export function createLumps(host: AreaHost, sparks: Yard['air']['sparks']) {
       if (lump?.kind !== 'bloom' || !host.forge.fire().lit) return;
       if (host.forge.live()?.location === 'hearth') return host.say('There is a bar in the coals.');
       if (items.all().some(inCoals)) return host.say('There is a lump in the coals already.');
+      set(lump.id, now(lump));
       items.move(lump.id, { at: 'floor', place: 'smithy', pose: COALS });
     },
   };
 
   return {
-    coals, nowK, set,
+    coals, now, nowK, set,
     look(item: Readonly<BloomItem>): THREE.Object3D {
       const { massKg, iron, solid01, detail } = lumpOf(item);
       const look = bloomLook({
@@ -70,17 +81,20 @@ export function createLumps(host: AreaHost, sparks: Yard['air']['sparks']) {
         else looks.delete(id);
       }
       if (!active) return;
-      // A second at a time: every change of an item is told to everyone.
+      const lump = items.all().find(inCoals);
+      if (buried !== null && buried !== lump?.id) {
+        // Lifted out, it takes the last seconds' heat with it.
+        const lifted = items.get(buried);
+        if (lifted?.kind === 'bloom') set(lifted.id, now(lifted, true));
+      }
+      buried = lump?.id ?? null;
       owedS += dtS;
       if (owedS < 1) return;
-      const seconds = owedS;
       owedS = 0;
-      const lump = items.all().find(inCoals);
-      if (!lump) return;
-      const fire = host.forge.fire();
-      if (!fire.lit || clock.atH - lump.atH > REST_H) return set(lump.id, { ...lumpOf(lump), tempK: nowK(lump) });
-      const hot = heatLump(lumpOf(lump), fire.bedK, seconds, host.provides().hearth.rawAir);
-      set(lump.id, hot);
+      if (!lump || !host.forge.fire().lit) return;
+      const hot = now(lump);
+      // Every change of an item is told to everyone and saved, so only what has changed is written down.
+      if (Math.abs(hot.tempK - lump.tempK) > 2 || lump.massKg - hot.massKg > 0.001 || clock.atH - lump.atH > KEPT_H) set(lump.id, hot);
       if (hot.tempK < LUMP.burnsK) return;
       sparks(COALS.x, COALS.y + 0.12, COALS.z, 14, 1650, 1);
       host.caption('Sparks hiss from the iron in the fire');
@@ -105,13 +119,17 @@ function bar({ iron, origin, tempK }: Lump, lengthM: number, flaw01: number, atH
   };
 }
 
+const SPRANG: Readonly<Record<WeldFault, string>> = {
+  dirty: 'The faces were not clean.', cold: 'It was not hot enough to weld.', light: 'The blows were too light to close it.',
+  inward: 'Struck from the ends inward, it had its slag shut in.', burnt: 'The iron was burning, and burnt faces do not hold.',
+};
+
 export function stumpWork({ host, bench, air, sound }: Yard, unit: SmeltUnit, view: ReturnType<typeof stumpView>, lumps: Lumps): Work {
   const { items, input } = host;
   const hammer = createWorkHammer(host.scenes[unit.place]);
   let hands = startWork(LUMP.zones);
   const onStump = (): Readonly<BloomItem> | undefined => items.all().find((item): item is BloomItem => item.kind === 'bloom' && item.where.at === 'floor'
     && item.where.place === unit.place && Math.hypot(item.where.pose.x - unit.pose.x, item.where.pose.z - unit.pose.z) < 0.05);
-  const live = (item: Readonly<BloomItem>): Lump => ({ ...lumpOf(item), tempK: lumps.nowK(item) });
   /** Over the part the hammer is aimed at. */
   const spot = new THREE.Vector3();
   const over = (item: Readonly<BloomItem>) => {
@@ -122,8 +140,8 @@ export function stumpWork({ host, bench, air, sound }: Yard, unit: SmeltUnit, vi
   };
 
   const strike = (item: Readonly<BloomItem>, energy01: number) => {
-    const before = live(item);
-    const { lump, slagKg, knocked, weld } = strikeLump(before, { energy01, zone: hands.zone });
+    const before = lumps.now(item);
+    const { lump, slagKg, knocked, weld, fault } = strikeLump(before, { energy01, zone: hands.zone });
     lumps.set(item.id, lump);
     const { x, y, z } = over(item);
     // Slag flies as bright drops, scale as a few sparks.
@@ -137,16 +155,17 @@ export function stumpWork({ host, bench, air, sound }: Yard, unit: SmeltUnit, vi
     } else if (weld) {
       sound()?.weld(weld === 'took');
       host.happen({ type: 'folded', took: weld === 'took', folds: lump.origin.folds ?? 0 });
-      host.say(weld === 'opened' ? 'The fold springs open again. The faces were not clean.'
+      host.say(fault ? `The fold springs open again. ${SPRANG[fault]}`
         : lump.detail.flaw01 > 0.1 ? 'It holds, but a dark line runs along the edge.' : 'It is one piece. No line shows.');
     } else if (before.detail.seam && before.tempK < LUMP.weldFromK) host.say('It only thuds. The faces slide on each other: it is not hot enough to weld.', 'cold weld', 6);
+    else if (before.solid01 < LUMP.block01 && before.tempK < LUMP.worksK) host.say('It is too cold to close. The blows only crack it.', 'too cold', 8);
     else if (before.solid01 < LUMP.block01 && before.tempK < LUMP.slagRunsK - 50) host.say('No more slag runs. It has gone stiff inside, and the blows shut it in.', 'stiff', 8);
     else if (before.solid01 < LUMP.block01 && before.detail.run >= 5) host.say('It only spreads. Turn it.', 'turn', 5);
     else if (before.solid01 < LUMP.block01 && lump.solid01 >= LUMP.block01) host.say('It rings now: a block, and solid. Beat it out long.');
     else if (before.detail.drawn01 < 1 && lump.detail.drawn01 === 1) host.say('Long enough to fold, or to cut into bars.');
   };
   const cut = (item: Readonly<BloomItem>) => {
-    const lump = live(item), why = notReady(lump, 'part');
+    const lump = lumps.now(item), why = notReady(lump, 'part');
     if (why) return host.say(why);
     const { barsM, scrapKg, flaw01 } = partLump(lump);
     items.remove(item.id, 'forge');
@@ -161,7 +180,7 @@ export function stumpWork({ host, bench, air, sound }: Yard, unit: SmeltUnit, vi
     host.end();
   };
   const sand = (item: Readonly<BloomItem>) => {
-    const lump = live(item);
+    const lump = lumps.now(item);
     if (!lump.detail.seam) return host.say('There is no fold to sand.');
     if (bench.kg(unit, 'sand') < LUMP.sandKg) return host.say('There is no sand beside the stump.');
     bench.take(unit, 'sand', LUMP.sandKg);
@@ -194,9 +213,9 @@ export function stumpWork({ host, bench, air, sound }: Yard, unit: SmeltUnit, vi
       const next = stepWork(hands, { dtS, strike: input.leftPressed(), held: input.leftHeld(), shift }, LUMP.zones);
       hands = next.hands;
       if (next.blow01 !== null) return strike(item, next.blow01);
-      if (input.rightPressed() && !lumpOf(item).detail.seam) lumps.set(item.id, turnLump(live(item)));
+      if (input.rightPressed() && !lumpOf(item).detail.seam) lumps.set(item.id, turnLump(lumps.now(item)));
       if (input.pressed('KeyF')) {
-        const lump = live(item), why = notReady(lump, 'fold');
+        const lump = lumps.now(item), why = notReady(lump, 'fold');
         if (why) return host.say(why);
         lumps.set(item.id, foldLump(lump));
         sound()?.lump(1, 0.6, lump.tempK);
@@ -212,7 +231,7 @@ export function stumpWork({ host, bench, air, sound }: Yard, unit: SmeltUnit, vi
       const item = onStump();
       const charge01 = hands.hammer.phase === 'windup' ? hands.hammer.charge01 : null;
       if (!item) return { prompt: null, reticle: 'hidden', charge01 };
-      const { solid01, tempK, detail } = live(item);
+      const { solid01, tempK, detail } = lumps.now(item);
       const looks = detail.seam ? (tempK >= LUMP.weldK ? 'wet and slick' : detail.seam.sand ? 'sand glazes the seam' : 'folded, the faces scaling')
         : solid01 < 0.65 ? 'a loose sponge' : solid01 < LUMP.block01 ? 'closing' : detail.drawn01 < 1 ? 'a solid block' : 'a long flat';
       const keys = detail.seam ? ['A / D along it', 'R sand', 'G cut into bars'] : solid01 < LUMP.block01 ? ['RMB turn it']
