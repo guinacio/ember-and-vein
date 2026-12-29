@@ -1,6 +1,6 @@
 /**
- * What every rock core promises, whatever it is made of (`contracts/rock.ts`). The stand-in and R's real one run the
- * same rules, so that the mine built on the first works on the second. R adds the rock's own physics beside this file.
+ * What a rock core promises whoever uses it (`contracts/rock.ts`), whatever it is made of. The rock's own physics is in
+ * `tests/rock-*.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
 import { BODY } from '../../src/contracts/place';
