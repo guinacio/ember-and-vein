@@ -17,15 +17,36 @@ const SAME_M = 1e-4;
 const FACE_TRIANGLES = 40;
 /** A face and its broken rim, which slopes back into the crack, are one face of the block. */
 const RIM_COS = 0.75;
+/** How deep a rim goes where the next block is flush with this one, as `rock/mesh.ts` breaks it (m). At a corner that stands out it goes less deep. */
+const GROOVE_M = 0.006;
+
+/** For each corner how far down in a crack it lies: 0 on the flat of the face, 255 at the bottom. The first triangle of a face is its flat middle. */
+export function grooves({ positions: p, normals: n, planes, blocks, loose }: Buffers): Uint8Array {
+  const out = new Uint8Array(planes.length * 3);
+  let first = 0;
+  if (!loose) for (let t = 1; t < planes.length; t++) {
+    const a = first * 9, own = t * 9;
+    if (planes[t] !== planes[first] || (blocks && blocks[t] !== blocks[first]) || n[a]! * n[own]! + n[a + 1]! * n[own + 1]! + n[a + 2]! * n[own + 2]! < RIM_COS) {
+      first = t;
+      continue;
+    }
+    for (let k = 0; k < 3; k++) {
+      const v = own + k * 3, down = (p[a]! - p[v]!) * n[a]! + (p[a + 1]! - p[v + 1]!) * n[a + 1]! + (p[a + 2]! - p[v + 2]!) * n[a + 2]!;
+      out[t * 3 + k] = Math.round(Math.min(1, Math.max(0, down / GROOVE_M)) * 255);
+    }
+  }
+  return out;
+}
 
 /**
- * For each vertex, how far it lies from each side of its triangle that is an outline of a block's face, as the shader
- * reads it; the fourth number is the kind of plane, and above it a tone of the block's own. Interpolated, that is the true distance to the outline everywhere on
- * the face. A side shared with another triangle of the same face is no outline, nor is one where a chunk ends. The core writes a face's triangles
- * one after another, so only near neighbours in the list are compared.
+ * For each vertex, how far it lies from each side of its triangle that is an outline of a block's face, which is how a crack is
+ * found under the reticle. Interpolated, that is the true distance to the outline everywhere on the face. A side shared with
+ * another triangle of the same face is no outline, nor is one where a chunk ends. The core writes a face's triangles one after
+ * another, so only near neighbours in the list are compared. The fourth number is for the shader: the kind of plane, above it
+ * a tone of the block's own, and above that how deep in a crack the vertex lies.
  */
-export function outline({ positions: p, normals: n, planes, blocks, loose, key }: Buffers): Uint16Array {
-  const triangles = planes.length;
+export function outline(buffers: Buffers, deep = grooves(buffers)): Uint16Array {
+  const { positions: p, normals: n, planes, blocks, loose, key } = buffers, triangles = planes.length;
   const out = new Uint16Array(triangles * 12);
   const oneFace = (s: number, t: number) => planes[s] === planes[t] && (!blocks || blocks[s] === blocks[t])
     && n[s * 9]! * n[t * 9]! + n[s * 9 + 1]! * n[t * 9 + 1]! + n[s * 9 + 2]! * n[t * 9 + 2]! > RIM_COS;
@@ -69,7 +90,7 @@ export function outline({ positions: p, normals: n, planes, blocks, loose, key }
     for (let corner = 0; corner < 3; corner++) {
       const o = (t * 3 + corner) * 4;
       for (let k = 0; k < 3; k++) out[o + k] = loose || inner[t]! >> k & 1 ? full : corner === k ? Math.min(full - 1, height[k]!) : 0;
-      out[o + 3] = planes[t]! + 8 * tone;
+      out[o + 3] = planes[t]! + 8 * tone + 256 * deep[t * 3 + corner]!;
     }
   }
   return out;
@@ -81,11 +102,12 @@ export function rockGeometry(buffers: Buffers, rowOf: readonly number[], restAt?
   const made = new BufferGeometry();
   const position = new BufferAttribute(positions, 3);
   made.setAttribute('position', position);
-  made.setAttribute('normal', new BufferAttribute(buffers.loose ? buffers.normals : easeRims(buffers), 3));
+  const deep = grooves(buffers);
+  made.setAttribute('normal', new BufferAttribute(buffers.loose ? buffers.normals : easeRims(buffers, deep), 3));
   const looks = new Uint8Array(ground);
   for (let i = 0; i < looks.length; i += 4) looks[i] = rowOf[looks[i]!] ?? layerRow('');
   made.setAttribute('ground', new BufferAttribute(looks, 4));
-  made.setAttribute('edge', new BufferAttribute(outline(buffers), 4, true));
+  made.setAttribute('edge', new BufferAttribute(outline(buffers, deep), 4, true));
   // A wall's own place is its place in the hill, so both read the same buffer.
   made.setAttribute('rest', restAt ? new BufferAttribute(positions.map((v, i) => v + restAt[i % 3]!), 3) : position);
   return made;
@@ -143,11 +165,14 @@ export function heapBuffers(kg: Readonly<Record<string, number>>, seed: number):
   return { positions, normals, ground, planes: new Uint8Array(count * 20).fill(BROKEN), loose: true };
 }
 
+/** Of a rim's slope, how much is lit as one, beside a crack and where a corner stands out. All of it looks like a bevelled tile. */
+const CRACK_LEANS = 0.03, EDGE_LEANS = 0.4;
+
 /**
- * The core breaks every rim back alike, as if all cracks gaped. Here each side of a face leans into its crack more or less,
- * so that some joints stand open and others are a line. The first triangle of a face is its flat middle.
+ * The core breaks every rim back alike. Where two blocks are flush the rim is lit nearly as the face it belongs to, and the
+ * shader draws the crack. Where a corner stands out it is worn round, here more and there less.
  */
-function easeRims({ normals: n, planes, blocks }: Buffers): Float32Array {
+function easeRims({ normals: n, planes, blocks }: Buffers, deep: Uint8Array): Float32Array {
   const out = new Float32Array(n);
   let first = 0;
   const v = new Vector3();
@@ -161,7 +186,8 @@ function easeRims({ normals: n, planes, blocks }: Buffers): Float32Array {
     }
     if (cos > 0.9999) continue;
     // The two triangles of one side lean alike, since their slope is the same.
-    const lean = (Math.abs(Math.sin(n[own]! * 127.1 + n[own + 1]! * 311.7 + n[own + 2]! * 74.7 + (blocks?.[t] ?? 0) * 0.013) * 43758.5) % 1) ** 1.6;
+    const lean = (Math.abs(Math.sin(n[own]! * 127.1 + n[own + 1]! * 311.7 + n[own + 2]! * 74.7 + (blocks?.[t] ?? 0) * 0.013) * 43758.5) % 1) ** 1.6
+      * (Math.max(deep[t * 3]!, deep[t * 3 + 1]!, deep[t * 3 + 2]!) > 200 ? CRACK_LEANS : EDGE_LEANS);
     v.set(n[flat]! + (n[own]! - n[flat]!) * lean, n[flat + 1]! + (n[own + 1]! - n[flat + 1]!) * lean, n[flat + 2]! + (n[own + 2]! - n[flat + 2]!) * lean).normalize();
     for (let k = 0; k < 9; k += 3) v.toArray(out, own + k);
   }
