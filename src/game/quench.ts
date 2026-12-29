@@ -47,7 +47,7 @@ export interface StationSpan {
 export interface SteelPoints {
   /** Austenite starts to form above this; below it, it turns to pearlite. */
   ac1K: number;
-  /** Martensite start: the hardening point. */
+  /** Martensite start: hardening begins as the steel cools past it. */
   msK: number;
   /** The nose of the C-curve: austenite above it in the air turns soft before it can harden. */
   noseK: number;
@@ -144,8 +144,8 @@ const HARD_HRC = 50;
 const SOFT_HRC = 20;
 
 export const COOLED_REMARK = 'Part of the blade had cooled below critical heat before it went in — it stayed soft there. Quench straight from the fire.';
-export const LEAVE_IN_REMARK = 'The thick end is still above the hardening point — leave it in.';
-const LEAVE_IN_EVEN_REMARK = 'It is still above the hardening point — leave it in.';
+export const LEAVE_IN_REMARK = 'The thick end is still too hot to be hard — leave it in, or it will come out softer.';
+export const LEAVE_IN_EVEN_REMARK = 'It is still too hot to be hard — leave it in, or it will come out softer.';
 /** Below Ms, until the number settles: martensite is still forming in steel turning hard, so it is not done either. */
 export const STILL_HARDENING_REMARK = 'It is still hardening — leave it in.';
 /** U1: the quench finishes a worked piece as bare metal; the grip is the smith's choice. */
@@ -160,8 +160,8 @@ const FINISHED_TAIL = 'Finished — H adds a grip at the anvil.';
  * lifted at 240 °C, 17 K above Ms, reached 63.55 against 62.85 left in), so above Ms it "may" come out less hard.
  */
 export const LIFTED_GLOWING_REMARK = 'Out of the bath too soon: part of it is still hot enough to go soft in the air.';
-export const LIFTED_ABOVE_MS_REMARK = 'Out of the bath above the hardening point: it goes on hardening in the air, and may come out less hard.';
-export const LIFTED_HARDENING_REMARK = 'Out of the bath below the hardening point: it finishes hardening in the air.';
+export const LIFTED_ABOVE_MS_REMARK = 'Out of the bath early: it hardens on in the air as it cools, and may come out less hard.';
+export const LIFTED_HARDENING_REMARK = 'Out of the bath: it is cool enough to finish hardening by itself.';
 
 const underCm = (m: number) => `${Math.max(0, Math.round(m * 100))} cm under`;
 
@@ -176,13 +176,15 @@ export function dipRemark(deltaM: number, movedM: number, underM: number): strin
 }
 
 /**
- * docs/18 Q1: the tub's and the oil pot's prompt with the bar in a tip-first dip: the wheel directions that move it
- * (up deeper, down lifts it, as at the hearth) and how much is under.
+ * docs/18 Q1: the tub's and the oil pot's prompt for a tip-first dip: the wheel directions that move it (up deeper,
+ * down lifts it, as at the hearth), Q to the edge alone or back to all of it (round 6 F1), and how much is under, or
+ * will be with the bar still in the tongs.
  */
-export function dipHint(underM: number, canDeeper: boolean, canLift: boolean): string {
+export function dipHint(underM: number, canDeeper: boolean, canLift: boolean, inBath = true): string {
   const wheel = canDeeper && canLift ? 'Wheel up — deeper, down — lift it'
     : canDeeper ? 'Wheel up — deeper' : canLift ? 'Wheel down — lift it' : null;
-  return [wheel, underCm(underM)].filter(Boolean).join('   ·   ');
+  const quick = canDeeper ? 'Q — all of it' : canLift ? 'Q — only the edge' : null;
+  return [wheel, quick, inBath ? underCm(underM) : `${underCm(underM)} when it goes in`].filter(Boolean).join('   ·   ');
 }
 
 /**
@@ -279,7 +281,7 @@ export function quenchNow(
  * What the smith is told about a quench, or null for nothing (yet):
  * - "Part of the blade had cooled below critical heat before it went in": as soon as 2 cm of the stations that went
  *   in late have turned more than half soft, which the quench cannot undo (a thin blade gets there in seconds);
- * - "… still above the hardening point — leave it in": until the hottest station under the quench passes Ms (24 mm
+ * - "… still too hot to be hard — leave it in": until the hottest station under the quench passes Ms (24 mm
  *   stock takes half a minute in the oil); then "It is still hardening — leave it in" until the number settles;
  * - "Hard: about N HRC at the edge": once settled (no station holding live austenite is above Ms − `SETTLE_K`) and
  *   less than `TO_COME_HRC` of hardening is still to come. N is the settled number, the one the result line gives.

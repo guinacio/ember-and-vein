@@ -83,6 +83,9 @@ export function temperRetained(p: number, carbonPct: number = M.temperFullC): nu
   return 1 - (1 - g) * Math.sqrt(clamp01(carbonPct / M.temperFullC));
 }
 
+/** Share of the austenite a quench kept that is left once the steel has tempered to P. */
+const keptLeft = (p: number) => clamp01((M.keptGoneP - p) / (M.keptGoneP - M.keptBreaksFromP));
+
 /** Raises a Hollomon–Jaffe parameter by `h` seconds at T, by equivalent time. */
 function temperAt(prior: number, tK: number, h: number): number {
   const exponent = prior / tK - M.hjC;
@@ -232,7 +235,21 @@ function subStep(p: PhaseState, i: number, tK: number, h: number, c: number, k: 
     p.temperP[i] = 0;
     p.filmP[i] = 0;
   } else if (tK > M.temperMinK) {
-    if (p.martensite[i]! >= M.cycleEnd) p.temperP[i] = temperAt(p.temperP[i]!, tK, h);
+    if (p.martensite[i]! >= M.cycleEnd) {
+      const was = p.temperP[i]!;
+      const now = p.temperP[i] = temperAt(was, tK, h);
+      // Austenite the quench kept breaks down once the steel is heated again, with the temper: the next dip then has
+      // nothing left to harden (round 6 F10). On the way down it is still turning to martensite, and is not kept yet.
+      if (a > 0 && tK > p.msLowK[i]! && now > M.keptBreaksFromP) {
+        const left = a * keptLeft(now) / Math.max(keptLeft(was), 1e-9);
+        const soft = Math.max(0, 1 - a - p.martensite[i]!), dA = a - left;
+        if (dA > 0) {
+          p.softHV[i] = (soft * p.softHV[i]! + dA * linear(M.hvBainite, c)) / (soft + dA);
+          // The quench already ended this cycle: what is left breaking down is no normalizing.
+          a = p.austenite[i] = p.peakAustenite[i] = left;
+        }
+      }
+    }
     if (inAir) p.filmP[i] = temperAt(p.filmP[i]!, tK, h);
   }
 

@@ -33,6 +33,7 @@ import { NEAR_BURN_K } from '../../game/narration';
 import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
 import {
   adviceFor, fitText, freehandAdvice, heatTier, markIndex, markOf, stationStatus, type AdviceFacts, type DieSpread,
+  type HeatTier,
 } from '../../game/guidance';
 import { promptFor } from '../../game/session';
 import {
@@ -118,10 +119,11 @@ export const BURNT_SHOWN = 0.1;
  * above it (`coolingBandK`) the guide status stays and "Cooling, strike now" leads it. The advice line reads the same
  * tiers (`heatTier`).
  */
-export function workability(tempK: number, guideStatus: string | null, carbonPct: number, burn?: Readonly<BurnFacts>): string {
+export function workability(
+  tempK: number, guideStatus: string | null, carbonPct: number, burn?: Readonly<BurnFacts>, tier = heatTier(tempK, carbonPct),
+): string {
   if (burn && burn.burn01 >= BURNT_SHOWN) return burn.realDamage ? 'Burnt — it will crumble' : 'Burnt — brittle here';
   if (burn && tempK > burn.burnK - NEAR_BURN_K) return 'Too hot';
-  const tier = heatTier(tempK, carbonPct);
   if (tier === 'cold') return 'Too cold';
   const status = guideStatus ?? 'Workable';
   if (tier === 'ok') return status;
@@ -216,6 +218,8 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
   let fitSeen: { pattern: string; value: number } | null = null;
   let fitChange: number | null = null;
   let struck = false;
+  /** The heat tier last shown and the station it was read at, so it does not flicker at an edge (round 6 F9). */
+  let tierSeen: { station: number; tier: HeatTier } | null = null;
   /** The next blow's web and trial blows for the advice line, kept between frames (round 4 follow-up). */
   const nextBlow = createNextBlow();
   /** The way out shown while the aim is dead, kept while nothing it reads changes. */
@@ -365,9 +369,11 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
     const compares = pattern ? Array.from(shape.ds, (_, j) => compareStation(shape, pattern, j)) : [];
     const marks = compares.map((c) => markOf(c));
     const carbonPct = STEELS[piece.steel].carbonPct;
+    const tier = heatTier(temp, carbonPct, tierSeen?.station === i ? tierSeen.tier : 'ok');
+    tierSeen = { station: i, tier };
     const local = workability(temp, pattern ? stationStatus(marks[i] ?? 'none') : null, carbonPct, {
       burn01: snapshot.burn[i] ?? 0, burnK: burnPointK(carbonPct), realDamage: realDamage?.() ?? false,
-    });
+    }, tier);
     const status = !finished ? local : local === 'Too cold' ? 'Finished' : `Finished   ·   ${local}`;
     const edges = [0];
     const top: number[] = [];
@@ -418,7 +424,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
         struck: side === 'width' ? 'width' : 'thickness',
         lie,
         hammer: die,
-        heat: heatTier(temp, carbonPct),
+        heat: tier,
         tipwardWork: marks.slice(i + 1).some((m) => m === 'thick' || m === 'wide' || m === 'thickWide'),
         spread: adviceSpread(here.targetWidthM + here.widthErrM, supportKind(contact.support[i]!) === 'horn'),
         power,
@@ -499,7 +505,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
       // The bar is laid down where the anvil anchor always put it; the roll is the hand's and carries over.
       state = { ...state, pose: newAnvil(state.hammer, hands.state).pose };
       // Work elsewhere moved the fit with no blow: the first look back starts afresh.
-      fitSeen = fitChange = null;
+      fitSeen = fitChange = tierSeen = null;
       struck = false;
     },
     exit: settle,
@@ -583,7 +589,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
       solvedFor = null;
       nextBlow.clear();
       deadAim.clear();
-      fitSeen = fitChange = null;
+      fitSeen = fitChange = tierSeen = null;
       struck = false;
     },
     tangTrimmed(removedM: number, piece: Readonly<Workpiece>) {

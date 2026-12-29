@@ -37,7 +37,8 @@ export interface HandsState {
   hearthDrawM: number;
   /**
    * docs/18 Q1: how much of the bar the hand holds under the water or the oil (m from the free end), or null for a full
-   * dip, as deep as the tongs allow (absent reads the same). Each dip starts full (`dipFull`).
+   * dip, as deep as the tongs allow (absent reads the same). Round 6 F1: it stays where it was last set, from one dip to
+   * the next, until a new piece is in hand.
    */
   quenchDepthM?: number | null;
 }
@@ -125,16 +126,26 @@ export const slideInHearth = (state: HandsState, deltaM: number, lengthM: number
 export type DipMedium = 'water' | 'oil';
 /** The shallowest dip the hand holds (m under). */
 export const DIP_MIN_M = 0.01;
+/** Round 6 F1: a dip of the edge alone (m under), one key away from a full one. */
+export const EDGE_DIP_M = 0.03;
+
+/** Where the bath's anchor has the bar meet the surface (m past the bite): a stock bar's IMMERSION_FROM. */
+const bathAnchorM = (medium: DipMedium): number => IMMERSION_FROM[medium] * STOCK.lengthM;
 
 /**
  * docs/18 Q1: how much of the bar goes under at a full tip-first dip (m): all of it past the tongs, which stay at the
- * rim a stock bar's IMMERSION_FROM out, and in the oil no more than the pot's OIL_REACH_M. What `placementFor` has
- * always put under.
+ * rim, and in the oil no more than the pot's OIL_REACH_M. A stock bar or a longer one keeps 9 cm out; a shorter one
+ * keeps the same share of itself out as stock does, so a short piece goes under as far for its size (round 6 F5).
  */
 export function fullDipM(medium: DipMedium, lengthM: number, biteM = 0): number {
-  const under = Math.max(0, lengthM - IMMERSION_FROM[medium] * STOCK.lengthM - biteM);
+  const freeM = Math.max(0, lengthM - biteM);
+  const under = freeM - Math.min(bathAnchorM(medium), IMMERSION_FROM[medium] * freeM);
   return medium === 'oil' ? Math.min(under, OIL_REACH_M) : under;
 }
+
+/** Round 6 F4: a piece laid in flat goes under whole, tongs and all; in the oil, as much of it as the pot takes (m). */
+export const flatLayM = (medium: DipMedium, lengthM: number): number =>
+  (medium === 'oil' ? Math.min(lengthM, OIL_REACH_M) : lengthM);
 
 /** The bar under the bath (m) at the hand's depth: never deeper than a full dip, never shallower than DIP_MIN_M. */
 export const dipUnderM = (depthM: number | null | undefined, medium: DipMedium, lengthM: number, biteM = 0): number => {
@@ -142,11 +153,23 @@ export const dipUnderM = (depthM: number | null | undefined, medium: DipMedium, 
   return depthM === null || depthM === undefined ? full : Math.min(full, Math.max(Math.min(DIP_MIN_M, full), depthM));
 };
 
-/** How far the hand holds the bar up out of a full dip (m): what the rig lifts it by along the bath's anchor. */
-export const dipLiftM = (depthM: number | null | undefined, medium: DipMedium, lengthM: number, biteM = 0): number =>
-  fullDipM(medium, lengthM, biteM) - dipUnderM(depthM, medium, lengthM, biteM);
+/**
+ * How far the rig draws the bar up along the bath from where the bath's anchor holds it, for `underM` of it under (m);
+ * below 0 it goes deeper than the anchor's rest: a short piece, or one laid in flat.
+ */
+export const dipLiftM = (underM: number, medium: DipMedium, lengthM: number, biteM = 0): number => {
+  const atAnchor = lengthM - biteM - bathAnchorM(medium);
+  return (medium === 'oil' ? Math.min(atAnchor, OIL_REACH_M) : atAnchor) - underM;
+};
 
-/** Q1: each dip starts as deep as the tongs allow, as each bury does (`buryInHearth`). */
+/** Round 6 F1, Q at the tub or the oil pot: from a full dip to the edge alone, and from any other back to a full one. */
+export function toggleDip(state: HandsState, medium: DipMedium, lengthM: number, biteM = 0): HandsState {
+  const full = fullDipM(medium, lengthM, biteM);
+  const isFull = dipUnderM(state.quenchDepthM, medium, lengthM, biteM) >= full - 1e-9;
+  return { ...state, quenchDepthM: isFull && full > EDGE_DIP_M ? EDGE_DIP_M : null };
+}
+
+/** The dip as deep as the tongs allow. */
 export const dipFull = (state: HandsState): HandsState => (state.quenchDepthM === null || state.quenchDepthM === undefined ? state : { ...state, quenchDepthM: null });
 
 /**

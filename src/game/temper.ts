@@ -5,7 +5,7 @@
  * needs to know whether that span is bright before the colours can tell them anything.
  */
 import type { BilletShape } from '../contracts/billet';
-import { BILLET, PLATE_CONTACT_M, SIM, TEMP_K } from '../contracts/constants';
+import { BILLET, PLATE_CONTACT_M, TEMP_K } from '../contracts/constants';
 import { FINISH, type Grip, type SurfaceState } from '../contracts/workpiece';
 import { heldWindow } from './grip';
 import { HARDENED_MARTENSITE01 } from './quench';
@@ -153,63 +153,32 @@ export function plateRemark(reading: PlateReading): string | null {
 /** What the tail says once the film has grown past grey-blue: waiting will not bring a colour back. */
 export const COLOURS_RUN = 'past blue: the colours have run';
 
+/** Past this share of a colour's band the strip is turning toward the next. */
+const TURNING_FROM01 = 0.5;
+
 /**
- * The tail of the plate prompt for a bright strip: its colour, the next colour and how soon it comes at the film's
- * pace (`FilmPace`, docs/18 T1), and the plate's heat, e.g. `golden straw · bronze in 3 s · plate 480 °C`.
+ * The tail of the plate prompt for a bright strip: its colour, the next one once it is on its way there, and the plate's
+ * heat, e.g. `golden straw, turning bronze · plate 240 °C`. Round 6 F2: it gives no seconds. The film slows as it grows
+ * and the plate cools with the fire, so a countdown climbed while the player waited; the colour itself only goes on.
  */
-export function plateTail(reading: PlateReading, ratePerS: number | null = null): string {
-  const name = colourName(reading.oxide01) ?? (reading.oxide01 >= FILM_GONE ? COLOURS_RUN : 'no colour yet');
-  const next = ratePerS === null ? null : nextColour(reading.oxide01, ratePerS);
-  const lead = next ? ` · ${next.name} in ${next.inS} s` : '';
-  return `${name}${lead} · plate ${Math.round(reading.plateK - 273.15)} °C`;
+export function plateTail(reading: PlateReading): string {
+  return `${colourWords(reading.oxide01)} · plate ${Math.round(reading.plateK - 273.15)} °C`;
 }
 
-/**
- * docs/18 T1: on a hot plate the colours run in seconds (straw to bronze in under 6 s at a working fire), so the prompt
- * says what comes next and when. The pace is the film's growth over at least this much sim time (s): the frame loop
- * repeats 20 Hz snapshots, so frames are no clock.
- */
-export const FILM_PACE_S = 1;
-/** A lead longer than this (s) is no warning worth giving. */
-export const LEAD_MAX_S = 90;
-
 /** Where each colour starts as the film grows, the last being the colours gone (`colourName`'s bands). */
-const NEXT_COLOURS: ReadonlyArray<readonly [number, string]> = [
+const BANDS: ReadonlyArray<readonly [number, string]> = [
   [FILM_FROM, COLOUR_NAMES[0]![1]],
   ...COLOUR_NAMES.slice(1),
   [FILM_GONE, 'past blue'],
 ];
 
-/** The next colour the film reaches and in how many whole seconds at `ratePerS`, or null when none comes soon. */
-export function nextColour(oxide01: number, ratePerS: number): { name: string; inS: number } | null {
-  if (!(ratePerS > 0)) return null;
-  const next = NEXT_COLOURS.find(([from]) => from > oxide01);
-  if (!next) return null;
-  const inS = (next[0] - oxide01) / ratePerS;
-  return inS <= LEAD_MAX_S ? { name: next[1], inS: Math.max(1, Math.round(inS)) } : null;
-}
-
-/** The film read at a sim tick (`SimSnapshot.tick`). */
-export interface FilmSample {
-  tick: number;
-  oxide01: number;
-}
-
-/** The film's pace on the plate: the reading it is measured from, and its growth since the one before (per s). */
-export interface FilmPace {
-  from: FilmSample;
-  ratePerS: number | null;
-}
-
-/**
- * One reading of the film's pace: once `FILM_PACE_S` of sim time has passed since the last measure, the growth over
- * it; until then, the pace as it was. A tick going backwards (a new bar, a load) starts again.
- */
-export function stepFilmPace(pace: FilmPace | null, now: FilmSample): FilmPace {
-  if (!pace || now.tick < pace.from.tick) return { from: now, ratePerS: null };
-  const dtS = (now.tick - pace.from.tick) * SIM.dt;
-  if (dtS < FILM_PACE_S) return pace;
-  return { from: now, ratePerS: (now.oxide01 - pace.from.oxide01) / dtS };
+/** The strip's colour in words, with the next colour in the later half of its band. */
+export function colourWords(oxide01: number): string {
+  const name = colourName(oxide01);
+  if (!name) return oxide01 >= FILM_GONE ? COLOURS_RUN : 'no colour yet';
+  const k = BANDS.findIndex(([from]) => from > oxide01);
+  const [from] = BANDS[k - 1]!, [to, next] = BANDS[k]!;
+  return oxide01 >= from + TURNING_FROM01 * (to - from) ? `${name}, turning ${next}` : name;
 }
 
 /** docs/18 T1: lifted off the plate hotter than this (K, about 200 °C) the film still grows in the air. */

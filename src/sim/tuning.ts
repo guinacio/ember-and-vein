@@ -257,6 +257,13 @@ export const METALLURGY = {
   ] as readonly (readonly [number, number])[],
   /** Softening scales with carbon: low-carbon lath martensite keeps more of its hardness. w = clamp(C/temperFullC)^½. */
   temperFullC: 0.8,
+  /**
+   * Round 6 F10: austenite kept through the quench breaks down to bainite as the steel tempers, from just before
+   * the first straw and all of it by full golden straw. In life that second stage of tempering ends nearer blue (1 h at
+   * 300 °C); it comes sooner here, so a bar tempered to any colour a smith stops at is done hardening.
+   */
+  keptBreaksFromP: 8200,
+  keptGoneP: 9100,
   /** oxide01 = clamp((P − oxideStartP)/oxideSpanP). */
   oxideStartP: 8000,
   oxideSpanP: 4500,

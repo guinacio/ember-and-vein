@@ -9,8 +9,8 @@ import type { SmithyWorld } from '../../contracts/world';
 import type { PlayerPose } from '../../game/stations/roam';
 import { canSwapStock, freeEndPull, STEEL_NAMES, stepRoam } from '../../game/stations/roam';
 import {
-  buryInHearth, DIP_MIN_M, dipFull, dipLiftM, dipUnderM, fullDipM, hearthDrawFor, hearthRigDrawM, lengthInFireM, maxHearthDrawM,
-  slideInDip, slideInHearth, type DipMedium,
+  buryInHearth, DIP_MIN_M, dipLiftM, dipUnderM, flatLayM, fullDipM, hearthDrawFor, hearthRigDrawM, lengthInFireM, maxHearthDrawM,
+  slideInDip, slideInHearth, toggleDip, type DipMedium,
 } from '../../game/hands';
 import { alongLength, drawRemark, hearthPrompt, heatLabel, type HearthHold } from '../../game/heat';
 import {
@@ -19,7 +19,7 @@ import {
 } from '../../game/quench';
 import { placementFor, promptFor, QUENCHES } from '../../game/session';
 import {
-  plateLiftRemark, plateReading, plateTail, SCALED_BELOW01, stepFilmPace, type FilmPace, type PlateReading,
+  plateLiftRemark, plateReading, plateTail, SCALED_BELOW01, type PlateReading,
 } from '../../game/temper';
 import { forge } from '../../forge';
 import { criticalK, settledHRC } from '../../sim/phases';
@@ -108,17 +108,6 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     ? plateReading(frame.piece.shape, frame.piece.surface, frame.piece.grip, frame.snapshot.oxide01, frame.snapshot.plateK,
       frame.snapshot.phases.martensite)
     : undefined;
-  /** docs/18 T1: the film's pace on the plate, for the bar it was measured on; null off the plate. */
-  let film: { generation: number; pace: FilmPace } | null = null;
-  const trackFilm = (frame: StationFrame, plate: PlateReading | undefined) => {
-    const { snapshot } = frame;
-    if (!plate || !snapshot) {
-      film = null;
-      return;
-    }
-    const was = film && film.generation === snapshot.generation ? film.pace : null;
-    film = { generation: snapshot.generation, pace: stepFilmPace(was, { tick: snapshot.tick, oxide01: plate.oxide01 }) };
-  };
   /** T1: lifted off the plate while still hot, the colours keep running. */
   const liftOffPlate = (frame: StationFrame, plate: PlateReading | undefined): StationEffect[] => {
     if (!plate || !frame.snapshot) return [];
@@ -165,30 +154,48 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
    * whole, so the wheel's depth does not apply. False after a load: the plunge is not saved (the store's is edge).
    */
   let flatIn = false;
-  /** Q1: the tip-first dip the piece is in, or null (not in a bath, or laid in flat). */
+  /**
+   * Q1: the tip-first dip the piece is in, or that the tongs hold it for before the bath under the reticle (round 6 F1:
+   * the depth can be set before the bar goes in). Null anywhere else, or laid in flat.
+   */
   const dipOf = (frame: StationFrame) => {
-    const { location } = frame;
-    if (flatIn || (location !== 'tub' && location !== 'oil')) return null;
-    const medium: DipMedium = location === 'tub' ? 'water' : 'oil';
-    const lengthM = lengthOf(frame), bite = frame.piece.grip.fromEndM, depth = hands.state.quenchDepthM;
-    const underM = dipUnderM(depth, medium, lengthM, bite);
+    const { location, target } = frame;
+    const inBath = location !== 'held';
+    const bath = inBath ? location : target;
+    if ((inBath && flatIn) || (bath !== 'tub' && bath !== 'oil')) return null;
+    const medium: DipMedium = bath === 'tub' ? 'water' : 'oil';
+    const lengthM = lengthOf(frame), bite = frame.piece.grip.fromEndM;
+    const underM = dipUnderM(hands.state.quenchDepthM, medium, lengthM, bite);
     return {
-      medium, lengthM, bite, underM,
-      liftM: dipLiftM(depth, medium, lengthM, bite),
+      medium, lengthM, bite, underM, inBath,
       canDeeper: underM < fullDipM(medium, lengthM, bite) - 1e-9,
       canLift: underM > DIP_MIN_M + 1e-9,
     };
   };
-  /** Q1: at the tub or the oil pot the wheel sets how deep the tip goes, a centimetre a notch: up deeper, down lifts. */
-  const wheelInDip = (frame: StationFrame): StationEffect[] => {
-    const notches = frame.input.wheelDelta();
+  /**
+   * Q1: at the tub or the oil pot the wheel sets how deep the tip goes, a centimetre a notch: up deeper, down lifts. Q
+   * goes straight to the edge alone, or back to all of it (round 6 F1).
+   */
+  const setDip = (frame: StationFrame): StationEffect[] => {
     const dip = dipOf(frame);
-    if (notches === 0 || !dip) return [];
-    const deltaM = -notches * DIP_M_PER_NOTCH;
-    hands.state = slideInDip(hands.state, deltaM, dip.medium, dip.lengthM, dip.bite);
-    const underM = dipUnderM(hands.state.quenchDepthM, dip.medium, dip.lengthM, dip.bite);
-    const text = dipRemark(deltaM, underM - dip.underM, underM);
+    if (!dip) return [];
+    const { medium, lengthM, bite } = dip;
+    let deltaM = -frame.input.wheelDelta() * DIP_M_PER_NOTCH;
+    if (frame.input.pressed('KeyQ')) hands.state = toggleDip(hands.state, medium, lengthM, bite);
+    else if (deltaM !== 0) hands.state = slideInDip(hands.state, deltaM, medium, lengthM, bite);
+    else return [];
+    const underM = dipUnderM(hands.state.quenchDepthM, medium, lengthM, bite);
+    if (deltaM === 0) deltaM = underM - dip.underM;
+    const text = dip.inBath ? dipRemark(deltaM, underM - dip.underM, underM) : null;
     return text ? [{ type: 'remark', text }] : [];
+  };
+  /** Q1: how far the rig holds the bar up along the bath it is in. */
+  const bathLiftM = (frame: StationFrame): number => {
+    const { location } = frame;
+    if (location !== 'tub' && location !== 'oil') return 0;
+    const medium: DipMedium = location === 'tub' ? 'water' : 'oil';
+    const lengthM = lengthOf(frame);
+    return dipLiftM(dipOf(frame)?.underM ?? flatLayM(medium, lengthM), medium, lengthM, frame.piece.grip.fromEndM);
   };
 
   /** Q1: the stations under the water or the oil, by the same placement the heat solver gets (with the dip's depth). */
@@ -288,7 +295,6 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
       const { dx, dy } = input.look();
       const free = !journey?.handsFull(), walks = journey?.rooted() ? 0 : 1;
       const plate = plateOf(frame);
-      trackFilm(frame, plate);
       const out = stepRoam(
         { player: { ...player }, pumping },
         {
@@ -322,13 +328,10 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
       // H1: a bar buried in the coals goes in at full depth, before this frame's placement reads the draw.
       if (effects.some((e) => e.type === 'move' && e.to === 'hearth')) hands.state = buryInHearth(hands.state);
       if (frame.location === 'hearth' && frame.target === 'hearth') effects.push(...wheelInHearth(frame));
-      // Q1: each dip starts full, before this frame's placement reads the depth; a flat lay is remembered.
+      // Q1: a flat lay is remembered. A tip-first dip goes as deep as the hand last held one (round 6 F1).
       const dip = effects.find((e) => e.type === 'move' && QUENCHES.includes(e.to));
-      if (dip?.type === 'move') {
-        hands.state = dipFull(hands.state);
-        flatIn = dip.plunge === 'flat';
-      }
-      if (QUENCHES.includes(frame.location) && frame.target === frame.location) effects.push(...wheelInDip(frame));
+      if (dip?.type === 'move') flatIn = dip.plunge === 'flat';
+      else if (free && (frame.location === 'held' || frame.target === frame.location)) effects.push(...setDip(frame));
       // C9: not on the frame the piece leaves: `frame.location` is still the quench, and "leave it in" would follow it
       // out. Round 3: leaving a quench before its verdict is said instead.
       const move = effects.find((e) => e.type === 'move');
@@ -341,7 +344,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     pose(frame) {
       const { status, shape, grip } = frame.piece;
       billet.place(frame.location, frame.camera, hands.state.rollRad, status.finished, null, status.decorativeGrip,
-        { hearthDrawM: hearthRigDrawM(hands.state.hearthDrawM, forge.lengthM(shape), grip.fromEndM), quenchLiftM: dipOf(frame)?.liftM ?? 0 });
+        { hearthDrawM: hearthRigDrawM(hands.state.hearthDrawM, forge.lengthM(shape), grip.fromEndM), quenchLiftM: bathLiftM(frame) });
       return findTarget(frame.camera, frame.location);
     },
     hud(frame) {
@@ -354,18 +357,17 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
         prompt = 'E — pick up finished piece';
       } else if (active && location === 'hearth' && target === 'hearth') {
         prompt = hearthPrompt(hold(frame));
-      } else if (active && prompt && location === target && (target === 'tub' || target === 'oil')) {
-        // Q1: a tip-first dip names the wheel and how much is under.
-        const dip = dipOf(frame);
-        if (dip) prompt = `${prompt}   ·   ${dipHint(dip.underM, dip.canDeeper, dip.canLift)}`;
       }
+      // Q1: a tip-first dip names the wheel, Q and how much is under, before the bar goes in as well.
+      const dip = active && prompt && !(finished && location === target) && (location === 'held' || location === target) ? dipOf(frame) : null;
+      if (dip) prompt = `${prompt}   ·   ${dipHint(dip.underM, dip.canDeeper, dip.canLift, dip.inBath)}`;
       if (active && canSwapStock({ location, target, worked: frame.piece.status.worked })) {
         const other = frame.piece.steel === 'mild' ? 'highCarbon' : 'mild';
         prompt = `${prompt ?? ''}   ·   Q — ${STEEL_NAMES[other]} instead`;
       }
       // On the plate: the colour of the strip and the plate's heat, once there is a bare strip to show one.
       const plate = active && target === 'plate' ? plateOf(frame) : undefined;
-      if (prompt && plate && plate.bright01 >= SCALED_BELOW01) prompt = `${prompt}   ·   ${plateTail(plate, film?.pace.ratePerS ?? null)}`;
+      if (prompt && plate && plate.bright01 >= SCALED_BELOW01) prompt = `${prompt}   ·   ${plateTail(plate)}`;
       const tail = active && prompt ? quenchTail(frame) : null;
       if (tail) prompt = `${prompt}   ·   ${tail}`;
       return {
@@ -379,7 +381,6 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     // Fresh stock leaves the hand on the bellows lever, as it always has; a quench in progress, or watched in hand, is forgotten.
     reset() {
       quench = null;
-      film = null;
       flatIn = false;
     },
     debugState: () => ({}),

@@ -134,7 +134,8 @@ describe('hearth and grip coverage', () => {
     const bite: Grip = { end: 'tang', fromEndM: .05 };
     expect(placementFor('hearth', 0, bite, .3).from01).toBeCloseTo(.35 + .05 / .3, 12);
     expect(placementFor('anvil', 0, bite, .3).from01).toBeCloseTo(.2 + .05 / .3, 12);
-    expect(placementFor('tub', 0, bite, .3).from01).toBeCloseTo(.3 + .05 / .3, 12);
+    // Round 6 F5: 25 cm free of the bite is shorter than stock, so three tenths of that stay out of the tub, not 9 cm.
+    expect(placementFor('tub', 0, bite, .3).from01).toBeCloseTo((.05 + .3 * .25) / .3, 12);
     expect(placementFor('held', 0, bite, .3)).toMatchObject({ medium: 'air', from01: 0, to01: 1 });
   });
 });

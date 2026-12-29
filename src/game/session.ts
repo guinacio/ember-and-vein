@@ -1,11 +1,11 @@
 /** Where the bar is, what `E` does about it, and what that means for the heat solver. */
-import { IMMERSION_FROM, OIL_REACH_M, STOCK } from '../contracts/constants';
+import { IMMERSION_FROM, STOCK } from '../contracts/constants';
 import type { Placement } from '../contracts/sim';
 import type { StationId } from '../contracts/station';
 import type { InteractableId } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
 import { freeSpan, TANG_GRIP } from './grip';
-import { dipUnderM, hearthHeldOutM } from './hands';
+import { dipUnderM, flatLayM, hearthHeldOutM } from './hands';
 import { hearthPrompt } from './heat';
 import { plateWindow } from './temper';
 
@@ -90,7 +90,7 @@ export function promptFor(state: SessionState, target: InteractableId | null, fi
 /**
  * What the heat solver sees. Coverage runs from the free end, so it follows the grip. In the hearth and the
  * tub the tongs stay a fixed distance from the rim as the bar grows, so the held part is a fixed length of
- * stock rather than a fixed fraction of the bar. The hand can draw the bar back from that deepest point
+ * stock rather than a fixed fraction of the bar (a piece shorter than stock keeps less out). The hand can draw the bar back from that deepest point
  * (`hearthDrawM`, M1), and the part behind the tongs' bite (`grip.fromEndM`) never counts as free.
  *
  * On the anvil (playtest F6) the anvil draws heat only where the bar touches it: `anvilSpan` is that span
@@ -112,16 +112,13 @@ export function placementFor(
 ): Placement {
   const medium = MEDIUM[location];
   let held01: number = IMMERSION_FROM[medium];
-  if (medium === 'water' || medium === 'oil') held01 *= STOCK.lengthM / lengthM;
   // M1: the bar behind the tongs' bite is never free, and in the hearth the hand may draw the bar back, exactly
   // as the rig draws it. docs/18 H2: a short bar's stand-off is the tongs' jaws, not a stock bar's (`hearthHeldOutM`).
   if (medium === 'hearth') held01 = hearthHeldOutM(hearthDrawM, lengthM, grip.fromEndM) / lengthM;
   if (medium !== 'air') held01 += grip.fromEndM / lengthM;
-  // A long bar slides back out of the pot: only its last OIL_REACH_M fits under the oil.
-  if (medium === 'oil') held01 = Math.max(held01, 1 - OIL_REACH_M / lengthM);
-  // Q1: a tip-first dip held shallower than full puts only that much under; a flat lay goes in whole as before.
-  if ((medium === 'water' || medium === 'oil') && plunge === 'edge' && quenchDepthM !== null && quenchDepthM !== undefined) {
-    held01 = 1 - dipUnderM(quenchDepthM, medium, lengthM, grip.fromEndM) / lengthM;
+  // Q1: a tip-first dip puts under what the hand holds there; a flat lay goes in whole (round 6 F4).
+  if (medium === 'water' || medium === 'oil') {
+    held01 = 1 - (plunge === 'flat' ? flatLayM(medium, lengthM) : dipUnderM(quenchDepthM, medium, lengthM, grip.fromEndM)) / lengthM;
   }
   const placement: Placement = {
     medium,

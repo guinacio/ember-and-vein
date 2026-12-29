@@ -67,13 +67,21 @@ export const markAt = (index: number): GuideMark => GUIDE_MARKS[index] ?? 'none'
 /** What the heat at the aim allows: a blow now, one that will soon not move the steel, or none. */
 export type HeatTier = 'ok' | 'cooling' | 'cold';
 
+/** How far the steel must warm past a tier's edge before the tier goes back up (K). */
+export const TIER_HOLD_K = 25;
+
 /**
  * The tier for steel of `carbonPct` at `tempK` (strike v2 phase A): cold below the steel's working floor
  * (`forgeFloorK`: mild 850 K, high-carbon 1000 K), cooling up to `coolingBandK` (75 K above it), then ok. The anvil
  * label reads the same tiers, so the label and the advice line cannot disagree.
+ *
+ * `was` is the tier last read at this spot. The surface gains a few kelvin from each blow and from its own core, so near
+ * an edge the words flickered (round 6 F9): a spot once cooling, or cold, stays so until it is `TIER_HOLD_K` past the edge.
  */
-export function heatTier(tempK: number, carbonPct: number): HeatTier {
-  return tempK < forgeFloorK(carbonPct) ? 'cold' : tempK < coolingBandK(carbonPct) ? 'cooling' : 'ok';
+export function heatTier(tempK: number, carbonPct: number, was: HeatTier = 'ok'): HeatTier {
+  const floorK = forgeFloorK(carbonPct) + (was === 'cold' ? TIER_HOLD_K : 0);
+  const bandK = coolingBandK(carbonPct) + (was === 'ok' ? 0 : TIER_HOLD_K);
+  return tempK < floorK ? 'cold' : tempK < bandK ? 'cooling' : 'ok';
 }
 
 /** Which dimension the next blow squeezes: the thickness (bar flat on the anvil) or the width (turned on edge). */
