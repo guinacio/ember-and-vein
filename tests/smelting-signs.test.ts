@@ -1,4 +1,5 @@
 /** What a fire shows is a true consequence of its state, and is told apart from every other state (docs/02 §8, docs/04). */
+import { Mesh } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { breathOf, createSmeltSound, lumpBlow } from '../src/audio/smelting';
 import { createSmeltClient, type SmeltPort } from '../src/core/smelting/client';
@@ -7,6 +8,8 @@ import { CLAMP, newClamp } from '../src/smelt/clamp';
 import { serveSmelt, type SmeltReply } from '../src/smelt/serve';
 import { newShaft, SHAFT } from '../src/smelt/shaft';
 import { clampSmoke, shaftSigns } from '../src/smelt/signs';
+import { heapLook } from '../src/world/smelting/parts';
+import { clampView, furnaceView, pitView, steelBoxView, stoneView, stumpView } from '../src/world/smelting/units';
 import { SMELT, type Shaft, type SmeltEvent } from '../src/smelt/types';
 
 const shaft = (over: Partial<Shaft> = {}, hearthK = 1450, ratio = 1.35): Shaft => {
@@ -161,5 +164,23 @@ describe('the smelting client', () => {
     expect(client.failed()).toBe(true);
     expect(client.settled()).toBe(false);
     error.mockRestore();
+  });
+});
+
+describe('what the works cost to draw (docs/07 §11)', () => {
+  it('every work and three heaps: under 14 000 triangles, two thirds of them casting shadows, in under 60 meshes', () => {
+    let triangles = 0, shadows = 0, meshes = 0;
+    for (const root of [clampView().group, pitView().group, furnaceView().group, stumpView().group, stoneView().group, steelBoxView().group, heapLook('charcoal', 0.27)!, heapLook('hematite', 0.01)!, heapLook('slag', 0.005)!]) {
+      root.traverse((part) => {
+        if (!(part instanceof Mesh) || !part.material.visible) return;
+        const count = (part.geometry.index?.count ?? part.geometry.getAttribute('position').count) / 3;
+        triangles += count;
+        if (part.castShadow) shadows += count;
+        meshes++;
+      });
+    }
+    expect(triangles).toBeLessThan(14_000);
+    expect(shadows).toBeLessThan(10_000);
+    expect(meshes).toBeLessThan(60);
   });
 });

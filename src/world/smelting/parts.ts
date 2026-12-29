@@ -47,6 +47,12 @@ export function mesh(parts: THREE.BufferGeometry | THREE.BufferGeometry[], mater
   return made;
 }
 
+/** Something inside or lying flat on another thing: its shadow would not be seen, and costs a second drawing of it. */
+export function inner<T extends THREE.Mesh>(part: T): T {
+  part.castShadow = false;
+  return part;
+}
+
 /** A rough lump about this big, sitting anywhere. */
 export function lump(radius: number, rng: Rng, detail = 1, rough = 0.18): THREE.BufferGeometry {
   return jitterGeometry(new THREE.IcosahedronGeometry(radius, detail), radius * rough, rng);
@@ -106,8 +112,8 @@ export function heapLook(stuff: string, volumeM3: number, size01 = 0.5): THREE.O
   } else {
     parts.push(new THREE.ConeGeometry(r * 0.95, h * 0.95, 14, 2).translate(0, h * 0.475, 0));
     // A great heap is drawn with larger pieces, or it would take thousands.
-    const piece = Math.max(kind.lumpM * (0.4 + 1.2 * size01), r * 0.085);
-    const count = Math.min(110, Math.ceil((2.2 * r * r) / (piece * piece)));
+    const piece = Math.max(kind.lumpM * (0.4 + 1.2 * size01), r * 0.1);
+    const count = Math.min(80, Math.ceil((2.2 * r * r) / (piece * piece)));
     for (let i = 0; i < count; i++) {
       const out = Math.sqrt((i + 0.5) / count), angle = i * 2.4;
       parts.push(placed(lump(piece * (0.7 + 0.5 * rng()), rng, 0, 0.3), Math.sin(angle) * out * r, h * (1 - out) + piece * 0.2, Math.cos(angle) * out * r, rng() * 6));

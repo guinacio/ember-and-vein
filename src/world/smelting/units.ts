@@ -3,9 +3,9 @@
  * own frame: the origin on the ground, the side it is worked from toward -Z, as a person with its yaw looks.
  */
 import * as THREE from 'three';
-import { bevelBox, taperTube } from '../kit';
+import { bevelBox as rounded, taperTube } from '../kit';
 import { mulberry32 } from '../rng';
-import { glow, lump, matt, mesh, placed, stoneRing, target } from './parts';
+import { glow, inner, lump, matt, mesh, placed, stoneRing, target } from './parts';
 
 /** What the views are told; every field is something seen. */
 export interface ClampView { shut: boolean; glow01: number; cracks: readonly { angleRad: number; up01: number; open: boolean }[] }
@@ -21,6 +21,8 @@ export interface UnitView<S> {
   halfM: number;
   update(seen: S, dtS: number): void;
 }
+/** One bevel is enough at this size. */
+const bevelBox = (w: number, h: number, d: number, r: number) => rounded(w, h, d, r, 1);
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 export const CLAMP_R = 0.92, CLAMP_H = 0.95;
@@ -39,24 +41,24 @@ export function clampView(): UnitView<ClampView> {
     position.setXYZ(i, position.getX(i) * CLAMP_R * wave, position.getY(i) * CLAMP_H, position.getZ(i) * CLAMP_R * wave);
   }
   dome.computeVertexNormals();
-  const clods = Array.from({ length: 60 }, (_, i) => {
+  const clods = Array.from({ length: 40 }, (_, i) => {
     const at = crackAt(i * 2.4, 0.05 + 0.85 * ((i * 0.618) % 1));
     return placed(lump(0.045 + 0.04 * rng(), rng, 0, 0.3), at.x * 0.98, at.y, at.z * 0.98, rng() * 6, 0.6);
   });
   group.add(mesh([dome, ...clods], earth, rng, 0.3));
-  group.add(mesh(Array.from({ length: 40 }, (_, i) => {
-    const at = crackAt(i * 0.157, 0.03);
+  group.add(inner(mesh(Array.from({ length: 28 }, (_, i) => {
+    const at = crackAt(i * 0.2244, 0.03);
     return new THREE.BoxGeometry(0.02, 0.22, 0.012).rotateX(-0.7).rotateY(Math.atan2(at.x, at.z)).translate(at.x, 0.07, at.z);
-  }), fern, rng, 0.3));
+  }), fern, rng, 0.3)));
   // Billets show at the vents round its foot.
-  const vents = mesh(Array.from({ length: 6 }, (_, i) => {
+  const vents = inner(mesh(Array.from({ length: 6 }, (_, i) => {
     const at = crackAt(i * (Math.PI / 3) + 0.25, 0.09);
     return new THREE.BoxGeometry(0.15, 0.12, 0.06).rotateY(Math.atan2(at.x, at.z)).translate(at.x * 1.01, at.y, at.z * 1.01);
-  }), dark, rng);
+  }), dark, rng));
   group.add(vents);
   const splits = Array.from({ length: 4 }, () => {
     const material = matt(0x120c08);
-    const split = mesh([new THREE.BoxGeometry(0.03, 0.22, 0.03).rotateZ(0.3), new THREE.BoxGeometry(0.025, 0.16, 0.03).rotateZ(-0.6).translate(0.05, -0.1, 0)], material, rng);
+    const split = inner(mesh([new THREE.BoxGeometry(0.03, 0.22, 0.03).rotateZ(0.3), new THREE.BoxGeometry(0.025, 0.16, 0.03).rotateZ(-0.6).translate(0.05, -0.1, 0)], material, rng));
     split.visible = false;
     group.add(split);
     return { split, material };
@@ -83,22 +85,22 @@ export function clampView(): UnitView<ClampView> {
 export function pitView(): UnitView<PitView> {
   const rng = mulberry32(47), group = new THREE.Group();
   group.add(mesh(stoneRing(0.62, 15, 0.15, rng), matt(0x6d675d), rng, 0.25));
-  group.add(mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.03, 20).translate(0, 0.015, 0), matt(0x17130f), rng, 0.4));
+  group.add(inner(mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.03, 20).translate(0, 0.015, 0), matt(0x17130f), rng, 0.4)));
   const coals = matt(0x1c1714), wood = matt(0x6b5236);
-  const bed = mesh(Array.from({ length: 34 }, (_, i) => {
+  const bed = inner(mesh(Array.from({ length: 34 }, (_, i) => {
     const out = 0.46 * Math.sqrt((i + 0.5) / 34);
     return placed(lump(0.05, rng, 0, 0.3), Math.sin(i * 2.4) * out, 0.05, Math.cos(i * 2.4) * out);
-  }), coals, rng);
+  }), coals, rng));
   const logs = Array.from({ length: 10 }, (_, i) => {
-    const log = mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.85, 7).rotateZ(Math.PI / 2).rotateY(i % 2 ? 0.2 : 1.7).translate(i % 2 ? 0 : ((i >> 1) - 2) * 0.13, 0.09 + 0.07 * (i % 2), i % 2 ? ((i >> 1) - 2) * 0.13 : 0), wood, rng);
+    const log = inner(mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.85, 7).rotateZ(Math.PI / 2).rotateY(i % 2 ? 0.2 : 1.7).translate(i % 2 ? 0 : ((i >> 1) - 2) * 0.13, 0.09 + 0.07 * (i % 2), i % 2 ? ((i >> 1) - 2) * 0.13 : 0), wood, rng));
     group.add(log);
     return log;
   });
   const load = matt(0xffffff);
-  const pieces = mesh(Array.from({ length: 42 }, (_, i) => {
+  const pieces = inner(mesh(Array.from({ length: 42 }, (_, i) => {
     const out = 0.42 * Math.sqrt((i + 0.5) / 42);
     return placed(lump(0.055, rng, 0, 0.3), Math.sin(i * 2.4) * out, 0.2 + 0.09 * (1 - out / 0.42), Math.cos(i * 2.4) * out);
-  }), load, rng, 0.3);
+  }), load, rng, 0.3));
   group.add(bed, pieces);
   const LOADS: Readonly<Record<string, number>> = { bogIron: 0x7a4a26, hematite: 0x6a3230, magnetite: 0x22262c, limestone: 0x8e8778, buildingStone: 0x8e8778, rawBrick: 0x7b6552 };
   const box = target(1.2, 0.4, 1.2);
@@ -147,18 +149,18 @@ export function furnaceView(): UnitView<FurnaceView> {
   fresh.side = THREE.DoubleSide;
   group.add(breast);
   group.add(mesh(stoneRing(0.5, 13, 0.12, rng, (a) => Math.abs(a - Math.PI) < 0.75 || Math.abs(a - Math.PI / 2) < 0.3), matt(0x6d675d), rng, 0.25));
-  const flue = mesh(new THREE.CylinderGeometry(0.155, 0.16, 1.3, 18, 1, true).translate(0, 0.68, 0), inside, rng);
+  const flue = inner(mesh(new THREE.CylinderGeometry(0.155, 0.16, 1.3, 18, 1, true).translate(0, 0.68, 0), inside, rng));
   inside.side = THREE.BackSide;
   group.add(flue);
   const stackSkin = matt(0x1a1816);
-  const stack = mesh(Array.from({ length: 24 }, (_, i) => {
+  const stack = inner(mesh(Array.from({ length: 24 }, (_, i) => {
     const out = 0.125 * Math.sqrt((i + 0.5) / 24);
     return placed(lump(0.03, rng, 0, 0.3), Math.sin(i * 2.4) * out, 0, Math.cos(i * 2.4) * out);
-  }), stackSkin, rng);
+  }), stackSkin, rng));
   group.add(stack);
   // Cracks, and what is seen of the fire: through the peep hole and at the slag hole.
-  const cracks = mesh([[-0.7, 0.55, 0.35], [0.5, 0.75, -0.3], [2.6, 0.5, 0.2]].map(([a, y, lean]) =>
-    new THREE.BoxGeometry(0.012, 0.36, 0.02).rotateZ(lean!).rotateY(a!).translate(-Math.sin(a!) * 0.36, y!, -Math.cos(a!) * 0.36)), matt(0x0a0705), rng);
+  const cracks = inner(mesh([[-0.7, 0.55, 0.35], [0.5, 0.75, -0.3], [2.6, 0.5, 0.2]].map(([a, y, lean]) =>
+    new THREE.BoxGeometry(0.012, 0.36, 0.02).rotateZ(lean!).rotateY(a!).translate(-Math.sin(a!) * 0.36, y!, -Math.cos(a!) * 0.36)), matt(0x0a0705), rng));
   group.add(cracks);
   const eye = new THREE.MeshStandardMaterial({ color: 0x050403, roughness: 1 });
   const [ex, ey, ez] = FURNACE.eye;
@@ -173,7 +175,7 @@ export function furnaceView(): UnitView<FurnaceView> {
   peep.rotation.y = Math.PI;
   group.add(peep, hole);
   const [rx, ry, rz] = FURNACE.run;
-  const channel = mesh(placed(lump(0.24, rng, 2, 0.12), rx, ry - 0.03, rz + 0.12, 0, 0.12), matt(0x3a3129), rng);
+  const channel = inner(mesh(placed(lump(0.24, rng, 2, 0.12), rx, ry - 0.03, rz + 0.12, 0, 0.12), matt(0x3a3129), rng));
   group.add(channel);
   // The yard's small bellows: two boards and a leather between them, on a block.
   const board = matt(0x5a4028), leather = matt(0x3a2418);
@@ -218,7 +220,7 @@ export function stumpView(): UnitView<null> {
   trunk.computeVertexNormals();
   group.add(mesh(trunk.translate(0, STUMP_TOP_M / 2, 0), matt(0x5d452d), rng, 0.3));
   // Burnt hollow where hot iron has lain before.
-  group.add(mesh(new THREE.CircleGeometry(0.2, 20).rotateX(-Math.PI / 2).translate(0, STUMP_TOP_M + 0.002, 0), matt(0x1f1712), rng, 0.4));
+  group.add(inner(mesh(new THREE.CircleGeometry(0.2, 20).rotateX(-Math.PI / 2).translate(0, STUMP_TOP_M + 0.002, 0), matt(0x1f1712), rng, 0.4)));
   const box = target(0.5, STUMP_TOP_M + 0.02, 0.5);
   group.add(box);
   return { group, target: box, halfM: 0.26, update() {} };
@@ -257,11 +259,11 @@ export function steelBoxView(): UnitView<BoxView> {
   const side = (x: number, z: number, w: number, d: number) => bevelBox(w, BOX_TOP_M - 0.05, d, 0.01).translate(x, (BOX_TOP_M - 0.05) / 2, z);
   group.add(mesh([side(0, 0.15, 0.54, 0.05), side(0, -0.15, 0.54, 0.05), side(0.25, 0, 0.05, 0.3), side(-0.25, 0, 0.05, 0.3), new THREE.BoxGeometry(0.5, 0.03, 0.3).translate(0, 0.02, 0)], clay, rng));
   const lid = mesh(bevelBox(0.56, 0.05, 0.37, 0.012).translate(0, BOX_TOP_M - 0.02, 0), clay, rng);
-  const dust = mesh(new THREE.BoxGeometry(0.46, 0.1, 0.26).translate(0, 0.17, 0), coal, rng);
-  const bars = Array.from({ length: 4 }, (_, i) => mesh(new THREE.BoxGeometry(0.3, 0.02, 0.02).translate(0, 0.235, (i - 1.5) * 0.05), iron, rng));
-  const seams = SEAMS.map(([x, z, w, d]) => mesh(bevelBox(w, 0.03, d + 0.02, 0.008).translate(x, BOX_TOP_M - 0.045, z * 1.16), wet, rng));
+  const dust = inner(mesh(new THREE.BoxGeometry(0.46, 0.1, 0.26).translate(0, 0.17, 0), coal, rng));
+  const bars = Array.from({ length: 4 }, (_, i) => inner(mesh(new THREE.BoxGeometry(0.3, 0.02, 0.02).translate(0, 0.235, (i - 1.5) * 0.05), iron, rng)));
+  const seams = SEAMS.map(([x, z, w, d]) => inner(mesh(new THREE.BoxGeometry(w, 0.03, d + 0.02).translate(x, BOX_TOP_M - 0.045, z * 1.16), wet, rng)));
   const heaped = matt(0x1a1816);
-  const heap = mesh(Array.from({ length: 40 }, (_, i) => placed(lump(0.05, rng, 0, 0.3), Math.sin(i * 2.4) * (0.32 + 0.1 * rng()), 0.05 + 0.2 * ((i * 0.618) % 1), Math.cos(i * 2.4) * (0.24 + 0.08 * rng()))), heaped, rng);
+  const heap = inner(mesh(Array.from({ length: 40 }, (_, i) => placed(lump(0.05, rng, 0, 0.3), Math.sin(i * 2.4) * (0.32 + 0.1 * rng()), 0.05 + 0.2 * ((i * 0.618) % 1), Math.cos(i * 2.4) * (0.24 + 0.08 * rng()))), heaped, rng));
   group.add(lid, dust, heap, ...bars, ...seams);
   const box = target(0.66, BOX_TOP_M + 0.05, 0.5);
   group.add(box);
