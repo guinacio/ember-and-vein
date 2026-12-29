@@ -115,6 +115,7 @@ describe('bad air', () => {
     rig.frame(2);
     expect(rig.state().lamp).toEqual({ carried: true, lit: false });
     rig.press('KeyL');
+    rig.frame();
     expect(rig.said.at(-1)).toContain('will not light');
     rock.air = null;
     rig.frame(2);

@@ -36,7 +36,8 @@ export function createLamp(host: AreaHost, lights: MineLights, aim: Aim, kit: Ki
   const models = new Map<number, LampModel>();
   /** Put out by the air, until it is lit again. */
   let out = false;
-  let heldS = 0;
+  /** Since `L` went down with the lamp in the hand (s). Null: it is up, or its press has done something already. */
+  let heldS: number | null = null;
   let out01 = 0;
   let sank = false;
   const [at, target, swung, flameAt] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Euler(0, 0, 0, 'YXZ'), new THREE.Vector3()];
@@ -77,18 +78,18 @@ export function createLamp(host: AreaHost, lights: MineLights, aim: Aim, kit: Ki
     items.move(lamp.id, { at: 'floor', place: host.place(), pose: { x: at.x, y: at.y, z: at.z, yaw: host.player.yaw } });
   };
 
-  /** `L` let go quickly. */
-  const key = () => {
+  /** `L` let go quickly, with the lamp in the hand: a dead one is lit, a burning one hung. */
+  const tapped = () => {
+    if (!out) return hang();
+    if (rock.near().air.oxygen < AIR.relight) return host.say('It will not light. There is no air for it here.', 'relight', 3);
+    out = false;
+    host.say('The lamp burns again.');
+  };
+  /** `L` with the lamp not in the hand. */
+  const takeBack = () => {
     const { lamp } = kit.now();
     if (!lamp) return;
-    const air = rock.near().air.oxygen;
-    if (out && carried()) {
-      if (air < AIR.relight) return host.say('It will not light. There is no air for it here.', 'relight', 3);
-      out = false;
-      return host.say('The lamp burns again.');
-    }
-    if (carried()) return hang();
-    const where = kit.now().lamp!.where;
+    const { where } = lamp;
     const near = where.at === 'floor' && where.place === host.place()
       && Math.hypot(where.pose.x - host.player.x, where.pose.z - host.player.z) < TAKE_BACK_M && Math.abs(where.pose.y - host.player.y) < 2.4;
     if (near) items.move(lamp.id, LAMP_CARRIED);
@@ -112,15 +113,21 @@ export function createLamp(host: AreaHost, lights: MineLights, aim: Aim, kit: Ki
       out = true;
       host.say('The lamp goes out. Get back to where there is air.');
     },
-    /** While the player walks. `taken`: the key did something else. */
+    /** While the player walks. `lightsWood`: the key did something else. */
     keys(dtS: number, lightsWood: () => boolean) {
-      if (input.held('KeyL') && carried()) heldS += dtS;
-      else if (heldS > 0 || input.pressed('KeyL')) {
-        if (heldS < HOLD_S && !lightsWood()) key();
-        heldS = 0;
+      if (input.pressed('KeyL')) {
+        if (carried()) heldS = 0;
+        // Taken at once, and letting go of the key is then no tap of its own.
+        else if (!lightsWood()) takeBack();
+      }
+      if (heldS === null) return;
+      if (input.held('KeyL')) heldS += dtS;
+      else {
+        if (heldS < HOLD_S && !lightsWood()) tapped();
+        heldS = null;
       }
     },
-    release: () => void (heldS = 0),
+    release: () => void (heldS = null),
     /** After the eye has settled: where it is, how it burns, and the light it gives. */
     update({ dtS, timeS }: AreaFrame): { at: THREE.Vector3; light01: number; gutter01: number } {
       const { lamp, hands } = kit.now();
@@ -147,7 +154,7 @@ export function createLamp(host: AreaHost, lights: MineLights, aim: Aim, kit: Ki
       if (lamp && inHand) {
         const object = host.look(lamp), scene = host.scenes[place];
         if (object.parent !== scene) scene.add(object);
-        out01 += ((heldS > HOLD_S ? 1 : 0) - out01) * (1 - Math.exp(-dtS * 9));
+        out01 += ((heldS !== null && heldS > HOLD_S ? 1 : 0) - out01) * (1 - Math.exp(-dtS * 9));
         // It hangs from the hand: it lags behind a turn and swings out.
         const turned = Math.max(-0.2, Math.min(0.2, host.player.yaw - lastYaw));
         swingV += (-60 * swingX - 5 * swingV) * Math.min(dtS, 0.05) + turned * 2.2;

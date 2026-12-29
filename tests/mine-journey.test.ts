@@ -66,6 +66,20 @@ describe('the lamp', () => {
     expect(lamp().carried).toBe(true);
   });
 
+  it('is taken back by a tap of L however long the finger rests on it, and hung again only by the next', () => {
+    open();
+    rig.use(`item:${thing('lamp').id}`);
+    toFace();
+    for (const frames of [1, 2, 3, 4]) {
+      rig.press('KeyL', frames);
+      rig.frame(2);
+      expect(lamp().carried, `hung by a tap of ${frames} frames`).toBe(false);
+      rig.press('KeyL', frames);
+      rig.frame(2);
+      expect(lamp().carried, `taken back by a tap of ${frames} frames`).toBe(true);
+    }
+  });
+
   it('held out with L is not hung', () => {
     open();
     rig.use(`item:${thing('lamp').id}`);
