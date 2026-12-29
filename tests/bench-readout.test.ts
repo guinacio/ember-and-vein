@@ -742,6 +742,21 @@ describe('the grindstone names the high spot it rides', () => {
     expect(after.remarks).toEqual([]);
   }, 30_000);
 
+  // Its numbers change with every pass, so along a sweep it was a new remark several times a second.
+  it('says nothing of high spots while the aim is moving, and says it once where it rests', () => {
+    const r = rig(createGrindstone, sword(1));
+    const swept: Remark[] = [], rested: Remark[] = [];
+    let passes = 0;
+    grind(r, 24, ({ effects }, t) => {
+      if (effects.some(isRemove)) passes++;
+      r.mouse.dx = t < 12 ? (Math.floor(t / 2) % 2 ? -4 : 4) : 0;
+      (t < 12.5 ? swept : rested).push(...highRemarks(effects));
+    });
+    expect(passes).toBeGreaterThan(20);
+    expect(swept).toEqual([]);
+    expect(rested.length).toBeLessThanOrEqual(1);
+  }, 30_000);
+
   it('never names a high spot on a uniform blade', () => {
     const r = rig(createGrindstone, sword(0));
     const lines: string[] = [], remarks: Remark[] = [];

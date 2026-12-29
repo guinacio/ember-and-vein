@@ -315,7 +315,7 @@ const CHAPTERS: readonly (readonly [name: string, play: (p: Player, rig: Journey
     p.lift();
     p.cool(1.4, 1.2);
     p.bring('clay', 5, 0.4, 0.1, 'heap', 0.4);
-    p.bring('charcoal', 9, -0.6, 0.35, 'heap', 0.6);
+    p.bring('charcoal', 9, 0, -0.5, 'heap', 1);
     // Its edge is ground while it is soft.
     p.whenCool(p.the('Knife'));
     p.use(p.the('Knife'));
@@ -327,6 +327,12 @@ const CHAPTERS: readonly (readonly [name: string, play: (p: Player, rig: Journey
     }
   }],
   ['day 5: a clamp for the days to come, and to bed', (p) => {
+    // What the last clamp left on its ground lies where the next one goes.
+    for (const heap of p.heaps('charcoal')) {
+      if (heap.where.at !== 'floor' || Math.hypot(heap.where.pose.x + 2.2, heap.where.pose.z - 7.7) > 1) continue;
+      p.use(`item:${heap.id}`);
+      p.setDown(-0.5, 11.5);
+    }
     p.bring('cordwood', 300, -0.6, 8.9, 'heap', 1.2);
     p.work('site:clamp1');
     p.use('smelt:clamp1');
