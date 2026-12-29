@@ -34,7 +34,6 @@ export default defineConfig({
     ...(executablePath ? {} : { channel: 'chromium' }),
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1600, height: 900 },
-    ...(software ? { deviceScaleFactor: 0.25 } : {}),
     launchOptions: { args: graphics, ...(executablePath ? { executablePath } : {}) },
   },
   webServer: {

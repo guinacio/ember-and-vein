@@ -92,10 +92,14 @@ export const createRenderPipeline: CreateRenderPipeline = (canvas: HTMLCanvasEle
   composer.addPass(output);
   composer.addPass(new FxaaPass());
 
+  // Browser tests without a GPU (e2e/fixtures.ts): the game runs in real time, and only its picture is small and rare.
+  const { everyMs: drawEveryMs, scale: drawScale } =
+    (import.meta.env?.DEV && (globalThis as { __evDraw?: { everyMs: number; scale: number } }).__evDraw) || { everyMs: 0, scale: 1 };
+
   const setSize = (width: number, height: number, quality: GraphicsQuality = 'Balanced'): void => {
     const w = Math.max(1, Math.floor(width));
     const h = Math.max(1, Math.floor(height));
-    const pr = pixelRatioFor(w, h, globalThis.devicePixelRatio, quality);
+    const pr = pixelRatioFor(w, h, globalThis.devicePixelRatio, quality) * drawScale;
     contact.enabled = quality !== 'Performance';
     bloom.enabled = quality !== 'Performance';
     renderer.setPixelRatio(pr);
@@ -107,8 +111,6 @@ export const createRenderPipeline: CreateRenderPipeline = (canvas: HTMLCanvasEle
   };
   setSize(canvas.clientWidth || canvas.width || 1, canvas.clientHeight || canvas.height || 1);
 
-  // Browser tests without a GPU (e2e/fixtures.ts): the game runs in real time and only its picture is drawn rarely.
-  const drawEveryMs = import.meta.env?.DEV ? (globalThis as { __evDrawEveryMs?: number }).__evDrawEveryMs ?? 0 : 0;
   let drawnAtMs = Number.NEGATIVE_INFINITY;
 
   return {

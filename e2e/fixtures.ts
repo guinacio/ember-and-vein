@@ -3,11 +3,16 @@ import { test as base, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { software } from '../playwright.config';
 
+/**
+ * Without a GPU: draw a small picture, and rarely, so the game itself keeps real time. The browser's own scale is not
+ * used for this, because Chromium then multiplies every wheel step.
+ */
+export const DRAW = software ? { everyMs: 1000, scale: 0.25 } : { everyMs: 0, scale: 1 };
+
 export const test = base.extend({
   context: async ({ context }, use) => {
     await context.addInitScript({ path: fileURLToPath(new URL('./fake-pointer-lock.js', import.meta.url)) });
-    // Without a GPU: draw rarely, so the game itself keeps real time.
-    if (software) await context.addInitScript(() => Object.assign(window, { __evDrawEveryMs: 1000 }));
+    if (software) await context.addInitScript((draw) => Object.assign(window, { __evDraw: draw }), DRAW);
     await use(context);
   },
 });

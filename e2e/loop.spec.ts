@@ -1,5 +1,5 @@
 /** Plays "cold hearth -> glowing taper" with real keyboard and mouse input. */
-import { expect, test, watchErrors, type Page } from './fixtures';
+import { DRAW, expect, test, watchErrors, type Page } from './fixtures';
 
 type Station = 'hearth' | 'bellows' | 'anvil' | 'tub' | 'rack';
 
@@ -318,11 +318,9 @@ test('pattern selection and repeatable light blow', async ({ page }, info) => {
   await expect(panel).toContainText('Too cold');
   await page.screenshot({ path: info.outputPath('pattern.png') });
   await page.keyboard.press('F3');
-  // A quarter without a GPU (playwright.config.ts).
-  const scale = await page.evaluate(() => devicePixelRatio);
   for (const [quality, width] of [['High', 1600], ['Performance', 1152], ['Balanced', 1600]] as const) {
     await page.keyboard.press('F2');
     await expect(page.locator('.ev-debug')).toContainText(quality);
-    await expect(page.locator('#view')).toHaveJSProperty('width', width * scale);
+    await expect(page.locator('#view')).toHaveJSProperty('width', width * DRAW.scale);
   }
 });
