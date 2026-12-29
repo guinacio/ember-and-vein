@@ -10,6 +10,8 @@ export * from './params';
 
 const LEAD_S = 0.004;
 const MOST = 28;
+/** The mine's short sounds against the smithy's: over the air in the drift, and under the hammer on the anvil. */
+const LOUD = 1.7;
 
 /** Where a sound comes from, for the ear: -1 left to 1 right, and metres away. */
 export interface From {
@@ -64,7 +66,7 @@ export function createMineSound(stage: AudioStage): MineSound {
 
   return {
     play({ notes, noises }, { pan, awayM } = { pan: 0, awayM: 1 }) {
-      const far = 1 / (1 + Math.max(0, awayM - 1) * 0.28);
+      const far = LOUD / (1 + Math.max(0, awayM - 1) * 0.28);
       pool.play((shot) => {
         const place = shot.track(ctx.createStereoPanner());
         place.pan.value = Math.max(-0.85, Math.min(0.85, pan));

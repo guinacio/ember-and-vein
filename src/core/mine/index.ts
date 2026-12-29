@@ -157,6 +157,7 @@ export function createMine(host: AreaHost): Area {
       changed(snapshot) {
         view.apply(snapshot, rock.hello()?.layers ?? []);
         loads.changed();
+        hands.changed(snapshot);
         fittings.setProps(snapshot.props);
         posts = snapshot.props.flatMap((prop) => feetOf(prop).map((foot) => ({ ...foot, y0: prop.at[1], y1: prop.at[1] + prop.heightM, r: prop.thicknessM / 2 })));
         fittings.setHoles(snapshot.holes);
@@ -241,7 +242,6 @@ export function createMine(host: AreaHost): Area {
       fireLight.intensity = burning ? burning.heat01 * (10 + 2 * Math.sin(frame.timeS * 11) + Math.sin(frame.timeS * 27)) : 0;
       if (burning) fireLight.position.set(burning.at[0], burning.at[1] + 0.5, burning.at[2]);
       setSmoke(scenes.mine, now.air.smoke01);
-      view.shade(host.camera.position);
       compass();
       noise.update(frame, { missed01: hands.missed(), fires: feet.fires, gutter01: flame.gutter01 });
     },

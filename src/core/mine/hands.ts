@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Item, ItemId } from '../../contracts/item';
 import type { MiningIntent, MiningStep, MiningTool, RockHit } from '../../contracts/mining';
-import type { RockCommand, RockEvent } from '../../contracts/rock';
+import type { RockCommand, RockEvent, RockSnapshot, Vec3 } from '../../contracts/rock';
 import type { ToolEdge } from '../../contracts/tool';
 import { mining } from '../../game/mining';
 import { wedgeOutM } from '../../world/mine/fittings';
@@ -26,6 +26,8 @@ export interface Stroke {
 /** Strokes are answered within a tick or two; more than this are never open. */
 const OPEN_MOST = 64;
 const FULL_J = 90;
+/** The rock tells of every hole within this distance (m), and some way beyond. */
+const KNOWS_M = 10;
 
 export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
   const { rock, items, camera } = host;
@@ -49,10 +51,13 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
   /** A wedge has left the hands for a hole; the last of a set leaves the hammer hand free to drive it. */
   const wedgeIn = (seq: number, hole: number, item: Readonly<Item>) => {
     const put = item.kind === 'part' ? items.split(item.id, { count: 1 }, inHole(hole)) : items.move(item.id, inHole(hole));
-    if (put.ok) setting.set(seq, put.id);
+    if (put.ok) setting.set(seq, { id: put.id, hole });
     if (!items.inHands()) kit.take(['hammer']);
   };
-  const setting = new Map<number, ItemId>();
+  /** Wedges on their way in, by the command that sets them, until the rock has handled it. */
+  const setting = new Map<number, { id: ItemId; hole: number }>();
+  /** Where each wedged hole was last seen, so that a wedge can be found when its hole is gone. */
+  const wedgedAt = new Map<number, Vec3>();
 
   const send = (command: RockCommand, stroke: Stroke | null) => {
     const seq = rock.send(command);
@@ -222,14 +227,31 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
         struck = null;
       }
       if (event.type === 'pried') pried01 = event.moved01;
-      if (event.type === 'refused' && event.seq !== undefined && setting.has(event.seq)) kit.receive(setting.get(event.seq)!);
-      if (event.seq !== undefined) setting.delete(event.seq);
+      if (event.type === 'refused' && event.seq !== undefined && setting.has(event.seq)) kit.receive(setting.get(event.seq)!.id);
       if (stroke && 'wear' in event) {
         const worn = event.type === 'wedged' ? kit.now().wedges.get(event.hole) ?? stroke.item : stroke.item;
         const { dullM, chipM, bendRad, mushroomM, broke } = event.wear;
         if (dullM || chipM || bendRad || mushroomM || broke) host.tools.wear(worn, event.wear);
       }
       return stroke;
+    },
+    /**
+     * No wedge is lost: one whose hole has gone with its rock, or that broke out of it, drops where it stood. `split` gives
+     * back its own before this is asked.
+     */
+    changed({ handled, holes }: Pick<RockSnapshot, 'handled' | 'holes'>) {
+      for (const seq of setting.keys()) if (seq <= handled) setting.delete(seq);
+      for (const [hole, id] of kit.now().wedges) {
+        const stands = holes.find((one) => one.id === hole);
+        if (stands?.wedge) wedgedAt.set(hole, stands.at);
+        if (stands?.wedge || [...setting.values()].some((one) => one.hole === hole)) continue;
+        const at = stands?.at ?? wedgedAt.get(hole);
+        // Far off, the rock does not tell of it.
+        if (!at || Math.hypot(at[0] - host.player.x, at[2] - host.player.z) > KNOWS_M) continue;
+        const y = host.walk().floorAt(at[0], at[2], at[1]) ?? host.player.y;
+        items.move(id, { at: 'floor', place: host.place(), pose: { x: at[0], y, z: at[2], yaw: hole } });
+        wedgedAt.delete(hole);
+      }
     },
     caption: (event: RockEvent) => mining.caption(event),
     /** The strength of a swing that met nothing, once. */

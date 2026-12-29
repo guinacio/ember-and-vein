@@ -53,7 +53,7 @@ export function tapVoice({ kind, pitchHz: f, lastsS, gain }: Pick<Heard, 'kind' 
     rattle: () => voice([
       { atS: 0, freqHz: f, gain: 0.34 * gain, decayS: decayS * 0.6 },
     ], [0, 0.021, 0.038, 0.061, 0.079].map((atS, i) => (
-      { atS, filter: 'bandpass' as const, freqHz: [1700, 3400, 2300, 3900, 1900][i]!, q: 1.8, gain: 0.34 * gain * (1 - i * 0.14), decayS: 0.018 }))),
+      { atS, filter: 'bandpass' as const, freqHz: [1700, 3400, 2300, 3900, 1900][i]!, q: 1.8, gain: 0.75 * gain * (1 - i * 0.14), decayS: 0.018 }))),
   };
   return families[kind]();
 }

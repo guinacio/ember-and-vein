@@ -170,3 +170,20 @@ describe('a pit', () => {
     for (const [x, z] of [[7, 12.4], [7, 9]] as const) expect(rig.walkTo(x, z)).toBe(true);
   });
 });
+
+describe('a wedge in the rock', () => {
+  it('drops where it stood when its hole goes with the rock round it', () => {
+    open();
+    const quality = { hardnessHV: 200, toughness01: 0.8, fit01: 1, c: 0.1, s: 0.02, p: 0.1, slag: 2 };
+    const wedge = give({ kind: 'part', part: 'wedge', count: 1, quality, where: { at: 'away', why: 'wedge:41' } });
+    toFace();
+    const hole = { id: 41, at: [20.1, 1.3, 5.2] as const, dir: [1, 0, 0] as const, depthM: 0.1, radiusM: 0.014, wedge: { load01: 0.4, bentRad: 0 } };
+    const tells = (holes: object[]) => rock.listeners.forEach((listener) => listener.changed?.({
+      tick: 1, handled: 1e6, chunks: [], dropped: [], bodies: [], holes, props: [], fires: [], dust: [], drips: [], air: { oxygen: 20.9, smoke01: 0, draught: [0, 0, 0] }, needleYaw: 0,
+    } as never));
+    tells([hole]);
+    expect(items().get(wedge)!.where.at).toBe('away');
+    tells([]);
+    expect(items().get(wedge)!.where).toMatchObject({ at: 'floor', place: 'mine', pose: { x: 20.1, z: 5.2 } });
+  });
+});
