@@ -58,6 +58,9 @@ async function work(page: Page, most: number) {
 async function prepare(page: Page) {
   await page.goto('/?mode=journey');
   await enter(page);
+  // At least one frame in the world: who never was in it has nothing to save.
+  const from = (await state(page)).atH;
+  await expect.poll(async () => (await state(page)).atH).toBeGreaterThan(from);
   await ev(page, 'leave');
   const record = () => page.evaluate(() => new Promise<boolean>((resolve) => {
     const open = indexedDB.open('ember-and-vein');

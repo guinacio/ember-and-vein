@@ -8,7 +8,8 @@ import type { NewItem } from '../../contracts/item';
 import { SITE } from '../../contracts/site';
 import type { FloorBox } from '../../contracts/world';
 import { BUILDS, buildOf, YARD_SPOTS, type ActSound, type Build, type Footprint } from '../../game/building/builds';
-import { covers, toWall, WAY_M, whyNot, type Spot, type Surroundings } from '../../game/building/placing';
+import { covers, overlap, toWall, WAY_M, whyNot, type Spot, type Surroundings } from '../../game/building/placing';
+import { PLAYER } from '../../game/movement';
 import { act, gather, have, isBuilt, lacking, needName, needWords, newSite, next, stepsDone, stillNeeds, takenDown, takesOf, wanted, type Site } from '../../game/building/site';
 import { COLLIDERS } from '../../world';
 import { DOOR, ROOM, WINDOW } from '../../world/layout';
@@ -152,6 +153,17 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
     }
   };
 
+  /** The ground a site covers, once something stands there. */
+  const footprint = (site: Site): FloorBox | null => {
+    const size = sizeOf(buildOf(site.build)), r = UNIT_R[site.build];
+    return size ? (size.on === 'hung' ? null : covers(size, site.at)) : r ? around(site.at, r) : null;
+  };
+  /** Furniture only: whoever stands where a clamp begins just steps out of it. */
+  const standsIn = (site: Site): boolean => {
+    const box = sizeOf(buildOf(site.build)) && footprint(site);
+    return !!box && overlap(around(player, PLAYER.radius), box);
+  };
+
   // ---- the strokes
   const wants = (site: Site) => lacking(takesOf(next(site)), supply.near({ place: 'smithy', ...site.at }));
   const work = (id: string): Activity => {
@@ -167,6 +179,11 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
         const missing = lacking(takes, near);
         if (missing) {
           host.say(`${needWords(missing)[0]!.toUpperCase()}${needWords(missing).slice(1)}: not within reach.`);
+          return false;
+        }
+        // Marked out, it could be walked into. Nobody is walled in.
+        if (was.steps.length === 0 && standsIn(was)) {
+          host.say('You are standing in its place.');
           return false;
         }
         const now = act(was, supply.take(gather(takes, near)!));
@@ -258,13 +275,17 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
   // ---- putting furniture somewhere
   const surroundings = (inRoom: boolean): Surroundings => {
     const hung = sites.filter((site) => sizeOf(buildOf(site.build))?.on === 'hung');
-    const standing = sites.filter((site) => sizeOf(buildOf(site.build)) && !hung.includes(site)).map((site) => covers(sizeOf(buildOf(site.build))!, site.at));
+    const standing = sites.filter((site) => sizeOf(buildOf(site.build)) && !hung.includes(site)).map((site) => footprint(site)!);
+    // What lies on the ground could not be got out from under it.
+    const lying = items.all().flatMap(({ where, ...item }) => (where.at === 'floor' && where.place === 'smithy' ? [around(where.pose, item.kind === 'heap' ? 0.25 : 0.1)] : []));
     const walk = host.walk();
     return {
       bounds: inRoom ? ROOM_BOUNDS : SITE.yard,
-      obstacles: [...(inRoom ? COLLIDERS : YARD_THINGS), ...standing, ...others()],
+      obstacles: [...(inRoom ? COLLIDERS : YARD_THINGS), ...standing, ...lying, ...others()],
       // Somebody with a load goes through where a body has a hand's breadth to spare.
-      walkable: inRoom ? (x, z) => [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]].every(([dx, dz]) => !walk.blocked(x + dx!, z + dz!, 0, 1.7)) : null,
+      // What is marked out already counts as standing, or two of them could close the door between them.
+      walkable: inRoom ? (x, z) => !standing.some((box) => overlap(around({ x, z }, WAY_M / 2), box))
+        && [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]].every(([dx, dz]) => !walk.blocked(x + dx!, z + dz!, 0, 1.7)) : null,
       stands: STANDS,
       keepFree: inRoom ? [] : YARD_WAYS,
       onWalls: [...ON_WALLS, ...hung.map((site) => ({ ...covers(sizeOf(buildOf(site.build))!, site.at), minY: site.at.y, maxY: site.at.y + sizeOf(buildOf(site.build))!.heightM }))],
@@ -409,8 +430,6 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
     for (const site of sites) {
       const build = buildOf(site.build), size = sizeOf(build);
       if (size) {
-        // Only marked out, there is nothing yet to walk into.
-        if (size.on !== 'hung' && site.steps.length > 0) colliders.push(covers(size, site.at));
         const spot = siteFixture(build, site.at, site.id, boxed(site.id, size, site.at));
         // Marked out in the wrong place, or no longer wanted.
         fixtures.push(isBuilt(site) ? spot : {
@@ -418,7 +437,10 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
           prompt: () => (input.held('ShiftLeft') || input.held('ShiftRight') ? `E — take the ${build.name.toLowerCase()} down` : spot.prompt()),
           use: () => (input.held('ShiftLeft') || input.held('ShiftRight') ? takeDown(site.id) : spot.use()),
         });
-      } else if (UNIT_R[build.id] && site.steps.length > 0) colliders.push(around(site.at, UNIT_R[build.id]!));
+      }
+      // Only marked out, there is nothing yet to walk into.
+      const ground = site.steps.length > 0 ? footprint(site) : null;
+      if (ground) colliders.push(ground);
     }
   }
   refresh();

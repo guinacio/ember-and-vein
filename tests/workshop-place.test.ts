@@ -112,6 +112,34 @@ describe('the ruin', () => {
   });
 });
 
+describe('a unit that smelting has used up', () => {
+  it('a burnt clamp leaves free ground, and a bloomery wants its broken ring laid again', () => {
+    open();
+    rig.walkTo(1.4, 1.9);
+    rig.walkTo(1.4, 6.8);
+    raise('clamp', 'clamp1');
+    raise('bloomery');
+    Object.assign(rig.player, { x: 1.4, z: 1.9 });
+    nights(1);
+    const unit = (kind: string) => provides().units.find((one) => one.kind === kind);
+    unit('clamp')!.spent();
+    unit('bloomery')!.spent();
+    rig.frame(2);
+    expect(unit('clamp')).toBeUndefined();
+    expect(unit('bloomery')).toBeUndefined();
+    expect(workshop().sites.map((site) => [site.build, site.steps])).toEqual([['bloomery', 4]]);
+    rig.walkTo(1.4, 6.8);
+    for (const need of buildOf('bloomery').steps.at(-1)!.takes) bring(need, 1.7, 10.7);
+    rig.use('site:bloomery');
+    expect(workOn()).toBeNull();
+    Object.assign(rig.player, { x: 1.4, z: 1.9 });
+    nights(1);
+    expect(unit('bloomery')).toBeDefined();
+    raise('clamp', 'clamp1');
+    expect(unit('clamp')).toBeDefined();
+  });
+});
+
 describe('building by hand', () => {
   it('goes act by act, waits half done, and takes the materials of one step only when it begins', () => {
     open();
@@ -251,6 +279,46 @@ describe('storing', () => {
     expect(workshop().sites).toHaveLength(0);
   });
 
+  it('nobody walls themselves in, two marked places cannot close the way between them, and nothing is set on the only pick', () => {
+    open();
+    Object.assign(rig.player, { x: -0.4, z: 0.7, yaw: Math.PI });
+    choose('barRack');
+    rig.press('KeyE');
+    const [site] = workshop().sites;
+    for (const need of buildOf('barRack').steps[0]!.takes) bring(need, -0.4, 0.9);
+    // Into the marked place itself, and to work from there.
+    Object.assign(rig.player, { x: -0.4, z: 2.1, yaw: 0, pitch: -1.2 });
+    rig.journey.fixtures('smithy').find((one) => one.id === `site:${site!.id}`)!.use();
+    workOn(2);
+    expect(rig.said.at(-1)).toBe('You are standing in its place.');
+    expect(workshop().sites[0]!.steps).toBe(0);
+
+    const pick = named('Pick');
+    items().move(pick.id, floor(-0.2, -0.75 + 1.35));
+    Object.assign(rig.player, { x: -0.2, z: 1.9, yaw: 0 });
+    choose('oreBin');
+    expect(rig.hud.setPrompt).toContain('Something stands there already');
+    rig.right(true);
+    rig.right(false);
+
+    // One bin leaves a way past to the west of it and one to the east; the second may take only what is left over.
+    items().move(pick.id, { at: 'holder', holder: 'rack', slot: 3 });
+    const marked = () => workshop().sites.length;
+    let refused = 0;
+    for (let x = -1.2; x <= 0.7; x += 0.2) {
+      Object.assign(rig.player, { x, z: -0.05 + 1.35 + 0.6, yaw: 0, pitch: -0.4 });
+      const before = marked();
+      choose('oreBin');
+      const why = String(rig.hud.setPrompt);
+      rig.press('KeyE');
+      if (marked() === before) refused += Number(why.includes('It would block the'));
+      if (rig.state().work) rig.right(true);
+      rig.right(false);
+    }
+    expect(marked()).toBeGreaterThan(1);
+    expect(refused, 'the last gap stays').toBeGreaterThan(0);
+  });
+
   it('nothing goes where it would block the door', () => {
     open();
     Object.assign(rig.player, { x: 1.4, z: 0.6, yaw: Math.PI });
@@ -264,7 +332,7 @@ describe('storing', () => {
 
   it('a bin takes more of what is in it, and nothing else', () => {
     open();
-    const { id } = place('bunker', 0.2, 0.4, Math.PI);
+    const { id } = place('bunker', -0.6, 0.4, Math.PI);
     items().split(heap('charcoal')[0]!.id, { massKg: 8 }, { at: 'hands' });
     rig.use(`holder:${id}`);
     items().split(heap('charcoal').find((one) => one.where.at === 'floor')!.id, { massKg: 7 }, { at: 'hands' });
