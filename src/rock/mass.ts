@@ -167,19 +167,40 @@ export function createMass(hill: Hill, saved?: { blocks: [number, SavedBlock[]][
 
   /** The grid of a chunk before anybody dug there. Null: solid. */
   const natural = new Map<number, Uint8Array | null>();
-  const untouched = (key: number, [x0, y0, z0]: Vec3): Uint8Array | null => {
+  const untouched = (key: number): Uint8Array | null => {
     const was = natural.get(key);
     if (was !== undefined) return was;
+    const [x0, y0, z0] = chunkAt(key).map((c) => c * ROCK.chunkM) as unknown as Vec3;
     const near = (box: Box) => inBox(box, x0 + ROCK.chunkM / 2, y0 + ROCK.chunkM / 2, z0 + ROCK.chunkM / 2, ROCK.chunkM / 2);
     const openings = hill.openings.filter(near), air = hill.airIn.some(near);
     const grid = openings.length || air ? new Uint8Array(N ** 3 / 8) : null;
-    if (grid) for (let y = 0; y < N; y++) for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-      const px = x0 + (x + 0.5) * CELL, py = y0 + (y + 0.5) * CELL, pz = z0 + (z + 0.5) * CELL;
-      if (!openings.some((one) => inBox(one, px, py, pz)) && !(air && hill.air(px, py, pz))) continue;
-      const bit = x + N * (z + N * y);
-      grid[bit >> 3]! |= 1 << (bit & 7);
-    }
+    const px = (i: number) => x0 + (i + 0.5) * CELL, py = (i: number) => y0 + (i + 0.5) * CELL, pz = (i: number) => z0 + (i + 0.5) * CELL;
+    const fill = (box: Box, isOpen?: (x: number, y: number, z: number) => boolean) => {
+      for (let y = 0; y < N; y++) if (py(y) >= box.min[1] && py(y) < box.max[1]) for (let z = 0; z < N; z++) if (pz(z) >= box.min[2] && pz(z) < box.max[2]) for (let x = 0; x < N; x++) {
+        if (px(x) < box.min[0] || px(x) >= box.max[0] || (isOpen && !isOpen(px(x), py(y), pz(z)))) continue;
+        const bit = x + N * (z + N * y);
+        grid![bit >> 3]! |= 1 << (bit & 7);
+      }
+    };
+    for (const box of openings) fill(box);
+    if (air) for (const box of hill.airIn.filter(near)) fill(box, hill.air);
     natural.set(key, grid);
+    return grid;
+  };
+
+  /** What opened in a cell or was left of it, and not only cracked. */
+  const dug = (cell: Cell) => {
+    const blocks = changed.get(cell.key);
+    return blocks !== undefined && (blocks.length !== cell.pieces.length || blocks.some((one) => one.cuts.length > 0));
+  };
+  /** A chunk's grid with these cells as they are now. What a cell left open is open unless a dug block stands there. */
+  const drawn = (key: number, was: Uint8Array | null, these: Iterable<Cell>, round: Iterable<Cell>): Uint8Array | null => {
+    const at = chunkAt(key);
+    const here = [...these].filter((cell) => dug(cell) && cell.pieces.some(({ solid }) => [0, 1, 2].every((i) => solid.min[i]! < (at[i]! + 1) * ROCK.chunkM && solid.max[i]! > at[i]! * ROCK.chunkM)));
+    if (!here.length) return was;
+    const grid = was?.slice() ?? new Uint8Array(N ** 3 / 8);
+    for (const { pieces } of here) for (const { solid } of pieces) mark(grid, at, solid, true);
+    for (const cell of round) if (dug(cell)) for (const { solid } of mass.blocks(cell)) mark(grid, at, solid, false);
     return grid;
   };
 
@@ -261,8 +282,10 @@ export function createMass(hill: Hill, saved?: { blocks: [number, SavedBlock[]][
       const min = add(solid.min, [1, 1, 1], -0.02), max = add(solid.max, [1, 1, 1], 0.02);
       for (const one of mass.near(min, max)) touches.delete(one.id);
       touches.delete(block.id);
+      const round = dug(cell) ? cell.pieces.flatMap((piece) => cells.near(piece.solid.min, piece.solid.max)) : [];
       for (const key of chunksOf(min, max, 0)) {
-        grids.delete(key);
+        const was = grids.get(key);
+        if (was !== undefined) grids.set(key, drawn(key, was, [cell], round));
         dirty.add(key);
       }
       show(min, max);
@@ -280,17 +303,8 @@ export function createMass(hill: Hill, saved?: { blocks: [number, SavedBlock[]][
     grid(key) {
       let grid = grids.get(key);
       if (grid !== undefined) return grid;
-      const at = chunkAt(key), min = at.map((c) => c * ROCK.chunkM) as unknown as Vec3, max = at.map((c) => (c + 1) * ROCK.chunkM) as unknown as Vec3;
-      const meets = (box: { min: Vec3; max: Vec3 }) => [0, 1, 2].every((i) => box.min[i]! < max[i]! && box.max[i]! > min[i]!);
-      const dug = [...changed].filter(([cell]) => cells.at(cell)!.pieces.some(({ solid }) => meets(solid)));
-      const first = untouched(key, min);
-      grid = first;
-      if (dug.length) {
-        grid = first?.slice() ?? new Uint8Array(N ** 3 / 8);
-        for (const [cell] of dug) for (const { solid } of cells.at(cell)!.pieces) mark(grid, at, solid, true);
-        for (const [, blocks] of dug) for (const { solid } of blocks) mark(grid, at, solid, false);
-      }
-      grids.set(key, grid);
+      const all = [...changed.keys()].map((cell) => cells.at(cell)!);
+      grids.set(key, (grid = drawn(key, untouched(key), all, all)));
       return grid;
     },
     shown: shownIn,

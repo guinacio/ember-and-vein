@@ -138,7 +138,7 @@ const inLining = (x: number, y: number, z: number): boolean => x < adit.linedToX
   });
 /** A person stands at the edge of the bog, so the air a metre round it counts. */
 const OVER_BOG: Box = { min: [bog.minX - 1, 0, bog.minZ - 1], max: [bog.maxX + 1, 2.6, bog.maxZ + 1] };
-const LINED: Box = { min: [hill.minX - 0.4, adit.floorY, bendZ - half], max: [adit.linedToX + 0.5, roofY, adit.line[0]![1] + half] };
+const LINED: Box = { min: [adit.line[0]![0] - half, adit.floorY, bendZ - half], max: [adit.linedToX + 0.5, roofY, adit.line[0]![1] + half] };
 export const inBox = ({ min, max }: Box, x: number, y: number, z: number, more = 0) =>
   x >= min[0] - more && x < max[0] + more && y >= min[1] - more && y < max[1] + more && z >= min[2] - more && z < max[2] + more;
 

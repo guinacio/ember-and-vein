@@ -4,12 +4,12 @@
  */
 import { ROCK, type RockBody, type Vec3 } from '../contracts/rock';
 import { STUFF } from '../contracts/stuff';
-import { kgOf, massOf, sumKg, type Block, type RockMass } from './mass';
-import { contains, cornersOf, middleOf, rayInto, reach, type Face, type Solid } from './solid';
-import { add, clamp, cross, distance, dot, inverse, length, scale, spun, sub, turned, unit, type Quat } from './vec';
+import { kgOf, sumKg, type Block, type RockMass } from './mass';
+import { contains, cornersOf, rayInto, reach, type Solid } from './solid';
+import { createTumble } from './tumble';
+import { add, clamp, distance, dot, inverse, length, scale, sub, turned, unit, type Quat } from './vec';
 
 const G = 9.81;
-const STEPS = 5;
 /** A body still moving after this long is laid where it is (s). */
 const LONGEST_S = 6;
 /** Heaps this close run into one (m). */
@@ -45,8 +45,6 @@ export const heapShape = (kg: Readonly<Record<string, number>>) => {
   const radiusM = Math.cbrt((3 * volume) / (Math.PI * ROCK.heapSlope));
   return { radiusM, heightM: radiusM * ROCK.heapSlope };
 };
-/** No point of a block is further than this from its centre. */
-const sizeOf = ({ solid }: Block) => length(sub(solid.max, solid.min)) * 0.65;
 const boundsOf = (body: Body): [Vec3, Vec3] => {
   const { block } = body;
   const r = block ? length(sub(block.solid.max, block.solid.min)) / 2 + 0.05 : heapShape(body.kg).radiusM;
@@ -76,39 +74,22 @@ export interface Bodies {
 
 export function createBodies(mass: RockMass, saved: Iterable<Body> = []): Bodies {
   const all = new Map<number, Body>();
-  /** The standing blocks round a moving body, kept until it has moved on or the rock has changed. */
-  const round = new WeakMap<Body, { at: Vec3; version: number; blocks: Block[] }>();
-  const aroundOf = (body: Body): Block[] => {
-    const was = round.get(body);
-    if (was && was.version === mass.version() && distance(was.at, body.at) < 0.15) return was.blocks;
-    const [min, max] = boundsOf(body);
-    const blocks = mass.near(add(min, [1, 1, 1], -0.2), add(max, [1, 1, 1], 0.2));
-    round.set(body, { at: body.at, version: mass.version(), blocks });
-    return blocks;
-  };
   for (const body of saved) all.set(body.id, body);
 
   /** The end of the world: level ground outside the hill and under the trial. */
   const groundY = (p: Vec3): number => (mass.hill.masses.some((one) => one.bounds.every(({ n, d, outside: end }) => !end || dot(n, p) < d + 0.02)) ? -Infinity : 0);
 
-  const inRock = (p: Vec3, around: readonly Block[]): { n: Vec3; depth: number } | null => {
+  const inRock = (p: Vec3, around: readonly Block[]): boolean => {
     for (const block of around) {
       const { solid } = block;
       if (p[0] < solid.min[0] || p[0] > solid.max[0] || p[1] < solid.min[1] || p[1] > solid.max[1] || p[2] < solid.min[2] || p[2] > solid.max[2]) continue;
-      if (!contains(solid, p)) continue;
-      const { bare } = mass.touch(block);
-      return shallowest(solid.faces, p, (i) => bare[i]! > 1e-4);
+      if (contains(solid, p)) return true;
     }
-    return null;
+    return false;
   };
-  const shallowest = (faces: readonly Face[], p: Vec3, may: (i: number) => boolean): { n: Vec3; depth: number } => {
-    let best: { n: Vec3; depth: number } | null = null;
-    faces.forEach(({ n, loop }, i) => {
-      const depth = dot(n, loop[0]!) - dot(n, p);
-      if ((!best || depth < best.depth) && may(i)) best = { n, depth };
-    });
-    return best ?? { n: [0, 1, 0], depth: 0.05 };
-  };
+  /** All of a body this far round a point is over the hill's own rock. */
+  const holdsAll = (at: Vec3, r: number) => mass.hill.masses.some((one) => one.bounds.every(({ n, d, outside: end }) => !end || dot(n, at) + r < d));
+  const tumble = createTumble(mass, groundY, holdsAll);
 
   const api: Bodies = {
     all,
@@ -179,12 +160,10 @@ export function createBodies(mass: RockMass, saved: Iterable<Body> = []): Bodies
     },
     step(dt) {
       const struck: { body: Body; speedMps: number }[] = [];
-      const lying = [...all.values()].flatMap((other) => (other.block ? [{ other, size: sizeOf(other.block) }] : []));
       for (const body of all.values()) {
         const { block } = body;
         if (!block || body.resting) continue;
         body.ageS += dt;
-        const h = dt / STEPS, kg = massOf(block);
         if (body.out) {
           const pull = Math.max(0, -body.out.dir[1]) * G + 0.8;
           body.speed = add(body.speed, body.out.dir, pull * dt);
@@ -194,56 +173,7 @@ export function createBodies(mass: RockMass, saved: Iterable<Body> = []): Bodies
           if (body.out.left <= 1e-6) body.out = null;
           continue;
         }
-        const { solid } = block;
-        const points = [...cornersOf(solid), ...solid.faces.map((face) => middleOf(face.loop))].map((p) => sub(p, solid.centre));
-        const size = sizeOf(block) + 0.1;
-        const around = aroundOf(body).filter(({ solid: { min, max } }) => [0, 1, 2].every((i) => min[i]! < body.at[i]! + size && max[i]! > body.at[i]! - size));
-        const others = lying.filter((one) => one.other !== body && all.has(one.other.id) && distance(one.other.at, body.at) < size + one.size);
-        const spread = sub(solid.max, solid.min);
-        const inertia = (kg * dot(spread, spread)) / 18;
-        let hit = 0;
-        for (let s = 0; s < STEPS; s++) {
-          body.speed = add(body.speed, [0, -G * h, 0]);
-          let raise: Vec3 = [0, 0, 0];
-          for (const point of points) {
-            const arm = turned(body.turn, point), p = add(body.at, arm);
-            let wall = inRock(p, around);
-            const floor = groundY(p);
-            if (!wall && p[1] < floor) wall = { n: [0, 1, 0], depth: floor - p[1] };
-            if (!wall) for (const { other, size: r } of others) {
-              const dx = p[0] - other.at[0], dy = p[1] - other.at[1], dz = p[2] - other.at[2];
-              if (dx * dx + dy * dy + dz * dz > r * r) continue;
-              const q = local(other, p);
-              if (!contains(other.block!.solid, q)) continue;
-              const inside = shallowest(other.block!.solid.faces, q, () => true);
-              wall = { n: turned(other.turn, inside.n), depth: inside.depth };
-              break;
-            }
-            if (!wall) continue;
-            const { n } = wall;
-            const v = add(body.speed, cross(body.spin, arm));
-            const vn = dot(v, n);
-            if (vn < 0) {
-              hit = Math.max(hit, -vn);
-              const push = (dir: Vec3, most: number, want: number) => {
-                const lever = cross(arm, dir);
-                const j = Math.min(most, want / (1 / kg + dot(lever, lever) / inertia));
-                body.speed = add(body.speed, dir, j / kg);
-                body.spin = add(body.spin, cross(arm, dir), j / inertia);
-                return j;
-              };
-              const j = push(n, Infinity, -vn);
-              const along = add(v, n, -vn), slip = length(along);
-              if (slip > 1e-4) push(scale(along, -1 / slip), 0.6 * j, slip);
-            }
-            // Out of the rock, but gently, so that nothing is thrown.
-            const out = scale(n, Math.min(0.012, Math.max(0, wall.depth - 0.002)) * 0.6);
-            for (let i = 0; i < 3; i++) if (Math.abs(out[i]!) > Math.abs(raise[i]!)) raise = raise.map((v, k) => (k === i ? out[i]! : v)) as unknown as Vec3;
-          }
-          body.at = add(add(body.at, body.speed, h), raise);
-          body.turn = spun(body.turn, body.spin, h);
-          body.spin = scale(body.spin, 0.985);
-        }
+        const hit = tumble.move(body, all.values(), dt);
         if (hit > 0.3 && !body.landed) {
           body.landed = true;
           struck.push({ body, speedMps: hit });

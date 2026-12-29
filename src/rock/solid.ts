@@ -131,6 +131,13 @@ export function box(min: Vec3, max: Vec3, first = 0): Solid {
 
 export const contains = (solid: Solid, p: Vec3, slack = 0): boolean =>
   solid.faces.every(({ n, loop }) => dot(n, p) <= dot(n, loop[0]!) + slack);
+/** The faces as numbers in a row, four each: the normal and how far out the face lies. For what asks thousands of times. */
+const sides = new WeakMap<Solid, Float64Array>();
+export function sidesOf(solid: Solid): Float64Array {
+  let out = sides.get(solid);
+  if (!out) sides.set(solid, (out = new Float64Array(solid.faces.flatMap(({ n, loop }) => [n[0], n[1], n[2], dot(n, loop[0]!)]))));
+  return out;
+}
 /** How far the solid reaches along `n`. */
 export function reach(solid: Solid, n: Vec3): [number, number] {
   let min = Infinity, max = -Infinity;
