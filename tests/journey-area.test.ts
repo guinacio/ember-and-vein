@@ -57,10 +57,10 @@ const allOpen = async () => {
 };
 const close = () => { if (book()) rig.press('Tab'); rig.frame(2); };
 /** Strokes until the trial ends, and steps back. */
-const tryIt = () => {
+const tryIt = (heldS = 0.7) => {
   rig.use('gate');
   expect(rig.state().work).toBe('trial');
-  for (let i = 0; i < 50 && !String(rig.hud.setPrompt).includes('step back'); i++) rig.swing(0.7);
+  for (let i = 0; i < 50 && !String(rig.hud.setPrompt).includes('step back'); i++) rig.swing(heldS);
   expect(rig.hud.setPrompt).toContain('step back');
   rig.press('KeyE');
   rig.frame(2);
@@ -536,6 +536,18 @@ describe('a commission', () => {
     expect(items().get(good)).toBeUndefined();
     expect(items().ledger().out.commission).toBeGreaterThan(0.1);
     expect(items().all()).toContainEqual(expect.objectContaining({ kind: 'part', part: 'feather', count: 6 }));
+    balanced();
+  });
+
+  it('for a wedge ends with a blow of Alden\'s own, so bog iron cannot be tapped through it', () => {
+    open();
+    smelted();
+    parcel('alden');
+    close();
+    hold(RIGHT.alden({ iron: { c: 0.06, s: 0.02, p: 0.2, slag: 3 } }));
+    tryIt(0.05);
+    expect(rig.said.join(' ')).toMatch(/the block falls in two\. Alden reaches for his own sledge\..*He strikes it once, and it snaps/);
+    expect(commission('alden')).toEqual({ stage: 'open', tries: ['snapped'] });
     balanced();
   });
 

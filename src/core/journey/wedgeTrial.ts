@@ -1,9 +1,10 @@
 /**
  * Alden's trial (docs/06 §3.1): the player's wedge in a limestone block, on a rock core of its own. The core decides what
  * the stone does and what the edge suffers in it, as in the mine. What the sledge does to the struck end is `strikeTool`.
+ * The player may strike as lightly as they like. When the stone has parted, Alden strikes the wedge once himself.
  */
 import type { CreateRockCore, RockEvent, Vec3 } from '../../contracts/rock';
-import { NO_WEAR, type Beat, type Trial } from '../../game/journey/trials';
+import { NO_WEAR, passes, type Beat, type Outcome, type Trial } from '../../game/journey/trials';
 import type { ToolEdge, ToolWear } from '../../contracts/tool';
 import { strikeTool, type StruckBody } from '../../game/tools/struck';
 import { addWear } from '../../game/tools/wear';
@@ -16,10 +17,27 @@ const HOLE_M = 0.1;
 const APART_M = 0.1;
 /** A quarryman's blows: his short ones are as heavy as a full one with the hand hammer. */
 const SLEDGE_J = { least: 50, most: 90 } as const;
+/**
+ * Alden's own blow (J): over what iron out of the bog stands in any wedge that goes into the hole, under what a sound one
+ * with 18 mm at the head does.
+ */
+const PROOF_J = 150;
 /** After this many blows without a split, the wedge is not going in. */
 const MOST_BLOWS = 40;
 /** A head spread by more than this gets a word (m). */
 const SPREAD_M = 3e-4;
+/** A wedge that leans by this much is bent (rad): one blow over its strength does it. */
+const LEANS_RAD = 0.1;
+
+type Failed = 'snapped' | 'headBroke' | 'bent';
+const FAILED: Readonly<Record<Failed, string>> = {
+  snapped: 'It snaps off level with the stone.', headBroke: 'A piece flies off the head.', bent: 'It leans over and stays there.',
+};
+const PROVED: Readonly<Record<Failed | 'held' | 'heldButSpread', string>> = {
+  snapped: 'He strikes it once, and it snaps, flat across.', headBroke: 'He strikes it once, and a piece flies off the head.',
+  bent: 'He strikes it once, and it leans over and stays there.', held: 'He strikes it once, as hard as he can. It rings, and it is as it was.',
+  heldButSpread: 'He strikes it once, as hard as he can. The head spreads a little more.',
+};
 
 /** `edge`: the wedge as the rock meets it. `body`: as the sledge does. */
 export function wedgeTrial(create: CreateRockCore, edge: ToolEdge, body: StruckBody): Trial {
@@ -58,20 +76,23 @@ export function wedgeTrial(create: CreateRockCore, edge: ToolEdge, body: StruckB
   }
   run();
 
-  let blows = 0, deepest01 = 0;
+  let blows = 0, deepest01 = 0, parted = false;
   /** What this blow did to the wedge, and all of them so far. */
   let blow: ToolWear = NO_WEAR, total: ToolWear = NO_WEAR;
   const suffer = (wear: ToolWear) => {
     blow = addWear(blow, wear);
     total = addWear(total, wear);
   };
+  const failed = (): Failed | null =>
+    total.broke === 'head' ? 'headBroke' : total.broke ? 'snapped' : Math.abs(total.bendRad) > LEANS_RAD ? 'bent' : null;
+  const ends = (how: Outcome, text: string): Beat => ({ sound: how === 'bent' || how === 'blunt' ? 'thud' : 'crack', moved: deepest01, text, end: { how } });
+
   const strike = (energyJ: number): Beat => {
     blows++;
     suffer(strikeTool(body, energyJ));
-    if (total.broke === 'body') return { sound: 'crack', moved: deepest01, text: 'It snaps off level with the stone.', end: { how: 'snapped' } };
-    if (total.broke === 'head') return { sound: 'crack', moved: deepest01, text: 'A piece flies off the head.', end: { how: 'headBroke' } };
+    const atHead = failed();
+    if (atHead) return ends(atHead, FAILED[atHead]);
     const hole = holes[blows % holes.length];
-    let split = false;
     if (hole !== undefined && body.drives01 > 0) {
       core.handle({ type: 'tapWedge', hole, energyJ: energyJ * body.drives01 });
       for (const event of run(4)) {
@@ -79,20 +100,26 @@ export function wedgeTrial(create: CreateRockCore, edge: ToolEdge, body: StruckB
           deepest01 = Math.max(deepest01, event.load01);
           suffer(event.wear);
         }
-        split ||= event.type === 'split';
+        parted ||= event.type === 'split';
       }
     }
-    if (total.broke) return { sound: 'crack', moved: deepest01, text: 'It breaks in the stone.', end: { how: 'snapped' } };
-    if (Math.abs(total.bendRad) > 0.15) return { sound: 'thud', moved: deepest01, text: 'It leans over and stays there.', end: { how: 'bent' } };
-    if (split) return { sound: 'crack', moved: 1, text: 'A crack runs from hole to hole, and the block falls in two.', end: { how: total.mushroomM > SPREAD_M ? 'heldButSpread' : 'held' } };
-    if (blows >= MOST_BLOWS) return { sound: 'thud', moved: deepest01, text: 'It jumps back out of the hole each time.', end: { how: 'blunt' } };
+    const inStone = failed();
+    if (inStone) return ends(inStone, total.broke ? 'It breaks in the stone.' : FAILED[inStone]);
+    if (parted) return { sound: 'crack', moved: 1, text: 'A crack runs from hole to hole, and the block falls in two. Alden reaches for his own sledge.', gaveWay: true };
+    if (blows >= MOST_BLOWS) return ends('blunt', 'It jumps back out of the hole each time.');
     return { sound: body.drives01 > 0.2 ? 'strike' : 'thud', moved: deepest01, ...(body.drives01 <= 0.2 && blows === 3 ? { text: 'It bounces.' } : {}) };
   };
+  /** Light strokes prove nothing, so the last one is his. */
+  const prove = (): Beat => {
+    suffer(strikeTool(body, PROOF_J));
+    const how = failed() ?? (total.mushroomM > SPREAD_M ? 'heldButSpread' : 'held');
+    return { sound: how === 'bent' ? 'thud' : passes(how) ? 'ring' : 'crack', moved: 1, text: PROVED[how], gaveWay: true, end: { how } };
+  };
   return {
-    prompt: () => 'Hold and let go — strike the wedge',
+    prompt: () => (parted ? 'Click — let Alden strike it once' : 'Hold and let go — strike the wedge'),
     act(power01) {
       blow = NO_WEAR;
-      const beat = strike(SLEDGE_J.least + (SLEDGE_J.most - SLEDGE_J.least) * power01);
+      const beat = parted ? prove() : strike(SLEDGE_J.least + (SLEDGE_J.most - SLEDGE_J.least) * power01);
       return { ...beat, wear: blow };
     },
   };

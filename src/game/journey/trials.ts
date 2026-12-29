@@ -38,6 +38,8 @@ export interface Beat {
   moved: number;
   /** What the act did to the piece, which keeps it whether the trial is played to its end or not. */
   wear?: ToolWear;
+  /** What it is tried on has given way, and stays so however the trial ends. */
+  gaveWay?: true;
   end?: { how: Outcome; damage?: Damage };
 }
 

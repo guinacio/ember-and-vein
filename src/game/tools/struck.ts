@@ -2,11 +2,11 @@
 import type { PartQuality, ToolWear } from '../../contracts/tool';
 import { otherEnd, workingEnd, edgeAt } from './edge';
 import { within, type PieceReading } from './reading';
-import { toughness01, yieldPa } from './strength';
+import { breaking, toughness01, yieldPa } from './strength';
 
 /** What the struck half of a tool can carry. */
 export interface StruckBody {
-  /** Energy that snaps it, and that bends it (J). */
+  /** Energy that snaps it, and that bends it (J). Tough iron never snaps. */
   snapsJ: number;
   bendsJ: number;
   headHV: number;
@@ -18,8 +18,8 @@ export interface StruckBody {
   drives01: number;
 }
 
-/** Work to break soft clean iron across (J/m²): a sound wedge stands a little over a full blow of 90 J. */
-const BREAK_J_M2 = 3.7e5;
+/** Work to break brittle iron across, times what is left of its toughness (J/m²). */
+const BREAK_J_M2 = 3.5e5;
 /** Share of the plastic work a body stores before it stays bent. */
 const BEND_SHARE = 0.2;
 
@@ -30,15 +30,21 @@ const drive = (radiusM: number, angleRad: number): number => {
   return enters * Math.min(1, Math.max(0, deg / 2)) * Math.min(1, Math.max(0, (45 - deg) / 20));
 };
 
+/** What breaks and what bends a body this thick and this tough, at one place in it. */
+const limitsJ = (hv: number, tough01: number, areaM2: number, thickM: number) => ({
+  snapsJ: BREAK_J_M2 * areaM2 * breaking(tough01),
+  bendsJ: BEND_SHARE * yieldPa(hv) * areaM2 * thickM,
+});
+
 export function struckBody(reading: PieceReading): StruckBody {
   const end = workingEnd(reading);
   // The rock holds the thin half. The half that stands out takes the blow.
   const out = within(reading, otherEnd(end), reading.lengthM / 2);
   const head = out[0]!;
   const edge = edgeAt(reading, end, 1);
+  const limits = out.map((one) => limitsJ(one.hv, toughness01(one), one.areaM2, one.thickM));
   return {
-    snapsJ: Math.min(...out.map((one) => BREAK_J_M2 * one.areaM2 * toughness01(one))),
-    bendsJ: Math.min(...out.map((one) => BEND_SHARE * yieldPa(one.hv) * one.areaM2 * one.thickM)),
+    snapsJ: Math.min(...limits.map((one) => one.snapsJ)), bendsJ: Math.min(...limits.map((one) => one.bendsJ)),
     headHV: head.hv, headToughness01: toughness01(head), headAreaM2: head.areaM2,
     thickM: Math.min(...out.map((one) => one.thickM)),
     drives01: drive(edge.radiusM, edge.angleRad),
@@ -58,7 +64,7 @@ export const partFit01 = ({ drives01, thickM }: StruckBody): number =>
 export function struckPart({ hardnessHV, toughness01: tough, fit01 }: PartQuality): StruckBody {
   const thickM = (PART_M.thick * (1 + fit01)) / 2, areaM2 = PART_M.wide * thickM;
   return {
-    snapsJ: BREAK_J_M2 * areaM2 * tough, bendsJ: BEND_SHARE * yieldPa(hardnessHV) * areaM2 * thickM,
+    ...limitsJ(hardnessHV, tough, areaM2, thickM),
     headHV: hardnessHV, headToughness01: tough, headAreaM2: areaM2, thickM, drives01: Math.max(0, 2 * fit01 - 1),
   };
 }

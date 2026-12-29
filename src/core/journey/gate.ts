@@ -103,7 +103,7 @@ export function createGate(host: AreaHost, props: JourneyProps, tools: Tools, st
         if (beat.wear) tools.wear(itemId, beat.wear);
         if (beat.end?.damage) tools.damage(itemId, beat.end.damage);
         if (beat.text) host.say(beat.text);
-        if (beat.end) stand.over(passes(beat.end.how));
+        if (beat.gaveWay || beat.end) stand.over(beat.gaveWay || passes(beat.end!.how));
       },
       use: () => host.end(),
       pose(look, windup01, { dtS }) {

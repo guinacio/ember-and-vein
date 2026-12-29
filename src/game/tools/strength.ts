@@ -44,6 +44,16 @@ function byHardness(hv: number): number {
   return t0;
 }
 
+/** Iron as tough as this gives, and does not break. */
+const GIVES01 = 0.8;
+const RISES_FROM01 = 0.7;
+/**
+ * How much it takes to break iron of this toughness, as a share of what breaks the toughest that breaks at all. From a
+ * little below the iron that only gives it rises steeply, so that no hair of phosphorus or of hardness turns rope into glass.
+ */
+export const breaking = (tough01: number): number =>
+  tough01 >= GIVES01 ? Infinity : tough01 * Math.max(1, (GIVES01 - RISES_FROM01) / (GIVES01 - tough01));
+
 /** How much of a hard blow the iron takes, 0 glass to 1 soft clean iron, at the cold of a mine or a morning. */
 export function toughness01({ hv, grain, crack, burn, p }: Metal): number {
   const sound = (1 - clamp01(crack)) ** 2 * (1 - clamp01(burn)) ** 2;

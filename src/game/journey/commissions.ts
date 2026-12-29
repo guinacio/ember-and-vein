@@ -38,10 +38,10 @@ export const COMMISSION: Readonly<Record<CommissionId, Commission>> = {
     ],
     seen: 'The break is flat and bright, and coarse, like broken sugar. It did not bend first.',
     answers: {
-      held: 'It went in and it came out, and the block is in two. I will take it.',
+      held: 'It went in and it came out, and it took one from me besides. I will take it.',
       heldButSpread: 'It works. The head is spreading. I will dress it as I go.',
       snapped: 'It broke, the same as the last. Flat across.',
-      bent: 'It bent over before the stone gave.',
+      bent: 'It bent over. It wants more iron in the body, or harder iron.',
       blunt: 'It would not go in. It wants to be thin at one end and to thicken evenly.',
       headBroke: 'A piece flew off the head and past my ear. That end is too hard to be struck.',
     },

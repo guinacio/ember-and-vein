@@ -17,15 +17,15 @@ const trials: Readonly<Record<keyof typeof RIGHT, (item: PieceItem) => Trial>> =
   miller: (item) => hingeTrial(reading(item)),
   corin: (item) => springTrial(reading(item)),
 };
-/** Plays a trial to its end, in at most a minute of full strokes. */
-function play(trial: Trial): Beat & { acts: number; end: NonNullable<Beat['end']> } {
+/** Plays a trial to its end, in at most a minute of strokes, full ones unless it is said how hard. */
+function play(trial: Trial, power01 = 1): Beat & { acts: number; end: NonNullable<Beat['end']> } {
   for (let acts = 1; acts <= 45; acts++) {
-    const beat = trial.act(1);
+    const beat = trial.act(power01);
     if (beat.end) return { ...beat, acts, end: beat.end };
   }
   throw new Error('The trial has no end');
 }
-const how = (id: keyof typeof RIGHT, more: Partial<Make> = {}) => play(trials[id](asItem(RIGHT[id](more)))).end.how;
+const how = (id: keyof typeof RIGHT, more: Partial<Make> = {}, power01 = 1) => play(trials[id](asItem(RIGHT[id](more))), power01).end.how;
 
 describe('a piece made the right way', () => {
   it.each(COMMISSIONS)('passes for %s, and its owner has a word for it', (id) => {
@@ -82,6 +82,50 @@ describe('an edge off the wheel', () => {
   it('a face a millimetre wide is a face, however many sides it is drawn with', () => {
     const { stations } = reading(asItem(make({ lengthM: 0.3, outline: [[0, 0.02, 0.001], [1, 0.02, 0.001]] })));
     expect(stations[10]!.cornerRad).toBeCloseTo(Math.PI / 2, 3);
+  });
+});
+
+describe('the struck wedge', () => {
+  const SLIM = [[0, 0.024, 0.018], [1, 0.024, 0.003]] as const;
+  /** As the anvil's guide draws one: the bar as it is, then an even taper. */
+  const GUIDED = [[0, 0.024, 0.024], [0.42, 0.024, 0.024], [0.594, 0.025, 0.021], [1, 0.029, 0.004]] as const;
+  const POWERS = [0, 0.35, 0.7, 1];
+
+  it.each([0.15, 0.2, 0.25])('of bog iron with %f %% of phosphorus never comes through, however lightly the player strikes', (p) => {
+    for (const outline of [SLIM, GUIDED]) for (const power01 of POWERS) {
+      expect(how('alden', { outline, iron: { ...CLEAN, p, slag: 3.5 } }, power01), `${outline === SLIM ? 'slim' : 'guided'} at ${power01}`).toBe('snapped');
+    }
+  });
+
+  it('of soft clean iron bends when there is too little of it, and never snaps', () => {
+    for (const hv of [110, 120, 130]) {
+      const ends = [0.006, 0.009, 0.012, 0.016, 0.02, 0.024].map((thickM) => how('alden', { iron: { ...CLEAN, p: 0.02 }, hv, outline: [[0, 0.024, thickM], [1, 0.024, 0.003]] }));
+      expect(ends.slice(0, 2)).toEqual(['bent', 'bent']);
+      expect(ends.slice(-2)).toEqual(['held', 'held']);
+      expect(ends).not.toContain('snapped');
+    }
+  });
+
+  it('that is sound is accepted after light strokes and full ones alike, and after a blow of his own', () => {
+    for (const power01 of POWERS) for (const outline of [SLIM, GUIDED]) expect(how('alden', { outline }, power01)).toBe('held');
+    const trial = trials.alden(asItem(RIGHT.alden()));
+    let beat = trial.act(1);
+    for (let i = 0; i < 40 && !beat.gaveWay; i++) beat = trial.act(1);
+    expect(beat.end).toBeUndefined();
+    expect(beat.text).toContain('Alden');
+    expect(trial.prompt()).toContain('Alden');
+    expect(trial.act(0)).toMatchObject({ end: { how: 'held' }, text: expect.stringContaining('He strikes it once') });
+    const bog = play(trials.alden(asItem(RIGHT.alden({ iron: { ...CLEAN, p: 0.2 } }))), 0);
+    expect(bog, 'the stone stays in two when his blow breaks the wedge').toMatchObject({ gaveWay: true, end: { how: 'snapped' } });
+  });
+
+  it('goes over from glass to rope by degrees: a hair more phosphorus is a hair weaker', () => {
+    const limitJ = (p: number) => {
+      const { snapsJ, bendsJ } = struckBody(reading(asItem(RIGHT.alden({ iron: { ...CLEAN, p } }))));
+      return Math.min(snapsJ, bendsJ);
+    };
+    for (let p = 0.02; p < 0.3; p += 0.001) expect(limitJ(p + 0.001) / limitJ(p)).toBeGreaterThan(0.88);
+    expect(limitJ(0.05)).toBeGreaterThan(2 * limitJ(0.16));
   });
 });
 
