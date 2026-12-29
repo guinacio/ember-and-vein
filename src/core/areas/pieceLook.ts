@@ -20,6 +20,10 @@ const paints = new WeakMap<THREE.Object3D, (atH: number) => boolean>();
 /** Paints the look of a bar as hot as the bar is at `atH`. Says whether that will change yet: never for anything else. */
 export const paint = (look: THREE.Object3D, atH: number): boolean => paints.get(look)?.(atH) ?? false;
 
+const eyes = new WeakMap<THREE.Object3D, number>();
+/** How far along x from its origin the look of a bar has the eye that goes through it (m). Null: it has none. */
+export const eyeOf = (look: THREE.Object3D): number | null => eyes.get(look) ?? null;
+
 /** Along the bar from its tang (+x) for a tang, and square to it (+z) for an eye. The origin is where it holds the head. */
 function handleMesh({ kind }: Handle): THREE.Mesh {
   const material = new THREE.MeshStandardMaterial({ color: WOOD, roughness: 0.85 });
@@ -44,14 +48,17 @@ export function pieceLook({ piece, rest, handle }: Readonly<PieceItem>): THREE.O
   mesh.receiveShadow = true;
   mesh.castShadow = handle?.kind !== 'eye' && forge.lengthM(piece.shape) > SMALL_M;
   look.add(mesh);
-  const eye = handle?.kind === 'eye' ? piece.eyes?.findIndex((one) => one.depth01 >= 1) ?? -1 : -1;
+  const through = piece.eyes?.findIndex((one) => one.depth01 >= 1) ?? -1;
+  const eyeX = through >= 0 ? holes[(piece.holes?.length ?? 0) + through]!.entry[0] : null;
+  const onShaft = handle?.kind === 'eye' && eyeX !== null;
   // A head with a handle in it lies on its side, so that the handle lies too.
-  if (eye >= 0) mesh.rotation.x = piece.eyes![eye]!.axisRad;
+  if (onShaft) mesh.rotation.x = piece.eyes![through]!.axisRad;
   mesh.updateMatrix();
   mesh.geometry.computeBoundingBox();
   const { min, max } = mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrix);
-  const at = eye >= 0 ? holes[(piece.holes?.length ?? 0) + eye]!.entry[0] : (min.x + max.x) / 2;
+  const at = onShaft ? eyeX : (min.x + max.x) / 2;
   mesh.position.set(-at, -min.y, 0);
+  if (eyeX !== null) eyes.set(look, eyeX - at);
   if (handle) {
     const wood = handleMesh(handle);
     wood.position.set(handle.kind === 'eye' ? 0 : min.x - at, -min.y, 0);

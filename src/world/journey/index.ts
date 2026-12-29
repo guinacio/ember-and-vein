@@ -12,6 +12,8 @@ export type TrialId = 'alden' | 'mara' | 'miller' | 'corin';
 export interface TrialStand {
   /** The piece on trial is put into this, its middle at the origin and its length along x. */
   readonly holds: THREE.Object3D;
+  /** Where along x of `holds` a pin stands, for a piece that hangs by its eye and goes out along x from there (m). */
+  readonly pinX?: number;
   /** Moves the scene: how far the wedge is in, the cut has gone, the gate has swung or the spring is bent. */
   pose(moved: number, windup01: number): void;
   /** It ended: the stone falls apart, the gate comes down. */
@@ -122,10 +124,10 @@ function hingeStand(): TrialStand & { node: THREE.Group } {
   pin.position.set(-0.35, 0.8, 0.09);
   const gate = group(...[0.25, 0.45, 0.65].map((y) => box(0.62, 0.09, 0.035, LARCH, 0.36, y, 0)), box(0.08, 0.6, 0.045, LARCH, 0.09, 0.45, 0), box(0.08, 0.6, 0.045, LARCH, 0.62, 0.45, 0));
   gate.position.set(-0.35, 0, 0.09);
-  const holds = holder(0.13, 0.76, 0);
+  const holds = holder(0.13, 0.75, 0);
   gate.add(holds);
   return {
-    node: group(box(0.14, 1.05, 0.14, OAK, -0.42, 0.525, 0), pin, gate), holds,
+    node: group(box(0.14, 1.05, 0.14, OAK, -0.42, 0.525, 0), pin, gate), holds, pinX: -holds.position.x,
     pose: (moved) => void gate.rotation.set(0, -1.1 * moved, 0),
     over: (passed) => void (gate.rotation.z = passed ? 0 : -0.22),
   };

@@ -1,5 +1,4 @@
 /** The gate (docs/06 §3): parcels that come, and the stand beside it where the player's piece is tried. */
-import * as THREE from 'three';
 import type { NewItem, PartItem, PieceItem } from '../../contracts/item';
 import { COMMISSION, comesOn, meantFor, type CommissionId } from '../../game/journey/commissions';
 import { hingeTrial, hookTrial, passes, springTrial, type Beat, type Outcome, type Trial } from '../../game/journey/trials';
@@ -7,6 +6,7 @@ import { struckBody, struckPart } from '../../game/tools/struck';
 import { createRockCore } from '../../rock';
 import { LAID, type JourneyProps } from '../../world/journey';
 import type { Activity, AreaHost, Fixture } from '../areas/area';
+import { eyeOf } from '../areas/pieceLook';
 import { pageOf } from './ledger';
 import { BROKEN, oldPiece, reading } from './pieces';
 import { play } from './sounds';
@@ -116,8 +116,10 @@ export function createGate(host: AreaHost, props: JourneyProps, tools: Tools, st
         if (!look) return;
         if (look.parent !== stand.holds) stand.holds.add(look);
         look.visible = true;
-        look.position.set(0, 0, 0);
-        look.quaternion.copy(new THREE.Quaternion());
+        const eyeX = stand.pinX === undefined ? null : eyeOf(look);
+        // On the pin with its eye, whichever end that is in.
+        look.position.set(eyeX === null ? 0 : stand.pinX! + Math.abs(eyeX), 0, 0);
+        look.rotation.set(0, eyeX !== null && eyeX > 0 ? Math.PI : 0, 0);
       },
       paused: () => tools.settle(itemId),
       ended() {

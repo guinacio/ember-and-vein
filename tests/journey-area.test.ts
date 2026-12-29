@@ -1,9 +1,12 @@
 /** The Journey's area in the real game, played without a browser: the first ten minutes, parcels, trials, the end, and the save. */
+import { Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HeapItem, NewItem, PartItem, PieceItem } from '../src/contracts/item';
 import type { JourneySave } from '../src/contracts/journey';
 import { DEFAULT_SETTINGS } from '../src/contracts/settings';
 import type { AreaHost, CreateArea } from '../src/core/areas/area';
+import { eyeOf } from '../src/core/areas/pieceLook';
+import { STAND } from '../src/world/journey';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
 import { drawnK, drawnTo, make, RIGHT, STEEL } from './helpers/madePieces';
 
@@ -682,6 +685,25 @@ describe('a commission', () => {
     expect(commission('miller').tries).toEqual(['opened']);
     expect(bends(hinge).flat, 'the hook is half open').toBeCloseTo(before.flat / 2, 1);
     expect(bends(hinge).edgewise).toBe(0);
+  });
+
+  it('a hinge hangs on the pin by its eye, whichever end that is in, and goes out along the gate', async () => {
+    await allOpen();
+    for (const station of [4, 43]) {
+      const id = hold(RIGHT.miller({ eye: { station } }));
+      rig.use('gate');
+      rig.frame(2);
+      const look = other.host!.look(items().get(id)!), middle = look.getWorldPosition(new Vector3());
+      look.updateWorldMatrix(true, false);
+      const eye = look.localToWorld(new Vector3(eyeOf(look)!, 0, 0));
+      // The stand faces the yard: its pin is 35 cm to the east of its middle, and the gate goes west from there.
+      expect(eye.x, `station ${station}`).toBeCloseTo(STAND.x + 0.35, 2);
+      expect(eye.z).toBeCloseTo(STAND.z - 0.09, 2);
+      expect(middle.x).toBeLessThan(eye.x - 0.05);
+      rig.press('KeyE');
+      rig.frame(2);
+      items().remove(id, 'lost');
+    }
   });
 
   it('the broken tool is iron like any other once it has been forged again', () => {
