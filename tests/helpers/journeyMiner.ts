@@ -263,6 +263,8 @@ export function createMiner(p: Player, laid: Laid) {
       if (reached(`item:${one.id}`)) p.use(`item:${one.id}`);
     }
     p.stand(back.x, back.z);
+    // The belt had no room for the last one.
+    if (p.held()) p.setDown(back.x, back.z);
     p.note(`tidied: ${JSON.stringify(Object.fromEntries(p.items().filter((one) => one.kind === 'heap' && one.where.at === 'floor' && one.where.place === 'mine').map((one) => [(one as { stuff: string }).stuff, Math.round((one as { massKg: number }).massKg)])))}`);
   };
   /** Carries what lies loose to heaps behind the player, each stuff to its own. The hands are empty. */

@@ -375,8 +375,8 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
     if (rest && items().get(heap.id)?.where.at === 'floor') use(`item:${heap.id}`);
     else if (rest) setDown(-0.35, 3.6);
     fedAt = rig.said.length;
-    if (!state().lit) use('hearth');
-    else go('hearth');
+    if (state().lit) go('hearth');
+    else use('hearth');
   };
   /**
    * The bar goes from the tongs into the coals and is blown until its last `share` is at `toK`, or gets no hotter,
@@ -385,6 +385,8 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
   const heat = (toK: number, share = 0.4) => {
     if (state().location === 'anvil') lift();
     use('hearth');
+    // At a cold hearth that only lit the fire.
+    if (state().location !== 'hearth') use('hearth');
     if (rig.said.slice(fedAt).some((line) => /burning low|nothing is left on the hearth/i.test(line))) feed();
     count();
     const from = tally.playS;

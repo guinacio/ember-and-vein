@@ -135,7 +135,6 @@ const CHAPTERS: readonly (readonly [name: string, play: (p: Player, rig: Journey
     expect(p.kg('buildingStone')).toBeGreaterThan(400);
   }],
   ['stone home, limestone in the pit, and to bed', (p) => {
-    if (p.held()) p.setDown(19.3, 5.2);
     p.haul('limestone', AT.pit);
     p.chargePit('limestone', 50);
     p.tendClamps();
