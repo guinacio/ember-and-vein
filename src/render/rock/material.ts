@@ -7,11 +7,13 @@ import { Color, MeshStandardMaterial, Vector3, Vector4, type IUniform } from 'th
 import { PLANES } from '../../contracts/rock';
 import { bumpGlsl, nearFlame, noiseGlsl } from '../glsl';
 import { GROUND_IDS, GROUNDS } from './grounds';
+import { SITE } from '../../contracts/site';
 import { rockChips, rockNoise, STEEPEST } from './noise';
 
 /** Up out of the beds, which dip 12° to the south-east (docs/03 §2.1). */
 export const BED_UP = new Vector3(Math.sin(0.2094) / Math.SQRT2, Math.cos(0.2094), Math.sin(0.2094) / Math.SQRT2);
 
+const { bog } = SITE;
 /** Longest distance to an edge that is kept (m); farther is as good as none. */
 export const EDGE_FAR_M = 4;
 /** From the bottom of a crack up its side to the flat of the face, as `rock/mesh.ts` breaks it (m). */
@@ -120,9 +122,11 @@ Rock rockAt(vec3 p) {
     if (oreSurf.w < 1.5) {
       // Cuts off just about 'share' of all rock: these lines follow how often the noise reaches a height.
       float level = oreSurf.w < .5 ? .565 - .19 * share : .62 - .23 * share;
-      float ore = smoothstep(level - .012, level + .012, seam);
+      // In earth it is rust in the soil, with no edge to it.
+      float edge = earth ? .045 : .012, ore = smoothstep(level - edge, level + edge, seam + (earth ? (fine.r - .5) * .09 : 0.));
       // Ore is not one colour: metal-grey where it is dense, red or black where it is earthy.
       vec3 dense = mix(uOre[vRow], vec3(.085, .08, .082), .75 * oreSurf.y / .55);
+      if (earth) ore *= .8;
       rock.colour = mix(rock.colour, mix(uOre[vRow], dense, smoothstep(.42, .6, mid.g)) * (.55 + .9 * fine.r), ore);
       rock.colour = mix(rock.colour, uOre[vRow] * 1.1, (1. - ore) * share * .5 * smoothstep(.4, .7, mid.r));
       rock.rough = mix(rock.rough, oreSurf.x, ore);
@@ -135,6 +139,20 @@ Rock rockAt(vec3 p) {
       float rust = smoothstep(.62, .3, run) * smoothstep(0., .22, share);
       rock.colour = mix(rock.colour, uOre[vRow] * (.55 + .8 * fine.g), rust * .85);
     }
+  }
+
+  if (earth && p.y > -.03) {
+    // The skin of the bog, until somebody digs there: turf creeps in over its rim, and the hollows are black and wet.
+    float inside = min(min(p.x - ${bog.minX.toFixed(1)}, ${bog.maxX.toFixed(1)} - p.x), min(p.z - ${bog.minZ.toFixed(1)}, ${bog.maxZ.toFixed(1)} - p.z));
+    float rim = inside + (broad.r - .5) * 1.7 + (mid.g - .5) * .9 + (fine.r - .5) * .25;
+    float black = 1. - smoothstep(.15, .9, rim), turf = 1. - smoothstep(.06, .24, rim);
+    rock.colour *= 1. - .55 * black;
+    rock.colour = mix(rock.colour, mix(vec3(.022, .018, .009), vec3(.048, .05, .018), smoothstep(.25, .75, .5 * ev_vnoise(p * 31.) + .3 * ev_vnoise(p * 9.) + .4 * mid.b)), turf);
+    rock.height += .012 * turf;
+    float pool = smoothstep(.40, .30, broad.g + (mid.r - .5) * .3) * (1. - turf);
+    rock.colour *= 1. - .45 * pool;
+    rock.rough = mix(rock.rough, .8, pool);
+    rock.height *= 1. - .6 * pool;
   }
 
   // Between two blocks: a crack, here a hair and there open, whose sides have crumbled. Out of it no light comes back.
