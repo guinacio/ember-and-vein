@@ -171,7 +171,7 @@ export function stumpWork({ host, bench, air, sound }: Yard, unit: SmeltUnit, vi
     lumps.set(item.id, sanded);
   };
 
-  const eye = at(unit, 0.12, 1.5, 0.85), aim = at(unit, 0, STUMP_TOP_M + 0.06, 0);
+  const eye = at(unit, 0.1, 1.28, 0.62), aim = at(unit, 0, STUMP_TOP_M + 0.06, 0);
   const work: Activity = {
     id: 'stump', posesHands: true,
     view: { position: new THREE.Vector3(eye.x, eye.y, eye.z), target: new THREE.Vector3(aim.x, aim.y, aim.z) },

@@ -77,7 +77,7 @@ export function stoneWork(yard: Yard, unit: SmeltUnit, view: ReturnType<typeof s
         sound()?.stone(impact.energy01, hit?.is !== 'lump');
         if (hit) {
           work.spread = crack(work.spread, hit.id, impact.energy01);
-          if (work.spread.pieces.some((one) => one.is === 'brass')) host.say('Some bits shine like brass, and smell of matches.', 'brass', 120);
+          if (work.spread.pieces.some((one) => one.is === 'brass')) host.say('Some bits shine like brass. Struck, they smell of brimstone.', 'brass', 120);
           if (hit.is === 'ore') host.say('It was small enough. Now it is dust.', 'dust', 10);
           pieces.show(work.spread.pieces, heap.stuff);
         }

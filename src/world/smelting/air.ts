@@ -31,7 +31,7 @@ export interface YardAir {
 export function createYardAir(scene: THREE.Object3D): YardAir {
   const rng = mulberry32(6151);
   const smoke = new ParticlePool(260, 'puff', 'smelt:smoke');
-  const flames = new ParticlePool(90, 'flame', 'smelt:flames');
+  const flames = new ParticlePool(180, 'flame', 'smelt:flames');
   const sparks = new ParticlePool(200, 'streak', 'smelt:sparks');
   scene.add(smoke.mesh, flames.mesh, sparks.mesh);
   // Always there, dark when nothing burns: the number of lights in a scene must not change.
@@ -52,7 +52,7 @@ export function createYardAir(scene: THREE.Object3D): YardAir {
       }
     },
     flame(hue, x, y, z, height01, dtS, radiusM = 0.1) {
-      for (let n = count(26 * height01, dtS); n > 0; n--) {
+      for (let n = count(48 * height01, dtS); n > 0; n--) {
         const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * radiusM;
         const i = flames.spawn(x + Math.sin(a) * r, y, z + Math.cos(a) * r, 0, 0.5 + 1.1 * height01 + 0.4 * rng(), 0, 0.35 + 0.3 * rng());
         if (i < 0) return;
@@ -87,7 +87,7 @@ export function createYardAir(scene: THREE.Object3D): YardAir {
         if (k >= 1) { flames.kill(i); continue; }
         flames.pos[i * 3 + 1]! += flames.vel[i * 3 + 1]! * dt;
         const [r, g, b] = FLAME[HUES[flames.a[i]!]!], tall = flames.b[i]!;
-        flames.setVisual(i, 0.02 * Math.sin(9 * timeS + i), -(0.1 + 0.22 * tall) * (1 - 0.5 * k), 0, r, g, b, 0.5 * Math.sin(Math.PI * Math.min(1, k + 0.15)), 0.06 * (1 - 0.7 * k) * (0.6 + 0.6 * tall));
+        flames.setVisual(i, 0.02 * Math.sin(9 * timeS + i), -(0.12 + 0.3 * tall) * (1 - 0.5 * k), 0, r, g, b, 0.5 * Math.sin(Math.PI * Math.min(1, k + 0.15)), 0.085 * (1 - 0.7 * k) * (0.6 + 0.6 * tall));
         i++;
       }
       flames.commit();

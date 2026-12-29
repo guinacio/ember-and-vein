@@ -42,14 +42,14 @@ export function serveSmelt(send: (reply: SmeltReply) => void) {
       if (!awake) return;
       guarded((it) => {
         owedS += Math.max(0, seconds);
-        let steps = 0;
+        let steps = 0, changed = false;
         // A hair of rounding must not cost a step.
         for (; owedS >= SMELT.dt - 1e-9 && steps < MAX_STEPS; owedS -= SMELT.dt) {
-          it.step();
+          changed = it.step() || changed;
           steps++;
         }
         if (steps === MAX_STEPS) owedS = 0;
-        return steps > 0;
+        return changed;
       });
     },
   };

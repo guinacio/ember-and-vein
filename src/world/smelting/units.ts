@@ -67,7 +67,7 @@ export function clampView(): UnitView<ClampView> {
     group, target: box, halfM: CLAMP_R * 0.86,
     update({ shut, glow01, cracks }) {
       vents.visible = !shut;
-      glow(earth, 700 + 330 * glow01);
+      glow(earth, 700 + 240 * glow01);
       splits.forEach(({ split, material }, i) => {
         const crack = cracks[i];
         split.visible = crack?.open ?? false;
@@ -127,8 +127,8 @@ export function furnaceView(): UnitView<FurnaceView> {
   const gap = 0.62;
   const wall = new THREE.LatheGeometry(levels.map(([y, r]) => new THREE.Vector2(r, y)), 30);
   const lip = new THREE.RingGeometry(0.15, 0.25, 26).rotateX(-Math.PI / 2).translate(0, FURNACE.topM, 0);
-  const foot = new THREE.LatheGeometry([[0, 0.425], [0.46, 0.385]].map(([y, r]) => new THREE.Vector2(r!, y!)), 6, Math.PI - gap / 1, 2 * gap);
-  // The breast is cut out of the shaft below 0.46 m, and stands there as a wall of its own.
+  const foot = new THREE.LatheGeometry([[0, 0.425], [0.31, 0.402]].map(([y, r]) => new THREE.Vector2(r!, y!)), 6, Math.PI - gap / 1, 2 * gap);
+  // The breast is cut out of the shaft below 0.3 m, and stands there as a wall of its own.
   const position = wall.getAttribute('position'), index = wall.getIndex()!, kept: number[] = [];
   for (let i = 0; i < index.count; i += 3) {
     let y = 0, x = 0, z = 0;
@@ -177,13 +177,12 @@ export function furnaceView(): UnitView<FurnaceView> {
   group.add(channel);
   // The yard's small bellows: two boards and a leather between them, on a block.
   const board = matt(0x5a4028), leather = matt(0x3a2418);
-  group.add(mesh(bevelBox(0.3, 0.4, 0.3, 0.02).translate(1.12, 0.2, 0.06), board, rng));
   const upper = new THREE.Group(), body = mesh(taperTube([v(0, 0, 0), v(0.3, 0, 0), v(0.68, 0, 0)], [0.05, 0.2, 0.22], 12, 0.8), leather, rng);
   const plank = mesh([bevelBox(0.72, 0.025, 0.42, 0.01).translate(0.36, 0, 0), new THREE.CylinderGeometry(0.014, 0.014, 0.3, 7).rotateZ(Math.PI / 2).translate(0.84, 0, 0)], board, rng);
   upper.position.set(0.72, 0.52, 0.06);
   body.position.copy(upper.position);
   upper.add(plank);
-  group.add(upper, body, mesh(bevelBox(0.72, 0.025, 0.42, 0.01).translate(1.08, 0.42, 0.06), board, rng));
+  group.add(upper, body, mesh([bevelBox(0.72, 0.025, 0.42, 0.01).translate(1.08, 0.42, 0.06), bevelBox(0.3, 0.4, 0.3, 0.02).translate(1.12, 0.2, 0.06)], board, rng));
   const box = target(0.8, 1.35, 0.8);
   group.add(box);
   const dry = clay.color.clone(), damp = new THREE.Color(0x4e3a2c);
@@ -209,9 +208,15 @@ export function furnaceView(): UnitView<FurnaceView> {
 export const STUMP_TOP_M = 0.52;
 export function stumpView(): UnitView<null> {
   const rng = mulberry32(83), group = new THREE.Group();
-  group.add(mesh([
-    new THREE.CylinderGeometry(0.27, 0.3, STUMP_TOP_M, 22, 3), ...Array.from({ length: 9 }, (_, i) => new THREE.CylinderGeometry(0.03, 0.035, STUMP_TOP_M * 0.98, 6).translate(Math.sin(i * 0.7) * 0.285, 0, Math.cos(i * 0.7) * 0.285)),
-  ].map((part) => part.translate(0, STUMP_TOP_M / 2, 0)), matt(0x5d452d), rng, 0.25));
+  const trunk = new THREE.CylinderGeometry(0.27, 0.31, STUMP_TOP_M, 40, 4), bark = trunk.getAttribute('position');
+  for (let i = 0; i < bark.count; i++) {
+    const [x, z] = [bark.getX(i), bark.getZ(i)], a = Math.atan2(x, z);
+    // Furrowed bark, and a flare where the roots began.
+    const out = 1 + 0.02 * Math.sin(a * 11) + 0.015 * Math.sin(a * 23 + 1);
+    bark.setXYZ(i, x * out, bark.getY(i), z * out);
+  }
+  trunk.computeVertexNormals();
+  group.add(mesh(trunk.translate(0, STUMP_TOP_M / 2, 0), matt(0x5d452d), rng, 0.3));
   // Burnt hollow where hot iron has lain before.
   group.add(mesh(new THREE.CircleGeometry(0.2, 20).rotateX(-Math.PI / 2).translate(0, STUMP_TOP_M + 0.002, 0), matt(0x1f1712), rng, 0.4));
   const box = target(0.5, STUMP_TOP_M + 0.02, 0.5);

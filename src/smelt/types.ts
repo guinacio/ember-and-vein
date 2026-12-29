@@ -163,7 +163,8 @@ export interface SmeltSnapshot {
 
 export interface SmeltCore {
   handle(command: SmeltCommand): void;
-  step(): void;
+  /** One step of what goes by real seconds. False: nothing there is hot, and nothing changed. */
+  step(): boolean;
   events(): SmeltEvent[];
   snapshot(): SmeltSnapshot;
 }

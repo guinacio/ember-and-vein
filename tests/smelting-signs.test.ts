@@ -1,0 +1,165 @@
+/** What a fire shows is a true consequence of its state, and is told apart from every other state (docs/02 §8, docs/04). */
+import { describe, expect, it, vi } from 'vitest';
+import { breathOf, createSmeltSound, lumpBlow } from '../src/audio/smelting';
+import { createSmeltClient, type SmeltPort } from '../src/core/smelting/client';
+import { dropWork, startWork, stepWork } from '../src/game/smelting/stump';
+import { CLAMP, newClamp } from '../src/smelt/clamp';
+import { serveSmelt, type SmeltReply } from '../src/smelt/serve';
+import { newShaft, SHAFT } from '../src/smelt/shaft';
+import { clampSmoke, shaftSigns } from '../src/smelt/signs';
+import { SMELT, type Shaft, type SmeltEvent } from '../src/smelt/types';
+
+const shaft = (over: Partial<Shaft> = {}, hearthK = 1450, ratio = 1.35): Shaft => {
+  const one = newShaft();
+  one.tempK.fill(hearthK);
+  one.cells.coal.fill(1.4);
+  one.cells.ore.fill(0.8);
+  one.cells.mate.fill(0.8 * ratio);
+  return { ...one, lit: true, wet01: 0, blow01: 0.7, ...over };
+};
+
+describe('the signs of the furnace', () => {
+  it('a flame of its own for each way a burn can go', () => {
+    expect(shaftSigns(shaft()).flame).toBe('yellow');
+    expect(shaftSigns(shaft({}, 1450, 1.65)).flame, 'rich').toBe('blue');
+    expect(shaftSigns(shaft({}, 1280)).flame, 'cold').toBe('dull');
+    expect(shaftSigns(shaft({}, 1590)).flame, 'the iron will run').toBe('white');
+    expect(shaftSigns(shaft({}, 700)).flame).toBe('none');
+    expect(new Set([shaft(), shaft({}, 1450, 1.65), shaft({}, 1280), shaft({}, 1590), shaft({}, 700)].map((one) => shaftSigns(one).words)).size).toBe(5);
+  });
+  it('the slag gurgles before it does harm', () => {
+    const slag = (kg: number) => shaftSigns(shaft({ slag: { kg, fe: 0, silica: 0, s: 0, p: 0 } }));
+    expect(slag(SHAFT.gurgleKg - 0.1).gurgle01).toBe(0);
+    expect(slag(SHAFT.gurgleKg + 0.5).gurgle01).toBeGreaterThan(0);
+    expect(slag(SHAFT.gurgleKg + 0.5).words).toContain('slag gurgles');
+    expect(slag(SHAFT.drownKg).words).toContain('boils');
+  });
+  it('wet clay is seen to be wet', () => {
+    expect(shaftSigns(shaft({ wet01: 0.8 })).words).toContain('damp');
+    expect(shaftSigns(shaft()).words).not.toContain('damp');
+  });
+  it('gives no number away', () => {
+    for (const k of [700, 1280, 1450, 1590]) expect(shaftSigns(shaft({}, k)).words).not.toMatch(/\d/);
+  });
+});
+
+describe('the smoke of the clamp', () => {
+  it('goes from white to yellow to blue to none, in that order and never back', () => {
+    const seen = [
+      newClamp(), { ...newClamp(), waterKg: 0, woodKg: 200 }, { ...newClamp(), waterKg: 0, woodKg: 0, doneH: 1 }, { ...newClamp(), waterKg: 0, woodKg: 0, doneH: CLAMP.blueH + 1 },
+    ].map((clamp) => clampSmoke({ ...clamp, phase: 'burning' }));
+    expect(seen.map((one) => one.smoke)).toEqual(['white', 'yellow', 'blue', 'none']);
+    expect(seen.map((one) => one.glow01 > 0)).toEqual([false, false, false, true]);
+  });
+});
+
+describe('sound', () => {
+  it('the furnace breathes deeper as it heats, and louder with the blast', () => {
+    expect(breathOf(1, 0.7).hz).toBeLessThan(breathOf(0.3, 0.7).hz);
+    expect(breathOf(1, 0.7).gain).toBeGreaterThan(breathOf(1, 0.1).gain);
+    expect(breathOf(0, 0).gain).toBe(0);
+  });
+  it('a lump sounds like gravel, then dough, then metal', () => {
+    const [loose, closing, solid] = [0.5, 0.7, 0.95].map((solid01) => lumpBlow(solid01, 0.6, 1300));
+    expect(loose!.grit.count).toBeGreaterThan(closing!.grit.count);
+    expect(solid!.grit.gain).toBe(0);
+    expect(loose!.ring.gain).toBe(0);
+    expect(solid!.ring.gain).toBeGreaterThan(closing!.ring.gain);
+    expect(lumpBlow(0.95, 0.6, 1100).ring.gain, 'cooler iron rings more').toBeGreaterThan(solid!.ring.gain);
+  });
+  it('every voice can be played', () => {
+    const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime(to: number) { expect(to).toBeGreaterThan(0); }, setTargetAtTime() {} });
+    let started = 0;
+    const node = () => ({ connect() {}, disconnect() {}, start: () => void started++, stop() {}, gain: param(), frequency: param(), Q: param(), onended: null });
+    const ctx = { currentTime: 1, createGain: node, createBiquadFilter: node, createBufferSource: node, createOscillator: node };
+    const noise = { duration: 2 };
+    const sound = createSmeltSound({ ctx, out: node(), white: noise, brown: noise, random: () => 0.5 } as never);
+    started = 0;
+    sound.furnace(1, 0.7, 0.5);
+    sound.wash(0.5);
+    sound.lump(0.5, 0.6, 1400);
+    sound.weld(true);
+    sound.weld(false);
+    sound.stone(0.5, false);
+    sound.scoop(true);
+    sound.run(false);
+    sound.split(1);
+    sound.pat();
+    sound.hiss();
+    expect(started).toBeGreaterThan(20);
+  });
+});
+
+describe('the hands at the stump', () => {
+  const none = { dtS: 0.05, strike: false, held: false, shift: 0 };
+  it('strike once for each press, as hard as it was held', () => {
+    let hands = startWork(5);
+    const blows: number[] = [];
+    const step = (over: Partial<typeof none>) => {
+      const next = stepWork(hands, { ...none, ...over }, 5);
+      hands = next.hands;
+      if (next.blow01 !== null) blows.push(next.blow01);
+    };
+    for (const s of [0.15, 0.6]) {
+      step({ strike: true, held: true });
+      for (let t = 0; t < s; t += 0.05) step({ held: true });
+      for (let i = 0; i < 12; i++) step({});
+    }
+    expect(blows).toHaveLength(2);
+    expect(blows[1]).toBeGreaterThan(2 * blows[0]!);
+  });
+  it('never strike after focus was lost, and stay on the work', () => {
+    let hands = dropWork(stepWork(startWork(5), { ...none, strike: true, held: true }, 5).hands);
+    for (let i = 0; i < 20; i++) {
+      const next = stepWork(hands, { ...none, shift: 1 }, 5);
+      hands = next.hands;
+      expect(next.blow01).toBeNull();
+    }
+    expect(hands.zone).toBe(0);
+  });
+});
+
+describe('the smelting client', () => {
+  function connect() {
+    const replies: SmeltReply[] = [], heard: SmeltEvent[] = [];
+    const server = serveSmelt((reply) => void replies.push(structuredClone(reply)));
+    const port: SmeltPort = { onmessage: null, postMessage: (request) => server.receive(structuredClone(request)) };
+    const client = createSmeltClient(port, undefined, (event) => void heard.push(event));
+    return { client, server, heard, deliver: () => replies.splice(0).forEach((data) => port.onmessage?.({ data })) };
+  }
+  it('is settled only when every command has been answered, awake or asleep', () => {
+    const { client, deliver, heard } = connect();
+    expect(client.settled()).toBe(false);
+    deliver();
+    expect(client.settled()).toBe(true);
+    client.send({ type: 'lightClamp', unit: 'c' });
+    client.send({ type: 'openClamp', unit: 'c' });
+    expect(client.settled()).toBe(false);
+    deliver();
+    expect(client.settled()).toBe(true);
+    expect(heard.map((event) => event.type)).toEqual(['clampOpened']);
+  });
+  it('burns only while awake, and drops what it cannot catch up with', () => {
+    const { client, server, deliver } = connect();
+    for (const command of [{ type: 'charge', unit: 'f', stuff: 'charcoal', massKg: 10 }, { type: 'lightShaft', unit: 'f' }] as const) client.send(command);
+    const coal = () => { deliver(); return client.state()!.shafts.f!.cells.coal.reduce((a, b) => a + b); };
+    const full = coal();
+    server.elapse(5);
+    expect(coal()).toBe(full);
+    client.setAwake(true);
+    server.elapse(SMELT.dt);
+    const step = full - coal();
+    expect(step).toBeGreaterThan(0);
+    server.elapse(60);
+    expect(full - coal()).toBeLessThan(12 * step);
+  });
+  it('says when the core breaks, and is never settled again', () => {
+    const { client, deliver } = connect();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    client.send(null as never);
+    deliver();
+    expect(client.failed()).toBe(true);
+    expect(client.settled()).toBe(false);
+    error.mockRestore();
+  });
+});

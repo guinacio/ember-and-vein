@@ -30,3 +30,6 @@ export function withUnits(create: Create, { chimneyM = 0, hearth }: { chimneyM?:
     };
   };
 }
+
+/** Hematite sorted, washed and well roasted. */
+export const DRESSED = { fe: 62, silica: 8.5, s: 0.03, p: 0.046, size01: 0.5, roasted01: 0.9, washed: true } as const;

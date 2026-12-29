@@ -26,6 +26,7 @@ export function furnaceWork({ host, bench, core, air, sound }: Yard, unit: Smelt
   const now = () => core.state()?.shafts[unit.id] ?? NEW;
   const isOre = (heap: Readonly<HeapItem>) => heap.ore !== undefined;
   let bellows = restingBellows, sentFlow = 0, breaking = 0, working = false, gurgled = false;
+  const mouth = spotOf(unit, FURNACE.run), throat = spotOf(unit, FURNACE.throat);
   const run = createSlagRun(view.group, FURNACE.run);
   let runAge = Infinity, runK = 0;
 
@@ -100,7 +101,6 @@ export function furnaceWork({ host, bench, core, air, sound }: Yard, unit: Smelt
   return {
     fixtures: [fixture],
     heard(event) {
-      const mouth = spotOf(unit, FURNACE.run);
       if (event.type === 'shaftCracked') {
         sound()?.split(0.8);
         host.caption('The clay splits with a crack');
@@ -158,7 +158,7 @@ export function furnaceWork({ host, bench, core, air, sound }: Yard, unit: Smelt
       if (signs.gurgle01 > 0 && !gurgled && near01 > 0) host.caption('Slag gurgles at the tuyere');
       gurgled = signs.gurgle01 > 0;
       if (!active || !shaft.lit) return;
-      const { x, y, z } = spotOf(unit, FURNACE.throat);
+      const { x, y, z } = throat;
       if (signs.flame !== 'none') air.flame(signs.flame, x, y, z, signs.flame01, dtS, 0.11);
       air.smoke(signs.wet01 > 0.05 ? 'white' : signs.flame === 'none' || signs.flame === 'dull' ? 'brown' : 'blue', x, y + 0.3, z, signs.wet01 > 0.05 ? 8 : signs.flame === 'dull' ? 7 : 3, dtS, 0.09);
       air.light(x, y + 0.35, z, 5 * signs.flame01);

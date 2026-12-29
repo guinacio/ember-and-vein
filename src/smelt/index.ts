@@ -4,7 +4,7 @@ import { newClamp, openClamp, tickClamp } from './clamp';
 import { loadPit, newPit, pitOut, roastStopped, tickPit } from './roast';
 import { breakOpen, charge, mendShaft, newShaft, stepShaft, tapShaft, tickShaft } from './shaft';
 import { BOX, newBox, tickBox } from './steeling';
-import { SMELT, type SmeltCommand, type SmeltCore, type SmeltEvent, type SmeltState } from './types';
+import { AMBIENT_K, SMELT, type SmeltCommand, type SmeltCore, type SmeltEvent, type SmeltState } from './types';
 
 const VERSION = 1;
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -136,7 +136,13 @@ export function createSmeltCore(saved?: SmeltState): SmeltCore {
       obey(command);
     },
     step() {
-      for (const [unit, one] of Object.entries(state.shafts)) stepShaft(one, () => void events.push({ type: 'shaftCracked', unit }));
+      let alive = false;
+      for (const [unit, one] of Object.entries(state.shafts)) {
+        if (!one.lit && one.tempK[0]! < AMBIENT_K + 1) continue;
+        alive = true;
+        stepShaft(one, () => void events.push({ type: 'shaftCracked', unit }));
+      }
+      return alive;
     },
     events() {
       const heard = events;

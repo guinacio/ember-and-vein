@@ -9,7 +9,7 @@ import { LUMP, lumpOf, type LumpDetail } from '../src/smelt/bloom';
 import { SHAFT, stack01 } from '../src/smelt/shaft';
 import type { SmeltState } from '../src/smelt/types';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
-import { PLACES } from './helpers/smeltingYard';
+import { DRESSED, PLACES } from './helpers/smeltingYard';
 
 vi.setConfig({ testTimeout: 120_000 });
 const workshop = vi.hoisted(() => ({ finished: false, broken: false }));
@@ -57,7 +57,6 @@ const happened = () => rig.state().happened as Happening['type'][];
 const outside = () => {
   for (const [x, z] of [[1.4, 1.9], [1.4, 3.6]] as const) expect(rig.walkTo(x, z)).toBe(true);
 };
-const dressedOre = { fe: 62, silica: 8.5, s: 0.03, p: 0.046, size01: 0.5, roasted01: 0.9, washed: true };
 
 /** Works the furnace as its flame, its slag and its stack ask, until the ore is through, and breaks it open. */
 function burn(oreKg = 20) {
@@ -259,7 +258,7 @@ describe('from ore to a bar on the anvil', () => {
   it('in the ruin: a burn, one good working on the stump, bars, and one of them on the anvil with its make-up', () => {
     open();
     const [x, z] = PLACES.bloomery;
-    heap('hematite', 20, x - 0.95, z - 1.25, { ore: dressedOre });
+    heap('hematite', 20, x - 0.95, z - 1.25, { ore: { ...DRESSED } });
     heap('charcoal', 70, x - 1.25, z - 0.25);
     outside();
     const { minutes } = burn();
@@ -416,6 +415,36 @@ describe('lime, brick and steel', () => {
     const had = kg('firebrick');
     fire();
     expect(kg('firebrick') - had).toBeCloseTo(9.6 * 0.92, 1);
+    expect(balance().held).toBeCloseTo(balance().owed, 6);
+  });
+
+  it('limestone burnt overnight is slaked and mixed with three parts of sand into mortar', () => {
+    open();
+    const [x, z] = PLACES.dressingStone, [px, pz] = PLACES.roastPit;
+    const stone = heap('limestone', 20, px + 1.6, pz + 1.4), wood = heap('cordwood', 25, px - 1.6, pz - 1.6);
+    heap('sand', 40, x + 1.5, z - 0.7);
+    outside();
+    rig.use(`item:${stone}`);
+    rig.use('smelt:roastPit');
+    rig.use(`item:${wood}`);
+    for (let i = 0; i < 5; i++) rig.use('smelt:roastPit');
+    expect(items().inHands()).toBeNull();
+    rig.use('smelt:roastPit');
+    rig.use('cot');
+    rig.seconds(1);
+    outside();
+    rig.use('smelt:roastPit');
+    rig.frame(3);
+    expect(kg('quicklime')).toBeCloseTo(11.2, 1);
+    items().move(heaps('quicklime')[0]!.id, floor(x - 1.2, z - 1.1));
+    rig.frame(2);
+    rig.use('smelt:dressingStone:mortar');
+    rig.left(true);
+    rig.seconds(1.6 * 3 + 0.2);
+    rig.left(false);
+    rig.press('KeyE');
+    expect(kg('mortar')).toBeCloseTo(12, 6);
+    expect(kg('sand')).toBeCloseTo(31, 6);
     expect(balance().held).toBeCloseTo(balance().owed, 6);
   });
 

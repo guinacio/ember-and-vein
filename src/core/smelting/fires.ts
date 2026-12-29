@@ -147,7 +147,7 @@ export function thicknessM({ piece }: Pick<PieceItem, 'piece'>): number {
 }
 
 export function boxWork({ host, bench, core, air, sound }: Yard, unit: SmeltUnit, view: ReturnType<typeof steelBoxView>): Work {
-  const NEW = newBox();
+  const NEW = newBox(), gap = spotOf(unit, [0.2, 0.3, 0]);
   const now = () => core.state()?.boxes[unit.id] ?? NEW;
   const doing = (): { words: string; act(): void } | null => {
     const box = now(), item = host.items.inHands();
@@ -216,7 +216,7 @@ export function boxWork({ host, bench, core, air, sound }: Yard, unit: SmeltUnit
       if (!active || !box.lit) return;
       air.smoke('blue', x, y + 0.35, z, 2, dtS, 0.2);
       air.light(x, y + 0.5, z, Math.max(0, (box.tempK - 800) / 200));
-      if (box.seams < BOX.seams) air.flame('blue', ...(Object.values(spotOf(unit, [0.2, 0.3, 0])) as [number, number, number]), 0.3, dtS, 0.03);
+      if (box.seams < BOX.seams) air.flame('blue', gap.x, gap.y, gap.z, 0.3, dtS, 0.03);
     },
   };
 }

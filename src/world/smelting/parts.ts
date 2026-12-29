@@ -25,7 +25,16 @@ export function mottle(geometry: THREE.BufferGeometry, rng: Rng, by = 0.18): THR
   geometry.setAttribute('color', new THREE.BufferAttribute(colour, 3));
   return geometry;
 }
-export const matt = (color: number, roughness = 0.95, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true });
+/** Rough stuff that can also glow: brighter where it is bare, darker in its hollows and toward its edges. */
+export function matt(color: number, roughness = 0.95, metalness = 0): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb * vColor.rgb * (0.4 + 0.6 * abs(dot(normal, normalize(vViewPosition))));');
+  };
+  material.customProgramCacheKey = () => 'smelt:matt';
+  return material;
+}
 
 export function mesh(parts: THREE.BufferGeometry | THREE.BufferGeometry[], material: THREE.Material, rng: Rng, by?: number): THREE.Mesh {
   const list = [parts].flat().map((part) => {
@@ -96,8 +105,9 @@ export function heapLook(stuff: string, volumeM3: number, size01 = 0.5): THREE.O
     }
   } else {
     parts.push(new THREE.ConeGeometry(r * 0.95, h * 0.95, 14, 2).translate(0, h * 0.475, 0));
-    const piece = kind.lumpM * (0.4 + 1.2 * size01);
-    const count = Math.min(46, Math.ceil((2.2 * r * r) / (piece * piece)));
+    // A great heap is drawn with larger pieces, or it would take thousands.
+    const piece = Math.max(kind.lumpM * (0.4 + 1.2 * size01), r * 0.085);
+    const count = Math.min(110, Math.ceil((2.2 * r * r) / (piece * piece)));
     for (let i = 0; i < count; i++) {
       const out = Math.sqrt((i + 0.5) / count), angle = i * 2.4;
       parts.push(placed(lump(piece * (0.7 + 0.5 * rng()), rng, 0, 0.3), Math.sin(angle) * out * r, h * (1 - out) + piece * 0.2, Math.cos(angle) * out * r, rng() * 6));

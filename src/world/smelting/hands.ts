@@ -5,7 +5,7 @@ import { bevelBox } from '../kit';
 import { lump, matt, mesh } from './parts';
 
 export interface WorkHammer {
-  /** Over a point, raised by `angleRad`, coming from the player's side (`yaw`: where they look). */
+  /** Over a point, raised by `angleRad`, from the player's right hand (`yaw`: where they look), so the work stays in sight. */
   show(at: THREE.Vector3, angleRad: number, yaw: number): void;
   hide(): void;
 }
@@ -18,7 +18,8 @@ export function createWorkHammer(scene: THREE.Object3D): WorkHammer {
   group.visible = false;
   scene.add(group);
   return {
-    show(at, angleRad, yaw) {
+    show(at, angleRad, looks) {
+      const yaw = looks + 0.95;
       group.visible = true;
       // Turns about the hand, 0.36 m behind the face.
       group.position.set(at.x + Math.sin(yaw) * 0.36, at.y, at.z + Math.cos(yaw) * 0.36);
