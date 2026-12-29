@@ -47,6 +47,14 @@ const parcel = (id: string) => {
   rig.use('gate');
   expect(commission(id).stage).toBe('open');
 };
+/** A Journey in which every owner has written and waits. */
+const allOpen = async () => {
+  open();
+  const saved = await rig.leaveAndSave();
+  rig.close();
+  for (const one of (saved.parts.journey as { data: { commissions: { stage: string }[] } }).data.commissions) one.stage = 'open';
+  open({ saved });
+};
 const close = () => { if (book()) rig.press('Tab'); rig.frame(2); };
 /** Strokes until the trial ends, and steps back. */
 const tryIt = () => {
@@ -317,6 +325,28 @@ describe('a commission', () => {
     expect(commission('alden')).toEqual({ stage: 'open', tries: ['snapped'] });
     expect(items().massKg(items().get(id)!)).toBeCloseTo(kg, 9);
     expect((items().get(id) as PieceItem).rest.bar.crack.every((c) => c === 0)).toBe(true);
+  });
+
+  it('leaves a set in a spring and an opened bend in a hinge, each the way it was bent', async () => {
+    await allOpen();
+    const bends = (id: number) => {
+      const { bend } = (items().get(id) as PieceItem).piece.shape;
+      const sum = (k: number) => bend!.filter((_, i) => i % 2 === k).reduce((a, b) => a + b, 0);
+      return { flat: sum(0), edgewise: sum(1) };
+    };
+    const spring = hold(RIGHT.corin({ hv: 200 }));
+    tryIt();
+    expect(commission('corin').tries).toEqual(['tookSet']);
+    expect(Math.abs(bends(spring).flat)).toBeGreaterThan(0.05);
+    expect(bends(spring).edgewise).toBe(0);
+    items().remove(spring, 'lost');
+
+    const hinge = hold(RIGHT.miller({ outline: [[0, 0.034, 0.005], [1, 0.02, 0.005]] }));
+    const before = bends(hinge);
+    tryIt();
+    expect(commission('miller').tries).toEqual(['opened']);
+    expect(bends(hinge).flat, 'the hook is half open').toBeCloseTo(before.flat / 2, 1);
+    expect(bends(hinge).edgewise).toBe(0);
   });
 
   it('the broken tool is iron like any other once it has been forged again', () => {

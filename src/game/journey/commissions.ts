@@ -61,7 +61,7 @@ export const COMMISSION: Readonly<Record<CommissionId, Commission>> = {
       held: 'I did the whole hedge and shaved a stick with it after.',
       edgeRolled: 'It cut two and then it bruised. The edge has folded, like the old one.',
       edgeChipped: 'A piece as long as my thumbnail broke out of the edge. It was sharp until then.',
-      noHook: 'It is sharp, but it is straight. The branch slides off the end.',
+      noHook: 'It is sharp, but it does not curve toward its edge. The branch slides off the end.',
     },
     gifts: [seasonedAsh, seasonedAsh, seasonedAsh],
     page: 'The ash has been under my roof for three years. Split it, never saw it, and keep the bark side out.',

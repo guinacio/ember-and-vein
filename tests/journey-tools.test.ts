@@ -167,6 +167,11 @@ describe('wear', () => {
     expect(forge.volumeM3(spread)).toBeCloseTo(volume(item), 11);
     const bent = wornShape(shape, 'tip', { ...NONE, bendRad: 0.1 });
     expect(bent.bend!.reduce((a, b) => a + b, 0)).toBeCloseTo(0.1, 6);
+    expect(bent.bend!.filter((_, k) => k % 2 === 0).reduce((a, b) => a + b, 0), 'the way it is thin').toBeCloseTo(0.1, 6);
+    // The same drill lying on its side: it is thin along u, and gives that way.
+    const onSide = { ...shape, section: Float32Array.from(shape.section, (_, k) => (k % 2 ? 1 : -1) * shape.section[k ^ 1]!) };
+    const other = wornShape(onSide, 'tip', { ...NONE, bendRad: 0.1 }).bend!;
+    expect(Math.abs(other.filter((_, k) => k % 2 === 1).reduce((a, b) => a + b, 0))).toBeCloseTo(0.1, 6);
     expect(wornShape(shape, 'tip', NONE), 'nothing happened').toBe(shape);
   });
 

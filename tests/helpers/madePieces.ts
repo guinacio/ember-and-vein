@@ -18,7 +18,8 @@ export interface Make {
   iron?: Composition;
   /** Hardness by place along the piece, 0 the tang (HV, before what phosphorus adds). Annealed when left out. */
   hv?: number | ((t: number) => number);
-  bend?: { from: number; to: number; rad: number };
+  /** In the plane of its width, toward +u; or the flat way, toward +v. */
+  bend?: { from: number; to: number; rad: number; flat?: boolean };
   eye?: Partial<Eye>;
   crack?: (i: number) => number;
   /** An edge bevelled along the tip half, to this corner (rad). */
@@ -29,7 +30,7 @@ export interface Make {
 export function make({ name = 'Bar', lengthM, outline, iron = CLEAN, hv, bend, eye, crack, bevelRad, origin }: Make): Extract<NewItem, { kind: 'piece' }> {
   const shape = shaped(lengthM, outline);
   if (bevelRad) for (let i = N >> 1; i < N; i++) bevel(shape.section, i, bevelRad);
-  if (bend) shape.bend = Float32Array.from({ length: 2 * N }, (_, k) => (k % 2 && k >> 1 >= bend.from && k >> 1 < bend.to ? bend.rad / (bend.to - bend.from) : 0));
+  if (bend) shape.bend = Float32Array.from({ length: 2 * N }, (_, k) => (k % 2 === (bend.flat ? 0 : 1) && k >> 1 >= bend.from && k >> 1 < bend.to ? bend.rad / (bend.to - bend.from) : 0));
   return oldPiece({
     name, shape, composition: iron, ...(crack ? { crack } : {}), ...(origin ? { origin } : {}), ...(hv === undefined ? {} : { hv: typeof hv === 'number' ? () => hv : hv }),
     ...(eye ? { eyes: [{ station: 4, along01: 0.5, axisRad: Math.PI / 2, acrossM: 0, lengthM: 0.016, widthM: 0.014, depth01: 1, ...eye }] } : {}),
@@ -77,6 +78,6 @@ export const RIGHT = {
   mara: (more: Partial<Make> = {}) => make({
     name: 'Pruning hook', lengthM: 0.3, outline: [[0, 0.014, 0.01], [0.3, 0.022, 0.006], [1, 0.02, 0.004]], iron: STEEL, hv: 560, bend: { from: 26, to: 44, rad: 1.5 }, bevelRad: 0.5, ...more,
   }),
-  miller: (more: Partial<Make> = {}) => make({ name: 'Strap hinge', lengthM: 0.28, outline: [[0, 0.034, 0.011], [1, 0.026, 0.011]], bend: { from: 30, to: 38, rad: 1.4 }, eye: {}, ...more }),
+  miller: (more: Partial<Make> = {}) => make({ name: 'Strap hinge', lengthM: 0.28, outline: [[0, 0.034, 0.011], [1, 0.026, 0.011]], bend: { from: 30, to: 38, rad: 1.4, flat: true }, eye: {}, ...more }),
   corin: (more: Partial<Make> = {}) => make({ name: 'Flat spring', lengthM: 0.5, outline: [[0, 0.02, 0.004], [1, 0.02, 0.0036]], iron: STEEL, hv: 450, ...more }),
 };

@@ -7,7 +7,7 @@ import type { Damage } from '../../game/journey/trials';
 import { damageIsReal } from '../../game/settings';
 import { edgeAt, MINING_PIECES, MINING_THINGS, otherEnd, partEdge, workingEnd } from '../../game/tools/edge';
 import { loosened, looseWords } from '../../game/tools/handle';
-import { endHalfM, wearWords, wornPart, wornShape } from '../../game/tools/wear';
+import { bentShape, endHalfM, openedShape, wearWords, wornPart, wornShape } from '../../game/tools/wear';
 import type { AreaHost, ToolsPort } from '../areas/area';
 import { broken, reading } from './pieces';
 
@@ -119,12 +119,10 @@ export function createTools(host: AreaHost, headOff: (id: ItemId) => void): Tool
     damage(id, what) {
       const item = items.get(id);
       if (item?.kind !== 'piece') return;
-      if (what.type === 'bend') {
-        const { shape } = item.piece;
-        const bend = shape.bend?.slice() ?? new Float32Array(2 * shape.ds.length);
-        bend[2 * what.station + 1]! += what.rad;
-        patch(item, { ...shape, bend });
-      } else if (breaks() && (what.type === 'crack' || !breakAt(item, what.station))) crack(item, what.station);
+      const { shape } = item.piece;
+      if (what.type === 'bend') patch(item, bentShape(shape, what.station, what.rad));
+      else if (what.type === 'open') patch(item, openedShape(shape, what.stations));
+      else if (breaks() && (what.type === 'crack' || !breakAt(item, what.station))) crack(item, what.station);
     },
   };
 }

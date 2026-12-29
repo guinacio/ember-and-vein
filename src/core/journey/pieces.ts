@@ -150,9 +150,10 @@ export function oldPiece({ name, shape, composition, origin, eyes, crack = () =>
   };
 }
 
-const bent = (shape: BilletShape, from: number, to: number, rad: number): BilletShape => {
+/** Bent evenly between two stations: the flat way, or in the plane of its width. */
+const bent = (shape: BilletShape, way: 'flat' | 'edgewise', from: number, to: number, rad: number): BilletShape => {
   shape.bend = new Float32Array(2 * N);
-  for (let i = from; i < to; i++) shape.bend[2 * i + 1] = rad / (to - from);
+  for (let i = from; i < to; i++) shape.bend[2 * i + (way === 'flat' ? 0 : 1)] = rad / (to - from);
   return shape;
 };
 
@@ -160,11 +161,11 @@ const bent = (shape: BilletShape, from: number, to: number, rad: number): Billet
 export const BROKEN: Readonly<Record<'alden' | 'mara' | 'miller' | 'corin', () => Omit<OldPiece, 'name'>>> = {
   alden: () => ({ shape: shaped(0.09, [[0, 0.026, 0.026], [1, 0.025, 0.016]]), composition: { c: 0.06, s: 0.02, p: 0.32, slag: 2 }, origin: { ore: 'bogIron' } }),
   mara: () => ({
-    shape: bent(shaped(0.24, [[0, 0.016, 0.01], [0.3, 0.02, 0.007], [1, 0.018, 0.003]]), 24, 44, 1.6),
+    shape: bent(shaped(0.24, [[0, 0.016, 0.01], [0.3, 0.02, 0.007], [1, 0.018, 0.003]]), 'edgewise', 24, 44, 1.6),
     composition: { c: 0.05, s: 0.02, p: 0.05, slag: 1.5 },
   }),
   miller: () => ({
-    shape: bent(shaped(0.26, [[0, 0.034, 0.009], [1, 0.026, 0.009]]), 30, 38, 1.2), composition: { c: 0.08, s: 0.13, p: 0.03, slag: 1.8 },
+    shape: bent(shaped(0.26, [[0, 0.034, 0.009], [1, 0.026, 0.009]]), 'flat', 30, 38, 1.2), composition: { c: 0.08, s: 0.13, p: 0.03, slag: 1.8 },
     eyes: [{ station: 4, along01: 0.5, axisRad: Math.PI / 2, acrossM: 0, lengthM: 0.016, widthM: 0.014, depth01: 1 }],
     crack: (i) => (i >= 31 && i <= 36 ? 0.85 : 0),
   }),

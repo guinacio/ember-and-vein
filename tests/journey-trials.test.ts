@@ -91,12 +91,28 @@ describe('other ways to be wrong', () => {
     expect(['snapped', 'headBroke']).toContain(how('alden', { iron: STEEL, hv: 760 }));
     expect(how('mara', { hv: 800 }), 'never tempered').toBe('edgeChipped');
     expect(how('mara', { bend: { from: 26, to: 44, rad: 0 } }), 'straight').toBe('noHook');
+    const curve = { from: 26, to: 44, rad: 1.5 };
+    expect(how('mara', { bend: { ...curve, rad: -1.5 } }), 'the edge on the outside of the curve').toBe('noHook');
+    for (const rad of [1.5, -1.5]) expect(how('mara', { bend: { ...curve, rad, flat: true } }), 'curled the flat way').toBe('noHook');
     expect(how('mara', { bevelRad: 0 }), 'no edge at all').toBe('edgeRolled');
     expect(how('miller', { bend: { from: 30, to: 38, rad: 0 } })).toBe('noPin');
     expect(how('miller', { outline: [[0, 0.034, 0.005], [1, 0.02, 0.005]] }), 'too thin').toBe('opened');
     expect(how('miller', { eye: { acrossM: 0.009 } }), 'one thin cheek').toBe('tore');
     expect(how('corin', { hv: 830 }), 'never tempered').toBe('springSnapped');
     expect(how('corin', { lengthM: 0.25, outline: [[0, 0.02, 0.009], [1, 0.02, 0.008]] }), 'too thick for its length').not.toBe('held');
+  });
+
+  it('a hook with both sides sharp is one whichever way it curves', () => {
+    for (const rad of [1.5, -1.5]) {
+      const item = asItem(RIGHT.mara({ bend: { from: 26, to: 44, rad } }));
+      const { section } = item.piece.shape;
+      // The other side bevelled as well: as thin at -u as it is at +u.
+      for (let k = 24 * 32; k < section.length; k += 2) {
+        const across = Math.max(...section.slice(k - (k % 32), k - (k % 32) + 32).filter((_, i) => i % 2 === 0));
+        section[k + 1] = Math.sign(section[k + 1]!) * Math.min(Math.abs(section[k + 1]!), Math.tan(0.25) * (across - Math.abs(section[k]!)));
+      }
+      expect(play(trials.mara(item)).end.how).toBe('held');
+    }
   });
 
   it('every way to end has words from the owner', () => {

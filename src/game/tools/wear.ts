@@ -70,12 +70,22 @@ export function wornShape(shape: Readonly<BilletShape>, end: PieceEnd, wear: Too
   // A lost flake leaves about its own half behind as bluntness.
   blunt(next, end, wear.dullM + wear.chipM / 2);
   blunt(next, end === 'tip' ? 'tang' : 'tip', wear.mushroomM / 2);
-  if (wear.bendRad !== 0) {
-    next.bend ??= new Float32Array(N * 2);
-    const at = end === 'tip' ? N - 4 : 4;
-    next.bend[2 * at + 1]! += wear.bendRad;
-  }
-  return next;
+  return bentShape(next, end === 'tip' ? N - 4 : 4, wear.bendRad);
+}
+
+/** The shape with a station bent the way it gives: about its thin side. */
+export function bentShape(shape: Readonly<BilletShape>, station: number, rad: number): BilletShape {
+  if (rad === 0) return shape;
+  const { thin } = outlineOf(shape.section, station);
+  const bend = shape.bend?.slice() ?? new Float32Array(N * 2);
+  bend[2 * station]! += rad * thin[1];
+  bend[2 * station + 1]! += rad * thin[0];
+  return { ...shape, bend };
+}
+
+/** The shape with some of its bends opened to half of what they were. */
+export function openedShape(shape: Readonly<BilletShape>, stations: readonly number[]): BilletShape {
+  return shape.bend ? { ...shape, bend: shape.bend.map((rad, k) => (stations.includes(k >> 1) ? rad / 2 : rad)) } : shape;
 }
 
 /** One of a set stands for all of them: use makes the set a little worse. */

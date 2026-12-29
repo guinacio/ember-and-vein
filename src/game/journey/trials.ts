@@ -6,7 +6,7 @@
  */
 import type { ToolWear } from '../../contracts/tool';
 import type { PieceEnd, PieceReading, PieceStation } from '../tools/reading';
-import { fromEnd, turned } from '../tools/reading';
+import { fromEnd, turned, turnOf } from '../tools/reading';
 import { otherEnd, workingEnd } from '../tools/edge';
 import { slagBond, toughness01, yieldPa, yieldStrain } from '../tools/strength';
 
@@ -24,7 +24,9 @@ export const passes = (how: Outcome): boolean => how === 'held' || how === 'held
 export type Damage =
   | { type: 'snap'; station: number }
   | { type: 'crack'; station: number }
-  | { type: 'bend'; station: number; rad: number };
+  | { type: 'bend'; station: number; rad: number }
+  /** These places in a bend gave way: it is half as much of a bend now. */
+  | { type: 'open'; stations: readonly number[] };
 
 export type TrialSound = 'strike' | 'cut' | 'creak' | 'crack' | 'ring' | 'thud';
 
@@ -56,7 +58,7 @@ const BRANCH_M = 0.024;
 const STROKE_M = 0.004;
 /** It still cuts, if a stroke goes this deep. */
 const STILL_CUTS_M = 0.002;
-/** Less of a curve than this, and the branch slides off the end. */
+/** Less of a curve than this around the branch, and it slides off the end. */
 const HOOK_RAD = 0.6;
 
 /** The stretch that cuts: the sharpest part of the outer two thirds. */
@@ -64,6 +66,16 @@ function blade(reading: PieceReading): PieceStation[] {
   const outer = fromEnd(reading, workingEnd(reading)).filter((_, i, all) => i < (all.length * 2) / 3);
   const sharp = Math.min(...outer.map((one) => one.cornerRad));
   return outer.filter((one) => one.cornerRad < sharp + 0.15);
+}
+
+/** How far the piece curves in the plane of the blade's width, toward its edge (rad). With two edges, toward either. */
+function hooked(reading: PieceReading, edge: readonly PieceStation[]): number {
+  const [u, v] = turnOf(reading);
+  const [eu, ev] = edge.reduce(([a, b], { edgeTo }) => [a + edgeTo[0], b + edgeTo[1]], [0, 0]);
+  const sides = Math.hypot(eu, ev);
+  if (sides > edge.length / 2) return Math.max(0, (u * eu + v * ev) / sides);
+  const [nu, nv] = edge[0]!.thin;
+  return Math.abs(u * nv - v * nu);
 }
 
 /** Roundness of an edge ground or cut to this corner (m). A square corner does not cut. */
@@ -74,7 +86,7 @@ export function hookTrial(reading: PieceReading): Trial {
   const mean = (of: (one: PieceStation) => number) => edge.reduce((sum, one) => sum + of(one), 0) / edge.length;
   const hv = mean((one) => one.hv);
   const weak = worst(edge, toughness01);
-  const holds = Math.min(1, 0.35 + (0.65 * turned(reading)) / HOOK_RAD);
+  const holds = Math.min(1, 0.35 + (0.65 * hooked(reading, edge)) / HOOK_RAD);
   let radiusM = keenness(mean((one) => one.cornerRad)) + mean((one) => one.flatM) / 2;
   let strokes = 0, cutM = 0;
   return {
@@ -111,8 +123,9 @@ const SWINGS = 3;
 
 export function hingeTrial(reading: PieceReading): Trial {
   const eye = reading.eyes.find((one) => one.depth01 >= 1);
-  const steepest = Math.max(...reading.stations.map((one) => Math.abs(one.turnRad)));
-  const bend = reading.stations.filter((one) => Math.abs(one.turnRad) > steepest / 3);
+  const turnRad = (one: PieceStation) => Math.hypot(...one.turn);
+  const steepest = Math.max(...reading.stations.map(turnRad));
+  const bend = reading.stations.filter((one) => turnRad(one) > steepest / 3);
   /** Turning force that opens the bend at its weakest place (N·m). A crack leaves less iron, and slag lets the layers slide. */
   const holdsNm = (one: PieceStation) => (yieldPa(one.hv) * one.wideM * one.thickM ** 2 * (1 - one.crack) ** 2 * Math.sqrt(slagBond(one.slag))) / 6;
   const weak = worst(bend.length ? bend : reading.stations, holdsNm);
@@ -120,11 +133,11 @@ export function hingeTrial(reading: PieceReading): Trial {
   const load = (n: number, moved: number, text: string): Beat => {
     const cheekM = eye ? (reading.stations[eye.station]!.wideM - eye.widthM) / 2 - Math.abs(eye.acrossM) : 0;
     if (cheekM < CHEEK_M) return { sound: 'crack', moved, text: 'The eye tears out at its thin side.', end: { how: 'tore', damage: { type: 'crack', station: eye!.station } } };
-    if (n * LEVER_M <= holdsNm(weak)) return { sound: 'creak', moved, text };
-    const station = indexOf(reading, weak);
+    const gives = (one: PieceStation) => n * LEVER_M > holdsNm(one);
+    if (!gives(weak)) return { sound: 'creak', moved, text };
     return weak.crack >= 0.3 || toughness01(weak) < 0.25
-      ? { sound: 'crack', moved, text: 'It tears at the bend, and the gate comes down.', end: { how: 'tore', damage: { type: 'snap', station } } }
-      : { sound: 'creak', moved, text: 'The bend opens slowly, and the gate slides off.', end: { how: 'opened', damage: { type: 'bend', station, rad: -weak.turnRad / 2 } } };
+      ? { sound: 'crack', moved, text: 'It tears at the bend, and the gate comes down.', end: { how: 'tore', damage: { type: 'snap', station: indexOf(reading, weak) } } }
+      : { sound: 'creak', moved, text: 'The bend opens slowly, and the gate slides off.', end: { how: 'opened', damage: { type: 'open', stations: bend.filter(gives).map((one) => indexOf(reading, one)) } } };
   };
   return {
     prompt: () => ['Click — hang it on the pin', 'Click — let the gate down on it'][acts] ?? 'Click — swing the gate to its stop',
