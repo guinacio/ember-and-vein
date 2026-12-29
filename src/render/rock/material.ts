@@ -6,7 +6,7 @@
 import { Color, MeshStandardMaterial, Vector3, Vector4, type IUniform } from 'three';
 import { PLANES } from '../../contracts/rock';
 import { bumpGlsl, nearFlame, noiseGlsl } from '../glsl';
-import { GROUND_IDS, GROUNDS } from './grounds';
+import { GROUND_IDS, GROUNDS, layerRow } from './grounds';
 import { SITE } from '../../contracts/site';
 import { rockChips, rockNoise, STEEPEST } from './noise';
 
@@ -107,6 +107,8 @@ Rock rockAt(vec3 p) {
   if (earth) {
     // Worked out rather than read from the texture, whose facets would show in the slope.
     rock.height = ev_vnoise(flatly * 6.) * .009 + ev_vnoise(p * 19.) * .003 + (fine.r - .5) * .0016;
+    // Turned over, it is all crumbs.
+    if (broken) rock.height += (1. - abs(ev_vnoise(p * 47.) * 2. - 1.)) * .005 + ev_vnoise(p * 110.) * .002;
   } else {
     // A bed parts smoothly, an old joint has weathered, and a fresh break is all chips.
     float rugged = broken ? 1.35 : bed ? .5 : cut ? 1. : .8;
@@ -141,7 +143,7 @@ Rock rockAt(vec3 p) {
     }
   }
 
-  if (earth && p.y > -.03) {
+  if (vRow == ${layerRow('bog')} && p.y > -.03) {
     // The skin of the bog, until somebody digs there: turf creeps in over its rim, and the hollows are black and wet.
     float inside = min(min(p.x - ${bog.minX.toFixed(1)}, ${bog.maxX.toFixed(1)} - p.x), min(p.z - ${bog.minZ.toFixed(1)}, ${bog.maxZ.toFixed(1)} - p.z));
     float rim = inside + (broad.r - .5) * 1.7 + (mid.g - .5) * .9 + (fine.r - .5) * .25;

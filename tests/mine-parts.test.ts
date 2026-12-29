@@ -399,6 +399,30 @@ describe('how rock is drawn', () => {
     expect(heapBuffers({ rubble: 400 }, 5).planes.length).toBeLessThan(1000);
     expect(contents({ clay: 7, bogIron: 12 })).toBe('bog iron and clay');
   });
+  it('lets turf grow on the bog and on nothing that was dug there: peat is brown wherever it lies', () => {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard, shader = { uniforms: {}, vertexShader, fragmentShader };
+    createRockMaterial().onBeforeCompile(shader as never, null as never);
+    expect(shader.fragmentShader).toContain(`if (vRow == ${layerRow('bog')} &&`);
+    for (const stuff of Object.keys(STUFF)) expect(stuffRow(stuff), stuff).not.toBe(layerRow('bog'));
+  });
+  it('draws a load of peat as crumbs, of stone as stones, and of sand as one slope', () => {
+    /** How far across the largest piece is, as a share of the heap, and how many there are. */
+    const pieces = (kg: Record<string, number>) => {
+      const { positions, blocks } = heapBuffers(kg, 3), whole = new THREE.Box3().setFromArray(positions), each = new Map<number, THREE.Box3>(), at = new THREE.Vector3();
+      blocks!.forEach((block, t) => {
+        if (!each.has(block)) each.set(block, new THREE.Box3());
+        for (let k = 0; k < 3; k++) each.get(block)!.expandByPoint(at.fromArray(positions, (t * 3 + k) * 3));
+      });
+      each.delete(0);
+      const across = (box: THREE.Box3) => box.max.x - box.min.x;
+      return { count: each.size, largest: Math.max(0, ...[...each.values()].map(across)) / across(whole) };
+    };
+    const peat = pieces({ peat: 12 }), stone = pieces({ hematite: 25 });
+    expect(peat.count).toBeGreaterThan(40);
+    expect(peat.largest).toBeLessThan(0.25);
+    expect(stone.largest).toBeGreaterThan(peat.largest);
+    expect(pieces({ sand: 12 }).count).toBe(0);
+  });
   it.each([5, 40, 600])('draws a heap of %d kg as the cone it is walked on as', (massKg) => {
     const mesh = new THREE.Mesh(rockGeometry(heapBuffers({ limestone: massKg }, 1), OWN_ROWS), new THREE.MeshBasicMaterial());
     const { radiusM, heightM } = heapShape({ limestone: massKg });
