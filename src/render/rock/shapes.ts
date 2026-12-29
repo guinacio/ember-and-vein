@@ -27,40 +27,48 @@ const RIM_COS = 0.75;
 export function outline({ positions: p, normals: n, planes, blocks, loose, key }: Buffers): Uint16Array {
   const triangles = planes.length;
   const out = new Uint16Array(triangles * 12);
-  const same = (a: number, b: number) =>
-    Math.abs(p[a * 3]! - p[b * 3]!) < SAME_M && Math.abs(p[a * 3 + 1]! - p[b * 3 + 1]!) < SAME_M && Math.abs(p[a * 3 + 2]! - p[b * 3 + 2]!) < SAME_M;
   const oneFace = (s: number, t: number) => planes[s] === planes[t] && (!blocks || blocks[s] === blocks[t])
     && n[s * 9]! * n[t * 9]! + n[s * 9 + 1]! * n[t * 9 + 1]! + n[s * 9 + 2]! * n[t * 9 + 2]! > RIM_COS;
   /** Bits of the sides of each triangle that lie inside a face. Side k is opposite corner k. */
   const inner = new Uint8Array(triangles);
-  for (let t = 0; t < triangles && !loose; t++) {
-    for (let s = t - 1; s >= 0 && s >= t - FACE_TRIANGLES && oneFace(s, t); s--) {
-      for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) {
-        const [a, b] = [t * 3 + (k + 1) % 3, t * 3 + (k + 2) % 3], [c, d] = [s * 3 + (j + 1) % 3, s * 3 + (j + 2) % 3];
-        if (!(same(a, d) && same(b, c)) && !(same(a, c) && same(b, d))) continue;
+  if (!loose) {
+    // A side by its middle, to a tenth of a millimetre: the same whichever way round it is written.
+    const sides = new Int32Array(triangles * 3);
+    for (let t = 0; t < triangles; t++) for (let k = 0; k < 3; k++) {
+      const a = (t * 3 + (k + 1) % 3) * 3, b = (t * 3 + (k + 2) % 3) * 3;
+      sides[t * 3 + k] = Math.imul(Math.round((p[a]! + p[b]!) * 1e4), 73856093) ^ Math.imul(Math.round((p[a + 1]! + p[b + 1]!) * 1e4), 19349663) ^ Math.imul(Math.round((p[a + 2]! + p[b + 2]!) * 1e4), 83492791);
+    }
+    for (let t = 1; t < triangles; t++) for (let s = t - 1; s >= 0 && s >= t - FACE_TRIANGLES && oneFace(s, t); s--) {
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) if (sides[t * 3 + k] === sides[s * 3 + j]) {
         inner[t]! |= 1 << k;
         inner[s]! |= 1 << j;
       }
     }
   }
-  if (key) for (let t = 0; t < triangles; t++) for (let k = 0; k < 3; k++) for (let axis = 0; axis < 3; axis++) {
-    const [a, b] = [p[(t * 3 + (k + 1) % 3) * 3 + axis]!, p[(t * 3 + (k + 2) % 3) * 3 + axis]!];
-    for (const end of [key[axis]!, key[axis]! + 1]) if (Math.abs(a - end * ROCK.chunkM) < SAME_M && Math.abs(b - end * ROCK.chunkM) < SAME_M) inner[t]! |= 1 << k;
+  if (key) for (let axis = 0; axis < 3; axis++) for (let end = 0; end < 2; end++) {
+    const wall = (key[axis]! + end) * ROCK.chunkM;
+    for (let t = 0; t < triangles; t++) {
+      const on = (Math.abs(p[t * 9 + axis]! - wall) < SAME_M ? 1 : 0) | (Math.abs(p[t * 9 + 3 + axis]! - wall) < SAME_M ? 2 : 0) | (Math.abs(p[t * 9 + 6 + axis]! - wall) < SAME_M ? 4 : 0);
+      if ((on & 6) === 6) inner[t]! |= 1;
+      if ((on & 5) === 5) inner[t]! |= 2;
+      if ((on & 3) === 3) inner[t]! |= 4;
+    }
   }
   const full = 65535;
+  const height = [0, 0, 0];
   for (let t = 0; t < triangles; t++) {
     const a = t * 9;
     const tone = blocks ? (Math.imul(blocks[t]!, 0x9e3779b1) >>> 27) : 16;
-    const [ux, uy, uz] = [p[a + 3]! - p[a]!, p[a + 4]! - p[a + 1]!, p[a + 5]! - p[a + 2]!];
-    const [vx, vy, vz] = [p[a + 6]! - p[a]!, p[a + 7]! - p[a + 1]!, p[a + 8]! - p[a + 2]!];
-    const twice = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
-    const sides = [Math.hypot(vx - ux, vy - uy, vz - uz), Math.hypot(vx, vy, vz), Math.hypot(ux, uy, uz)];
+    const ux = p[a + 3]! - p[a]!, uy = p[a + 4]! - p[a + 1]!, uz = p[a + 5]! - p[a + 2]!;
+    const vx = p[a + 6]! - p[a]!, vy = p[a + 7]! - p[a + 1]!, vz = p[a + 8]! - p[a + 2]!;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const twice = (Math.sqrt(nx * nx + ny * ny + nz * nz) / EDGE_FAR_M) * full;
+    height[0] = twice / Math.sqrt((vx - ux) ** 2 + (vy - uy) ** 2 + (vz - uz) ** 2 + 1e-18);
+    height[1] = twice / Math.sqrt(vx * vx + vy * vy + vz * vz + 1e-18);
+    height[2] = twice / Math.sqrt(ux * ux + uy * uy + uz * uz + 1e-18);
     for (let corner = 0; corner < 3; corner++) {
       const o = (t * 3 + corner) * 4;
-      for (let k = 0; k < 3; k++) {
-        const far = loose || inner[t]! >> k & 1;
-        out[o + k] = far ? full : corner === k ? Math.min(full, (twice / Math.max(1e-9, sides[k]!) / EDGE_FAR_M) * full) : 0;
-      }
+      for (let k = 0; k < 3; k++) out[o + k] = loose || inner[t]! >> k & 1 ? full : corner === k ? Math.min(full - 1, height[k]!) : 0;
       out[o + 3] = planes[t]! + 8 * tone;
     }
   }

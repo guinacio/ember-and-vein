@@ -11,6 +11,7 @@ import { contents } from '../src/core/mine/loads';
 import { land, letFall, newSwing, stepSwing } from '../src/core/mine/swing';
 import { CLIMB_M, ledgeAhead, shutIn } from '../src/core/mine/ways';
 import { GROUND_IDS, layerLook, layerRow, stuffRow } from '../src/render/rock/grounds';
+import { createRockView } from '../src/render/rock';
 import { heapBuffers, outline } from '../src/render/rock/shapes';
 import { STUFF } from '../src/contracts/stuff';
 import { createRockCore } from '../src/rock';
@@ -125,6 +126,33 @@ describe('the reticle on a hole', () => {
     expect(besideM).toBeCloseTo(0.03, 6);
     expect(alongM).toBeGreaterThan(1.39);
     expect(passes(eye, new THREE.Vector3(-1, 0, 0), ...wedge).besideM, 'behind the back').toBeGreaterThan(1);
+  });
+});
+
+describe('picking a face of rock', () => {
+  it('finds just what a search of every triangle finds', () => {
+    const core = createRockCore({ scene: 'hill', drillGain: 1 });
+    core.handle({ type: 'player', at: [19, 0, 5.2], heightM: 1.75, lampLit: true });
+    const view = createRockView();
+    view.apply(core.snapshot(), core.hello().layers);
+    view.group.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster();
+    ray.far = 2.2;
+    const slow: THREE.Intersection[] = [];
+    let met = 0;
+    for (let i = 0; i < 400; i++) {
+      const dir = new THREE.Vector3(Math.sin(i * 1.7), Math.sin(i * 0.61) * 0.9, Math.cos(i * 1.7)).normalize();
+      ray.set(new THREE.Vector3(16 + (i % 40) * 0.1, 0.4 + (i % 7) * 0.2, 5.2 + Math.sin(i) * 0.5), dir);
+      const fast = ray.intersectObject(view.solid, true)[0];
+      slow.length = 0;
+      for (const mesh of view.solid.children) THREE.Mesh.prototype.raycast.call(mesh as THREE.Mesh, ray, slow);
+      slow.sort((a, b) => a.distance - b.distance);
+      expect(fast?.distance ?? null, `ray ${i}`).toEqual(slow[0] ? expect.closeTo(slow[0].distance, 6) : null);
+      if (!fast) continue;
+      met++;
+      expect(fast.face!.normal.dot(slow[0]!.face!.normal)).toBeGreaterThan(0.5);
+    }
+    expect(met).toBeGreaterThan(200);
   });
 });
 

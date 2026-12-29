@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { RockBody, RockSnapshot } from '../../contracts/rock';
 import { layerRow } from './grounds';
 import { createRockMaterial } from './material';
+import { chunkRaycast } from './pick';
 import { heapBuffers, OWN_ROWS, rockGeometry } from './shapes';
 
 export { layerLook } from './grounds';
@@ -65,6 +66,7 @@ export function createRockView(): RockView {
         }
         const mesh = solidMesh(rockGeometry(chunk, rowOf));
         mesh.userData.chunk = chunk;
+        mesh.raycast = chunkRaycast(chunk.positions, chunk.key);
         mesh.matrixAutoUpdate = false;
         chunks.set(id, mesh);
         solid.add(mesh);
