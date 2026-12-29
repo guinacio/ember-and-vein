@@ -10,6 +10,7 @@ import type { Grip } from '../src/contracts/workpiece';
 import { createBilletRig } from '../src/core/billetRig';
 import { createWorkpieceStore, newPiece } from '../src/core/workpiece';
 import { maxBiteM } from '../src/game/grip';
+import { dipLiftM, fullDipM } from '../src/game/hands';
 import { placementFor } from '../src/game/session';
 import { createSmithy } from '../src/world';
 import { OIL_POT, PLATE } from '../src/world/layout';
@@ -102,7 +103,8 @@ describe('the oil takes the part the heat model puts under it, bite and grip inc
     ] as Grip[]) {
       it(`${factor}x stock, ${grip.end} grip, bite ${(grip.fromEndM * 100).toFixed(1)} cm`, () => {
         const { rig, camera } = rigWith(shaped(factor), grip);
-        rig.place('oil', camera, 0);
+        // As the roam controller holds it: from the anchor's rest to a full dip.
+        rig.place('oil', camera, 0, false, null, false, { quenchLiftM: dipLiftM(fullDipM('oil', L, grip.fromEndM), 'oil', L, grip.fromEndM) });
         const { from01, to01 } = placementFor('oil', 0, grip, L);
         // The boundary of the immersed span (from the free end) is where the bar meets the oil.
         const entry = grip.end === 'tang' ? from01 * L : to01 * L;

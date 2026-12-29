@@ -13,7 +13,7 @@ import type { SmithyWorld } from '../../contracts/world';
 import type { Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { planCut, type CutPlan } from '../../forge/cut';
-import { dieOf, dieSpread } from '../../forge/dies';
+import { dieOf } from '../../forge/dies';
 import { surfaceAtM } from '../../forge/strike';
 import { compareStation, fit, guideBounds, patterns } from '../../forge/patterns';
 import { sectionCentre, sectionScale } from '../../forge/shape';
@@ -24,25 +24,25 @@ import {
 } from '../../game/contact';
 import { fromHeld } from '../../game/grip';
 import {
-  FACE_HALF_WIDTH_M, hammerDie, newHammer, PEEN_YAW_RAD, powerKeyOf, rebaseAim, swingAngle, type HammerDie,
-  type PowerKey,
+  FACE_HALF_WIDTH_M, hammerDie, newHammer, powerKeyOf, rebaseAim, swingAngle, type HammerDie,
 } from '../../game/hammering';
-import { quarterTurnsOf } from '../../game/hands';
+import { quarterTurnsOf, rollSettled } from '../../game/hands';
 import { lieOf, type Lie } from '../../game/lie';
 import { NEAR_BURN_K } from '../../game/narration';
 import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
 import {
-  adviceFor, fitText, freehandAdvice, heatTier, markIndex, markOf, stationStatus, type AdviceFacts, type DieSpread,
+  adviceFor, fitText, freehandAdvice, heatTier, markIndex, markOf, stationStatus, type Coaching, type HeatTier,
 } from '../../game/guidance';
 import { promptFor } from '../../game/session';
 import {
-  deadAimWords, holdsRoll, materialRoll, newAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
+  holdsRoll, hungInAir, materialRoll, newAnvil, offAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
 } from '../../game/stations/anvil';
 import type { createBilletRig } from '../billetRig';
 import type { createHammerRig } from '../hammerRig';
 import type { Input } from '../input';
 import type { Hands } from './hands';
-import { createDeadAim, createNextBlow, type TrialAsk } from './nextBlow';
+import { createCoach } from './coach';
+import { createDeadAim, createNextBlow } from './nextBlow';
 import type { StationController, StationFrame } from './station';
 
 export interface AnvilDeps {
@@ -70,20 +70,9 @@ export interface BarProbe {
   hud: Pick<AnvilReadout, 'bottom' | 'under' | 'contact' | 'support'> | null;
 }
 
+/** Too cold or cooling: the words are about the heat, and no blow is tried. */
+const NOT_LOOKED: Coaching = { do: 'look' };
 const IDLE_CAMERA = { anvilFocus: true, watchHearth: false };
-/** No trial blows: nothing under the bar for one to land on. Never written. */
-const NO_TRIALS: NonNullable<AdviceFacts['afterBlow']> = {};
-/**
- * The spread shares the advice weighs for a station struck on the guide's thickness: the face and the peen along the
- * bar on a bar `widthM` across, as the forge's spread rule gives them (strike v2 phase B), on the horn's strip or not.
- */
-export function adviceSpread(widthM: number, onHorn: boolean): DieSpread {
-  return {
-    face: dieSpread(dieOf('face'), widthM, onHorn),
-    peenAlong: dieSpread(dieOf('peen', PEEN_YAW_RAD.along), widthM, onHorn),
-  };
-}
-
 /**
  * The die in the panel's title (strike v2 phase B: R cycles three). "Face", not "Flat face": "flat" means only how
  * the bar lies (docs/18 U3).
@@ -118,10 +107,11 @@ export const BURNT_SHOWN = 0.1;
  * above it (`coolingBandK`) the guide status stays and "Cooling, strike now" leads it. The advice line reads the same
  * tiers (`heatTier`).
  */
-export function workability(tempK: number, guideStatus: string | null, carbonPct: number, burn?: Readonly<BurnFacts>): string {
+export function workability(
+  tempK: number, guideStatus: string | null, carbonPct: number, burn?: Readonly<BurnFacts>, tier = heatTier(tempK, carbonPct),
+): string {
   if (burn && burn.burn01 >= BURNT_SHOWN) return burn.realDamage ? 'Burnt — it will crumble' : 'Burnt — brittle here';
   if (burn && tempK > burn.burnK - NEAR_BURN_K) return 'Too hot';
-  const tier = heatTier(tempK, carbonPct);
   if (tier === 'cold') return 'Too cold';
   const status = guideStatus ?? 'Workable';
   if (tier === 'ok') return status;
@@ -216,13 +206,13 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
   let fitSeen: { pattern: string; value: number } | null = null;
   let fitChange: number | null = null;
   let struck = false;
+  /** The heat tier last shown and the station it was read at, so it does not flicker at an edge (round 6 F9). */
+  let tierSeen: { station: number; tier: HeatTier } | null = null;
   /** The next blow's web and trial blows for the advice line, kept between frames (round 4 follow-up). */
   const nextBlow = createNextBlow();
   /** The way out shown while the aim is dead, kept while nothing it reads changes. */
   const deadAim = createDeadAim();
-  const trialAsk: TrialAsk = {
-    atM: 0, rollRad: 0, hammer: 'face', yawRad: 0, power: 3, pattern: 'Paddle', station: 0, carbonPct: 0,
-  };
+  const coach = createCoach(world.anvil);
   const point = new THREE.Vector3();
   const origin = new THREE.Vector3(...world.anvil.origin);
   /** The rule sees the shared roll as part of its state; it goes back to the hand afterwards. */
@@ -365,9 +355,11 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
     const compares = pattern ? Array.from(shape.ds, (_, j) => compareStation(shape, pattern, j)) : [];
     const marks = compares.map((c) => markOf(c));
     const carbonPct = STEELS[piece.steel].carbonPct;
+    const tier = heatTier(temp, carbonPct, tierSeen?.station === i ? tierSeen.tier : 'ok');
+    tierSeen = { station: i, tier };
     const local = workability(temp, pattern ? stationStatus(marks[i] ?? 'none') : null, carbonPct, {
       burn01: snapshot.burn[i] ?? 0, burnK: burnPointK(carbonPct), realDamage: realDamage?.() ?? false,
-    });
+    }, tier);
     const status = !finished ? local : local === 'Too cold' ? 'Finished' : `Finished   ·   ${local}`;
     const edges = [0];
     const top: number[] = [];
@@ -404,33 +396,28 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
     const blowRoll = materialRoll(piece.grip, rollRad);
     const webM = die === 'face' ? Infinity : nextBlow.web(shape, hammer.aimM, dieOf('peen', hammer.yawRad).alongM, blowRoll);
     let advice: string | undefined;
-    const aimSupport = strikeSupport(shape, piece.grip, state.pose, contact, i);
-    if (!cut && !finished && !strikeMovesMetal(aimSupport)) {
-      // A blow here would move nothing (lifted, tilted, over nothing): no die or blow is worth naming, only the way
-      // out, in the words the dead blow's remark would say (docs/18 U14).
+    if (!cut && !finished) {
+      const support = strikeSupport(shape, piece.grip, state.pose, contact, i);
+      const dead = !strikeMovesMetal(support);
       const { rollTargetRad } = hands.state;
-      advice = deadAim.words(shape, { pose: state.pose, rollRad, rollTargetRad, station: i, grip: piece.grip },
-        () => deadAimWords(shape, piece.grip, state.pose, rollRad, rollTargetRad, world.anvil, i, contact, aimSupport));
-    } else if (pattern && here && !cut && !finished) {
-      const facts: AdviceFacts = {
-        numbers: here,
-        // The quarter asked for, as the title reads it: the two never disagree while the roll eases (round 3).
-        struck: side === 'width' ? 'width' : 'thickness',
-        lie,
-        hammer: die,
-        heat: heatTier(temp, carbonPct),
-        tipwardWork: marks.slice(i + 1).some((m) => m === 'thick' || m === 'wide' || m === 'thickWide'),
-        spread: adviceSpread(here.targetWidthM + here.widthErrM, supportKind(contact.support[i]!) === 'horn'),
-        power,
-        webM,
-      };
-      // Only where the line could ask for a lighter blow: work still to do, at a working heat.
-      const mark = marks[i];
-      if (facts.heat === 'ok' && (mark === 'thick' || mark === 'wide' || mark === 'thickWide')) {
-        facts.afterBlow = afterBlows(piece, snapshot, pattern, i, power, blowRoll, frame.timeS);
-      }
-      advice = adviceFor(facts) ?? undefined;
-    } else if (!pattern && !cut && !finished) advice = freehandAdvice({ hammer: die, webM, power }) ?? undefined;
+      // With a guide and the steel hot, a dead aim is the coach's too: it gives the way out only if that leads to a blow.
+      // Outside the guide it says where the work is, so the heat there does not matter.
+      const coached = pattern && (tier === 'ok' || !here) && !contact.floating;
+      if (dead && !coached) {
+        // A blow here would move nothing (lifted, tilted, over nothing): no die or blow is worth naming, only the way
+        // out, in the words the dead blow's remark would say (docs/18 U14).
+        advice = deadAim.words(shape, { pose: state.pose, rollRad, rollTargetRad, station: i, grip: piece.grip },
+          () => offAnvil(shape, { grip: piece.grip, pose: state.pose, rollRad }, rollTargetRad, world.anvil, i, contact)!.words);
+      } else if (pattern) {
+        const coaching = coached ? coach.look({
+          shape, state: snapshot, grip: piece.grip, pose: state.pose, rollTargetRad, rollSettled: rollSettled(hands.state),
+          aimM: hammer.aimM, off: dead || hungInAir(support, contact, i), die, power, pattern, carbonPct,
+        }, frame.timeS) : NOT_LOOKED;
+        advice = adviceFor({
+          numbers: here ?? null, struck: side === 'width' ? 'width' : 'thickness', hammer: die, heat: tier, power, webM: dead ? Infinity : webM, coaching,
+        }) ?? undefined;
+      } else advice = freehandAdvice({ hammer: die, webM, power }) ?? undefined;
+    }
     const tip = piece.grip.end === 'tip';
     const order = piece.grip.end === 'tang' ? (n: number) => n : (n: number) => shape.ds.length - 1 - n;
     return {
@@ -457,30 +444,6 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
     };
   };
 
-  /**
-   * What one full blow at each key up to `power`, and a tap, would leave of the guide at station `i`, struck as the
-   * hammer stands (aim, die, the bar's roll, what it rests on): trial blows through the forge, kept by `nextBlow`
-   * while none of that changes (and for `TRIAL_REFRESH_S` while only the metal's heat does). Empty where the blow
-   * would not reach the forge (nothing under the bar there).
-   */
-  const afterBlows = (
-    piece: Readonly<Workpiece>, snapshot: SimSnapshot, pattern: NonNullable<Workpiece['guide']>, i: number,
-    power: PowerKey, blowRoll: number, nowS: number,
-  ): AdviceFacts['afterBlow'] => {
-    const { shape, grip } = piece;
-    const { hammer } = state;
-    if (!strikeMovesMetal(strikeSupport(shape, grip, state.pose, contact, i))) return NO_TRIALS;
-    trialAsk.atM = hammer.aimM;
-    trialAsk.rollRad = blowRoll;
-    trialAsk.hammer = hammer.kind;
-    trialAsk.yawRad = hammer.yawRad;
-    trialAsk.power = power;
-    trialAsk.pattern = pattern;
-    trialAsk.station = i;
-    trialAsk.carbonPct = STEELS[piece.steel].carbonPct;
-    return nextBlow.afterBlows(shape, snapshot, contact, grip.end, trialAsk, nowS);
-  };
-
   const debugContact = (piece: Readonly<Workpiece>) => {
     const at = stationAt(piece.shape, state.hammer.aimM);
     return {
@@ -499,8 +462,9 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
       // The bar is laid down where the anvil anchor always put it; the roll is the hand's and carries over.
       state = { ...state, pose: newAnvil(state.hammer, hands.state).pose };
       // Work elsewhere moved the fit with no blow: the first look back starts afresh.
-      fitSeen = fitChange = null;
+      fitSeen = fitChange = tierSeen = null;
       struck = false;
+      coach.clear();
     },
     exit: settle,
     release: settle,
@@ -583,7 +547,8 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
       solvedFor = null;
       nextBlow.clear();
       deadAim.clear();
-      fitSeen = fitChange = null;
+      coach.clear();
+      fitSeen = fitChange = tierSeen = null;
       struck = false;
     },
     tangTrimmed(removedM: number, piece: Readonly<Workpiece>) {

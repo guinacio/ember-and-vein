@@ -20,6 +20,7 @@ import {
   MeshStandardMaterial,
   TorusGeometry,
   Vector2,
+  Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { FloorBox, Interactable, InteractableId, Pose, WorldVisualState } from '../contracts/world';
@@ -32,6 +33,12 @@ export const PLATE_GLOW_K = { from: 760, full: 1000 } as const;
 const PLATE_AMBIENT_K = 293;
 /** How far the magnet swings toward the smith at full pull. */
 const MAX_SWING = (28 * Math.PI) / 180;
+
+/** Round 6 F3: the smith's eye leant over the temper plate: near and high enough that a finger's width of colour shows. */
+export const PLATE_VIEW = {
+  position: new Vector3((PLATE.minX + PLATE.maxX) / 2 + 0.06, PLATE.baseY + 0.42, PLATE.maxZ + 0.1),
+  target: new Vector3((PLATE.minX + PLATE.maxX) / 2, PLATE.baseY + PLATE.thickness, (PLATE.minZ + PLATE.maxZ) / 2 + 0.01),
+} as const;
 
 /** Footprints of the oil pot and the magnet's post (the plate sits on the hearth, which has its own). */
 export const QUENCH_COLLIDERS: readonly FloorBox[] = [

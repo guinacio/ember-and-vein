@@ -21,6 +21,17 @@ export interface ToolEdge {
   massKg: number;
 }
 
+/** Iron as tough as this gives, and does not break. */
+const GIVES01 = 0.8;
+const RISES_FROM01 = 0.7;
+/**
+ * What a `toughness01` means for a blow that could break the tool: the share of a load that brittle iron would need. In step
+ * with the toughness while the iron is brittle, then steeply up to never for iron that gives, so that no hair of phosphorus
+ * or of hardness turns rope into glass. One rule for the rock and for the trials.
+ */
+export const breaking = (toughness01: number): number =>
+  (toughness01 >= GIVES01 ? Infinity : toughness01 * Math.max(1, (GIVES01 - RISES_FROM01) / (GIVES01 - toughness01)));
+
 /** What a blow did to the edge and to the struck end. All zero for a blow that did nothing to the tool. */
 export interface ToolWear {
   /** Growth of the edge radius (m). */
