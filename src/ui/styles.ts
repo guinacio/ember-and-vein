@@ -157,6 +157,7 @@ ${ADVICE_CSS}
   display: block; columns: 3; column-gap: 2.4em; font-size: clamp(9px, min(1.45vh, 0.78vw), 13px);
 }
 .ev-hud .ev-controls[data-mode='journey'] dl { break-inside: avoid; margin-bottom: 1.3em; }
+.ev-hud .ev-controls[hidden] { display: none; }
 .ev-hud .ev-controls h2 {
   grid-column: 1 / -1; color: ${BRASS};
   font-weight: 400; font-style: italic; font-size: 1.1em; margin-bottom: 0.3em;

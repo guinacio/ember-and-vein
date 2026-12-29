@@ -44,25 +44,29 @@ export interface TitleCard {
 export function titleCard(doc: Document, modes: HTMLElement, settings: HTMLElement): TitleCard {
   const node = element(doc, 'div', 'ev-title');
   const first = element(doc, 'p', 'ev-first');
-  const controls = element(doc, 'div', 'ev-controls');
+  const controls = (['forge', 'journey'] as const).map((mode) => {
+    const lists = element(doc, 'div', 'ev-controls');
+    lists.dataset.mode = mode;
+    for (const group of controlsIn(mode)) {
+      const list = element(doc, 'dl');
+      list.append(element(doc, 'h2', '', group.heading));
+      for (const [keys, action] of group.controls) list.append(element(doc, 'dt', '', keys), element(doc, 'dd', '', action));
+      lists.append(list);
+    }
+    return { mode, lists };
+  });
   node.append(
     element(doc, 'h1', '', TITLE.name),
     element(doc, 'p', 'ev-mood', TITLE.mood),
     first,
     modes,
     element(doc, 'p', 'ev-enter', TITLE.enter),
-    controls,
+    ...controls.map(({ lists }) => lists),
     settings,
   );
   const show = (mode: GameMode) => {
     first.textContent = TITLE.first[mode];
-    controls.dataset.mode = mode;
-    controls.replaceChildren(...controlsIn(mode).map((group) => {
-      const list = element(doc, 'dl');
-      list.append(element(doc, 'h2', '', group.heading));
-      for (const [keys, action] of group.controls) list.append(element(doc, 'dt', '', keys), element(doc, 'dd', '', action));
-      return list;
-    }));
+    for (const one of controls) one.lists.hidden = one.mode !== mode;
   };
   show('forge');
   return { node, show };

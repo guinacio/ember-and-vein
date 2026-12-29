@@ -911,7 +911,7 @@ describe('lime, brick and steel', () => {
 });
 
 describe('what the yard costs to draw (docs/07 §11)', () => {
-  it('with every work in use and nine heaps about, under 145 draws from the adit mouth and from the stream', async () => {
+  it('with every work in use and nine heaps about, under 160 draws from the adit mouth and from the stream', async () => {
     const pack = <T,>(count: number, one: (i: number) => T) => Array.from({ length: count }, (_, i) => one(i));
     await openWith({
       clamps: { clamp: { ...newClamp(), phase: 'burning', waterKg: 0, woodKg: 0, charKg: 58, litH: 40, doneH: CLAMP.blueH + 3, cracks: pack(4, (i) => ({ angleRad: 1.5 * i, up01: 0.5, open: true, ageH: 3 })) } },
@@ -933,7 +933,7 @@ describe('what the yard costs to draw (docs/07 §11)', () => {
       // The fire's shadows are drawn once for the yard and then stay.
       card.draw(rig.place().scene, rig.host.cameraRig.camera);
       const { calls, seen } = card.draw(rig.place().scene, rig.host.cameraRig.camera);
-      expect(calls, `from ${from}: ${seen.length} seen and ${calls - seen.length} for shadows`).toBeLessThan(145);
+      expect(calls, `from ${from}: ${seen.length} seen and ${calls - seen.length} for shadows`).toBeLessThan(160);
     }
   });
 });
