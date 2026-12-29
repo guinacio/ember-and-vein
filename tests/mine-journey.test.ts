@@ -13,6 +13,7 @@ import { GROUND_IDS } from '../src/render/rock/grounds';
 import { IN_HAND } from '../src/world/mine';
 import { wedgeOutM } from '../src/world/mine/fittings';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
+import * as workshop from './helpers/workshop';
 
 vi.setConfig({ testTimeout: 60_000 });
 /** Everything the ledger was told, whole, and what the areas are lent. */
@@ -222,6 +223,52 @@ describe('the digits', () => {
     rig.press('Digit1');
     expect(items().inHands()?.kind).toBe('heap');
     expect(rig.said.at(-1)).toContain('Set down');
+  });
+});
+
+describe('the barrow and the mine', () => {
+  it('take no key from each other: not on the way in, and not when the hands are free again', () => {
+    rig = workshop.open();
+    rig.use(`item:${thing('lamp').id}`);
+    workshop.toYard();
+    workshop.raise('barrow');
+    const hammer = give({ kind: 'thing', thing: 'hammer', where: { at: 'belt', slot: 0 } });
+    give({ kind: 'thing', thing: 'basket', where: { at: 'back' } });
+    give({ kind: 'heap', stuff: 'charcoal', massKg: 5, where: { at: 'basket' } });
+    items().move(pick().id, { at: 'barrow' });
+    rig.use('barrow');
+    workshop.toMine();
+    expect(rig.state()).toMatchObject({ place: 'mine', work: 'barrow' });
+    const where = () => items().all().map((item) => ({ id: item.id, where: { ...item.where } }));
+    const before = where(), { atH } = rig.state(), said = rig.said.length;
+    for (const key of ['Digit1', 'Digit2', 'KeyL', 'Space', 'KeyB', 'KeyV']) {
+      rig.press(key);
+      rig.frame(2);
+      expect(where(), key).toEqual(before);
+      expect(rig.state(), key).toMatchObject({ work: 'barrow', lamp: { carried: true, lit: true } });
+    }
+    expect(rig.said.length).toBe(said);
+    expect(rig.state().atH as number - (atH as number), 'no night has passed').toBeLessThan(0.5);
+
+    rig.press('KeyE');
+    expect(rig.state().work).toBeNull();
+    rig.press('Digit2');
+    expect(items().inHands()?.id).toBe(hammer);
+    rig.press('KeyB');
+    expect(items().get(hammer)!.where).toEqual({ at: 'belt', slot: 0 });
+    rig.press('KeyV');
+    expect(items().inHands()).toMatchObject({ kind: 'heap', stuff: 'charcoal' });
+    rig.press('KeyV');
+    expect(items().inHands()).toBeNull();
+    // The lamp hangs on the rock ahead, and the barrow stays where it is.
+    const { barrow } = workshop.workshop();
+    const stood = { ...barrow! };
+    Object.assign(rig.player, { x: 19.4, z: 5.2 });
+    rig.lookAt(21, 1.3, 5.2);
+    rig.press('KeyL');
+    rig.frame(2);
+    expect(lamp()).toEqual({ carried: false, lit: true });
+    expect(workshop.workshop().barrow).toEqual(stood);
   });
 });
 
