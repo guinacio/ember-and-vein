@@ -42,12 +42,15 @@ const FELL_H = 2;
 const LOGS_LIE: Readonly<Record<TreeWood, { x: number; z: number }>> = { larch: { x: -2.35, z: 13.05 }, ash: { x: 0.75, z: 13.05 }, oak: { x: 0.75, z: 13.5 } };
 /** Slabs, and all that is split for the fire. */
 const WOODPILE = { x: -2.6, z: 12.4 };
-/** What the wheel goes through at the trestles, and where each is laid: in a pile of its own, clear of the logs and the lean-to. */
+/**
+ * What the wheel goes through at the trestles, and where each is laid: beside the woodpile, clear of the logs and of the
+ * furnace, which has its heaps on the other side. Posts and beams make one pile.
+ */
 const CUT_WAYS: readonly { into: SawnInto; name: string; lies: { x: number; z: number } }[] = [
-  { into: 'post', name: 'a post', lies: { x: 1.95, z: 11.2 } },
-  { into: 'plank', name: 'three planks', lies: { x: -0.8, z: 11.5 } },
-  { into: 'beam', name: 'a beam', lies: { x: 1.95, z: 11.42 } },
-  { into: 'billet', name: 'six billets', lies: { x: -2.6, z: 11.6 } },
+  { into: 'post', name: 'a post', lies: { x: -2.35, z: 11.8 } },
+  { into: 'plank', name: 'three planks', lies: { x: -2.35, z: 11.34 } },
+  { into: 'beam', name: 'a beam', lies: { x: -2.35, z: 11.8 } },
+  { into: 'billet', name: 'six billets', lies: { x: -0.8, z: 13.2 } },
   { into: 'firewood', name: 'firewood', lies: WOODPILE },
 ];
 /** A post this much longer than the roof is high is still wedged under it (m). */
@@ -199,7 +202,7 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
         const takes = gather(MORTAR, supply.near(mortarAt));
         if (!takes) return false;
         supply.take(takes);
-        supply.layDown([{ kind: 'heap', stuff: 'mortar', massKg: MORTAR_KG, where: { at: 'hands' } }], { x: trough.x, z: trough.z - 0.75 }, 'build');
+        supply.layDown([{ kind: 'heap', stuff: 'mortar', massKg: MORTAR_KG, where: { at: 'hands' } }], { x: trough.x, z: trough.z + 0.6 }, 'build');
         return lacking(MORTAR, supply.near(mortarAt)) === null;
       },
     });

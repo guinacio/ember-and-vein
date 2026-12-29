@@ -22,7 +22,7 @@ import type { AreaFrame, AreaHost, BuildingArea, Fixture } from '../areas/area';
 import { createBarrow, type Barrow } from './barrow';
 import { createCarry, unseenBox } from './carry';
 import { createDrawings } from './drawings';
-import { createSites, YARD_THINGS } from './sites';
+import { createSites, HEARTH_BUILDS, YARD_THINGS } from './sites';
 import { createSupply } from './supply';
 import { createWorks } from './works';
 
@@ -36,8 +36,6 @@ const PEGS: Holder = {
   id: 'pegs', name: 'Pegs over the hearth', place: 'smithy', takes: ['blade'], maxKg: 5,
   slots: [{ x: -1, y: 1.705, z: -1.35, yaw: 0, roll: 0 }],
 };
-/** Masonry the hearth's fire is in. */
-const HEARTH_BUILDS = new Set(['firepot14', 'firepot18', 'chimney30', 'chimney45', 'steelBox']);
 /** What lay under the fallen hood (docs/05 §1.1): what of it there are items for. */
 const UNDER_THE_HOOD = ['temperPlate', 'oilPot', 'compass'] as const;
 /** Wet joints hiss again after this (s). */
@@ -77,12 +75,7 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
   const spent = (id: string) => () => {
     const site = siteOf(id);
     if (!site) return;
-    // A clamp has burnt down. Anything else has its last ring broken open, and wants it laid again.
-    if (site.build === 'clamp') state.sites.splice(state.sites.indexOf(site), 1);
-    else {
-      const steps = site.steps.slice(0, -1);
-      state.sites[state.sites.indexOf(site)] = { ...site, steps, acts: buildOf(site.build).steps[steps.length - 1]?.acts.length ?? 0 };
-    }
+    state.sites.splice(state.sites.indexOf(site), 1);
     sites.refresh();
     stale = true;
   };
@@ -114,6 +107,8 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
     };
   };
   let provided = work();
+  /** What the rest of the game has seen of it: a unit is theirs from the frame after it is given, and the workshop's until then. */
+  let seen = provided;
   /** Look again at the first frame: a saved barrow is not wheeled out yet. */
   let stale = true;
   /** What a site gives changes only when one of these does. */
@@ -146,6 +141,7 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
       if (site.build === 'barrow') wheelOut({ place: 'smithy', x: site.at.x, y: 0, z: site.at.z, yaw: site.at.yaw });
     },
     others: () => (barrow && barrow.at.place === 'smithy' && !barrow.pushed() ? [barrow.footprint()] : []),
+    handedOver: (id) => seen.units.some((unit) => unit.id === id),
   });
   if (state.barrow) wheelOut(state.barrow);
   const showTrees = () => {
@@ -200,7 +196,7 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
     if (had > 0 && left === 0) host.say('Nothing is left on the hearth but ash. Put charcoal on, and it will catch again.');
     state.sites.forEach((site, i) => {
       const now = state.sites[i] = pass(site, hours, HEARTH_BUILDS.has(site.build) ? fire : null);
-      if (isWet(site) && !isWet(now) && isBuilt(now) && buildOf(site.build).unit) host.say(`${buildOf(site.build).name}: dry, and ready for work.`);
+      if (isWet(site) && !isWet(now) && isBuilt(now) && buildOf(site.build).unit) host.say(`${buildOf(site.build).name}: the clay has set.`);
       if (now.shrinksH === 0 && site.shrinksH !== 0) host.say(`The green wood of the ${buildOf(site.build).name.toLowerCase()} has shrunk. Its joints are loose.`);
     });
     stale = true;
@@ -288,6 +284,11 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
       if (stage && !speaker) speaker = createWorkshopSound(stage);
       const free = asked;
       asked = false;
+      if (seen !== provided) {
+        seen = provided;
+        sites.refresh();
+        standing();
+      }
       if (frame.active) {
         const hours = host.clock.atH - state.atH;
         if (hours >= STEP_H) {

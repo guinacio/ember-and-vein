@@ -89,7 +89,7 @@ async function prepare(page: Page) {
         // One of the two bars was left out in the yard.
         stock.items.find((item: { name?: string }) => item.name === 'Bar').where = floor(2.6, 5.4);
         shop.sites.push({
-          id: 'barrow', build: 'barrow', at: { x: 0.6, y: 0, z: 11.7, yaw: 0 }, acts: 2, shrinksH: null,
+          id: 'barrow', build: 'barrow', at: { x: -0.1, y: 0, z: 9.5, yaw: -Math.PI / 2 }, acts: 2, shrinksH: null,
           steps: [{ used: [], wetH: 0, cracked: false }, { used: [], wetH: 0, cracked: false }],
         });
         shop.barrow = { place: 'smithy', x: 2, y: 0, z: 6.4, yaw: 0.2 };

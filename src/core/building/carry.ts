@@ -29,13 +29,13 @@ const heapHeightM = (heap: Readonly<HeapItem>): number => 0.7 * Math.cbrt((3 * v
 
 const CUBE = new THREE.BoxGeometry(1, 1, 1);
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
-/** A box that nobody sees and the reticle rests on. They all share one shape and one material, so none is ever freed. */
-export function unseenBox(box: THREE.Box3): THREE.Mesh {
-  const mesh = new THREE.Mesh(CUBE, UNSEEN);
+export function fitBox(mesh: THREE.Mesh, box: THREE.Box3): THREE.Mesh {
   box.getSize(mesh.scale);
   box.getCenter(mesh.position);
   return mesh;
 }
+/** A box that nobody sees and the reticle rests on. They all share one shape and one material, so none is ever freed. */
+export const unseenBox = (box: THREE.Box3): THREE.Mesh => fitBox(new THREE.Mesh(CUBE, UNSEEN), box);
 /** A box round each part of a look, a little larger than it: one round all of it would hide what lies beside a long handle. */
 function easyTarget(look: THREE.Object3D): THREE.Object3D {
   const target = new THREE.Group();

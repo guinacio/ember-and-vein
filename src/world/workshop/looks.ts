@@ -1,7 +1,8 @@
 /**
- * How building stuff, timber and the found tools look. Each look has shapes and materials of its own, because whoever shows
- * it frees both; the textures are the room's and stay. Origin: middle of the underside. A tool with a handle has its head
- * along x and the handle toward +z, so that it lies on a floor and hangs on pegs alike.
+ * How building stuff, timber and the found tools look. What comes out of a fire is drawn by the smelter. Each look has
+ * shapes and materials of its own, because whoever shows it frees both; the textures are the room's and stay. Origin:
+ * middle of the underside. A tool with a handle has its head along x and the handle toward +z, so that it lies on a floor
+ * and hangs on pegs alike.
  */
 import {
   BoxGeometry, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, TorusGeometry, Vector2, type BufferGeometry, type Object3D,
@@ -25,10 +26,8 @@ const HEAPS: Readonly<Record<string, Heap>> = {
   fieldstone: { colour: 0xb9b2a6, surface: 'block', lumpM: 0.17 }, buildingStone: { colour: 0xf0e8d8, surface: 'block', lumpM: 0.24, square: true },
   limestone: { colour: 0xe6dcc8, surface: 'block', lumpM: 0.2 }, rubble: { colour: 0xa39c92, surface: 'block', lumpM: 0.09 },
   clay: { colour: 0xa08468, surface: 'hessian', lumpM: 0.13 }, sand: { colour: 0xd8c190, surface: 'hessian', lumpM: 0 },
-  oldBrick: { colour: 0xb4684c, surface: 'hessian', lumpM: 0.17, square: true }, firebrick: { colour: 0xe8c89c, surface: 'hessian', lumpM: 0.19, square: true },
-  rawBrick: { colour: 0x8f765e, surface: 'hessian', lumpM: 0.19, square: true }, quicklime: { colour: 0xf4f1ea, surface: 'block', lumpM: 0.08 },
+  oldBrick: { colour: 0xb4684c, surface: 'hessian', lumpM: 0.17, square: true },
   mortar: { colour: 0xddd8cc, surface: 'hessian', lumpM: 0 }, slate: { colour: 0x4e5a68, surface: 'block', lumpM: 0.26, square: true },
-  charcoal: { colour: 0x24211f, surface: 'iron', lumpM: 0.07 },
 };
 const WOOD: Readonly<Record<string, number>> = { larch: 0xe8c79a, oak: 0xc9ab84, ash: 0xe9dcc0 };
 const BARK = 0x8a7460, HANDLE = 0xd8bd94, IRON = 0x8b8682;
@@ -52,7 +51,7 @@ export const timberColour = (item: Readonly<TimberItem>): Color =>
 export function createItemLooks(textures: SmithyTextures) {
   const material = (surface: Surface, colour: number): MeshStandardMaterial => {
     const { map, normalMap, roughnessMap } = textures[surface];
-    return new MeshStandardMaterial({ color: new Color(colour).multiplyScalar(colour === HEAPS.charcoal!.colour ? 1 : LIFT[surface]), map, normalMap, roughnessMap, metalness: surface === 'iron' && colour !== HEAPS.charcoal!.colour ? 0.7 : 0 });
+    return new MeshStandardMaterial({ color: new Color(colour).multiplyScalar(LIFT[surface]), map, normalMap, roughnessMap, metalness: surface === 'iron' ? 0.7 : 0 });
   };
   /** Merges the pieces that share a surface: one draw call. */
   const piece = (group: Group, surface: Surface, colour: number, parts: { g: BufferGeometry; m?: Matrix4 }[]) => {

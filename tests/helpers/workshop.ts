@@ -56,7 +56,8 @@ const goTo = (id: string, at: { x: number; z: number }) => {
     const [x, z] = [at.x + dx, at.z + dz];
     if (rig.journey.walk('smithy').blocked(x, z, 0, 1.7)) continue;
     Object.assign(rig.player, { x, z });
-    rig.lookAt(at.x, 0.1, at.z);
+    // Its near side: what is not begun yet is only ground.
+    rig.lookAt(at.x + dx * 0.25, 0.1, at.z + dz * 0.25);
     rig.frame();
     if (rig.state().aimed === `site:${id}`) return;
   }
@@ -107,9 +108,9 @@ export const toYard = () => {
   rig.walkTo(1.4, 1.9);
   rig.walkTo(1.4, 6.8);
 };
-/** From the yard into the drift. */
+/** From behind the furnace, where the barrow is built, into the drift. */
 export const toMine = () => {
-  for (const [x, z] of [[1.3, 9.5], [1.6, 7], [8.4, 7], [12, 7.1], [13.6, 6.3], [14.3, 5.75], [16.5, 5.2]] as const) expect(rig.walkTo(x, z), `to ${x}, ${z}`).toBe(true);
+  for (const [x, z] of [[0.6, 9.5], [1.3, 9.5], [1.6, 7], [8.4, 7], [12, 7.1], [13.6, 6.3], [14.3, 5.75], [16.5, 5.2]] as const) expect(rig.walkTo(x, z), `to ${x}, ${z}`).toBe(true);
 };
 /** Whether the player can go up to an item and take it. */
 export const canTake = (id: number): boolean => {

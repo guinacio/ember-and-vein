@@ -7,10 +7,10 @@ import type { Plan } from '../../contracts/building';
 import type { NewItem } from '../../contracts/item';
 import { SITE } from '../../contracts/site';
 import type { FloorBox } from '../../contracts/world';
-import { BUILDS, buildOf, YARD_SPOTS, type ActSound, type Build, type Footprint } from '../../game/building/builds';
+import { BUILDS, buildOf, YARD_SPOTS, type ActSound, type Build, type Footprint, type Need } from '../../game/building/builds';
 import { covers, overlap, toWall, WAY_M, waysThrough, whyNot, type Spot, type StandingPlace, type Surroundings, type Ways } from '../../game/building/placing';
 import { PLAYER } from '../../game/movement';
-import { act, gather, have, isBuilt, lacking, needName, needWords, newSite, next, stepsDone, stillNeeds, takenDown, takesOf, wanted, type Site } from '../../game/building/site';
+import { act, gather, have, isBuilt, lacking, needName, needWords, newSite, next, notYet, stepsDone, stillNeeds, takenDown, takesOf, wanted, type Site } from '../../game/building/site';
 import { COLLIDERS } from '../../world';
 import { DOOR, ROOM, WINDOW } from '../../world/layout';
 import type { WorkshopWorld } from '../../world/workshop';
@@ -19,7 +19,7 @@ import type { Furniture } from '../../world/workshop/furniture';
 import { GATE } from '../../world/yard';
 import type { Activity, AreaHost, Fixture } from '../areas/area';
 import { createNotchCounter } from '../wheel';
-import { unseenBox } from './carry';
+import { fitBox, unseenBox } from './carry';
 import { strokes } from './strokes';
 import type { Supply } from './supply';
 
@@ -36,20 +36,21 @@ const PLACES: Readonly<Record<string, readonly [number, number, number, number, 
   // Above the cot, which stands in the same corner for now.
   grindstone: [-3, 0.46, 0.4, -2.7, 1, 1.15],
   oilPot: [0.72, 0.02, -1.85, 1.12, 0.55, -1.38],
-  barrow: [0.2, 0.02, 11.2, 1.1, 0.6, 12.1],
+  barrow: [-0.6, 0.02, 9.1, 0.7, 0.6, 9.9],
 };
 const PLACE_OF: Readonly<Record<string, string>> = { clearHearth: 'hearthFoot', firepot14: 'hearthFoot', firepot18: 'hearthFoot', chimney30: 'hood', chimney45: 'hood' };
 /** On the hearth itself: silent until it can be gone on with, so that it never hides the fire. */
 const ON_THE_HEARTH = new Set(['temperPlate', 'steelBox']);
+/** Masonry the hearth's fire is in. */
+export const HEARTH_BUILDS = new Set(['firepot14', 'firepot18', 'chimney30', 'chimney45', 'steelBox']);
 /** Half the ground a unit in the yard covers (m). */
 const UNIT_R: Readonly<Record<string, number>> = { clamp: 0.95, roastPit: 0.7, bloomery: 0.48 };
 
 const box3 = ([x0, y0, z0, x1, y1, z1]: readonly [number, number, number, number, number, number]) => new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
 const around = ({ x, z }: { x: number; z: number }, r: number): FloorBox => ({ minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r });
 
-/** What always stands in the yard. */
+/** What always stands in the yard and is the workshop's. The stump and the dressing stone are the smelter's. */
 export const YARD_THINGS: readonly FloorBox[] = [
-  around(YARD_SPOTS.stump, 0.3), around(YARD_SPOTS.dressingStone, 0.36),
   { minX: YARD_SPOTS.trestles.x - 0.72, maxX: YARD_SPOTS.trestles.x + 0.72, minZ: YARD_SPOTS.trestles.z - 0.38, maxZ: YARD_SPOTS.trestles.z + 0.38 },
   { minX: YARD_SPOTS.trough.x - 0.46, maxX: YARD_SPOTS.trough.x + 0.46, minZ: YARD_SPOTS.trough.z - 0.25, maxZ: YARD_SPOTS.trough.z + 0.25 },
   // The lean-to with the small bellows.
@@ -77,6 +78,8 @@ const YARD_WAYS: Surroundings['keepFree'] = [
   { ...SITE.bog, minX: SITE.bog.minX - WAY_M, maxX: 9, minZ: SITE.bog.minZ - WAY_M, why: 'That is the bog.' },
   { ...SITE.stream, minZ: SITE.stream.minZ - 0.5, why: 'The bank is too wet.' },
   ...[...YARD_SPOTS.clamps, YARD_SPOTS.roastPit, YARD_SPOTS.bloomery].map((spot) => ({ ...around(spot, 1), why: 'That ground is needed for the fires.' })),
+  // Before the furnace: whoever works it, and the heaps it is fed from.
+  { minX: YARD_SPOTS.bloomery.x - 1, maxX: YARD_SPOTS.bloomery.x + 2.1, minZ: YARD_SPOTS.bloomery.z, maxZ: YARD_SPOTS.trestles.z, why: 'That ground is needed for the fires.' },
 ];
 const HUNG_Y = 1.32;
 const PLACE_AHEAD_M = 1.35;
@@ -92,13 +95,15 @@ export interface SitesPorts {
   changed(site: Site, completed: boolean): void;
   /** Feet of other things that stand about, such as the barrow. */
   others(): readonly FloorBox[];
+  /** Another part of the game works at it now, draws it and keeps its floor. */
+  handedOver(id: string): boolean;
 }
 
 const sizeOf = (build: Build): Footprint | null => (build.stand.at === 'free' ? build.stand.size : null);
 /** Nothing is left to do at it: finished, and neither blown, cracked nor loose. */
 const whole = (site: Site | undefined): boolean => !!site && next(site).is === 'done';
 
-export function createSites(host: AreaHost, { world, supply, sites, nextId, sound, changed, others }: SitesPorts) {
+export function createSites(host: AreaHost, { world, supply, sites, nextId, sound, changed, others, handedOver }: SitesPorts) {
   const { items, input, player } = host;
   const layer = new THREE.Group();
   host.scenes.smithy.add(layer);
@@ -106,8 +111,9 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
   const fixtures: Fixture[] = [];
   const colliders: FloorBox[] = [];
 
-  /** Parts that are there: whole steps, and one under way once its second act is done. */
+  /** Parts that are there: whole steps, and one under way once its second act is done. None of what another part of the game draws. */
   const shownSteps = (site: Site): number => {
+    if (handedOver(site.id)) return 0;
     const last = buildOf(site.build).steps[site.steps.length - 1];
     return last && site.acts < Math.min(2, last.acts.length) ? site.steps.length - 1 : site.steps.length;
   };
@@ -142,6 +148,8 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
     world.showInRoom('door', steps('door') > 0);
     world.showInRoom('oil', done('oilPot'));
     world.showInRoom('plate', done('temperPlate'));
+    // The furnace is worked with bellows that move.
+    world.show('bellows', !handedOver('bloomery'));
     for (const site of sites) {
       if (!isLoose(site)) continue;
       let piece = furniture.get(site.id);
@@ -162,6 +170,7 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
 
   /** The ground a site covers, once something stands there. */
   const footprint = (site: Site): FloorBox | null => {
+    if (handedOver(site.id)) return null;
     const size = sizeOf(buildOf(site.build)), r = UNIT_R[site.build];
     return size ? (size.on === 'hung' ? null : covers(size, site.at)) : r ? around(site.at, r) : null;
   };
@@ -173,6 +182,12 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
 
   // ---- the strokes
   const wants = (site: Site) => lacking(takesOf(next(site)), supply.near({ place: 'smithy', ...site.at }));
+  /** What lies about on the ground. It could not be got out from under a build. */
+  const lying = () => items.all().flatMap(({ where, ...item }) => (where.at === 'floor' && where.place === 'smithy' ? [around(where.pose, item.kind === 'heap' ? 0.25 : 0.1)] : []));
+  const covered = ({ build, at }: Site): boolean => {
+    const r = UNIT_R[build];
+    return !!r && lying().some((box) => overlap(box, around(at, r)));
+  };
   const work = (id: string): Activity => {
     const site = () => sites.find((one) => one.id === id)!;
     return strokes(host, {
@@ -203,18 +218,21 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
         const binder = build.steps[now.steps.length - 1]?.binder;
         const stepOver = stepsDone(now) > stepsDone(was) || what.is === 'repair';
         if (stepOver && binder && (completed || what.is === 'repair' || build.unit === undefined)) {
-          host.say(binder === 'mortar' ? 'The mortar wants a night. A full fire would blow the joints.' : 'The clay wants a night, or a small fire. A full one would crack it.', 'wet', 60);
+          host.say(binder === 'mortar' ? 'The mortar wants a night. A full fire would blow the joints.'
+            : HEARTH_BUILDS.has(build.id) ? 'The clay wants a night, or a small fire. A full one would crack it.' : 'The clay wants a night.', 'wet', 60);
         } else if (completed) host.say(`${build.name}: done.`);
         return next(now).is !== 'done' && !(stepOver && wants(now));
       },
     });
   };
+  const raw = (missing: Need, at: Site['at']) => notYet(missing, supply.near({ place: 'smithy', ...at }), host.clock.atH);
   const beginAt = (build: Build, at: Site['at'], id: string) => {
     if (host.forge.live()?.location === 'held') return host.say('Put the bar down first.');
     if (!sites.some((one) => one.id === id)) {
       const fresh = newSite(id, build.id, at);
-      const missing = wants(fresh);
-      if (missing) return host.say(`${build.name}: ${needWords(missing)} must lie within reach.`);
+      if (covered(fresh)) return host.say(`${build.name}: something lies in its place.`);
+      const missing = wants(fresh), why = missing && raw(missing, at);
+      if (missing) return host.say(`${build.name}: ${needWords(missing)} must lie within reach.${why ? ` ${why[0]!.toUpperCase()}${why.slice(1)}.` : ''}`);
       sites.push(fresh);
       refresh();
     }
@@ -226,9 +244,13 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
     if (host.forge.live()?.location === 'held') return null;
     const now = site ?? newSite(id, build.id, at), what = next(now);
     if (what.is === 'done' || rolledOff(now)) return null;
+    if (!site && covered(now)) return `${build.name}   ·   something lies in its place`;
     const missing = wants(now);
     if (missing && ON_THE_HEARTH.has(build.id)) return null;
-    if (missing) return `${build.name}   ·   bring ${needWords(missing, wanted(missing).amount - have(missing, supply.near({ place: 'smithy', ...at })))}`;
+    if (missing) {
+      const words = needWords(missing, wanted(missing).amount - have(missing, supply.near({ place: 'smithy', ...at })));
+      return [build.name, `bring ${words}`, raw(missing, at)].filter(Boolean).join('   ·   ');
+    }
     return `E — ${build.name.toLowerCase()}: ${what.act}`;
   };
   /** What stands on another build waits until nothing is left to do on that one: both are reached at the same place. */
@@ -238,14 +260,15 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
     prompt: () => (open(build) ? promptAt(build, sites.find((one) => one.id === id), at, id) : null),
     use: () => beginAt(build, at, id),
   });
-  const boxOfSpot = (build: Build, at: Site['at']): THREE.Box3 => {
+  /** The marked ground itself until something stands on it, so that what lies there can be picked up. */
+  const boxOfSpot = (build: Build, at: Site['at'], begun: boolean): THREE.Box3 => {
     const place = PLACES[PLACE_OF[build.id] ?? build.id];
     if (place) return box3(place);
     const r = UNIT_R[build.id] ?? 0.5;
-    return box3([at.x - r, 0, at.z - r, at.x + r, build.id === 'bloomery' ? 1.2 : 0.55, at.z + r]);
+    return box3([at.x - r, 0, at.z - r, at.x + r, !begun ? 0.02 : build.id === 'bloomery' ? 1.2 : 0.55, at.z + r]);
   };
   const always = fixedSpots.map(({ build, at, id }) => {
-    const object = unseenBox(boxOfSpot(build, at));
+    const object = unseenBox(boxOfSpot(build, at, false));
     layer.add(object);
     return siteFixture(build, at, id, object);
   });
@@ -299,12 +322,10 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
   };
   const surroundings = (ways: Ways | null): Surroundings => {
     const hung = sites.filter((site) => sizeOf(buildOf(site.build))?.on === 'hung');
-    // What lies on the ground could not be got out from under it.
-    const lying = items.all().flatMap(({ where, ...item }) => (where.at === 'floor' && where.place === 'smithy' ? [around(where.pose, item.kind === 'heap' ? 0.25 : 0.1)] : []));
     const walk = host.walk(), known = [...(ways ? COLLIDERS : YARD_THINGS), ...standing(), ...others()];
     return {
       bounds: ways ? ROOM_BOUNDS : SITE.yard,
-      obstacles: [...known, ...lying],
+      obstacles: [...known, ...lying()],
       // The floor does not say who has something there: what is in the way and none of ours is another area's.
       taken: (x, z) => walk.blocked(x, z, 0, 1.7) && !known.some((box) => overlap(around({ x, z }, PLAYER.radius), box)),
       ways,
@@ -403,6 +424,7 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
     show();
     fixtures.length = colliders.length = 0;
     fixtures.push(...always);
+    fixedSpots.forEach(({ build, at, id }, i) => fitBox(always[i]!.object as THREE.Mesh, boxOfSpot(build, at, sites.some((one) => one.id === id))));
     for (const [id, mesh] of boxes) if (!sites.some((site) => site.id === id)) {
       mesh.removeFromParent();
       boxes.delete(id);

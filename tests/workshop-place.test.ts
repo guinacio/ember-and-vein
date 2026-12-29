@@ -76,34 +76,6 @@ describe('the ruin', () => {
   });
 });
 
-describe('a unit that smelting has used up', () => {
-  it('a burnt clamp leaves free ground, and a bloomery wants its broken ring laid again', () => {
-    open();
-    rig.walkTo(1.4, 1.9);
-    rig.walkTo(1.4, 6.8);
-    raise('clamp', 'clamp1');
-    raise('bloomery');
-    Object.assign(rig.player, { x: 1.4, z: 1.9 });
-    nights(1);
-    const unit = (kind: string) => provides().units.find((one) => one.kind === kind);
-    unit('clamp')!.spent();
-    unit('bloomery')!.spent();
-    rig.frame(2);
-    expect(unit('clamp')).toBeUndefined();
-    expect(unit('bloomery')).toBeUndefined();
-    expect(workshop().sites.map((site) => [site.build, site.steps])).toEqual([['bloomery', 4]]);
-    rig.walkTo(1.4, 6.8);
-    for (const need of buildOf('bloomery').steps.at(-1)!.takes) bring(need, 1.7, 10.7);
-    rig.use('site:bloomery');
-    expect(workOn()).toBeNull();
-    Object.assign(rig.player, { x: 1.4, z: 1.9 });
-    nights(1);
-    expect(unit('bloomery')).toBeDefined();
-    raise('clamp', 'clamp1');
-    expect(unit('clamp')).toBeDefined();
-  });
-});
-
 describe('building by hand', () => {
   it('goes act by act, waits half done, and takes the materials of one step only when it begins', () => {
     open();
@@ -444,8 +416,8 @@ describe('the barrow', () => {
     items().move(items().inHands()!.id, floor(2.6, 12));
     rig.use('barrow');
     expect(rig.state().work).toBe('barrow');
-    expect(rig.walkTo(1.3, 9.5)).toBe(true);
-    expect(rig.walkTo(1.6, 7)).toBe(true);
+    // Out between the stone and the stump.
+    for (const [x, z] of [[0.6, 9.5], [1.3, 9.5], [1.6, 7]] as const) expect(rig.walkTo(x, z)).toBe(true);
     const at = workshop().barrow!;
     expect(Math.hypot(at.x - rig.player.x, at.z - rig.player.z)).toBeCloseTo(1, 1);
     rig.left(true);
@@ -469,7 +441,7 @@ describe('the barrow', () => {
   it('goes round the bend into the mine in the player\'s hands, and back', () => {
     ready();
     rig.use('barrow');
-    for (const [x, z] of [[1.3, 9.5], [1.6, 7], [8.4, 7], [12, 7.1], [13.6, 6.3], [14.3, 5.75]] as const) expect(rig.walkTo(x, z), `to ${x}`).toBe(true);
+    for (const [x, z] of [[0.6, 9.5], [1.3, 9.5], [1.6, 7], [8.4, 7], [12, 7.1], [13.6, 6.3], [14.3, 5.75]] as const) expect(rig.walkTo(x, z), `to ${x}`).toBe(true);
     rig.frame(3);
     expect(rig.state()).toMatchObject({ place: 'mine', work: 'barrow' });
     expect(workshop().barrow!.place).toBe('mine');

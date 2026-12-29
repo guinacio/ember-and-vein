@@ -2,7 +2,7 @@
  * A build under way or done (docs/05 §5.2): which acts were done, what went into it, and what is wet, cracked or loose.
  * It can be left at any act and gone on with later. Everything put in is kept as it was, so taking it down gives it back.
  */
-import type { Amount, Item, ItemId, NewItem } from '../../contracts/item';
+import type { Amount, HeapItem, Item, ItemId, NewItem } from '../../contracts/item';
 import { PARTS, STUFF, THINGS, WOODS } from '../../contracts/stuff';
 import { buildOf, type Build, type Need, type Step } from './builds';
 import { CHIMNEY, dries, NIGHT_H, STEAMS_K, type Binder, type HearthFire, type PotM } from './hearth';
@@ -158,6 +158,13 @@ export const have = (need: Need, supply: readonly Readonly<Item>[]): number =>
 const SLACK = 1e-6;
 export const lacking = (needs: readonly Need[], supply: readonly Readonly<Item>[]): Need | null =>
   needs.find((need) => have(need, supply) < wanted(need).amount - SLACK) ?? null;
+
+/** Why what lies there and looks right will not do yet, in words, or null. */
+export function notYet(need: Need, supply: readonly Readonly<Item>[], atH: number): string | null {
+  const raw = 'stuff' in need && need.stuff === 'firebrick' ? supply.filter((item): item is HeapItem => item.kind === 'heap' && item.stuff === 'rawBrick') : [];
+  if (raw.length === 0) return null;
+  return raw.every(({ dryAtH = 0 }) => dryAtH > atH) ? 'the bricks here are damp still, and not fired' : 'the bricks here are not fired yet';
+}
 
 export interface Take {
   id: ItemId;

@@ -44,7 +44,7 @@ describe('the barrow', () => {
     rig.journey.fixtures('smithy');
     rig.press('KeyE');
     expect(rig.state().work).toBe('barrow');
-    expect(rig.walkTo(1.3, 9.5)).toBe(true);
+    for (const x of [0.6, 1.3]) expect(rig.walkTo(x, 9.5)).toBe(true);
     rig.journey.fixtures('smithy');
     expect(rig.walkTo(1.6, 7)).toBe(true);
     rig.press('KeyE');
@@ -141,8 +141,8 @@ describe('what is laid on the floor', () => {
     open();
     toYard();
     // Where the trough's mortar is laid, there lies a heap of sand, and a little further one of mortar.
-    bring({ stuff: 'sand', kg: 40 }, 2.2, 11.6);
-    bring({ stuff: 'mortar', kg: 5 }, 2.5, 11.7);
+    bring({ stuff: 'sand', kg: 40 }, 2.2, 13);
+    bring({ stuff: 'mortar', kg: 5 }, 2.5, 13.1);
     bring({ stuff: 'quicklime', kg: 5 }, 1.6, 11.6);
     rig.use('trough');
     workOn();

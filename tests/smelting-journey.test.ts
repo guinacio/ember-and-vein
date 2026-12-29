@@ -36,6 +36,8 @@ vi.mock('../src/core/smelting/client', async (load) => {
   } };
 });
 const sounds = vi.hoisted(() => [] as [string, unknown][]);
+// The stage these tests give is an empty one, and only the smelter's sounds are listened to.
+vi.mock('../src/audio/workshop', async (load) => ({ ...(await load<typeof import('../src/audio/workshop')>()), createWorkshopSound: () => ({ play() {}, around() {} }) }));
 vi.mock('../src/audio/smelting', () => ({ createSmeltSound: () => new Proxy({}, { get: (_, key: string) => (value: unknown) => void sounds.push([key, value]) }) }));
 vi.mock('../src/core/building', async (load) => {
   const { withUnits } = await import('./helpers/smeltingYard');

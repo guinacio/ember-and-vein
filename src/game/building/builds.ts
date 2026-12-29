@@ -69,11 +69,16 @@ const times = <T>(count: number, make: (i: number) => T): T[] => Array.from({ le
 const at = (x: number, z: number, yaw = 0, y = 0) => ({ x, y, z, yaw });
 const lying = (x: number, y: number, z: number) => ({ x, y, z, yaw: 0, roll: 0 });
 
-/** Marked flat spots in the yard, clear of the ways to the door, the bog and the adit. */
+/**
+ * Marked flat spots in the yard, clear of the ways to the door, the bog and the adit. Whoever works a unit stands before it
+ * as its yaw says (`SmeltUnit.pose`): at the bloomery on the stream's side, with the bellows on the right under the lean-to.
+ */
 export const YARD_SPOTS = {
   clamps: [at(-2.2, 7.7), at(-2.2, 10.1)],
   roastPit: at(0.3, 8.1),
-  bloomery: at(0.3, 10.5),
+  bloomery: at(0.3, 10.5, Math.PI),
+  /** Behind the furnace, headed out between the stone and the stump. */
+  barrow: at(-0.1, 9.5, -Math.PI / 2),
   dressingStone: at(2.3, 8.4),
   stump: at(2.3, 10.4),
   trestles: at(-0.9, 12.4),
@@ -107,7 +112,7 @@ export const BUILDS: readonly Build[] = [
     steps: [{ acts: ['lay the plate on the shoulder', 'wedge it level'], sound: 'stone', takes: [{ thing: 'temperPlate' }] }],
   },
   {
-    id: 'steelBox', name: 'Steeling box', stand: fixed(at(-0.5, -1.86, 0, 0.78)), on: 'clearHearth', unit: 'steelBox',
+    id: 'steelBox', name: 'Steeling box', stand: fixed(at(-0.5, -1.86, Math.PI, 0.78)), on: 'clearHearth', unit: 'steelBox',
     steps: [
       { acts: ['tread sand into the clay', 'press out the floor'], sound: 'clay', binder: 'clay', takes: [{ stuff: 'clay', kg: 10 }, { stuff: 'sand', kg: 5 }] },
       { acts: ['raise the sides', 'smooth the lid'], sound: 'clay', binder: 'clay', takes: [{ stuff: 'clay', kg: 10 }, { stuff: 'sand', kg: 5 }] },
@@ -171,7 +176,7 @@ export const BUILDS: readonly Build[] = [
     ],
   },
   {
-    id: 'barrow', name: 'Barrow', rolls: true, stand: fixed(at(YARD_SPOTS.trestles.x + 1.5, YARD_SPOTS.trestles.z - 0.7, 0.6)),
+    id: 'barrow', name: 'Barrow', rolls: true, stand: fixed(YARD_SPOTS.barrow),
     steps: [
       { acts: ['cut the joints', 'peg the frame'], sound: 'mallet', takes: [{ timber: 'plank', count: 3, wood: 'larch' }] },
       { acts: ['saw the wheel round', 'pin it on its axle'], sound: 'mallet', takes: [{ timber: 'plank', count: 1, wood: 'oak' }, { part: 'pin', count: 2 }] },

@@ -2,7 +2,7 @@
  * The ruin, and everything that is built in one fixed place, as parts of one merged mesh for each material. A part is named
  * after its site and step (`chimney30:4`), and shows once that step's piece is in place.
  */
-import { CircleGeometry, Color, CylinderGeometry, LatheGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
+import { CircleGeometry, Color, CylinderGeometry, LatheGeometry, SphereGeometry, Vector2, Vector3 } from 'three';
 import { timber, ROOF, type RoofPanel } from '../architecture';
 import { GRINDSTONE } from '../bench';
 import { alongSegment, bevelBox, jitterGeometry, trs } from '../kit';
@@ -201,13 +201,9 @@ function yardUnits(batch: PartBatch, rng: Rng, spots: { clamps: readonly Spot[];
   });
 }
 
-/** What stands in the yard from the first day: the stump, the flat stone, the trestles, the trough, the small bellows. */
-function yardThings(batch: PartBatch, rng: Rng, spots: { stump: Spot; dressingStone: Spot; trestles: Spot; trough: Spot; bloomery: Spot }): void {
+/** What stands in the yard from the first day: the trestles, the trough, and the small bellows until the furnace works. */
+function yardThings(batch: PartBatch, spots: { stump: Spot; dressingStone: Spot; trestles: Spot; trough: Spot; bloomery: Spot }): void {
   const { stump, dressingStone, trestles, trough, bloomery } = spots;
-  batch.add('oak', jitterGeometry(new CylinderGeometry(0.27, 0.31, 0.62, 18, 3).rotateZ(-Math.PI / 2), 0.012, rng), trs(stump.x, 0.31, stump.z, 0, 0, Math.PI / 2), { tint: YARD_WOOD });
-  const band = new TorusGeometry(0.292, 0.008, 5, 24).rotateX(Math.PI / 2);
-  batch.add('iron', band, trs(stump.x, 0.5, stump.z), { tint: 0x6a5648 });
-  batch.add('hearthStone', bevelBox(0.72, 0.34, 0.58, 0.05), trs(dressingStone.x, 0.15, dressingStone.z, 0, 0.3), { tint: new Color(1.3, 1.27, 1.2) });
   for (const s of [-1, 1]) {
     const x = trestles.x + s * 0.62;
     timber(batch, 'timber', v3(x, 0.6, trestles.z - 0.36), v3(x, 0.6, trestles.z + 0.36), 0.1, 0.1, { tint: YARD_WOOD });
@@ -224,17 +220,19 @@ function yardThings(batch: PartBatch, rng: Rng, spots: { stump: Spot; dressingSt
     timber(batch, 'timber', v3(lx + 0.3, 0, lz + s * 0.42), v3(lx + 0.3, 1.4, lz + s * 0.42), 0.07, 0.07, { tint: YARD_WOOD });
   }
   batch.add('timber', bevelBox(1, 0.03, 1.05, 0.004, 1), trs(lx - 0.08, 1.27, lz, 0, 0, 0.44), { tint: new Color(1.1, 1.08, 1.04) });
-  for (const [y, tilt] of [[0.26, 0], [0.4, 0.16]] as const) batch.add('timber', bevelBox(0.62, 0.025, 0.36, 0.01, 1), trs(lx, y, lz, 0, 0, tilt), { tint: YARD_WOOD });
-  batch.add('leather', bevelBox(0.5, 0.12, 0.32, 0.05, 2), trs(lx + 0.02, 0.33, lz, 0, 0, 0.08), {});
-  batch.add('iron', new CylinderGeometry(0.018, 0.03, 0.3, 8).rotateZ(-Math.PI / 2), trs(lx + 0.44, 0.28, lz), { tint: 0x6a5648 });
+  batch.part('bellows', () => {
+    for (const [y, tilt] of [[0.26, 0], [0.4, 0.16]] as const) batch.add('timber', bevelBox(0.62, 0.025, 0.36, 0.01, 1), trs(lx, y, lz, 0, 0, tilt), { tint: YARD_WOOD });
+    batch.add('leather', bevelBox(0.5, 0.12, 0.32, 0.05, 2), trs(lx + 0.02, 0.33, lz, 0, 0, 0.08), {});
+    batch.add('iron', new CylinderGeometry(0.018, 0.03, 0.3, 8).rotateZ(-Math.PI / 2), trs(lx + 0.44, 0.28, lz), { tint: 0x6a5648 });
+  });
   for (const { x, z } of [stump, dressingStone, trestles, trough, bloomery]) addBlob(batch, x, z, 1.05, 1.05);
 }
 
 /** Into the smithy's own batch, and into the yard's. */
-export function buildFixedParts(indoors: PartBatch, outdoors: PartBatch, gap: readonly RoofPanel[], spots: Parameters<typeof yardUnits>[2] & Parameters<typeof yardThings>[2]): void {
+export function buildFixedParts(indoors: PartBatch, outdoors: PartBatch, gap: readonly RoofPanel[], spots: Parameters<typeof yardUnits>[2] & Parameters<typeof yardThings>[1]): void {
   const rng = mulberry32(5150);
   hearth(indoors, rng);
   room(indoors, gap);
   yardUnits(outdoors, rng, spots);
-  yardThings(outdoors, rng, spots);
+  yardThings(outdoors, spots);
 }
