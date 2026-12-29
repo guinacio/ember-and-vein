@@ -124,6 +124,12 @@ describe('drilling and wedging', () => {
     const wedges = give({ kind: 'part', part: 'wedge', count: 2, quality, where: { at: 'belt', slot: 2 } });
     return { drill, wedges };
   };
+  /** The wheel, for one frame. */
+  const turn = (notches: number) => {
+    const { input } = rig.host;
+    vi.spyOn(input, 'wheelDelta').mockReturnValueOnce(notches);
+    rig.frame();
+  };
   const holes = () => rig.state().holes as { id: number; depthM: number; wedge: { load01: number } | null }[];
 
   it('bores a hole, sets a wedge in it, drives it with the hammer, and brings rock down with the wedge at its foot', () => {
@@ -133,7 +139,13 @@ describe('drilling and wedging', () => {
     toFace();
     rig.press('Digit3');
     expect(items().inHands()?.id).toBe(drill);
-    for (let i = 0; i < 140 && !(holes()[0]?.depthM > 0.09); i++) rig.swing(0.8);
+    for (let i = 0; i < 40; i++) rig.swing(0.8);
+    const jammedM = holes()[0]!.depthM;
+    expect(jammedM, 'a drill that is never turned jams').toBeLessThan(0.03);
+    for (let i = 0; i < 120 && holes()[0]!.depthM < 0.09; i++) {
+      turn(1);
+      rig.swing(0.8);
+    }
     expect(holes(), 'one hole, not one for each blow').toHaveLength(1);
     expect(holes()[0]!.depthM).toBeGreaterThan(0.09);
     rig.press('Digit4');

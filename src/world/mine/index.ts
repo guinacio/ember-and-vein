@@ -23,7 +23,7 @@ export function createMineScene(): THREE.Scene {
   scene.add(new THREE.HemisphereLight(0x5b6675, 0x241d17, 0.16), buildAdit());
   // Daylight comes round the bend from the mouth, and is gone by the bare face.
   const [cornerX, cornerZ] = SITE.adit.line[1]!;
-  const day = new THREE.PointLight(0xb9cbe2, 9, 8.5, 1.5);
+  const day = new THREE.PointLight(0xb9cbe2, 9, 5.2, 1.5);
   day.name = 'mine:day';
   day.position.set(cornerX - 0.3, 1.5, cornerZ);
   scene.add(day);
@@ -56,7 +56,7 @@ export function addMineLights(scene: THREE.Scene): MineLights {
     scene.add(made);
     return made;
   };
-  const lamp = light('lamp', 0xffc792, 12, 1.05);
+  const lamp = light('lamp', 0xffd8ae, 12, 1.05);
   lamp.castShadow = true;
   lamp.shadow.mapSize.set(512, 512);
   lamp.shadow.camera.near = 0.06;

@@ -7,7 +7,10 @@ import { groundRow } from './grounds';
 import { EDGE_FAR_M } from './material';
 import { hashes } from './noise';
 
-export type Buffers = Pick<RockChunk, 'positions' | 'normals' | 'ground' | 'planes'> & Partial<Pick<RockChunk, 'blocks'>>;
+export type Buffers = Pick<RockChunk, 'positions' | 'normals' | 'ground' | 'planes'> & Partial<Pick<RockChunk, 'blocks'>> & {
+  /** Broken stones, which have no joints to show at their edges. */
+  loose?: boolean;
+};
 
 const SAME_M = 1e-4;
 /** A face with more triangles than this is not searched further back for a shared edge. */
@@ -15,11 +18,11 @@ const FACE_TRIANGLES = 24;
 
 /**
  * For each vertex, how far it lies from each side of its triangle that is an outline of a block's face, as the shader
- * reads it; the fourth number is the kind of plane. Interpolated, that is the true distance to the outline everywhere on
+ * reads it; the fourth number is the kind of plane, and above it a tone of the block's own. Interpolated, that is the true distance to the outline everywhere on
  * the face. A side shared with another triangle of the same flat face is no outline. The core writes a face's triangles
  * one after another, so only near neighbours in the list are compared.
  */
-export function outline({ positions: p, normals: n, planes, blocks }: Buffers): Uint16Array {
+export function outline({ positions: p, normals: n, planes, blocks, loose }: Buffers): Uint16Array {
   const triangles = planes.length;
   const out = new Uint16Array(triangles * 12);
   const same = (a: number, b: number) =>
@@ -28,7 +31,7 @@ export function outline({ positions: p, normals: n, planes, blocks }: Buffers): 
     && n[s * 9]! * n[t * 9]! + n[s * 9 + 1]! * n[t * 9 + 1]! + n[s * 9 + 2]! * n[t * 9 + 2]! > 0.999;
   /** Bits of the sides of each triangle that lie inside a face. Side k is opposite corner k. */
   const inner = new Uint8Array(triangles);
-  for (let t = 0; t < triangles; t++) {
+  for (let t = 0; t < triangles && !loose; t++) {
     for (let s = t - 1; s >= 0 && s >= t - FACE_TRIANGLES && oneFace(s, t); s--) {
       for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) {
         const [a, b] = [t * 3 + (k + 1) % 3, t * 3 + (k + 2) % 3], [c, d] = [s * 3 + (j + 1) % 3, s * 3 + (j + 2) % 3];
@@ -41,6 +44,7 @@ export function outline({ positions: p, normals: n, planes, blocks }: Buffers): 
   const full = 65535;
   for (let t = 0; t < triangles; t++) {
     const a = t * 9;
+    const tone = blocks ? (Math.imul(blocks[t]!, 0x9e3779b1) >>> 27) : 16;
     const [ux, uy, uz] = [p[a + 3]! - p[a]!, p[a + 4]! - p[a + 1]!, p[a + 5]! - p[a + 2]!];
     const [vx, vy, vz] = [p[a + 6]! - p[a]!, p[a + 7]! - p[a + 1]!, p[a + 8]! - p[a + 2]!];
     const twice = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
@@ -48,10 +52,10 @@ export function outline({ positions: p, normals: n, planes, blocks }: Buffers): 
     for (let corner = 0; corner < 3; corner++) {
       const o = (t * 3 + corner) * 4;
       for (let k = 0; k < 3; k++) {
-        const far = inner[t]! >> k & 1;
+        const far = loose || inner[t]! >> k & 1;
         out[o + k] = far ? full : corner === k ? Math.min(full, (twice / Math.max(1e-9, sides[k]!) / EDGE_FAR_M) * full) : 0;
       }
-      out[o + 3] = planes[t]!;
+      out[o + 3] = planes[t]! + 8 * tone;
     }
   }
   return out;
@@ -119,10 +123,11 @@ export function heapBuffers(kg: Readonly<Record<string, number>>, seed: number):
       normal.subVectors(v[1], v[0]).cross(side.subVectors(v[2], v[0]));
       if (normal.lengthSq() < 1e-14) normal.set(0, -1, 0);
       normal.normalize();
-      for (let k = 0; k < 3; k++) normal.toArray(normals, (o + k) * 3);
+      // Half way between the flat face and a round stone: worn, not cut like a gem.
+      for (let k = 0; k < 3; k++) side.subVectors(v[k]!, at).normalize().multiplyScalar(0.8).add(normal).normalize().toArray(normals, (o + k) * 3);
     }
   }
-  return { positions, normals, ground, planes: new Uint8Array(count * 20).fill(BROKEN) };
+  return { positions, normals, ground, planes: new Uint8Array(count * 20).fill(BROKEN), loose: true };
 }
 
 /** Rows of the look table as themselves, for what is not a layer of the core. */

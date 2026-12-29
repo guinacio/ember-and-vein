@@ -142,7 +142,7 @@ describe('how rock is drawn', () => {
     // The middle of the square lies on the diagonal, and 0.2 m from every side.
     expect(nearest(edges, 0, [0.5, 0, 0.5])).toBeCloseTo(0.2, 3);
     expect(nearest(edges, 0, [0.5, 0.5, 0]), 'on the side itself').toBeCloseTo(0, 3);
-    expect(edges[3]).toBe(PLANES.indexOf('bed'));
+    expect(edges[3]! & 7).toBe(PLANES.indexOf('bed'));
   });
   it('shows the joint between two blocks that lie flush', () => {
     const edges = outline(flat([...square(0.4, 0), ...square(0.4, 0.4)], [7, 7, 8, 8]));

@@ -11,7 +11,7 @@ import { mining } from '../../game/mining';
 import { wedgeOutM } from '../../world/mine/fittings';
 import type { Activity, AreaHost } from '../areas/area';
 import type { Aim } from './aim';
-import { blend, endOf, HOLDS, inHands, newPose, onRock } from './grips';
+import { belowSight, blend, endOf, HOLDS, inHands, newPose, onRock } from './grips';
 import { inHole, type Kit } from './kit';
 import { land, letFall, newSwing, stepSwing } from './swing';
 
@@ -142,8 +142,9 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
           const { hole: id } = at.on;
           const hole = rock.near().holes.find((one) => one.id === id);
           if (hole) into.fromArray(hole.dir);
+          if (held.is === 'drill') belowSight(into, camera);
           toRock.addScaledVector(into, held.is === 'drill' ? (hole?.depthM ?? 0) - held.end.lengthM : -wedgeOutM(hole?.wedge?.load01 ?? 0));
-        } else if (held.is === 'drill') toRock.addScaledVector(into, -held.end.lengthM);
+        } else if (held.is === 'drill') toRock.addScaledVector(belowSight(into, camera), -held.end.lengthM);
         inHands(rest, second.end.tip, HOLDS.hammer.rest, camera);
         drawSwung(next, second.end.tip, HOLDS.hammer, toRock, into);
       }
@@ -175,8 +176,8 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
     if (standing.on.is === 'hole') {
       const { hole: id } = standing.on;
       const hole = rock.near().holes.find((one) => one.id === id);
-      if (hole) toRock.addScaledVector(into.fromArray(hole.dir), hole.depthM);
-    }
+      if (hole) toRock.addScaledVector(belowSight(into.fromArray(hole.dir), camera), hole.depthM);
+    } else belowSight(into, camera);
     onRock(contact, tip, toRock, into, eyeHands);
     // Turned with the wheel: seen on the bit's flat sides.
     contact.quaternion.multiply(roll.setFromAxisAngle(X, last?.pose?.rollRad ?? 0));

@@ -72,7 +72,10 @@ export function createMinePlace(host: Host, scene: Scene, journey: Journey): Pla
       hud.setCharge(null);
     },
     debugText: () => JSON.stringify(journey.state()),
-    state: () => ({ pose: { ...player }, ...journey.state() }),
+    state: () => {
+      const { calls, triangles } = host.renderer.info.render;
+      return { pose: { ...player }, drawCalls: calls, triangles, ...journey.state() };
+    },
     flush: () => journey.autosave.flush(),
   };
 }

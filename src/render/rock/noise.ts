@@ -2,7 +2,7 @@
  * One small block of noise that every rock and timber shader reads (docs/02 §6.1): a tiling 3D texture, so that a face is
  * drawn in the rock's own space at any angle, for a few texture reads and without shimmer in the distance.
  */
-import { Data3DTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three';
+import { Data3DTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat } from 'three';
 
 const N = 64;
 
@@ -51,19 +51,21 @@ export function rockNoise(): Data3DTexture {
     for (const [cells, gain] of octaves) octave(out, cells, gain, random);
     return out;
   };
-  const r = channel([4, 0.5], [8, 0.27], [16, 0.15], [32, 0.08]);
-  const g = channel([5, 0.5], [11, 0.27], [21, 0.15], [32, 0.08]);
+  const r = channel([4, 0.52], [8, 0.3], [16, 0.18]);
+  const g = channel([5, 0.52], [11, 0.3], [19, 0.18]);
   const b = channel([6, 0.6], [13, 0.4]);
-  const data = new Uint8Array(N ** 3 * 4);
+  // Half floats: a relief is drawn from its slope, and in whole bytes every step would show.
+  const data = new Uint16Array(N ** 3 * 4);
+  const half = DataUtils.toHalfFloat;
   for (let i = 0; i < N ** 3; i++) {
-    data[i * 4] = 255 * r[i]!;
-    data[i * 4 + 1] = 255 * g[i]!;
-    data[i * 4 + 2] = 255 * (1 - Math.min(1, Math.abs(b[i]! - 0.5) * 4));
-    data[i * 4 + 3] = 255 * random();
+    data[i * 4] = half(r[i]!);
+    data[i * 4 + 1] = half(g[i]!);
+    data[i * 4 + 2] = half(1 - Math.min(1, Math.abs(b[i]! - 0.5) * 4));
+    data[i * 4 + 3] = half(random());
   }
   made = new Data3DTexture(data, N, N, N);
   made.format = RGBAFormat;
-  made.type = UnsignedByteType;
+  made.type = HalfFloatType;
   made.wrapS = made.wrapT = made.wrapR = RepeatWrapping;
   made.magFilter = LinearFilter;
   made.minFilter = LinearMipmapLinearFilter;

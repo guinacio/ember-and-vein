@@ -11,10 +11,10 @@ function hammer(headM: number, thickM: number, handleM: number): THREE.Group {
   const group = new THREE.Group();
   const y = thickM / 2;
   const r = Math.min(0.017, thickM * 0.36);
-  const cheek = (side: number) => [new THREE.CylinderGeometry(thickM * 0.5, thickM * 0.42, headM * 0.3, 8), side * headM * 0.34, y, 0, 0, 0, -side * Math.PI / 2] as const;
-  const face = (side: number) => [new THREE.CylinderGeometry(thickM * 0.46, thickM * 0.5, 0.004, 8), side * (headM / 2 - 0.004), y, 0, 0, 0, -side * Math.PI / 2] as const;
+  const cheek = (side: number) => [new THREE.CylinderGeometry(thickM * 0.5, thickM * 0.46, headM * 0.26, 12), side * headM * 0.36, y, 0, 0, 0, -side * Math.PI / 2] as const;
+  const face = (side: number) => [new THREE.CylinderGeometry(thickM * 0.44, thickM * 0.5, 0.006, 12), side * (headM / 2 - 0.004), y, 0, 0, 0, -side * Math.PI / 2] as const;
   group.add(
-    shadowed(joined([new THREE.BoxGeometry(headM * 0.42, thickM * 0.86, thickM * 0.9), 0, y], cheek(1), cheek(-1)), standard(IRON)),
+    shadowed(joined([new THREE.BoxGeometry(headM * 0.5, thickM * 0.98, thickM * 0.94), 0, y], cheek(1), cheek(-1)), standard(IRON)),
     shadowed(joined(face(1), face(-1)), standard(WORN_IRON)),
     shadowed(joined(
       [new THREE.CylinderGeometry(r, r * 0.82, handleM, 9), 0, y, handleM / 2 - thickM * 0.6, -Math.PI / 2],

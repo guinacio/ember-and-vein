@@ -38,11 +38,11 @@ export function createFittings(): Fittings {
     group.add(mesh);
     return mesh;
   };
-  const timber = createTimberMaterial(0x8b6a45, 0x4a3524);
+  const timber = createTimberMaterial(0x8a7860, 0x43382c);
   // Round posts with the bark off, squared caps, and wedges between cap and roof.
   const posts = many(timberShape(new THREE.CylinderGeometry(0.46, 0.5, 1, 10, 3)), timber, MOST.posts);
   const caps = many(timberShape(new THREE.BoxGeometry(1, 1, 1, 1, 3, 1)), timber, MOST.posts);
-  const logs = many(timberShape(new THREE.CylinderGeometry(0.5, 0.5, 1, 8)), createTimberMaterial(0x5d4630, 0x2a2018), MOST.logs);
+  const logs = many(timberShape(new THREE.CylinderGeometry(0.5, 0.5, 1, 8)), createTimberMaterial(0x5f5040, 0x2a231c), MOST.logs);
   const mouths = many(joined([new THREE.CircleGeometry(1, 14)]), new THREE.MeshBasicMaterial({ color: 0x030303 }), MOST.holes, false);
   const collars = many(joined([new THREE.TorusGeometry(1.12, 0.16, 5, 14)]), standard({ color: 0xb3ab9a, roughness: 1 }), MOST.holes, false);
   // Along +X into the hole: the wedge's edge first, a half-round feather on each side with its ear turned out.

@@ -27,14 +27,17 @@ varying vec3 vRest;
 varying vec3 vGround;
 varying vec3 vEdge;
 flat varying int vRow;
-flat varying int vPlane;`;
+flat varying int vPlane;
+flat varying float vTone;`;
 const vertexBody = /* glsl */ `
 #include <begin_vertex>
 vRest = rest;
 vRow = int(ground.x + .5);
 vGround = ground.yzw / 255.;
 vEdge = edge.xyz * ${EDGE_FAR_M.toFixed(1)};
-vPlane = int(edge.w * 65535. + .5);`;
+int kind = int(edge.w * 65535. + .5);
+vPlane = kind & 7;
+vTone = float(kind >> 3) / 31.;`;
 
 const fragmentHead = /* glsl */ `
 #include <common>
@@ -43,6 +46,7 @@ varying vec3 vGround;
 varying vec3 vEdge;
 flat varying int vRow;
 flat varying int vPlane;
+flat varying float vTone;
 uniform sampler3D uNoise;
 uniform vec3 uBase[${rows.length}];
 uniform vec3 uDark[${rows.length}];
@@ -51,10 +55,10 @@ uniform vec3 uOre[${rows.length}];
 uniform vec4 uOreSurf[${rows.length}];
 ${bumpGlsl}
 struct Rock { vec3 colour; float rough; float metal; float glint; float height; vec3 grain; };
-/** Read so that its slope has no corners: a bump map shows every facet of a plain reading. */
+/** Read so that its slope has no corners: a relief shows every facet of a plain reading. The level of detail is the plain one's. */
 vec4 smoothNoise(vec3 p) {
   vec3 q = p * 64. + .5, i = floor(q), f = q - i;
-  return texture(uNoise, (i + f * f * (3. - 2. * f) - .5) / 64.);
+  return textureGrad(uNoise, (i + f * f * (3. - 2. * f) - .5) / 64., dFdx(p), dFdy(p));
 }
 Rock rockAt(vec3 p) {
   vec4 surf = uSurf[vRow], oreSurf = uOreSurf[vRow];
@@ -74,10 +78,12 @@ Rock rockAt(vec3 p) {
   rock.colour = mix(uDark[vRow], uBase[vRow], clamp(shade, 0., 1.));
   // An old face is dull with dust and lamp soot; a fresh break is paler and cleaner.
   rock.colour *= mix(.78 + .2 * broad.b, 1.22, fresh);
+  // No two blocks weathered quite alike.
+  rock.colour *= .84 + .32 * vTone;
   rock.rough = surf.x + (fine.g - .5) * .2 - (bed ? .06 : 0.);
   rock.metal = 0.;
   rock.glint = surf.w * (.35 + .65 * fresh);
-  rock.height = (mid.b - .5) * .007 + (fine.r - .5) * .0032 + band * surf.y * (bed ? 0. : .0045) + fresh * (broad.b * .012 + mid.r * .008);
+  rock.height = (mid.b - .5) * .007 + (fine.r - .5) * .0022 + band * surf.y * (bed ? 0. : .0045) + fresh * (broad.b * .012 + mid.r * .008);
 
   float share = vGround.x;
   if (share > .004) {
