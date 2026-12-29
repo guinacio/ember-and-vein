@@ -180,7 +180,10 @@ export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools, n
       if (!now) return null;
       const { piece, inTongs } = now;
       if (piece.handle) return piece.handle.loose01 >= PLAY && !inTongs ? 'E — wedge the head tight' : null;
-      if (!handleKind(piece)) return inTongs ? null : sets.prompt(piece);
+      if (!handleKind(piece)) {
+        if (!inTongs) return sets.prompt(piece);
+        return !isFirst(piece) ? null : now.hot ? 'It is too warm for this yet   ·   let it cool' : 'E — take it in the hand';
+      }
       if (now.hot) return CHARS;
       const found = findWood();
       return !found ? 'It wants a handle   ·   lay ash or a stick of firewood by the block'
@@ -189,12 +192,16 @@ export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools, n
     use() {
       const now = carriedBy(host);
       if (!now) return;
-      if (now.hot && !now.piece.handle && handleKind(now.piece)) return host.say(CHARS);
+      const wants = handleKind(now.piece);
+      if (now.hot && !now.piece.handle && wants) return host.say(CHARS);
       if (now.inTongs) {
         // This is work for the hands.
+        if (!wants && (now.hot || !isFirst(now.piece))) return;
         const put = host.forge.putAway({ at: 'hands' });
         if (!put.ok) return host.say(put.why);
         named();
+        // What comes of a set is seen before it is made.
+        if (!wants) return;
       }
       const piece = held()!;
       if (piece.handle) {
