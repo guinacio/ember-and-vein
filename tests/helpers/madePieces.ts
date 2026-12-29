@@ -33,7 +33,7 @@ export function make({ name = 'Bar', lengthM, outline, iron = CLEAN, hv, bend, e
   if (bend) shape.bend = Float32Array.from({ length: 2 * N }, (_, k) => (k % 2 === (bend.flat ? 0 : 1) && k >> 1 >= bend.from && k >> 1 < bend.to ? bend.rad / (bend.to - bend.from) : 0));
   return oldPiece({
     name, shape, composition: iron, ...(crack ? { crack } : {}), ...(origin ? { origin } : {}), ...(hv === undefined ? {} : { hv: typeof hv === 'number' ? () => hv : hv }),
-    ...(eye ? { eyes: [{ station: 4, along01: 0.5, axisRad: Math.PI / 2, acrossM: 0, lengthM: 0.016, widthM: 0.014, depth01: 1, ...eye }] } : {}),
+    ...(eye ? { eyes: [{ station: 4, along01: 0.5, axisRad: Math.PI / 2, acrossM: 0, lengthM: 0.022, widthM: 0.014, depth01: 1, ...eye }] } : {}),
   }, 6, { at: 'hands' });
 }
 

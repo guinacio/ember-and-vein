@@ -18,6 +18,10 @@ export interface Sets {
   make(item: Readonly<PieceItem>): void;
 }
 
+/** The player made it, and it is the first of a set by its name. */
+const partOf = ({ name = '', piece }: Readonly<PieceItem>): string | undefined => (piece.status.worked ? PART_OF[name] : undefined);
+export const isFirst = (item: Readonly<PieceItem>): boolean => partOf(item) !== undefined;
+
 /** What would come of a first piece here and now. */
 interface Plan {
   part: string;
@@ -37,7 +41,7 @@ export function createSets(host: AreaHost): Sets {
     && (item.where.at === 'holder' || (item.where.at === 'floor' && item.where.place === 'smithy')) && hottestK(cooled(item.rest, host.clock.atH)) < COLD_K;
 
   const planFor = (first: Readonly<PieceItem>): Plan | null => {
-    const part = first.piece.status.worked ? PART_OF[first.name ?? ''] : undefined;
+    const part = partOf(first);
     if (!part) return null;
     const ownKg = items.massKg(first), own = compositionOf(first.piece);
     const alone = setFrom(part, ownKg);

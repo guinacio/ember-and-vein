@@ -7,7 +7,7 @@ import { BLADES } from '../../game/tools/edge';
 import { feel, fitted, handleWood, isGreen, startFitting, stroke, tryOn, wedged, type Fitting, type Wood } from '../../game/tools/handle';
 import { BLOCK, type JourneyProps } from '../../world/journey';
 import type { Activity, AreaHost, Fixture } from '../areas/area';
-import { createSets } from './sets';
+import { createSets, isFirst } from './sets';
 import { play } from './sounds';
 import { strokeActivity } from './strokes';
 
@@ -20,8 +20,9 @@ const TOO_HOT_K = 330;
 /** A handle that has some play is worth a new wedge. */
 const PLAY = 0.15;
 
+/** The handle a piece wants; null for one that wants none. A hinge or a crank has an eye too, but it goes on a pin. */
 const handleKind = (item: Readonly<PieceItem>): Handle['kind'] | null =>
-  item.name === 'Pick' || item.piece.eyes?.some((eye) => eye.depth01 >= 1 && eye.lengthM >= 0.02) ? 'eye'
+  isFirst(item) ? null : item.name === 'Pick' || item.piece.eyes?.some((eye) => eye.depth01 >= 1 && eye.lengthM >= 0.02) ? 'eye'
     : BLADES.includes(item.name ?? '') ? 'tang' : null;
 
 /** The handle an item had, as a stick of wood by itself. */
@@ -70,7 +71,11 @@ export function handleBlock(host: AreaHost, props: JourneyProps): Fixture {
       id: 'handle', view: props.blockCamera,
       prompt: () => ({
         split: 'Hold and let go — split it along the grain',
-        shave: `It is ${{ tight: 'too tight', right: 'right', loose: 'loose' }[feel(state)]}   ·   hold and let go — shave   ·   E — drive the head on`,
+        shave: {
+          tight: 'It is too tight   ·   hold and let go — shave   ·   E — leave it',
+          right: 'It is right   ·   hold and let go — shave   ·   E — drive the head on',
+          loose: 'It is loose   ·   hold and let go — shave   ·   E — drive the head on',
+        }[feel(state)],
         warm: 'Hold and let go — lay the warm tang in the hole',
         drive: kind === 'eye' ? 'Hold and let go — drive the head on and wedge it' : 'Hold and let go — drive the tang home',
         done: '',
@@ -85,9 +90,8 @@ export function handleBlock(host: AreaHost, props: JourneyProps): Fixture {
         host.end();
       },
       use() {
-        if (state.step !== 'shave') return host.end();
+        if (state.step !== 'shave' || feel(state) === 'tight') return host.end();
         state = tryOn(state);
-        if (state.step === 'shave') say('It does not go on. It is still too tight.');
       },
       pose(look, windup01) {
         props.stick(state.size);
@@ -113,17 +117,16 @@ export function handleBlock(host: AreaHost, props: JourneyProps): Fixture {
     },
     use() {
       const piece = held();
-      const kind = piece && handleKind(piece);
       if (!piece) return;
-      if (!kind && !piece.handle) return sets.make(piece);
-      if (!kind) return;
-      if (hottestK(cooled(piece.rest, host.clock.atH)) > TOO_HOT_K) return host.say('It would char the wood. Let it cool.');
       if (piece.handle) {
         const handle = wedged(piece.handle);
         items.change(piece.id, { handle });
         play(host.audio(), 'thud');
         return host.say(isGreen(handle.moisture01) ? 'Tighter. The wood has shrunk, and will again.' : 'Tight.');
       }
+      const kind = handleKind(piece);
+      if (!kind) return sets.make(piece);
+      if (hottestK(cooled(piece.rest, host.clock.atH)) > TOO_HOT_K) return host.say('It would char the wood. Let it cool.');
       const found = findWood();
       if (!found) return host.say('There is no wood by the block to make a handle of.');
       host.begin(fit(kind, found.wood));

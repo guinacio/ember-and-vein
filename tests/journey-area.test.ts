@@ -137,6 +137,28 @@ describe('the first morning', () => {
     balanced();
   });
 
+  it('fitting a handle can be left at any time, also while the wood is too tight', () => {
+    open();
+    const { id } = pick();
+    items().change(id, { handle: undefined }, 'lost');
+    rig.use(`item:${id}`);
+    const wood = items().all().find((item) => item.kind === 'heap' && item.stuff === 'cordwood')!;
+    items().split(wood.id, { massKg: 5 }, { at: 'floor', place: 'smithy', pose: { x: -1.7, y: 0, z: 0.8, yaw: 0 } });
+    rig.use('block');
+    for (let i = 0; i < 2; i++) rig.swing(0.7);
+    expect(rig.hud.setPrompt).toMatch(/^It is too tight .*E — leave it$/);
+    rig.press('KeyE');
+    rig.frame(2);
+    expect(rig.state().work).toBeNull();
+    expect(pick().handle).toBeUndefined();
+    // And begun again: once it fits, E drives the head on.
+    rig.use('block');
+    for (let i = 0; i < 20 && !String(rig.hud.setPrompt).startsWith('It is right'); i++) rig.swing(i < 2 ? 0.7 : 0.1);
+    expect(rig.hud.setPrompt).toMatch(/E — drive the head on$/);
+    rig.press('KeyE');
+    expect(rig.hud.setPrompt).toContain('drive the head on and wedge it');
+  });
+
   it('without its old handle, one can be made of a stick of firewood', () => {
     open();
     const { id } = pick();
@@ -348,8 +370,7 @@ describe('a set', () => {
   it('cut from one heavy piece wants the fire and the hours too', () => {
     open();
     noBars();
-    const hinge = hold(worked(RIGHT.miller({ lengthM: 0.52, eye: { lengthM: 0.03 }, iron: OLD })));
-    items().change(hinge, { piece: { ...(items().get(hinge) as PieceItem).piece, eyes: [] } });
+    const hinge = hold(worked(RIGHT.miller({ lengthM: 0.52, iron: OLD })));
     expect(items().massKg(items().inHands()!)).toBeGreaterThan(1.2);
     let { prompt, hours } = atBlock();
     expect(prompt).toMatch(/make 2 of it, in two hours/);
@@ -362,6 +383,19 @@ describe('a set', () => {
     expect(items().inHands()).toMatchObject({ kind: 'part', part: 'hinge', count: 2 });
     expect(hours).toBeCloseTo(2, 0);
     balanced();
+  });
+
+  it.each([
+    ['Strap hinge', 'hinge', RIGHT.miller()],
+    ['Crank', 'crank', make({ name: 'Crank', lengthM: 0.36, outline: [[0, 0.03, 0.017], [1, 0.024, 0.017]], bend: { from: 30, to: 36, rad: 1.5, flat: true }, eye: {} })],
+  ])('an eye is not a reason to put a handle in a %s', (name, part, made) => {
+    open();
+    noBars();
+    const id = hold(worked(made));
+    expect(items().get(id)).toMatchObject({ name, piece: { eyes: [{ lengthM: 0.022 }] } });
+    const { prompt } = atBlock();
+    expect(prompt).toContain('put it with the small parts');
+    expect(items().inHands()).toMatchObject({ kind: 'part', part, count: 1 });
   });
 
   it('without a fire or a bar is no set', () => {
