@@ -12,11 +12,11 @@ export function buildAdit(): THREE.Group {
   const { line, widthM, heightM, floorY, linedToX } = SITE.adit;
   const group = new THREE.Group();
   group.name = 'adit';
-  const path = line.filter(([x]) => x <= linedToX).map(([x, z]) => new THREE.Vector2(x, z));
+  const whole = line.map(([x, z]) => new THREE.Vector2(x, z)), path = whole.filter(({ x }) => x <= linedToX);
   /** Corners of the floor to the left and right of each point, mitred where the line turns. */
   const sides = path.map((p, i) => {
     const before = i > 0 ? p.clone().sub(path[i - 1]!).normalize() : null;
-    const after = i < path.length - 1 ? path[i + 1]!.clone().sub(p).normalize() : null;
+    const after = i < whole.length - 1 ? whole[i + 1]!.clone().sub(p).normalize() : null;
     const along = (before ?? after!).clone().add(after ?? before!).normalize();
     const reach = widthM / 2 / Math.max(0.5, along.dot(before ?? after!));
     return [p.clone().add(new THREE.Vector2(along.y, -along.x).multiplyScalar(reach)), p.clone().add(new THREE.Vector2(-along.y, along.x).multiplyScalar(reach))] as const;
