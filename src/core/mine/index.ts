@@ -43,10 +43,10 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
   const fittings = createFittings(), air = createMineAir();
   const lights = addMineLights(scenes);
   const veil = { smithy: createVeil(), mine: createVeil() };
-  // The mine's shaders are made from what is in its scene now (`minePlace.ts`). These follow the player from then on.
+  // Each scene's shaders are made from what is in it now (`shaders.ts`). These follow the player from then on.
   const shown = [view.group, fittings.group, air.group];
-  scenes.smithy.add(veil.smithy.mesh, view.primer());
-  scenes.mine.add(veil.mine.mesh, createAhead(view), ...shown);
+  for (const place of ['smithy', 'mine'] as const) scenes[place].add(veil[place].mesh, createAhead(view));
+  scenes.mine.add(...shown);
 
   const aim = createAim(host, view), kit = createKit(host, aim), eye = createEye(host);
   const hands = createHands(host, aim, kit), loads = createLoads(host, view, aim, kit), fire = createFireSetting(host, aim, kit);

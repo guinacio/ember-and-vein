@@ -43,9 +43,12 @@ export function createWorkshopWorld(scenes: Readonly<Record<PlaceId, Scene>>, sp
   const faint = faintOf(room.mats);
   // A piece whose place is looked for, and the flame of a station's lamp.
   const warm = [faint.timber, new MeshBasicMaterial()].map((material) => drawnFirst(new Mesh(noShape(), material)));
-  for (const one of warm) one.receiveShadow = true;
+  // The barrow goes on into the mine, where nothing else wears what it is made of.
+  const barrow = [room.mats.timber, room.mats.oak, room.mats.iron].map((material) => drawnFirst(new Mesh(noShape(), material)));
+  for (const one of [...warm, ...barrow]) one.receiveShadow = true;
   const steam = createJointSteam((label, at01) => indoors.parts.corner(label, at01), mulberry32(79));
   scene.add(group, ...warm, steam.mesh);
+  scenes.mine.add(...barrow);
   // The fire's shadows. Whoever comes into the world in the yard has to have them drawn once.
   const fireShadows = room.mouth.shadow;
   const drawOnce = () => void (fireShadows.needsUpdate = true);

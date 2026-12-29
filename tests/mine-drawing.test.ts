@@ -7,16 +7,18 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { NewItem } from '../src/contracts/item';
 import type { Vec3 } from '../src/contracts/rock';
 import type { AreaHost } from '../src/core/areas/area';
+import { PARTS, STUFF, THINGS } from '../src/contracts/stuff';
 import { countingPipeline } from './helpers/countingGl';
 import { dugOut } from './helpers/dugOut';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
+import * as workshop from './helpers/workshop';
 
 vi.setConfig({ testTimeout: 60_000 });
 const { game } = vi.hoisted(() => ({ game: {} as { pipeline: ReturnType<typeof countingPipeline>; host: AreaHost } }));
-// The rig has no renderer. The mine's place makes its shaders with this one.
-vi.mock('../src/core/minePlace', async (actual) => {
-  const real = await actual<typeof import('../src/core/minePlace')>();
-  return { ...real, createMinePlace: (...[host, ...rest]: Parameters<typeof real.createMinePlace>) => real.createMinePlace({ ...host, renderer: game.pipeline.renderer }, ...rest) };
+// The rig has no renderer. The places make their shaders with this one.
+vi.mock('../src/core/shaders', async (actual) => {
+  const real = await actual<typeof import('../src/core/shaders')>();
+  return { makeShaders: (...[host, scene]: Parameters<typeof real.makeShaders>) => real.makeShaders({ ...host, renderer: game.pipeline.renderer }, scene) };
 });
 vi.mock('../src/core/mine', async (actual) => {
   const real = await actual<typeof import('../src/core/mine')>();
@@ -107,6 +109,75 @@ it('wading through a heap makes no wall anew: only a blow that takes rock does',
     rig.frame(4);
   }
   expect(fresh()).toBeGreaterThan(0);
+});
+
+it('the first morning in the smithy and the yard needs no new shader: the lamp, the pick, and a look all round', () => {
+  open();
+  rig.frame(1, false);
+  draw();
+  const made = newest();
+  const freshAt = (when: string) => expect(newest() - made, `made ${when}`).toBe(0);
+  for (const id of [thing('lamp').id, pick().id]) {
+    rig.standAt(`item:${id}`);
+    draw();
+    rig.press('KeyE');
+    rig.frame(2);
+    draw();
+    freshAt(`with ${id} in the hands`);
+  }
+  for (const [x, z] of [[-0.5, 0.1], [1.4, 6.8], [5.5, 9.4], [10.4, 7]] as const) for (let i = 0; i < 8; i++) {
+    Object.assign(rig.player, { x, z, yaw: i * Math.PI / 4, pitch: i % 2 ? -0.4 : 0 });
+    rig.frame();
+    draw();
+    freshAt(`at ${x}, ${z}, looking ${i} eighths round`);
+  }
+});
+
+it('nothing that is carried into the mine needs a new shader, on the ground or in the hands', () => {
+  open();
+  for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [8.4, 7], [12.6, 7], [15, 5.2], [17.4, 5.2]] as const) rig.walkTo(x, z);
+  rig.frame(2);
+  draw();
+  const made = newest();
+  const { items } = rig.journey;
+  const outside = { at: 'floor', place: 'smithy', pose: { x: 1, y: 0, z: 1, yaw: 0 } } as const, inside = { at: 'floor', place: 'mine', pose: { x: 18, y: 0, z: 5.2, yaw: 0 } } as const;
+  const quality = { hardnessHV: 200, toughness01: 0.8, fit01: 1, c: 0.1, s: 0.02, p: 0.1, slag: 2 };
+  for (const stuff of Object.keys(STUFF)) lay({ kind: 'heap', stuff, massKg: 5, where: outside });
+  for (const name of Object.keys(THINGS)) lay({ kind: 'thing', thing: name, where: outside });
+  for (const part of Object.keys(PARTS)) lay({ kind: 'part', part, count: 2, quality, where: outside });
+  for (const form of ['log', 'pole', 'post', 'beam', 'plank', 'billet'] as const) lay({ kind: 'timber', form, wood: 'larch', lengthM: 1.5, widthM: 0.1, thicknessM: 0.1, moisture01: 0.2, where: outside });
+  rig.lookAt(18, 0.2, 5.2);
+  for (const item of [...items.all()]) {
+    const what = item.kind === 'heap' ? item.stuff : item.kind === 'thing' ? item.thing : item.kind === 'part' ? item.part : item.kind;
+    for (const where of [inside, { at: 'hands' }] as const) {
+      if (!items.move(item.id, where).ok) continue;
+      rig.frame(2);
+      draw();
+      expect(newest() - made, `${what}, ${where.at}`).toBe(0);
+    }
+    items.move(item.id, outside);
+  }
+});
+
+it('a loaded barrow needs none either, on its way round the bend', () => {
+  rig = workshop.open();
+  workshop.toYard();
+  workshop.raise('barrow');
+  const load = [workshop.bring({ stuff: 'charcoal', kg: 20 }, 1.6, 9)[0]!, workshop.bring({ timber: 'post', count: 1 }, 1.6, 9)[0]!, pick().id];
+  for (const id of load) expect(rig.journey.items.move(id, { at: 'barrow' }).ok).toBe(true);
+  rig.frame(2);
+  draw();
+  const made = newest();
+  rig.use('barrow');
+  workshop.toMine();
+  rig.frame(3);
+  expect(rig.state()).toMatchObject({ place: 'mine', work: 'barrow' });
+  draw();
+  rig.press('KeyE');
+  Object.assign(rig.player, { pitch: -0.5 });
+  rig.frame(2);
+  draw();
+  expect(newest() - made).toBe(0);
 });
 
 it('the way round the bend and all that comes after it needs no new shader', () => {

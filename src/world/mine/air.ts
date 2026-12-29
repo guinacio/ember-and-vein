@@ -52,8 +52,6 @@ export function createMineAir(): MineAir {
       else i++;
     }
     one.commit();
-    // Kept in the picture with nothing in it, so that its shader is there before the first one is needed.
-    one.mesh.visible = true;
   };
 
   return {

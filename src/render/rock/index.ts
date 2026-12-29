@@ -23,7 +23,7 @@ export interface RockView {
   heap(stuff: string, massKg: number, seed: number): THREE.Mesh;
   /** Solid rock that is far from the flame throws no shadow of it: it is most of what a long drift costs. Null: all of it does. */
   shadowsNear(flame: THREE.Vector3 | null): void;
-  /** Something of the rock's material that draws nothing, so that a scene has its shader before rock is seen in it. */
+  /** A wall and a loose piece that show nothing, so that a scene has their shaders before rock is seen in it. */
   primer(): THREE.Object3D;
 }
 
@@ -116,11 +116,6 @@ export function createRockView(): RockView {
         mesh.castShadow = !flame || box.distanceToPoint(flame) < SHADOWS_M;
       }
     },
-    primer() {
-      const mesh = solidMesh(nothing());
-      mesh.frustumCulled = false;
-      mesh.name = 'rock:primer';
-      return mesh;
-    },
+    primer: () => new THREE.Group().add(solidMesh(nothing()), createLoose(material, nothing(), 1, 3).mesh),
   };
 }

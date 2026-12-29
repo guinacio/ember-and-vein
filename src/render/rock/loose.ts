@@ -24,8 +24,9 @@ export function createLoose(material: THREE.Material, first: THREE.BufferGeometr
   mesh.raycast = () => {};
   const placed = new Map<number, { geometry: number; instance: number }>();
   let mostPieces = pieces, mostCorners = corners;
-  // One piece that shows nothing is always there, so that the shader is made before the first block comes loose.
+  // One piece that shows nothing is always there: with none at all a batch has no shader to make.
   mesh.addInstance(mesh.addGeometry(first));
+  mesh.visible = false;
 
   /** Room for one more piece of so many corners: what the gone ones left first, then more. */
   const makeRoom = (more: number) => {
@@ -38,6 +39,7 @@ export function createLoose(material: THREE.Material, first: THREE.BufferGeometr
     const old = placed.get(id);
     if (old) mesh.deleteGeometry(old.geometry);
     placed.delete(id);
+    mesh.visible = placed.size > 0;
   };
   return {
     mesh, drop,
@@ -46,6 +48,7 @@ export function createLoose(material: THREE.Material, first: THREE.BufferGeometr
       makeRoom(geometry.getAttribute('position').count);
       const shape = mesh.addGeometry(geometry);
       placed.set(id, { geometry: shape, instance: mesh.addInstance(shape) });
+      mesh.visible = true;
     },
     move(id, at) {
       const one = placed.get(id);

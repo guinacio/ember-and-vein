@@ -39,6 +39,7 @@ import { BEND_SLACK_M } from './minePlace';
 import type { Host, Place, PlaceFrame } from './place';
 import { createReadouts } from './readouts';
 import { createAutosave, savesFast } from './save';
+import { makeShaders } from './shaders';
 import { createSimClient } from './simClient';
 import { createAnvil } from './stations/anvil';
 import { createEffects, type Effects } from './stations/effects';
@@ -375,6 +376,8 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     : { type: 'reset', geometry, carbonPct: store.carbonPct() });
 
   const flush = () => autosave.flush();
+  // A Journey has far more to see than what is before the player at the start.
+  if (journey) makeShaders(host, world.scene);
 
   return {
     id: 'smithy',

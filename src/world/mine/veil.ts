@@ -20,15 +20,14 @@ void main() {
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
   mesh.name = 'mine:veil';
-  mesh.frustumCulled = false;
+  mesh.frustumCulled = mesh.visible = false;
   mesh.renderOrder = 100;
   return {
     mesh,
     set(black01, edges01) {
       uniforms.uBlack.value = black01;
       uniforms.uEdges.value = edges01;
-      // With nothing to dim it covers no pixel, but stays in the picture so that its shader is ready.
-      mesh.geometry.setDrawRange(0, black01 + edges01 > 0.001 ? Infinity : 0);
+      mesh.visible = black01 + edges01 > 0.001;
     },
   };
 }
