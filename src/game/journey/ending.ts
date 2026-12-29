@@ -7,8 +7,8 @@ import { turned, type PieceReading } from '../tools/reading';
 const HARD_HV = 392;
 /** Bent so far, it does not lie along the pegs (rad). */
 const BENT_RAD = 0.35;
-/** This much of its length cuts. */
-const EDGED_01 = 0.2;
+/** This much of its length cuts: a hand's breadth or so, two places on the wheel. A knife as thick as its guide takes a minute and a half at each. */
+const EDGED_01 = 0.1;
 
 /** Why this is not the blade the pegs are for, in words; null when it is. */
 export function notTheBlade(name: string | undefined, origin: Readonly<Origin> | undefined, { c }: Readonly<Composition>, reading: PieceReading): string | null {

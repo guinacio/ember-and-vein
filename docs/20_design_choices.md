@@ -347,12 +347,13 @@ The user asked for a reason to explore the workshop, one attainable repair, a vi
 | 295 | A blade in a Journey has a last step too: harden it all, temper it to bronze, grind its edge | None, as in Free forge | Every tool had one, and the piece that ends the game did not | Low |
 | 296 | Any piece that should be straight and has bent is said to be bent, with how it is struck straight | Said only once nothing else is left to do, as before | A blade bent by 38° got no word, and then was called a pruning hook | Low |
 | 297 | A flat piece is a hook only when it is bent like one, by 46° or more | From 29°, as before | A bent knife is a knife that wants straightening | Low |
-| 298 | The pegs also want the blade straight and ground to an edge along a fifth of it. It hangs either way, and they say what is missing | Take any hardened steel of that shape, as before | A square-edged bar of steel ended the game | Medium |
+| 298 | The pegs also want the blade straight and ground to an edge along a tenth of it. It hangs either way, and they say what is missing | Take any hardened steel of that shape, as before | A square-edged bar of steel ended the game. A fifth was asked at first; grinding that much of a knife 10 mm thick took five minutes at the wheel | Medium |
 | 299 | A drill whose end is rounder than 2 mm says at its first blows that the wheel would thin it | Nothing, as before; let the forge draw it finer | 100 blows a hole against 15 when ground, and nothing told them apart | Low |
 | 300 | The roast pit says before it is lit whether its wood is too little, enough, or so much that the ore would run together | Find out after a night, as before; kilograms on the prompt | Limestone came out grey and ore as clinker with no reason given | Low |
 | 301 | "Cut it into bars" is not offered while a fold is open. `G` still does it | Offer it, as before; refuse it | It stood beside the weld and undid it. A fold that will not close can still be cut up | Low |
 | 302 | With the bright strip at the end in the tongs, the temper plate says to take the bar by its other end. In both games | Say to grind another strip, as before | Turning it is one key, and always works since the plate takes the free end of any bar | Low |
 | 303 | A push of the bar that the rock refuses gives its reason again after eight seconds | After three, as before | Heard 182 times in one Journey | Low |
+| 304 | The wheel tells of a high spot once, where the bar has rested on it for half a second. In both games | With every pass, as before; only on the stats line | Its numbers change as the bar moves, so along a sweep it was a new remark several times a second | Low |
 
 ## Chosen by the track agents
 

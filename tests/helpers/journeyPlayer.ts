@@ -892,20 +892,20 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
    * Sweeps both faces of what the hands hold along the wheel, from the free end up so far, `passes` times there and back: flat,
    * to make them bright, or leaned on one edge by so many notches of the wheel, until `done` by its looks.
    */
-  const grindFaces = ({ reachM = 0.15, passes = 3, tilt = 0, faces = 2, done = () => false as boolean } = {}) => {
+  /** At the wheel, water in the trough and the wheel turning, the free end of the piece on it. `way` is the mouse's toward that end. */
+  const atWheel = () => {
     use('grindstone');
     if (state().location !== 'grindstone') throw new Error(`Not at the grindstone: ${prompt()}`);
     rig.press('KeyT');
     count();
     const from = tally.playS;
     let beat = 0;
-    const tread = (s: number, press: boolean, alongPx = 0) => {
+    const tread = (s: number, press: boolean, { alongPx = 0, hard = false } = {}) => {
       for (let n = 0; n < s / FRAME_S; n++) {
         beat += FRAME_S;
-        rig.hold(...[...(beat % 0.85 < 0.4 ? ['Space'] : []), ...(press && tilt ? ['ShiftLeft'] : [])]);
+        rig.hold(...(beat % 0.85 < 0.4 ? ['Space'] : []), ...(press && hard ? ['ShiftLeft'] : []));
         rig.left(press);
-        // Bearing down, the hands move a quarter as far.
-        rig.mouse(alongPx * (press && tilt ? 4 : 1));
+        rig.mouse(alongPx);
       }
       rig.left(false);
       rig.hold();
@@ -915,33 +915,63 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
     const way = (rig.mouse(400), rig.mouse(400), toEnd()) ? 1 : -1;
     for (let n = 0; n < 6 && !toEnd(); n++) rig.mouse(400 * way);
     tread(6, false);
-    const sweepS = 4, px = (reachM / 0.0004 / (sweepS / FRAME_S)) * way;
-    if (tilt) rig.mouse(0, 0, tilt);
-    for (let face = 0; face < faces && !done(); face++) {
+    const leave = (what: string) => {
+      count();
+      note(`ground ${what} for ${(tally.playS - from).toFixed(0)} s: ${anvil()?.stats}`);
+      rig.press('KeyE');
+      rig.frame(2);
+    };
+    return { tread, way, leave };
+  };
+  /** Sweeps both faces along the wheel, flat, until they are bright. */
+  const grindBright = (reachM = 0.15, passes = 3) => {
+    const { tread, way, leave } = atWheel();
+    const sweepS = 4, alongPx = (reachM / 0.0004 / (sweepS / FRAME_S)) * way;
+    for (let face = 0; face < 2; face++) {
       for (let n = 0; n < passes; n++) {
-        tread(sweepS, true, -px);
-        tread(sweepS, true, px);
+        tread(sweepS, true, { alongPx: -alongPx });
+        tread(sweepS, true, { alongPx });
       }
-      // Turned over, the same edge is on the other side, and it leans the other way.
       rig.press('KeyX');
-      if (tilt) rig.mouse(0, 0, face % 2 ? 2 * tilt : -2 * tilt);
-      if (face % 4 === 3) rig.press('KeyT');
       tread(0.5, false);
     }
-    count();
-    note(`ground for ${(tally.playS - from).toFixed(0)} s${tilt ? ' to an edge' : ''}: ${anvil()?.stats}`);
-    rig.press('KeyE');
-    rig.frame(2);
+    leave('bright');
   };
-  const grindBright = (reachM = 0.15, passes = 3) => grindFaces({ reachM, passes });
-  /** Leans both faces of the blade on the wheel by turns until a third of it, from the free end, comes to an edge. */
+  /**
+   * Grinds an edge from the free end in, spot by spot as wide as the wheel: one face leaned on it until half the edge's thickness is
+   * gone, then the other, leaned the other way, until the bevels meet.
+   */
   const grindEdge = () => {
     const edged = () => {
       const { id, piece } = rig.journey.live()!, { rest } = items().get(id) as PieceItem;
       return edged01(reading({ piece, rest }, rig.journey.hoursNow()));
     };
-    grindFaces({ reachM: 0.12, passes: 2, tilt: 5, faces: 40, done: () => edged() > 0.3 });
-    if (edged() < 0.3) throw new Error(`No edge comes of it: ${edged()}`);
+    const { tread, way, leave } = atWheel();
+    const leftMm = () => Number(/([\d.]+) mm left at the edge/.exec(anvil()?.stats ?? '')?.[1] ?? NaN);
+    const downTo = (mm: number) => {
+      const had = rig.said.length, fine = () => rig.said.slice(had).some((line) => /bevels meet|as fine as the wheel/.test(line));
+      let s = 0;
+      for (; s < 40 && !(leftMm() <= mm) && !fine(); s += 0.5) tread(0.5, true, { hard: true });
+      return s;
+    };
+    let lean = 4;
+    rig.mouse(0, 0, lean);
+    rig.mouse(-way * 0.012 / 0.0004);
+    for (let spot = 0; spot < 8 && edged() < 0.15; spot++) {
+      const wholeMm = leftMm(), first = downTo(wholeMm / 2);
+      // Turned over, the same edge is on the other side, and it leans the other way.
+      rig.press('KeyX');
+      rig.mouse(0, 0, -2 * lean);
+      lean = -lean;
+      tread(0.5, false);
+      const second = downTo(0.1);
+      note(`spot ${spot + 1}: ${wholeMm} mm, ${first} s and ${second} s, ${leftMm()} mm left; ${edged().toFixed(2)} of it is an edge`);
+      if (spot % 3 === 2) rig.press('KeyT');
+      rig.mouse(-way * 0.022 / 0.0004);
+      tread(0.5, false);
+    }
+    leave('an edge');
+    if (edged() < 0.15) throw new Error(`No edge comes of it: ${edged()}`);
   };
   /**
    * Hard at its tip and tempered in one heat: only the tip goes into the water, out again while the rest glows, and back in when

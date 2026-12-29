@@ -141,6 +141,16 @@ describe('the blade over the hearth', () => {
     ]) expect(why).toBeTruthy();
   });
 
+  it("has edge enough with two places of it ground: the wheel takes over a minute at each", () => {
+    const edgedFrom = (from01: number) => {
+      const item = knife({ bevelRad: undefined }), bevelled = knife().piece.shape.section, { section } = item.piece.shape;
+      section.set(bevelled.subarray(Math.round(from01 * section.length)), Math.round(from01 * section.length));
+      return notTheBlade('Knife', mine, STEEL, reading(item));
+    };
+    expect(edgedFrom(0.875)).toBeNull();
+    expect(edgedFrom(0.95)).toMatch(/no edge yet/);
+  });
+
   it('is a blade still when it has bent under the hammer, and a hook only when it is bent like one', () => {
     const name = (rad: number) => called(nameFor(reading(knife({ bend: { from: 20, to: 30, rad } }))), 'Knife', 0.8);
     expect([0, 0.4, 0.7, 1.4].map(name)).toEqual(['Knife', 'Knife', 'Knife', 'Pruning hook']);
