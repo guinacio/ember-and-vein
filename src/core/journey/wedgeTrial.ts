@@ -116,7 +116,7 @@ export function wedgeTrial(create: CreateRockCore, edge: ToolEdge, body: StruckB
     return { sound: how === 'bent' ? 'thud' : passes(how) ? 'ring' : 'crack', moved: 1, text: PROVED[how], gaveWay: true, end: { how } };
   };
   return {
-    prompt: () => (parted ? 'Click — let Alden strike it once' : 'Hold and let go — strike the wedge'),
+    prompt: () => (parted ? 'Click — let Alden strike it once' : 'Hold left mouse, let go — strike the wedge'),
     act(power01) {
       blow = NO_WEAR;
       const beat = parted ? prove() : strike(SLEDGE_J.least + (SLEDGE_J.most - SLEDGE_J.least) * power01);

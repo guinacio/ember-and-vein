@@ -41,7 +41,7 @@ function wreck(core: RockCore, spots = 24): void {
       for (let k = 0; k < n; k++) core.handle(command, i);
       for (let t = 0; t < 4; t++) core.step();
     };
-    times(4, { type: 'blow', at, dir, energyJ: 90, edge: EDGES.salvagedPick });
+    times(4, { type: 'blow', at, dir, energyJ: 90, edge: EDGES.steelPick });
     times(1, { type: 'drill', hole: null, at, dir, energyJ: 45, turnRad: 0.7, edge: EDGES.steelDrill, wet: true });
     const hole = core.snapshot().holes.at(-1)?.id;
     if (hole !== undefined) {

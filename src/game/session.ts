@@ -60,7 +60,7 @@ export function use(state: SessionState, target: InteractableId | null): { state
 }
 
 /** docs/18 H4: each click is a whole stroke (`stepBellows`), so the rhythm is all the smith has to keep. */
-export const BELLOWS_PROMPT = 'LMB — pump the bellows: each click is a full stroke; keep a slow, steady rhythm';
+export const BELLOWS_PROMPT = 'Left mouse — pump the bellows: each click is a full stroke; keep a slow, steady rhythm';
 
 const PLACE_PROMPT: Record<Station, string> = {
   hearth: 'E — bury the bar in the coals',

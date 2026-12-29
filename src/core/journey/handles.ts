@@ -75,14 +75,14 @@ export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools): 
     return strokeActivity(host, {
       id: 'handle', view: props.blockCamera,
       prompt: () => ({
-        split: 'Hold and let go — split it along the grain',
+        split: 'Hold left mouse, let go — split it along the grain',
         shave: {
-          tight: 'It is too tight   ·   hold and let go — shave   ·   E — leave it',
-          right: 'It is right   ·   hold and let go — shave   ·   E — drive the head on',
-          loose: 'It is loose   ·   hold and let go — shave   ·   E — drive the head on',
+          tight: 'It is too tight   ·   hold left mouse, let go — shave   ·   E — leave it',
+          right: 'It is right   ·   hold left mouse, let go — shave   ·   E — drive the head on',
+          loose: 'It is loose   ·   hold left mouse, let go — shave   ·   E — drive the head on',
         }[feel(state)],
-        warm: 'Hold and let go — lay the warm tang in the hole',
-        drive: kind === 'eye' ? 'Hold and let go — drive the head on and wedge it' : 'Hold and let go — drive the tang home',
+        warm: 'Hold left mouse, let go — lay the warm tang in the hole',
+        drive: kind === 'eye' ? 'Hold left mouse, let go — drive the head on and wedge it' : 'Hold left mouse, let go — drive the tang home',
         done: '',
       }[state.step] + (state.step === 'shave' ? '' : '   ·   E — leave it')),
       stroke(power01) {

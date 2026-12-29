@@ -82,7 +82,7 @@ Priority: **P0** must ship in the base game. **P1** should, and can move if a tr
 | JRN-3 | The ledger | P0 | `Tab` opens a book with open work, what the player has found out, plans for builds, and the record of each piece |
 | JRN-4 | Record of each piece | P0 | A finished piece can say which ore, smelt, folds, heats and quench it came from |
 | JRN-5 | Rest and time | P0 | Light follows the clock. Resting moves to morning and finishes slow jobs |
-| JRN-6 | A first ten minutes that teaches by doing | P0 | A new player lights the fire, forges something and finds the bog without a pop-up tutorial |
+| JRN-6 | A first ten minutes that teaches by doing | P0 | A new player clears and lights the hearth, forges something and finds the bog without a pop-up tutorial. Each key is named where it is first needed, never in a list to learn beforehand |
 | JRN-7 | The ending | P0 | Hanging a blade of your own steel over the hearth closes the Journey, and play can go on |
 | JRN-8 | Touchmark | P1 | The player cuts a simple mark into a punch and stamps it on their work |
 

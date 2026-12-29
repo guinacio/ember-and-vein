@@ -106,7 +106,7 @@ test('the first ten minutes: the letter, the hearth cleared and lit, the pick dr
     let strokes = 0;
     for (; strokes < 12 && (await state(page)).work; strokes++) await stroke(page, 500);
     expect(strokes).toBe(6);
-    await expect.poll(async () => (await state(page)).workshop.sites).toContainEqual({ build: 'clearHearth', steps: 3 });
+    await expect.poll(async () => (await state(page)).workshop.sites).toContainEqual(expect.objectContaining({ build: 'clearHearth', steps: 3 }));
     await expect(page.getByText('Under the stones lay')).toBeVisible();
   });
 

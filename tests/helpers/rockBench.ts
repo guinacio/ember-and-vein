@@ -11,8 +11,8 @@ import { lotOf, type World } from '../../src/rock/world';
 const edge = (hardnessHV: number, toughness01: number, radiusM: number, widthM: number, massKg: number): ToolEdge => ({ hardnessHV, toughness01, radiusM, angleRad: 1.1, widthM, massKg });
 /** Edges as `game/tools` would read them off the pieces. */
 export const EDGES = {
-  /** The worn pick that lies in the ruin. */
-  salvagedPick: edge(250, 0.8, 0.001, 0.02, 2),
+  /** The worn pick as it lies in the ruin (tests/journey-area.test.ts reads the same off the real piece). */
+  salvagedPick: edge(250, 0.8, 0.0057, 0.02, 2),
   sledge: edge(300, 0.8, 0.02, 0.05, 4.5),
   /** Bog iron with 0.25 % phosphorus: harder than plain iron, and short in the cold. */
   bogDrill: edge(180, 0.45, 0.0006, 0.028, 1.2),

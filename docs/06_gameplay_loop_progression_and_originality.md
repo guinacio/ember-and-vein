@@ -10,7 +10,7 @@ If the track runs late, it ships in this order: modes and saves, tools as items,
 
 | Part | The player | Opens because |
 | --- | --- | --- |
-| **1 · Cold ash** | Lights the ruined hearth, straightens and sharpens the old pick, finds the bog | It is what is there |
+| **1 · Cold ash** | Clears the fallen hood off the hearth, lights it, draws the old pick out again, finds the bog | It is what is there |
 | **2 · First iron** | Digs bog iron, burns charcoal, builds the bloomery, makes a slaggy bar | The two old bars run out |
 | **3 · Into the hill** | Forges a drill and wedges, sets timber, splits out hematite and building stone | The bog's iron keeps breaking, and the first parcel holds a tool that broke the same way |
 | **4 · A real hearth** | Raises the chimney, folds and welds, repairs bench and grindstone | Clean iron still has slag in it |
@@ -24,14 +24,27 @@ Parts overlap. A player who goes straight for the hard ground can, and will find
 
 ## 2. The first ten minutes
 
-It must teach without stopping the player. Everything needed is in view, and one thing leads to the next.
+They give a reason to look round, one thing to mend, and something to see for it. Everything needed is in view, and one thing leads to the next.
 
-1. **Morning light** falls through the broken roof onto the hearth: kindling, a flint, a little charcoal. The existing prompt to light the fire is enough.
-2. **The old pick** leans on the anvil, its point rolled over. It hardly digs. Its head slips off the handle, as pick heads do. In the fire and under the hammer the point can be drawn sharp again. This is the first forging, and it matters at once. To the forge it is an ordinary tapered bar, held by the eye, so it needs no new rule.
-3. **A letter** is nailed by the door from the smith who left: the bog by the stream feeds the furnace, the hill beyond it feeds it better, and the pegs over the hearth were for something he never finished.
-4. **The stream runs rusty** where the bog is. The pick goes in.
+1. **The first look.** The hearth is the only thing in the middle of the picture. Its hood has come down on the fire bed, and a letter is nailed to the post beside it. The worn pick lies on the floor below. After fifteen seconds without the letter the player is told once that it is there.
+2. **The letter** is from the smith who left. It says what to do with the hearth, and names what else there is: the pick with its rolled point, the stream that runs rusty, the hill behind the bog, the split bench, a sound grindstone without a frame, the empty pegs. Each is a reason to go and look.
+3. **The repair.** Six strokes lift the stones off. It wants no material and no tool, and nobody can do it wrong. Until then nothing can be lit. The dry kindling comes to light, and with it what went down under the hood: the temper plate, the oil pot and the compass.
+4. **The payoff.** The flint, and tall flames that light the whole room. They burn down in a minute and a half, and by then the player has found the bellows.
+5. **The pick.** Its point is as thick as a finger, and in the bog about one blow in three brings nothing up. The fire points to it: "That is fire enough for the pick." Drawn out at the anvil it wins about half as much again. This is the first forging, and it matters at once. To the forge it is an ordinary tapered bar, held by the eye, so it needs no new rule. Who goes digging first hears from the pick what it wants.
+6. **The stream runs rusty** where the bog is. The pick goes in.
 
 The ledger opens by itself once, when the letter is read, and never again unasked.
+
+### 2.1 Help at the station
+
+Nobody is asked to learn keys before they start. The title card keeps its list folded behind `Every key`.
+
+- **One key at a time, where it is needed.** A station names the key that a first piece needs next. Once the player has used it, a few times for a stroke and once for a switch, it is gone and the next one comes.
+- **Never stuck on one.** A hint nobody follows gives way after 25 seconds, and comes round again after the others.
+- **Always there.** `K` shows every key of the place the player is at, and hides them again.
+- **Kept with the game.** What has been learnt is remembered, for Free forge and for the Journey apart. A fresh game begins at the beginning.
+
+What a station can do is listed in one place, `src/game/lessons.ts`, in the order it is taught. A new station adds its hints there.
 
 ## 3. The four commissions
 

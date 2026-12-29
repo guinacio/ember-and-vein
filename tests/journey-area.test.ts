@@ -9,6 +9,7 @@ import { eyeOf } from '../src/core/areas/pieceLook';
 import { STAND } from '../src/world/journey';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
 import { drawnK, drawnTo, make, RIGHT, STEEL } from './helpers/madePieces';
+import { EDGES } from './helpers/rockBench';
 
 vi.setConfig({ testTimeout: 60_000 });
 /** An empty area in another track's place, to ask the ports as that track does. */
@@ -255,6 +256,14 @@ describe('a tool in use', () => {
   const none = { dullM: 0, chipM: 0, bendRad: 0, mushroomM: 0 };
   const drill = () => make({ name: 'Drill', lengthM: 0.3, outline: [[0, 0.024, 0.024], [0.8, 0.022, 0.022], [1, 0.028, 0.005]], iron: STEEL, hv: 600 });
   const get = (id: number) => items().get(id) as PieceItem;
+
+  it('is, for the pick in the ruin, the edge that the rock tests dig with', () => {
+    open();
+    const edge = other.host!.tools.edgeOf(items().all().find((item) => item.kind === 'piece' && item.name === 'Pick')!)!;
+    expect(edge.radiusM).toBeCloseTo(EDGES.salvagedPick.radiusM, 3);
+    expect(edge.hardnessHV / EDGES.salvagedPick.hardnessHV).toBeGreaterThan(0.6);
+    expect(edge.hardnessHV / EDGES.salvagedPick.hardnessHV).toBeLessThan(1.4);
+  });
 
   it('wears by what the rock says, tells the player when it matters, and the ledger notes it', () => {
     open();

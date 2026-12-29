@@ -295,7 +295,7 @@ describe('H4: a click is a full bellows stroke', () => {
 
   it('the bellows prompt says a click is a full stroke', () => {
     expect(promptFor({ location: 'held', lit: true }, 'bellows')).toBe(BELLOWS_PROMPT);
-    expect(BELLOWS_PROMPT).toBe('LMB — pump the bellows: each click is a full stroke; keep a slow, steady rhythm');
+    expect(BELLOWS_PROMPT).toBe('Left mouse — pump the bellows: each click is a full stroke; keep a slow, steady rhythm');
   });
 
   it('an 80 ms click delivers the same air as a full press, and the handle comes back up', () => {

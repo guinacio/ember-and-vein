@@ -5,7 +5,7 @@ import type { HeapItem } from '../../contracts/item';
 import { SITE } from '../../contracts/site';
 import { STUFF } from '../../contracts/stuff';
 import { lowerHammer, newHammer, release, startWindUp, stepHammer, swingAngle } from '../../game/hammering';
-import { stoneHints } from '../../game/lessons';
+import { SEP, stoneHints } from '../../game/lessons';
 import { crack, layOut, runsClear, startWash, stepWash, sweepBack, throwOut, unbroken01, washed, type Spread } from '../../game/smelting/dressing';
 import { ROAST } from '../../smelt/roast';
 import { createStonePieces, createWorkHammer } from '../../world/smelting/hands';
@@ -175,7 +175,7 @@ function pressing({ host, bench, sound }: Yard, unit: SmeltUnit): Fixture {
       sound()?.pat();
     },
     pose() {},
-    hud: () => ({ prompt: 'hold LMB press bricks in the mould   ·   E leave it', reticle: 'idle', charge01: doneS > 0 ? doneS / BRICK_S : null }),
+    hud: () => ({ prompt: `Hold left mouse — press bricks in the mould${SEP}E — leave it`, reticle: 'idle', charge01: doneS > 0 ? doneS / BRICK_S : null }),
   };
   return {
     id: `smelt:${unit.id}:bricks`, place: unit.place, object,
@@ -226,7 +226,7 @@ export function washing({ host, sound, air }: Yard): Fixture {
     },
     pose() {},
     hud: () => ({
-      prompt: `The water runs ${runsClear(wash) ? 'clear' : wash.clean01 > 0.45 ? 'cloudy' : 'brown'}   ·   LMB swirl, not too hard   ·   E lift it out`,
+      prompt: `The water runs ${runsClear(wash) ? 'clear' : wash.clean01 > 0.45 ? 'cloudy' : 'brown'}${SEP}Left mouse — swirl, not too hard${SEP}E — lift it out`,
       reticle: 'hidden', charge01: wash.speed01,
     }),
   };

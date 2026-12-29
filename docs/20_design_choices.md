@@ -245,6 +245,36 @@ Numbers follow the order in which things were decided. Anything here can be reve
 | 200 | All that can be seen in a Journey is drawn once, unseen, while it loads | Each thing when it is first seen | No hitch at the first wedge or the first fire | Low |
 | 201 | The old adit is lined with the smithy's fieldstone, with timber sets and boards over them | Bare rock from the mouth on; boards all round | The old miners held up the loose ground near the mouth, and where their lining ends the hill begins | Low |
 
+## The first ten minutes, after the user asked for them
+
+The user asked for a reason to explore the workshop, one attainable repair, a visible payoff, and instructions at each station. How that looks was mine to choose.
+
+| # | Chosen | Other options considered | Why this one | Cost to change |
+| --- | --- | --- | --- | --- |
+| 202 | The one repair is lifting the fallen hood off the hearth: six strokes, no material, no tool | The bench; the roof over the bench; the chimney's first course | It stands in the first look, nobody can fail it, and a fire is the best thing to get for it | Low |
+| 203 | Nothing can be lit until the stones are off | The rubble lies beside the fire bed, and clearing it is a favour | Otherwise the repair has no point | Low |
+| 204 | The temper plate, the oil pot and the compass lie under the stones, and you are told so | Empty rubble; something new and precious | They were already said to be buried there, and a find is a second reason to dig | Low |
+| 205 | The letter is nailed to the hearth's post, in the first look | By the door, behind the player's back; on the anvil | It was missed at the door. Now it hangs beside what it speaks of | Low |
+| 206 | The letter names the pick, the rusty stream, the hill, the split bench, the grindstone and the pegs | Only the hearth; a list of tasks in the ledger | Each is a reason to look round, in a person's voice | Low |
+| 207 | Who has not read the letter is told of it once, after 15 seconds, and only in the smithy | A marker over it; 25 seconds; never | Time enough to look first | Low |
+| 208 | The pick lies on the floor beside the anvil, in the first look | Leaning on the anvil's far side | You see it on the way to the letter | Low |
+| 209 | Fresh kindling burns with tall flames that light the room, and is down in 90 seconds. In both games, for the eye only | A lit bed that only smoulders, as before; flames until the bellows are used | Lighting the fire hardly changed the picture. It heats no bar, so the forge plays as before | Low |
+| 210 | Six seconds after a fire is lit you are told that it is enough for the pick, until the pick has been struck | Say it once; an arrow; nothing | It links the fire to the first forging | Low |
+| 211 | A pick too round to bite says that it wants the fire | Leave the player to guess; show a number | Who digs first learns why the forge comes first. Drawn out, it wins about half as much again | Low |
+| 212 | One key at a time at each station, in the order a first piece needs them, gone once used | All keys of a station in one line; a tutorial; a list on the title card | It is what the user asked for, and one line can be read while working | Low |
+| 213 | A stroke counts as learnt after two or three times, a switch after one | One for all; never gone | The first stroke is often a mistake | Low |
+| 214 | A hint nobody follows gives way after 25 seconds and comes round again | It stays until it is followed; it goes for good | Nobody gets stuck on one, and nothing is lost | Low |
+| 215 | What is learnt is kept in the browser for each game apart, and a fresh game forgets it | In the save; for both games together | It is about the player, not the smithy. A fresh game may be another player | Low |
+| 216 | Free forge gets the same lessons and the same folded title card | Leave Free forge's prompts as they were | The complaint fits it just as well. Its forging is untouched | Low |
+| 217 | `K` shows every key of the place you are at, and `Every key` on the title card shows them all | `H`, which is taken; `F1`, which browsers use; only on the title card | Help has to be one press away | Low |
+| 218 | The tub and the oil pot keep their full prompts | Lessons there too | Their lines say how deep the piece will go, which matters each time | Low |
+| 219 | The fieldstone is a little darker | As bright as before | The kindling's light made the wall look like plaster | Low |
+| 220 | In the ledger the drawing floats beside the text, and a long page is written smaller until it fits | A page to turn; scrolling | A book page has no scroll bar, and the letter ran off the paper | Low |
+| 221 | Rock more than seven metres away throws no shadow, in the yard as in the mine, and small heaps throw none | All of it; the bog's edge only | It was the dearest part of the yard's picture | Low |
+| 222 | Thin iron, such as nails and hooks, throws no shadow | Every piece does | Under a hanging lamp the shadow is thinner than a dot of the picture | Low |
+| 223 | A test holds the yard to 165 things drawn at once | No limit in the tests; the 220 of the finished room | It costs less than the room, and should stay so | Low |
+| 224 | The rock's tests dig with the pick as it really lies in the ruin, and with one kept sharp | Only a sharp one | The ruin's pick is what a player has | Low |
+
 ## Chosen by the track agents
 
 Each track's agent kept its own list, copied here from its pull request. Where a review changed one later, the note under the table says so.
@@ -434,4 +464,4 @@ Each track's agent kept its own list, copied here from its pull request. Where a
 | J20 | An unreadable Journey stays where it is and is not written over; only Free forge sets its save aside | Set both aside | docs/07 §10 says so, and a newer version may still read it | Low |
 | J21 | The gate, box and stand are at the yard's west edge | By the door; by the stream | Away from the bog, the adit and the woodpile | Low |
 
-*Changed later:* J6, Alden strikes the last blow himself, 150 J (106). J1, wear nobody can see yet is gathered and written every ten seconds. J21, the box is on the yard's own gate and the stand is just inside it (192). See also 107 to 109, 135 to 141 and 187 to 196.
+*Changed later:* J6, Alden strikes the last blow himself, 150 J (106). J1, wear nobody can see yet is gathered and written every ten seconds. J18, the letter hangs on the hearth now, and the word comes after 15 s (205, 207). J21, the box is on the yard's own gate and the stand is just inside it (192). See also 107 to 109, 135 to 141 and 187 to 196.

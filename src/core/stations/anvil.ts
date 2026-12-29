@@ -33,7 +33,7 @@ import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
 import {
   adviceFor, fitText, freehandAdvice, heatTier, markIndex, markOf, stationStatus, type Coaching, type HeatTier,
 } from '../../game/guidance';
-import { anvilHints } from '../../game/lessons';
+import { anvilHints, SEP } from '../../game/lessons';
 import { turnOf } from '../../game/spine';
 import {
   holdsRoll, hungInAir, kerfUnder, lastRestToHand, materialRoll, newAnvil, offAnvil, rebaseKerf, releaseAnvil, stationAt, stepAnvil,
@@ -576,8 +576,8 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
       const { active, snapshot } = frame;
       let prompt: Prompt = null;
       if (active && plan) {
-        const control = plan.mode === 'Trim' ? 'Mouse ↔ length' : 'Mouse ↔ start   ·   ↕ depth   ·   Q turn';
-        prompt = control + '   ·   LMB apply   ·   RMB cancel';
+        const control = plan.mode === 'Trim' ? 'Mouse ↔ — length' : `Mouse ↔ — start${SEP}Mouse ↕ — depth${SEP}Q — turn`;
+        prompt = `${control}${SEP}Left mouse — do it${SEP}Right mouse — leave it`;
       } else if (active) {
         // A Journey has tools where Free forge has a drawn line.
         prompt = anvilHints(!!tools, frame.piece.status.finished);

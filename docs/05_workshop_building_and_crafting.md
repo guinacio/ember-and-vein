@@ -12,7 +12,7 @@ The same room as today, 6.0 × 4.8 m, as it was found. Today's room is the targe
 
 | Part | As found | Effect |
 | --- | --- | --- |
-| Hearth | A pit in rubble under a 0.9 m stump of chimney | Orange heat at best. Forging works, welding does not |
+| Hearth | A pit in rubble under a 0.9 m stump of chimney. The hood has come down on it | No fire until the stones are lifted off ([06](./06_gameplay_loop_progression_and_originality.md) section 2). Then orange heat at best: forging works, welding does not |
 | Bellows | Patched, working | As today |
 | Anvil, stump, tub, tongs, hammer | Usable | As today |
 | Roof | A hole over the bench corner | Draught: bars in the air cool about a fifth faster. Light comes in. Drips are for later |

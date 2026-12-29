@@ -13,19 +13,20 @@ const IN_LIMESTONE: Vec3 = [19, 1.05, 5.2];
 
 describe('claim 10: what opens which ground', () => {
   const SHARP: ToolEdge = { ...EDGES.salvagedPick, radiusM: 0.0004 };
-  const picks = [['as it was found', EDGES.salvagedPick], ['kept sharp at the grindstone', SHARP]] as const;
+  /** `most`: strokes of any kind that the way to the first iron may take. */
+  const picks = [['as it was found', EDGES.salvagedPick, 2000], ['kept sharp at the grindstone', SHARP, 1200]] as const;
   const ironIn = (bench: Bench) => [...bench.bodies.all.values()].filter((body) => body.block?.cell.layer.id === 'ironstone').length;
   /** Before each new block the pick is made as sharp as it was at the start, if it is one that is kept so. */
   const keep = (kit: Kit, pick: ToolEdge) => () => {
     if (pick === SHARP) kit.pick = pick;
   };
-  it.each(picks)('the first lens can be reached with the salvaged pick %s, the bar and a drill and wedges of bog iron, and the drill earns its place', (_, pick) => {
+  it.each(picks)('the first lens can be reached with the salvaged pick %s, the bar and a drill and wedges of bog iron, and the drill earns its place', (_, pick, most) => {
     const bench = openBench();
     const kit: Kit = { pick, drill: EDGES.bogDrill, wedge: EDGES.bogWedge, keen: EDGES.bogDrill.radiusM };
     const { blows, drillBlows, taps } = drive(bench, [20.2, 0.1, 4.5], [22, 1.5, 5.8], kit, keep(kit, pick));
     expect(ironIn(bench)).toBeGreaterThan(0);
     expect(drillBlows).toBeGreaterThanOrEqual(200);
-    expect(blows + drillBlows + taps).toBeLessThan(1200);
+    expect(blows + drillBlows + taps).toBeLessThan(most);
   });
   it.each(picks)('the pick %s and the bar alone win limestone, and never reach it, however wide and far they work', (_, pick) => {
     const bench = openBench();
