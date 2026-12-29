@@ -79,11 +79,11 @@ it('a hot bar dipped and lifted at once is no quench', () => {
   expect(s.record().quenches).toEqual([]);
 });
 
-it('a finished piece is called what it was forged to be', () => {
+it('finishing says it is finished, and does not call untouched stock a drill', () => {
   const s = smithy();
   s.piece.status.finished = true;
   s.history.did({ type: 'status', patch: { finished: true } });
-  expect(s.item().name).toBe('Drill');
+  expect(s.item().name).toBe('Bar');
   expect(s.heard).toEqual([{ type: 'finished', item: 1 }]);
 });
 

@@ -1,7 +1,10 @@
 /** The anvil in a Journey, by hand: parting, eyes and bends made as they are made, and what is remembered and kept of it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BilletShape, ToolPattern } from '../src/contracts/billet';
 import type { Composition, HeapItem, PieceItem } from '../src/contracts/item';
 import { isBent } from '../src/contracts/spine';
+import type { Workpiece } from '../src/contracts/workpiece';
+import { dimensions, HANDLE_TO, profile } from '../src/forge/patterns';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -27,13 +30,29 @@ const balanced = () => {
   expect(items().all().reduce((kg, item) => kg + items().massKg(item), 0)).toBeCloseTo(sum(came) - sum(out), 4);
 };
 
-/** Brings a bar to `tempK` as if out of the fire, of `composition`, and lays it on the anvil. */
-function lay(tempK: number, composition?: Composition): number {
+/** The first bar's iron with the guide's own sections past its handle, drawn as long as it then is. */
+function shapedTo(guide: ToolPattern): BilletShape {
+  const shape = structuredClone(bars()[0]!.piece.shape) as BilletShape;
+  for (let i = HANDLE_TO + 1; i < shape.ds.length; i++) {
+    const { width, height } = profile(guide, i), was = dimensions(shape, i);
+    for (let j = 0; j < 16; j++) {
+      const k = (i * 16 + j) * 2;
+      shape.section[k] = shape.section[k]! * (width / was.width);
+      shape.section[k + 1] = shape.section[k + 1]! * (height / was.height);
+    }
+    shape.ds[i] = (shape.ds[i]! * was.width * was.height) / (width * height);
+  }
+  return shape;
+}
+/** Brings a bar to `tempK` as if out of the fire, of `composition` and changed by `work`, and lays it on the anvil. */
+function lay(tempK: number, composition?: Composition, work?: (piece: Workpiece) => void): number {
   const bar = bars()[0]!;
   const { rest } = bar;
   const all = new Float32Array(rest.bar.surfaceK.length).fill(tempK);
+  const piece = { ...structuredClone(bar.piece), ...(composition ? { composition } : {}) } as Workpiece;
+  work?.(piece);
   items().change(bar.id, {
-    piece: { ...structuredClone(bar.piece), ...(composition ? { composition } : {}) } as PieceItem['piece'],
+    piece,
     rest: { ...rest, atH: rig.journey.hoursNow(), bar: { ...rest.bar, surfaceK: all, coreK: all.slice() } },
   });
   expect(items().move(bar.id, { at: 'hands' }).ok).toBe(true);
@@ -80,6 +99,30 @@ describe('parting on the hardy', () => {
     // It falls hot, and is picked up as the bar it is.
     expect(Math.max(...off.rest.bar.surfaceK)).toBeGreaterThan(900);
     expect(get(id).record.blows).toBeGreaterThan(2);
+  });
+
+  it('a wedge parted where the advice says is a wedge, and what is left in the tongs a bar', () => {
+    const id = lay(1400, undefined, (piece) => {
+      piece.guide = 'Wedge';
+      piece.shape = shapedTo('Wedge');
+    });
+    const before = iron();
+    rig.frame(3);
+    expect(advice()).toMatch(/Now part it: aim behind the shape, T for the hardy/);
+    const beginsM = get(id).piece.shape.ds.subarray(0, HANDLE_TO + 1).reduce((a, b) => a + b, 0);
+    pickTool('hardy');
+    rig.hold('KeyD');
+    for (let k = 0; k < 200 && aim() > beginsM - 0.002; k++) rig.frame();
+    rig.hold();
+    items().change(id, { name: 'Wedge' });
+    const had = new Set(items().all().map((item) => item.id));
+    for (let k = 0; k < 20 && items().all().length === had.size; k++) strike();
+    const fell = items().all().find((item) => !had.has(item.id)) as PieceItem;
+    expect(fell).toMatchObject({ kind: 'piece', name: 'Wedge', where: { at: 'floor' } });
+    expect(fell.piece.shape.ds.reduce((a, b) => a + b, 0)).toBeGreaterThan(0.1);
+    expect(get(id).name).toBe('Bar');
+    expect(iron()).toBeCloseTo(before, 4);
+    balanced();
   });
 
   it('a short end is scrap of the same iron, and cold iron does not part', () => {

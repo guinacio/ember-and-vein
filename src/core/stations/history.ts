@@ -3,27 +3,22 @@
  * the iron that comes off it. Free forge has none of this. Effects report here after they are applied, and `watch` reads
  * the heat once a frame; nothing here changes a rule or a result.
  */
-import { TOOL_PATTERNS } from '../../contracts/billet';
 import type { HeapItem, ItemId, ItemStore, NewItem, PieceAtRest, PieceItem, PieceRecord, Where } from '../../contracts/item';
 import type { Happening } from '../../contracts/journey';
 import type { SimSnapshot } from '../../contracts/sim';
 import type { StationEffect } from '../../contracts/station';
 import type { PieceLocation, Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
-import { fit } from '../../forge/patterns';
 import { sever } from '../../forge/sever';
 import type { CoreEffect } from './station';
 import { scalesOver, type BreakLook } from '../../game/breaking';
 import { remapHoles } from '../../game/holes';
 import { remapEyes } from '../../game/pieceFacts';
 import { remapFinish } from '../workpiece';
+import { partedNames } from './partedNames';
 
 type OffcutEffect = Extract<StationEffect, { type: 'offcut' }>;
 
-/** A piece this long is a bar like any other; shorter, a part or scrap (docs/04 §8.5). */
-export const BAR_LEAST_M = 0.1;
-/** A short end of a bar forged this near its guide is the part the guide names. */
-export const PART_FIT = 0.5;
 /** The record's hottest heat moves in steps of this (K), so a bar in the fire does not rewrite its item every frame. */
 const HEAT_STEP_K = 10;
 /** Tempering begins at the first straw (K). */
@@ -110,8 +105,6 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
   let told = true;
   let finishedBefore = false;
 
-  const isTool = (guide: Workpiece['guide']): guide is NonNullable<Workpiece['guide']> =>
-    guide !== null && (TOOL_PATTERNS as readonly string[]).includes(guide);
   const item = (): PieceItem | null => {
     const id = live();
     const found = id === null ? undefined : items.get(id);
@@ -177,11 +170,7 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
           dressed = false;
           break;
         case 'status':
-          if (effect.patch.finished && !finishedBefore) {
-            const guide = piece().guide;
-            if (isTool(guide)) items.change(bar.id, { name: guide });
-            happen({ type: 'finished', item: bar.id });
-          }
+          if (effect.patch.finished && !finishedBefore) happen({ type: 'finished', item: bar.id });
           finishedBefore = piece().status.finished;
           break;
       }
@@ -198,15 +187,16 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
       const off = endPiece(piece(), offcut.atM, offcut.end);
       // This half as the other (`breaks.ts`).
       if (off && broken && scalesOver(broken)) delete off.piece.shape[offcut.end === 'tip' ? 'trimmedTang' : 'trimmed'];
+      const names = partedNames(piece(), { ...offcut, broke: broken !== null });
       broken = null;
       shortened = true;
+      if (names.stays) items.change(bar.id, { name: names.stays });
       const made = offcut.lengthM * offcut.areaM2 * IRON_KG_M3;
-      const { composition, origin, guide } = piece();
+      const { composition, origin } = piece();
       const where = { at: 'floor', place: 'smithy', pose: floor() } as const;
-      const name = offcut.lengthM >= BAR_LEAST_M ? 'Bar' : off && isTool(guide) && fit(piece().shape, guide) >= PART_FIT ? guide : null;
-      const next: NewItem = off && name
+      const next: NewItem = off && names.falls
         ? {
-          kind: 'piece', name, piece: off.piece, rest: atRest(now, hoursNow(), off.source), where,
+          kind: 'piece', name: names.falls, piece: off.piece, rest: atRest(now, hoursNow(), off.source), where,
           record: { blows: bar.record.blows, heats: bar.record.heats, hottestK: bar.record.hottestK, quenches: [], dressings: 0, uses: {} },
         }
         : {

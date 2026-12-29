@@ -58,18 +58,20 @@ interface Step {
   bend?: string;
   /** Once it is shaped. */
   last: string;
+  /** It is made on the end of a bar, and that last step parts it from the bar. */
+  parts?: true;
 }
 const HARDEN = 'Now harden the last 3 cm (heat it to orange, dip only the edge), then temper it to';
-const PART = 'Now part it: aim behind the shape, T for the hardy, and strike.';
+const PART: Step = { last: 'Now part it: aim behind the shape, T for the hardy, and strike.', parts: true };
 const OVER_EDGE = 'aim past where it turns, slide it (D) until that hangs over the heel of the anvil, and strike.';
 const STEPS: Readonly<Record<ToolPattern, Step>> = {
   Drill: { last: `${HARDEN} straw. Leave the struck end soft.` },
   Gad: { last: `${HARDEN} bronze.` },
   Chisel: { last: `${HARDEN} purple.` },
-  Wedge: { last: PART },
-  Feather: { last: PART },
-  Nail: { last: PART },
-  Pin: { last: PART },
+  Wedge: PART,
+  Feather: PART,
+  Nail: PART,
+  Pin: PART,
   Strap: { last: 'Now drill its holes at the vise.' },
   Bracket: { bendRad: 1.2, bend: `Now bend it square: ${OVER_EDGE}`, last: 'Now drill its two holes at the vise.' },
   'Strap hinge': { eye: true, bendRad: 1, bend: 'Now bend the hook: B lays it across the horn. Strike what hangs past.', last: 'Now drill its holes at the vise.' },
@@ -81,9 +83,15 @@ const STEPS: Readonly<Record<ToolPattern, Step>> = {
   Touchmark: { last: `${HARDEN} straw. The mark is cut into its end.` },
 };
 
+const stepOf = (pattern: Pattern | null): Step | null =>
+  ((TOOL_PATTERNS as readonly (string | null)[]).includes(pattern) ? STEPS[pattern as ToolPattern] : null);
+
+/** A part that is finished by cutting it from the end of its bar. */
+export const madeByParting = (pattern: Pattern | null): pattern is ToolPattern => stepOf(pattern)?.parts === true;
+
 /** What the chosen tool still wants once the hammer has brought it near its outline; null for Free forge's guides. */
 export function nextStep(pattern: Pattern, piece: { eye: boolean; turnedRad: number }): string | null {
-  const step = (TOOL_PATTERNS as readonly string[]).includes(pattern) ? STEPS[pattern as ToolPattern] : null;
+  const step = stepOf(pattern);
   if (!step) return null;
   if (step.eye && !piece.eye) return 'Now its eye: aim where the handle goes, T twice for the punch, and strike.';
   if (step.bendRad && piece.turnedRad < step.bendRad) return step.bend!;
