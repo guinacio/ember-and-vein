@@ -90,8 +90,8 @@ Nobody has to learn these before they start. The game names a key where you firs
 | Hold V | Sight down the bar in the cross-section view |
 | R | Cycle the hammer: face, cross-peen across the bar (draws), cross-peen along the bar (spreads) |
 | P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand. The remark names the guide now drawn and the next one. With the bar anywhere but on the anvil, `P` says how to get it there. On a Journey the guides are for tools and parts, and Shift + P goes back one |
-| F | Mark any shape finished or reopen it while the hammer is idle |
-| H | Show or hide the decorative grip on a finished piece |
+| F | Free forge only: mark any shape finished or reopen it while the hammer is idle. On a Journey nothing is ever finished: a tool is worked on for as long as it is used |
+| H | Free forge only: show or hide the decorative grip on a finished piece |
 | C | Enter or cancel the cut preview (Free forge only) |
 | T | On a Journey: take the hardy, the eye punch or the drift, or the hammer alone. The hardy cuts a bar in two, the punch opens an eye from both sides, the drift widens it |
 | B | On a Journey: lay the bar across the horn, to bend it round, or along the face again |

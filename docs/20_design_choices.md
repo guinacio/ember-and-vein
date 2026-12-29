@@ -277,6 +277,23 @@ The user asked for a reason to explore the workshop, one attainable repair, a vi
 | 225 | Each game's title card shows only the settings that do something in it | All of them, with the game's name beside each | Half of the rows did nothing in the game you were in | Low |
 | 226 | No setting for colour words | Write it: "cherry" and "straw" beside the temperature | The furnace, the stump and the temper plate name their colours already, and the forge gives degrees | Low |
 | 227 | Prompts say "left mouse" and "right mouse" in full | `LMB` and `RMB`; "hold and let go" | Not everyone knows the letters, and "hold" did not say what | Low |
+| 228 | The pick's handle waits on the chopping block, wherever its head came off | On the floor by the block, as before; it stays on the head; in the tool rack | Two of three players never saw a stick on a dark floor. On the block it lies where it is wanted, in the light of the window | Low |
+| 229 | Whoever carries the bare head about hears where its handle is, after four seconds and then every 45 | Once; an arrow; nothing | It is the one step where the first morning stopped, and it is quiet at the block itself | Low |
+| 230 | The block takes a cold head straight out of the tongs | Lay it down and pick it up by hand first | Nobody thought of that second step | Low |
+| 231 | Nothing is "finished" in a Journey: `F` and the wooden grip (`H`) are Free forge's | Keep both; a finish that gives something | One player put the wooden grip on the pick's head and took it for the handle, and another was sent to `H` for it | Low |
+| 232 | In a Journey the quench ends in what a file tells: hard, harder than it was, or soft, and what it wanted | The hardness in HRC, as in Free forge; both | A number nobody can judge does not say what to do next. It stands on the back of the piece's page | Low |
+| 233 | The game says when the pick's end is a point again, at 7 mm thick | 5 mm; show the thickness; say nothing | A hammer that stays where it was aimed never gets it under 6.6 mm, because the end grows past it. Six good blows do it | Low |
+| 234 | Six seconds after the pick is whole again you are pointed to the rusty ground | Leave it to the letter; a mark on the ground | The reason for the repair is said when it is ready to be used | Low |
+| 235 | The tub and the oil pot teach their keys one at a time as well (instead of 218) | The full line, as before | Their line had grown to five parts, and players read the first | Low |
+| 236 | The line about `K` is not shown by itself | Always show it | Whoever walks about and knows how is left with the view | Low |
+| 237 | What the forge says of "the bar" it says of the piece by its name | "The bar" everywhere; "the piece" | "Put the bar down" is odd with a pick in the tongs | Low |
+| 238 | In a Journey the reach is measured over the floor, 2 m, with a stoop down to 2.65 m from the eye | 2 m from the eye, as in Free forge | What lay on the floor could be reached from 1.2 m only, and the prompt came and went | Low |
+| 239 | A small thing on the ground is found from 7 cm beside it | 4 cm, as for a long one; a mark over it | A compass is a hand wide. On a rack nothing changes, because the next bar is nearer than that | Low |
+| 240 | What is laid down goes beside what lies there, a step ahead if it can | On top of it; refuse | Things lay through each other and could not be told apart | Low |
+| 241 | The prompt says that there is no room to lay a thing down, before `E` is pressed | Say it after | A key that is offered should work | Low |
+| 242 | The ledger can be read with a bar in the tongs | Put it down first | The letter was refused at the moment it was wanted | Low |
+| 243 | A thing that is missed is said with where it is: "One hangs in the smithy" | Only say that it is missing; mark it | A person who works there would know | Low |
+| 244 | The box at the gate says what it is for while it is empty | No prompt until something comes | Players looked it over and could not tell | Low |
 
 ## Chosen by the track agents
 

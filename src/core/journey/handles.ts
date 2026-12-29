@@ -27,6 +27,8 @@ const PLAY = 0.15;
 export const HANDLE_LIES = { x: BLOCK.x + 0.03, y: BLOCK.topY, z: BLOCK.z, yaw: Math.PI / 2 } as const;
 /** A bare head cold enough for its handle is carried about this long before a word is said, and so long until the next (s). */
 const TELL_AFTER_S = 4, TELL_EVERY_S = 45;
+/** Nearer to the block than this (m) the prompt there says it. */
+const AT_BLOCK_M = 1.8;
 
 /** The handle a piece wants; null for one that wants none. A hinge or a crank has an eye too, but it goes on a pin. */
 const handleKind = (item: Readonly<PieceItem>): Handle['kind'] | null =>
@@ -74,6 +76,7 @@ export function bareHead(host: AreaHost): { with(): Activity | null } {
       const now = carried();
       if (!now || now.hot) return;
       if (told !== now.piece.id) [told, waitS] = [now.piece.id, TELL_AFTER_S];
+      if (Math.hypot(host.player.x - BLOCK.x, host.player.z - BLOCK.z) < AT_BLOCK_M) return;
       // Swung as if it were whole.
       if ((waitS -= dtS) <= 0 || (!now.inTongs && host.input.leftPressed())) tell();
     },

@@ -31,7 +31,10 @@ They give a reason to look round, one thing to mend, and something to see for it
 3. **The repair.** Six strokes lift the stones off. It wants no material and no tool, and nobody can do it wrong. Until then nothing can be lit. The dry kindling comes to light, and with it what went down under the hood: the temper plate, the oil pot and the compass.
 4. **The payoff.** The flint, and tall flames that light the whole room. They burn down in a minute and a half, and by then the player has found the bellows.
 5. **The pick.** Its point is as thick as a finger, and in the bog about one blow in three brings nothing up. The fire points to it: "That is fire enough for the pick." Drawn out at the anvil it wins about half as much again. This is the first forging, and it matters at once. To the forge it is an ordinary tapered bar, held by the eye, so it needs no new rule. Who goes digging first hears from the pick what it wants.
-6. **The stream runs rusty** where the bog is. The pick goes in.
+   - The game says when the end is thin enough: "That is a point again." Nobody can tell from an outline how thin that is.
+   - Quenched, it is told what a file would tell: hard, harder than it was, or as soft as it went in, and then what it wanted.
+   - Its handle waits on the chopping block under the window. Whoever carries the bare head about hears so, and the block takes the head straight out of the tongs once it is cold.
+6. **The stream runs rusty** where the bog is, and the mended pick points to it. The pick goes in.
 
 The ledger opens by itself once, when the letter is read, and never again unasked.
 
@@ -42,6 +45,9 @@ Nobody is asked to learn keys before they start. The title card keeps its list f
 - **One key at a time, where it is needed.** A station names the key that a first piece needs next. Once the player has used it, a few times for a stroke and once for a switch, it is gone and the next one comes.
 - **Never stuck on one.** A hint nobody follows gives way after 25 seconds, and comes round again after the others.
 - **Always there.** `K` shows every key of the place the player is at, and hides them again.
+- **By its name.** What the forge says of "the bar" it says of the pick or the hinge.
+- **With where it is.** A thing that is missed is said with its place: "That wants an axe. One hangs in the smithy."
+- **Nothing that cannot be done.** A prompt that would only be refused gives the reason instead: "There is no room to lay it down here."
 - **Kept with the game.** What has been learnt is remembered, for Free forge and for the Journey apart. A fresh game begins at the beginning.
 
 What a station can do is listed in one place, `src/game/lessons.ts`, in the order it is taught. A new station adds its hints there.
