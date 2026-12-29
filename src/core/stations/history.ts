@@ -68,16 +68,16 @@ export function endPiece(piece: Readonly<Workpiece>, atM: number, end: 'tang' | 
 }
 
 /** Heat and structure of a bar, or of the stations `source` picks from it, as its item keeps them. */
-export function atRest(snapshot: SimSnapshot, atH: number, source?: Uint8Array): PieceAtRest {
+export function atRest(of: Readonly<PieceAtRest['bar'] & Pick<PieceAtRest, 'phases'>>, atH: number, source?: Uint8Array): PieceAtRest {
   const pick = (values: Float32Array) => (source ? Float32Array.from(source, (i) => values[i]!) : values);
-  const { surfaceK, coreK, scale01, workHardening, crack, burn, phases } = snapshot;
+  const { surfaceK, coreK, scale01, workHardening, crack, burn, phases } = of;
   return {
     atH,
     bar: {
       surfaceK: pick(surfaceK), coreK: pick(coreK), scale01: pick(scale01), workHardening: pick(workHardening),
       crack: pick(crack), burn: pick(burn),
     },
-    phases: Object.fromEntries(Object.entries(phases).map(([key, values]) => [key, pick(values as Float32Array)])) as unknown as SimSnapshot['phases'],
+    ...(phases ? { phases: Object.fromEntries(Object.entries(phases).map(([key, values]) => [key, pick(values as Float32Array)])) as unknown as SimSnapshot['phases'] } : {}),
   };
 }
 

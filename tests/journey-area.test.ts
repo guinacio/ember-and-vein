@@ -193,7 +193,7 @@ it('a hot piece that is laid down stops glowing as the clock passes', () => {
 
 it('a crank worked to its guide is a crank when it comes from the anvil, and no bar for the next set', () => {
   open();
-  const { id: _id, where: _where, ...made } = drawnTo('Crank', 0.36);
+  const { id: _id, where: _where, ...made } = drawnTo('Crank', 0.55);
   const id = hold({ ...made, name: 'Bar', where: { at: 'hands' } });
   expect(other.host!.forge.take(id).ok).toBe(true);
   rig.frame(2);

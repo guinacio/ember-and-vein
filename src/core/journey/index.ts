@@ -1,11 +1,10 @@
 /** The Journey (track J, docs/06): the day, pieces as tools, the ledger, the letters and the four trials, and the end. */
 import type { Happening, SavedPart } from '../../contracts/journey';
 import type { Handle } from '../../contracts/tool';
-import { fit } from '../../forge/patterns';
 import { morningsAt, untilMorning, type RunningClock } from '../../game/journey/clock';
 import { notTheBlade } from '../../game/journey/ending';
 import { noted } from '../../game/journey/known';
-import { BLADES, called, nameFor } from '../../game/tools/edge';
+import { BLADES } from '../../game/tools/edge';
 import { createLedgerBook } from '../../ui/ledger';
 import { cooled, hottestK } from '../../game/items/cooling';
 import { BLOCK, createJourneyProps, PEGS } from '../../world/journey';
@@ -14,6 +13,7 @@ import type { AreaHost, Fixture, JourneyArea } from '../areas/area';
 import { createGate } from './gate';
 import { asPole, handleBlock } from './handles';
 import { ledgerActivity } from './ledger';
+import { createNaming } from './naming';
 import { compositionOf, reading } from './pieces';
 import { play } from './sounds';
 import { freshState, readState, saveState } from './state';
@@ -117,13 +117,11 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
   ];
 
   // ---- what happens to pieces
-  /** Pieces that came out of the forge, to be named by what they have become. */
-  const forged = new Set<number>();
+  const naming = createNaming(items, state);
   /** Pieces hung on the pegs, to be judged once they have their names: the forge writes what a piece is after it has moved. */
   const hungUp = new Set<number>();
-  items.subscribe(({ type, item, from }) => {
+  items.subscribe(({ type, item }) => {
     if (type !== 'moved') return;
-    if (from?.at === 'live') forged.add(item.id);
     if (item.where.at === 'hands') gate.lookedAt(item.id);
     if (item.kind !== 'piece') return;
     if (item.where.at === 'live' && item.handle?.kind === 'eye') {
@@ -132,26 +130,6 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
     }
     if (item.where.at === 'holder' && host.holder(item.where.holder)?.takes.join() === 'blade') hungUp.add(item.id);
   });
-  const nameForged = () => {
-    for (const id of forged) {
-      const item = items.get(id);
-      if (item?.kind !== 'piece' || item.where.at === 'live') continue;
-      const { guide, status } = item.piece;
-      if (!status.worked) continue;
-      gate.reforged(id);
-      const name = called(nameFor(reading(item), item.name), guide, guide ? fit(item.piece.shape, guide) : 0);
-      if (name !== item.name) items.change(id, { name });
-      const made = state.made.find((one) => one.id === id);
-      if (name === 'Bar') {
-        if (made) state.made.splice(state.made.indexOf(made), 1);
-      } else if (made?.name !== name) {
-        const nth = 1 + Math.max(0, ...state.made.filter((one) => one.name === name).map((one) => one.nth));
-        if (made) Object.assign(made, { name, nth });
-        else state.made.push({ id, name, nth });
-      }
-    }
-    forged.clear();
-  };
   const burnHandle = () => {
     const live = host.forge.live();
     const item = live?.location === 'hearth' ? items.get(live.id) : null;
@@ -201,7 +179,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
     update({ active, timeS }) {
       if (active) tools.tick(timeS);
       else tools.settle();
-      if (forged.size) nameForged();
+      naming.settle(gate.reforged);
       for (const id of hungUp) hung(id);
       hungUp.clear();
       if (!active) return;

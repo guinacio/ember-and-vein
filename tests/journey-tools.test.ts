@@ -12,6 +12,8 @@ import { feel, fitted, handleWood, loosened, startFitting, stroke, tryOn, wedged
 import { coldShort, toughness01 } from '../src/game/tools/strength';
 import { strikeTool, struckBody } from '../src/game/tools/struck';
 import { endHalfM, wearWords, wornShape, type EndState } from '../src/game/tools/wear';
+import { ironHardness } from '../src/forge/chemistry';
+import { hvToHrc } from '../src/sim/phases';
 import { createSimCore } from '../src/sim/simCore';
 import { startingItems } from '../src/core/journey/start';
 import type { PieceItem } from '../src/contracts/item';
@@ -72,6 +74,13 @@ describe('the edge of a piece', () => {
     expect(bog.toughness01).toBeLessThan(clean.toughness01 * 0.55);
     expect(coldShort(0.03)).toBeGreaterThan(0.95);
     expect(coldShort(0.3)).toBeLessThan(0.4);
+  });
+
+  it('phosphoric iron is as hard in the hand as the anvil said it was', () => {
+    const iron = { ...CLEAN, p: 0.25 }, item = asItem(make({ lengthM: 0.3, outline: [[0, 0.024, 0.024], [1, 0.024, 0.024]], iron }));
+    const sim = createSimCore();
+    sim.handle({ type: 'restore', state: { geometry: forge.summarize(item.piece.shape), carbonPct: iron.c, bar: item.rest.bar, hearth: { lit: false, fire01: 0, bedK: 293 }, ...ironHardness(iron) } });
+    expect(hvToHrc(reading(item).stations[24]!.hv)).toBeCloseTo(sim.snapshot().hardnessHRC[24]!, 4);
   });
 
   it('a crack, burning and coarse grain cost toughness and nothing gives it back', () => {

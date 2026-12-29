@@ -1,16 +1,15 @@
 /** The Journey's way into a piece of iron: reading it, breaking it, and the shapes of things that were made before the player came. */
 import type { BilletShape } from '../../contracts/billet';
 import { BILLET, STEELS, TEMP_K } from '../../contracts/constants';
-import type { Composition, HeapItem, NewItem, Origin, PieceAtRest, PieceItem, PieceRecord, Where } from '../../contracts/item';
+import type { Composition, HeapItem, NewItem, Origin, PieceItem, PieceRecord, Where } from '../../contracts/item';
 import type { SteelPhases } from '../../contracts/sim';
 import type { Eye, Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
-import { sever } from '../../forge/sever';
-import { remapHoles } from '../../game/holes';
+import { ironHardness } from '../../forge/chemistry';
 import { readPiece, type PieceReading } from '../../game/tools/reading';
-import { PHOSPHORUS_HV } from '../../game/tools/strength';
 import { createPhases, hvCoarse, PHASE_FIELDS, stationHV, type PhaseState } from '../../sim/phases';
-import { newPiece, remapFinish } from '../workpiece';
+import { atRest, endPiece } from '../stations/history';
+import { newPiece } from '../workpiece';
 
 const N = BILLET.stations;
 const R = BILLET.radial;
@@ -28,8 +27,10 @@ export function reading(item: Readonly<Pick<PieceItem, 'piece' | 'rest'>>): Piec
   if (kept) return kept;
   const { piece, rest } = item;
   const composition = compositionOf(piece);
+  // As the heat core reads a bar in the forge: phosphorus hardens the part that no quench did.
+  const { phosphorusHV = 0 } = ironHardness(composition);
   const hv = Array.from({ length: N }, (_, i) =>
-    (rest.phases ? stationHV(rest.phases as unknown as PhaseState, i, composition.c) : hvCoarse(composition.c)) + PHOSPHORUS_HV * composition.p);
+    (rest.phases ? stationHV(rest.phases as unknown as PhaseState, i, composition.c, phosphorusHV) : hvCoarse(composition.c) + phosphorusHV));
   const read = readPiece({ shape: piece.shape, rest, eyes: piece.eyes, composition, hv });
   readings.set(item, read);
   return read;
@@ -44,39 +45,10 @@ export function madeOf({ piece, rest }: Readonly<Pick<PieceItem, 'piece' | 'rest
 
 // ---------------------------------------------------------------- breaking
 
-const follow = <T extends Float32Array>(values: T, source: Uint8Array): Float32Array => Float32Array.from(source, (from) => values[from]!);
-
-function restOf(rest: PieceAtRest, source: Uint8Array): PieceAtRest {
-  const { bar, phases } = rest;
-  const each = <T extends object>(of: T): T => Object.fromEntries(Object.entries(of).map(([key, values]) => [key, follow(values as Float32Array, source)])) as T;
-  return { ...rest, bar: each(bar), ...(phases ? { phases: each<SteelPhases>(phases) } : {}) };
-}
-
-function side(item: Readonly<PieceItem>, atM: number, keep: 'tang' | 'tip'): Pick<PieceItem, 'piece' | 'rest'> | null {
-  const cut = sever(item.piece.shape, atM, keep);
-  if ('blocked' in cut) return null;
-  const { shape, source } = cut;
-  const { bend } = item.piece.shape;
-  if (bend) {
-    // The turn belongs to the first of the slabs a station was divided into.
-    shape.bend = Float32Array.from({ length: 2 * N }, (_, k) => {
-      const i = k >> 1;
-      return i > 0 && source[i] === source[i - 1] ? 0 : bend[2 * source[i]! + (k & 1)]!;
-    });
-  }
-  const { eyes, holes, ...piece } = item.piece;
-  const whole = eyes?.flatMap((eye) => {
-    const station = source.indexOf(eye.station);
-    return station < 0 ? [] : [{ ...eye, station }];
-  });
-  const drilled = holes && remapHoles(holes, item.piece.shape, shape, source);
-  return {
-    piece: {
-      ...piece, shape, surface: { finish: remapFinish(piece.surface.finish, source) }, grip: { ...newPiece().grip },
-      ...(whole?.length ? { eyes: whole } : {}), ...(drilled?.length ? { holes: drilled } : {}),
-    },
-    rest: restOf(item.rest, source),
-  };
+/** One end of a piece that parts there, with its share of the heat and the structure. */
+function half({ piece, rest }: Readonly<PieceItem>, atM: number, end: 'tang' | 'tip'): Pick<PieceItem, 'piece' | 'rest'> | null {
+  const off = endPiece(piece, atM, end);
+  return off && { piece: off.piece, rest: atRest({ ...rest.bar, ...(rest.phases ? { phases: rest.phases } : {}) }, rest.atH, off.source) };
 }
 
 export interface Broken {
@@ -92,7 +64,7 @@ export function broken(item: Readonly<PieceItem>, station: number): Broken | nul
   let atM = 0;
   for (let i = 0; i < station; i++) atM += shape.ds[i]!;
   const longer = atM > total / 2 ? 'tang' : 'tip';
-  const kept = side(item, atM, longer), other = side(item, atM, longer === 'tang' ? 'tip' : 'tang');
+  const kept = half(item, atM, longer), other = half(item, atM, longer === 'tang' ? 'tip' : 'tang');
   if (!kept || !other) return null;
   if (forge.lengthM(other.piece.shape) >= BAR_M) return { kept, other: { kind: 'piece', ...other, name: 'Bar', record: structuredClone(item.record) } };
   return {

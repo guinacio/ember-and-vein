@@ -10,6 +10,8 @@ export interface Made {
   id: ItemId;
   name: string;
   nth: number;
+  /** Blows and dressings it had taken when it got its name: more of them can make something else of it. */
+  worked?: number;
   gone?: { to: string; lines: RecordLine[]; numbers: string[] };
 }
 

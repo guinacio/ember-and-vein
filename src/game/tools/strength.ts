@@ -17,8 +17,6 @@ export interface Metal {
   slag: number;
 }
 
-/** Phosphorus stiffens plain iron by about 40 HV for each 0.1 % (docs/04 §7). */
-export const PHOSPHORUS_HV = 400;
 const YOUNGS_PA = 205e9;
 /** Iron yields at about a third of its Vickers hardness; a little less for soft iron that has not been worked. */
 const YIELD_PA_PER_HV = 2.6e6;
