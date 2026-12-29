@@ -1,6 +1,8 @@
 /** Pieces as tools: the edge a piece really has, how it wears, bends and chips, and how a head comes loose (docs/05 §6, docs/06 §9). */
 import { describe, expect, it } from 'vitest';
 import type { ToolWear } from '../src/contracts/tool';
+import type { Hole } from '../src/contracts/workpiece';
+import { holeAtM, isThrough, locate, throughDepthM } from '../src/game/holes';
 import { forge } from '../src/forge';
 import { broken, reading } from '../src/core/journey/pieces';
 import { TOOL_PATTERNS } from '../src/contracts/billet';
@@ -240,6 +242,25 @@ describe('a struck tool', () => {
     expect(halves.other.kind, 'ten centimetres are a bar').toBe('piece');
     expect(broken(item, 40)!.other).toMatchObject({ kind: 'heap', stuff: 'scrap', iron: STEEL });
   });
+});
+
+it('a broken piece keeps the holes that were drilled in what is left of it', () => {
+  const strap = asItem(make({ lengthM: 0.3, outline: [[0, 0.034, 0.008], [1, 0.034, 0.008]] }));
+  const { shape } = strap.piece;
+  const drilled = [0.1, 0.18].map((atM) => {
+    const hole: Hole = { ...locate(shape, atM), axisRad: Math.PI / 2, acrossM: 0, diameterM: 0.005, depthM: 1 };
+    return { ...hole, depthM: throughDepthM(shape, hole) };
+  });
+  const item = { ...strap, piece: { ...strap.piece, holes: drilled } };
+  /** From the tip end, which both halves of these breaks keep. */
+  const at = (piece: PieceItem['piece']) => (piece.holes ?? []).map((hole) => forge.lengthM(piece.shape) - holeAtM(piece.shape, hole));
+  const near = (m: number) => expect.closeTo(m, 6);
+  const { kept } = broken(item, 8)!;
+  expect(at(kept.piece)).toEqual([near(0.2), near(0.12)]);
+  expect(kept.piece.holes!.every((hole) => isThrough(kept.piece.shape, hole))).toBe(true);
+  const { kept: longer, other } = broken(item, 22)!;
+  expect(at(longer.piece)).toEqual([near(0.12)]);
+  expect(other.kind === 'piece' && other.piece.holes).toHaveLength(1);
 });
 
 describe('a handle', () => {

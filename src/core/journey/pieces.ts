@@ -6,10 +6,11 @@ import type { SteelPhases } from '../../contracts/sim';
 import type { Eye, Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { sever } from '../../forge/sever';
+import { remapHoles } from '../../game/holes';
 import { readPiece, type PieceReading } from '../../game/tools/reading';
 import { PHOSPHORUS_HV } from '../../game/tools/strength';
 import { createPhases, hvCoarse, PHASE_FIELDS, stationHV, type PhaseState } from '../../sim/phases';
-import { newPiece } from '../workpiece';
+import { newPiece, remapFinish } from '../workpiece';
 
 const N = BILLET.stations;
 const R = BILLET.radial;
@@ -63,14 +64,17 @@ function side(item: Readonly<PieceItem>, atM: number, keep: 'tang' | 'tip'): Pic
       return i > 0 && source[i] === source[i - 1] ? 0 : bend[2 * source[i]! + (k & 1)]!;
     });
   }
-  const { eyes, holes: _holes, ...piece } = item.piece;
+  const { eyes, holes, ...piece } = item.piece;
   const whole = eyes?.flatMap((eye) => {
     const station = source.indexOf(eye.station);
     return station < 0 ? [] : [{ ...eye, station }];
   });
-  const finish = Uint8Array.from({ length: N * R }, (_, k) => piece.surface.finish[source[Math.floor(k / R)]! * R + (k % R)]!);
+  const drilled = holes && remapHoles(holes, item.piece.shape, shape, source);
   return {
-    piece: { ...piece, shape, surface: { finish }, grip: { ...newPiece().grip }, ...(whole?.length ? { eyes: whole } : {}) },
+    piece: {
+      ...piece, shape, surface: { finish: remapFinish(piece.surface.finish, source) }, grip: { ...newPiece().grip },
+      ...(whole?.length ? { eyes: whole } : {}), ...(drilled?.length ? { holes: drilled } : {}),
+    },
     rest: restOf(item.rest, source),
   };
 }
