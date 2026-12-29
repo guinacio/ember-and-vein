@@ -229,6 +229,16 @@ Numbers follow the order in which things were decided. Anything here can be reve
 | 184 | The world stands still while the ledger is open, as it does behind the title card | Only the clock stops, and the fire burns on | Nobody should burn a bar by reading | Low |
 | 185 | The miller brings sixty kilos of firebrick | A cloth that makes the bellows hold air better | Nothing in the game could use the cloth, and firebrick is what a furnace eats | Low |
 | 186 | The oil, the files and the saw blades of the old iron box are not things you carry | A thing for each | They would only lie about. They are there once the pot and the bench are mended | Low |
+| 187 | The miller's gate pulls on its hinge with 800 N, and half as much again when it is slammed | A thicker hinge on the guide | A hinge drawn to the guide carries it, a thin one opens | Low |
+| 188 | A piece has its page in the ledger from the moment it is more than a bar. It gets a new name only after it was struck or ground again | Look at its shape anew each time it leaves the fire | Heating a wedge does not make another thing of it | Low |
+| 189 | Every plan that is not finished says "set about it", and if you cannot yet, you are told why | Other words for each state | One thing to learn, and the reason comes when it matters | Low |
+| 190 | The old smith's tools hang from pairs of nails, head up. Once taken they cannot be hung back there | A rack on that wall from the start | The tool rack you build is for that | Low |
+| 191 | The blade on the pegs over the hearth lies on its back, its side to the room | Flat on the pegs | It is the closing picture of the Journey, and flat it was seen as a line | Low |
+| 192 | What the villagers bring is laid down in two rows inside the gate, and their box is on the gate's west post | One long row; by the door | It fits the ground that is kept free | Low |
+| 193 | Thirty kilos of clay and fifteen of sand lie in the yard at the start, west of the door | You dig the first of both | The first mortar should not wait for a walk to the bank | Low |
+| 194 | Small things throw no shadow: parts, pieces under 20 cm, heaps less than 80 cm across, the box on the gate | Fewer things in the picture | Nobody misses them, and the yard stays within what a frame may cost | Low |
+| 195 | Wood for a handle is also taken from a rack within three and a half metres of the block | Only from the floor | The bins you build should serve you | Low |
+| 196 | The angle of an edge is read over half the length of the piece too, and the larger one counts | Over the last 25 mm alone | A good wedge with an even point was called blunt | Low |
 
 ## Chosen by the track agents
 
@@ -419,4 +429,4 @@ Each track's agent kept its own list, copied here from its pull request. Where a
 | J20 | An unreadable Journey stays where it is and is not written over; only Free forge sets its save aside | Set both aside | docs/07 §10 says so, and a newer version may still read it | Low |
 | J21 | The gate, box and stand are at the yard's west edge | By the door; by the stream | Away from the bog, the adit and the woodpile | Low |
 
-*Changed later:* J6, Alden strikes the last blow himself, 150 J (106). J1, wear nobody can see yet is gathered and written every ten seconds. See also 107 to 109 and 135 to 141.
+*Changed later:* J6, Alden strikes the last blow himself, 150 J (106). J1, wear nobody can see yet is gathered and written every ten seconds. J21, the box is on the yard's own gate and the stand is just inside it (192). See also 107 to 109, 135 to 141 and 187 to 196.

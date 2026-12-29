@@ -30,7 +30,7 @@ This is the only list of salvage. Other docs point here. **Whatever a build or a
 | --- | --- |
 | On and by the anvil | The worn pick, hammer, sledge, tongs, a hardy, an eye punch and a drift, a nail plate, two short bars |
 | On the wall | Pry bar, wood saw, axe, wood chisel, drawknife, basket, water flask, lamp |
-| In the yard | A small bellows and a clay tuyere under a lean-to, 300 kg of cordwood, 30 kg of charcoal, a stack of roof slates, a brick mould, a heap of old brick and fieldstone |
+| In the yard | A small bellows and a clay tuyere under a lean-to, 300 kg of cordwood, 30 kg of charcoal, a stack of roof slates, a brick mould, a heap of old brick and fieldstone, 30 kg of clay, 15 kg of sand |
 | Under the fallen hood | The temper plate, and the old smith's iron box: the oil pot, a crock of oil, the compass, saw blades and files |
 
 The oil, the saw blades and the files count with the oil pot and the bench: they are there once those are mended, and nobody carries them. The small bellows and the tuyere belong to the lean-to and stay there. Lamp oil is not counted. The salvaged tools are enough for the first depth, and the hammer and sledge last the whole game.
