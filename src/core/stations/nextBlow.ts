@@ -121,18 +121,18 @@ export interface DeadAim {
 
 export function createDeadAim(): DeadAim {
   const track = createShapeTracker();
-  let kept: { generation: number; x: number; z: number; tiltRad: number; rollRad: number; rollTargetRad: number;
+  let kept: { generation: number; x: number; z: number; tiltRad: number; across?: boolean; rollRad: number; rollTargetRad: number;
     station: number; end: Grip['end']; fromEndM: number; words: string; } | null = null;
   return {
     words(shape, { pose, rollRad, rollTargetRad, station, grip }, say) {
       const generation = track(shape);
-      if (kept && kept.generation === generation && kept.x === pose.x && kept.z === pose.z && kept.tiltRad === pose.tiltRad
+      if (kept && kept.generation === generation && kept.x === pose.x && kept.z === pose.z && kept.tiltRad === pose.tiltRad && kept.across === pose.across
         && kept.rollRad === rollRad && kept.rollTargetRad === rollTargetRad && kept.station === station
         && kept.end === grip.end && kept.fromEndM === grip.fromEndM) {
         return kept.words;
       }
       kept = {
-        generation, x: pose.x, z: pose.z, tiltRad: pose.tiltRad, rollRad, rollTargetRad, station, end: grip.end,
+        generation, x: pose.x, z: pose.z, tiltRad: pose.tiltRad, across: pose.across, rollRad, rollTargetRad, station, end: grip.end,
         fromEndM: grip.fromEndM, words: say(),
       };
       return kept.words;

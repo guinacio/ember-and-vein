@@ -43,7 +43,7 @@ const numbers = (over: Partial<GuideNumbers> = {}): GuideNumbers => ({
 });
 
 /** No blow anywhere brings the bar nearer. */
-const DONE_HERE: Coaching = { do: 'done', over: false, short: false };
+const DONE_HERE: Coaching = { do: 'done', over: false, short: false, bent: false };
 const blow = (die: HammerDie, over: Partial<CoachedBlow> = {}): Coaching => ({ do: 'strike', die, power: 3, quarters: 0, lie: 'flat', ...over });
 const go = (over: Partial<BetterSpot>): Coaching => ({ do: 'go', moveM: 0, underTongs: false, slide: null, ...over });
 const facts = (over: Partial<Omit<AdviceFacts, 'numbers'>> & { numbers?: Partial<GuideNumbers> } = {}): AdviceFacts => ({
@@ -351,7 +351,7 @@ describe('game/guidance: advice', () => {
   });
 
   it('with no blow left anywhere, the words go by what is left: the bench takes metal off, and nothing puts any back', () => {
-    const left = (over: boolean, short: boolean) => adviceFor(facts({ coaching: { do: 'done', over, short } }))!;
+    const left = (over: boolean, short: boolean) => adviceFor(facts({ coaching: { do: 'done', over, short, bent: false } }))!;
     for (const [over, short] of [[false, false], [true, false], [false, true], [true, true]] as const) {
       expect(left(over, short)).toMatch(new RegExp(`^${AS_NEAR_AS_IT_GETS}`));
       expect(/ground at the bench/.test(left(over, short))).toBe(over);
@@ -359,6 +359,12 @@ describe('game/guidance: advice', () => {
       // Two short sentences at most.
       expect(left(over, short).split('. ').length).toBeLessThanOrEqual(2);
     }
+  });
+
+  it('on a bent bar the hammer is not done for good: what stands over may only be out of its reach', () => {
+    const left = (over: boolean) => adviceFor(facts({ coaching: { do: 'done', over, short: false, bent: true } }))!;
+    expect(left(true)).toBe(`${AS_NEAR_AS_IT_GETS} while it is bent: strike it straight to go on, or cut and grind what stands over at the bench`);
+    expect(left(false)).toBe(AS_NEAR_AS_IT_GETS);
   });
 
   it('yields to the heat in the cooling band and when the steel is too cold', () => {

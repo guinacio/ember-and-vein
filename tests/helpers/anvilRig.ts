@@ -91,9 +91,10 @@ export function rig(tempK = 1250, opts: { realDamage?: boolean; tools?: boolean 
   };
   return {
     store, anvil, tick, frame, snapshot, hands, remarks,
-    /** Moves the aim along the bar by mouse travel (px); the stand-in camera looks straight along the anvil. */
-    aim(px: number) {
+    /** Moves the aim along the bar, and across it toward the smith, by mouse travel (px); the stand-in camera looks straight along the anvil. */
+    aim(px: number, acrossPx = 0) {
       mouse.dx = px;
+      mouse.dy = acrossPx;
       return tick();
     },
     /** The bar rolled by whole notches of the wheel. */

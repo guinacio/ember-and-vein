@@ -9,8 +9,8 @@ import { isBent, spineOf } from '../src/contracts/spine';
 import { hornRadiusAt, pointOnBar, solveContact, strikeRest } from '../src/game/contact';
 import { CRACK_SEEN } from '../src/game/breaking';
 import { HORN_HOME } from '../src/game/pose';
-import { heldBar, heldPoint, metalAtReach } from '../src/game/spine';
-import { lastRestToHand, materialRoll, stationAt } from '../src/game/stations/anvil';
+import { heldBar, heldPoint, metalAtReach, turnOf } from '../src/game/spine';
+import { blowOn } from '../src/game/stations/anvil';
 import { ANVIL_GEOMETRY as ANVIL } from '../src/world/layout';
 
 const N = BILLET.stations;
@@ -23,10 +23,9 @@ const bar = () => forge.createStock({ lengthM: 0.3, widthM: 0.024, thicknessM: 0
 /** One blow at the anvil as the rule strikes it, on the bar as it lies there. */
 function blow(shape: BilletShape, grip: Grip, pose: BarPose, rollRad: number, atM: number, energyJ: number, tempK: number, more: Partial<StrikeInput> = {}): StrikeResult {
   const contact = solveContact(shape, grip, pose, rollRad, ANVIL);
-  const rest = strikeRest(contact, grip);
-  const last = lastRestToHand(contact, grip, stationAt(shape, atM));
-  if (pose.across && last >= 0) rest.radiusM = hornRadiusAt(ANVIL, pose.x);
-  return forge.applyStrike(shape, heat(tempK), { atM, rollRad: materialRoll(grip, rollRad), energyJ, hammer: 'face', die: { yawRad: 0 }, rest, bends: true, ...more }, 0.2);
+  const swing = { aimM: atM, acrossM: 0, kind: 'face', yawRad: 0 } as const;
+  const struck = blowOn({ shape, anvil: ANVIL, journey: true }, { grip, pose, rollRad }, contact, swing, energyJ);
+  return forge.applyStrike(shape, heat(tempK), { ...struck, ...more }, 0.2);
 }
 /** The angle between the bar's two ends (rad). */
 function turned(shape: BilletShape): number {
@@ -50,6 +49,20 @@ function crooked(shape: BilletShape): number {
 const TANG: Grip = { end: 'tang', fromEndM: 0 }, TIP: Grip = { end: 'tip', fromEndM: 0 };
 /** 8 cm of a 30 cm bar over the heel of the anvil. */
 const OVER: BarPose = { x: ANVIL.face.x1 - 0.22, z: 0, tiltRad: 0 };
+
+it('how far a bar turns is its largest turn, up and down or to the side; the two bends of a crank do not cancel', () => {
+  const shape = bar();
+  expect(turnOf(shape)).toBe(0);
+  shape.bend = new Float32Array(2 * N);
+  shape.bend[2 * 20] = 0.5;
+  shape.bend[2 * 21] = 0.7;
+  shape.bend[2 * 30 + 1] = -0.3;
+  expect(turnOf(shape)).toBeCloseTo(1.2, 6);
+  shape.bend[2 * 40] = -1.2;
+  expect(turnOf(shape)).toBeCloseTo(1.2, 6);
+  shape.bend[2 * 41 + 1] = -1.1;
+  expect(turnOf(shape)).toBeCloseTo(1.4, 6);
+});
 
 describe('a bend over the edge', () => {
   it.each([['tang', TANG, 0.285], ['tip', TIP, 0.015]] as const)('held by the %s, hot metal past the edge turns down at the edge', (_name, grip, atM) => {

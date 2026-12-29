@@ -544,19 +544,7 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     // bar up, or there is nothing under it (bending round an edge is M3).
     const energyJ = supported ? swung.impact.energyJ : 0;
     lastHit = energyJ;
-    // The die's yaw always goes with the blow, so the forge spreads the metal by the contact patch (strike v2 B).
-    const blow: StrikeInput = {
-      atM: hammer.aimM, rollRad: materialRoll(grip, hands.rollRad), energyJ, hammer: hammer.kind, die: { yawRad: hammer.yawRad },
-    };
-    if (supported) blow.rest = strikeRest(contact, grip);
-    if (supported && facts.journey) {
-      blow.bends = true;
-      blow.die!.acrossM = hammer.acrossM;
-      // What the bend follows: the horn's round where it lies on the horn, else the anvil's edge.
-      const last = lastRestToHand(contact, grip, at);
-      const radiusM = last >= 0 && supportKind(contact.support[last]!) === 'horn' && pose.across ? hornRadiusAt(facts.anvil, pose.x) : undefined;
-      if (radiusM !== undefined) blow.rest!.radiusM = radiusM;
-    }
+    const blow = blowOn(facts, { grip, pose, rollRad: hands.rollRad }, supported ? contact : null, hammer, energyJ);
     effects.push({ type: 'strike', blow, energy01: swung.impact.energy01 });
     // What holds the bar up and the way out (docs/16 A1): said only for a dead blow, or a hung one forged in the air
     // beside its prop. A Q or X pressed in the downswing turns the bar on the next frame, so the words are for the
@@ -572,6 +560,34 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
   return done({ ...state, hammer, hands, pose, tool, regrip, sighting, lastHit, queued }, effects);
 }
 
+/** The hammer as it comes down: where along and across the bar, and with which face. */
+export type Swing = Pick<HammerState, 'aimM' | 'acrossM' | 'kind' | 'yawRad'>;
+
+/**
+ * The blow a swing makes on the bar as it is held, resting as `contact` says. The anvil strikes this blow and the advice
+ * line tries it (`core/stations/coach.ts`): built in one place, so the line cannot promise another blow than the one that
+ * lands. In a Journey the bar can bend under it. With no contact the forge takes the bar as carried wherever the hammer
+ * falls: a blow that reaches no anvil comes with no energy, and the line only ranks its spots by such blows.
+ */
+export function blowOn(
+  { shape, anvil, journey }: Readonly<Pick<AnvilFacts, 'shape' | 'anvil' | 'journey'>>, { grip, pose, rollRad }: Readonly<Stance>,
+  contact: Readonly<BarContact> | null, swing: Readonly<Swing>, energyJ: number,
+): StrikeInput {
+  // The die's yaw always goes with the blow, so the forge spreads the metal by the contact patch (strike v2 B).
+  const die: NonNullable<StrikeInput['die']> = { yawRad: swing.yawRad };
+  const blow: StrikeInput = { atM: swing.aimM, rollRad: materialRoll(grip, rollRad), energyJ, hammer: swing.kind, die };
+  if (!contact) return blow;
+  const rest = blow.rest = strikeRest(contact, grip);
+  if (!journey) return blow;
+  blow.bends = true;
+  die.acrossM = swing.acrossM;
+  // What the bend follows: the horn's round where it lies on the horn, else the anvil's edge.
+  const last = pose.across ? lastRestToHand(contact, grip, stationAt(shape, swing.aimM)) : -1;
+  const radiusM = last >= 0 && supportKind(contact.support[last]!) === 'horn' ? hornRadiusAt(anvil, pose.x) : undefined;
+  if (radiusM !== undefined) rest.radiusM = radiusM;
+  return blow;
+}
+
 /** Where on the anvil's length a tool stands (m), or null for the hammer alone. The eye tools work over the pritchel hole. */
 export const holeOf = (tool: AnvilTool, anvil: AnvilGeometry): number | null =>
   tool === 'hammer' ? null : tool === 'hardy' ? anvil.hardy.x : anvil.pritchel.x;
@@ -583,7 +599,11 @@ export function lastRestToHand(contact: Readonly<BarContact>, grip: Readonly<Gri
   return -1;
 }
 
-const ACROSS_LIFTED = 'That part hangs between the tongs and the horn. Aim past the horn, or B lays the bar along the anvil.';
+/** The same for a bar laid across the horn: B is the way out. */
+const ACROSS_REMARK = {
+  lifted: 'That part hangs between the tongs and the horn. Aim past the horn, or B lays the bar along the anvil.',
+  air: 'Nothing under the bar there. B lays it along the anvil.',
+} as const;
 
 /** A hung station hovering past the reach of a full blow: it is forged in the air. */
 export const hungInAir = (support: StrikeSupport, contact: Readonly<BarContact>, at: number): boolean =>
@@ -592,7 +612,7 @@ export const hungInAir = (support: StrikeSupport, contact: Readonly<BarContact>,
 /** What keeps the aim off the anvil, in words with the way out, and where that way leads. */
 export interface OffAnvil {
   words: string;
-  way: WayOut | SlideKey | null;
+  way: WayOut | SlideKey | 'along' | null;
   /** The bar once the way out is taken; null where the words name none that can be tried. */
   to: Stance | null;
 }
@@ -611,17 +631,13 @@ export function offAnvil(
   const { grip, pose, rollRad } = held;
   const support = strikeSupport(shape, grip, pose, contact, at);
   const dead = !strikeMovesMetal(support);
-  if (!dead && !hungInAir(support, contact, at)) return null;
-  // The ways out below are for a bar along the anvil.
-  if (pose.across) {
-    if (!dead) return null;
-    const hangs = support === 'none' || support === 'air' || support === 'tilted';
-    return { words: hangs ? UNSUPPORTED_REMARK[support] : ACROSS_LIFTED, way: null, to: null };
-  }
+  if (!dead && (pose.across || !hungInAir(support, contact, at))) return null;
   if (support === 'none') return { words: UNSUPPORTED_REMARK.none, way: null, to: null };
   if (support === 'tilted') {
     return { words: UNSUPPORTED_REMARK.tilted, way: 'level', to: { grip, pose: { ...pose, tiltRad: 0 }, rollRad: squareRoll(rollTargetRad) } };
   }
+  // The ways out below are for a bar along the anvil.
+  if (pose.across) return { words: ACROSS_REMARK[support === 'lifted' ? 'lifted' : 'air'], way: 'along', to: { grip, pose: ANVIL_HOME, rollRad } };
   // Lowering the tongs lays a lifted part down only onto the face it rests on. Over the step or the horn, which lie
   // below the face, no tilt in reach does (at the home pose the tang side hangs 35 mm over the step, still 27.9 mm at
   // the lowest tilt): the way out is a slide.

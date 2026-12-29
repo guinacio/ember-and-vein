@@ -44,6 +44,21 @@ export function heldBar(shape: Readonly<BilletShape>, grip: Readonly<Grip>, roll
   return out;
 }
 
+/** How far the bar turns along its length (rad), up and down or to the side, whichever is more. A crank's two bends do not cancel. */
+export function turnOf({ bend }: Readonly<BilletShape>): number {
+  let most = 0;
+  for (const side of bend ? [0, 1] : []) {
+    let now = 0, low = 0, high = 0;
+    for (let k = side; k < bend!.length; k += 2) {
+      now += bend![k]!;
+      low = Math.min(low, now);
+      high = Math.max(high, now);
+    }
+    most = Math.max(most, high - low);
+  }
+  return most;
+}
+
 /** The point (u, v) of slab `i`, `along01` through it from the tang's side, written to `out`. */
 export function heldPoint(bar: Readonly<HeldBar>, shape: Readonly<BilletShape>, i: number, along01: number, u: number, v: number, out: number[] = [0, 0, 0]): number[] {
   const k = i * 9, s = along01 * shape.ds[i]!;

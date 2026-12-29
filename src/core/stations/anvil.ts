@@ -34,6 +34,7 @@ import {
   adviceFor, fitText, freehandAdvice, heatTier, markIndex, markOf, stationStatus, type Coaching, type HeatTier,
 } from '../../game/guidance';
 import { promptFor } from '../../game/session';
+import { turnOf } from '../../game/spine';
 import {
   holdsRoll, hungInAir, kerfUnder, lastRestToHand, materialRoll, newAnvil, offAnvil, rebaseKerf, releaseAnvil, stationAt, stepAnvil,
   type AnvilIntents, type AnvilState,
@@ -414,10 +415,8 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
     let advice: string | undefined;
     let kerfShown: AnvilReadout['kerf'];
     const support = strikeSupport(shape, piece.grip, state.pose, contact, i);
-    const { bend } = shape;
-    const turnedRad = bend ? Math.max(Math.abs(bend.reduce((a, b, k) => (k % 2 ? a : a + b), 0)), Math.abs(bend.reduce((a, b, k) => (k % 2 ? a + b : a), 0))) : 0;
     // A shape that is near enough goes on to its eye, its bend or its hardening (docs/05 §6).
-    const next = tools && pattern && match !== null && match >= DONE_FIT ? nextStep(pattern, { eye: (piece.eyes?.length ?? 0) > 0, turnedRad, carbonPct }) : null;
+    const next = tools && pattern && match !== null && match >= DONE_FIT ? nextStep(pattern, { eye: (piece.eyes?.length ?? 0) > 0, turnedRad: turnOf(shape), carbonPct }) : null;
     if (!finished && state.tool !== 'hammer') {
       const { min, max } = billet.extent(i, rollRad);
       ({ advice, kerf: kerfShown } = toolReadout(piece, { tool: state.tool, aimM: hammer.aimM, kerf: state.kerf, rollRad: blowRoll, throughM: max - min, cold: tier === 'cold' }));
@@ -444,7 +443,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
       } else if (pattern) {
         const coaching = coached ? coach.look({
           shape, state: snapshot, composition: piece.composition, grip: piece.grip, pose: state.pose, rollTargetRad, rollSettled: rollSettled(hands.state),
-          aimM: hammer.aimM, off: dead || hungInAir(support, contact, i), die, power, pattern, carbonPct,
+          aimM: hammer.aimM, acrossM: hammer.acrossM, journey: !!tools, off: dead || hungInAir(support, contact, i), die, power, pattern, carbonPct,
         }, frame.timeS) : NOT_LOOKED;
         advice = adviceFor({
           numbers: here ?? null, struck: side === 'width' ? 'width' : 'thickness', hammer: die, heat: tier, power, webM: dead ? Infinity : webM, coaching,

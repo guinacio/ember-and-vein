@@ -8,10 +8,12 @@
  *
  * The line promises only what was tried as it would be struck, and sends the player to a spot only once (review of
  * round 6: before, it sent them back and forth between two spots, or to metal with no anvil under it):
- * - a blow counts on what the bar would rest on when it lands (`blowAt`), at the aim and anywhere else;
+ * - a blow counts on what the bar would rest on when it lands (`blowAt`), at the aim and anywhere else, and is the very
+ *   blow the anvil would strike (`blowOn`);
  * - off the anvil, the way out is given only when a blow is worth striking once it is taken (`workAt`);
  * - the other spots are ranked by a blow on the bar lying flat under it (`rank`), which goes on in the background and
- *   depends on the bar alone, then tried from the best down as they would be struck (`find`);
+ *   depends on the bar alone, then tried from the best down as they would be struck (`find`). A bent bar lies flat
+ *   nowhere, so there they are ranked by how far off the guide they are;
  * - a spot with nothing worth striking, one the player was sent to, and a way out they took are not named again until
  *   the bar changes or comes back from the fire (`Walk`, `clear`). So the line walks along the bar at most once, and
  *   then says that it is done.
@@ -19,20 +21,22 @@
  * It never tries more than 18 blows in a frame: each `yield` below ends one frame's share.
  */
 import type { AnvilGeometry } from '../../contracts/anvil';
-import type { BilletMaterialState, BilletShape, Pattern, StrikeInput, StrikeRest } from '../../contracts/billet';
+import type { BilletMaterialState, BilletShape, Pattern } from '../../contracts/billet';
 import { BILLET } from '../../contracts/constants';
-import type { BarPose } from '../../contracts/handling';
+import type { BarContact, BarPose } from '../../contracts/handling';
 import type { Grip, Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { compareStation, HANDLE_TO, measure, type StationCompare } from '../../forge/patterns';
 import { newContact, solveContact, strikeMovesMetal, strikeSupport } from '../../game/contact';
 import { sideUp, toleranceM, type CoachedBlow, type Coaching, type StruckAxis } from '../../game/guidance';
-import { fromHeld, otherEnd } from '../../game/grip';
+import { fromHeld, otherEnd, TANG_GRIP } from '../../game/grip';
 import { blowEnergyJ, HAMMERING, PEEN_YAW_RAD, POWER_CAPS, type HammerDie, type PowerKey } from '../../game/hammering';
 import { quarterFrom } from '../../game/hands';
 import { lieOf } from '../../game/lie';
+import { ANVIL_HOME } from '../../game/pose';
 import { slideToFace, type Stance } from '../../game/prop';
-import { materialRoll, offAnvil, stationAt, type OffAnvil } from '../../game/stations/anvil';
+import { turnOf } from '../../game/spine';
+import { blowOn, materialRoll, offAnvil, stationAt, type OffAnvil } from '../../game/stations/anvil';
 import { ironMaterial, type BlowState } from '../workpiece';
 import { copyShapeInto, createShapeTracker, emptyShape, TRIAL_REFRESH_S } from './nextBlow';
 
@@ -52,6 +56,8 @@ export const COACH = {
   sameSpotM: 0.012,
   /** How far apart the spots along the bar are (m): a lump and the hollow beside it are not one spot. */
   spotApartM: 0.01,
+  /** A bar that turns more than this along its length (rad) lies flat nowhere: a blow on a flat bar says nothing of it. */
+  bentRad: 0.1,
   /** Blows are tried at the aim once it, the bar and its roll have been still this long (s). */
   stillS: 0.1,
 } as const;
@@ -66,6 +72,9 @@ export interface CoachAsk {
   rollTargetRad: number;
   rollSettled: boolean;
   aimM: number;
+  /** Where across the bar the hammer stands (m), and whether the bar can bend under it: a Journey's anvil. */
+  acrossM: number;
+  journey: boolean;
   /** The aim is off the anvil as the bar is shown now (`offAnvil`), as the caption beside the line says it. */
   off: boolean;
   die: HammerDie;
@@ -116,6 +125,9 @@ interface Walk {
   taken: { atM: number; way: OffAnvil['way'] }[];
 }
 
+/** For a blow that no contact goes with, how the bar is held and laid makes no difference. */
+const ANYHOW = { grip: TANG_GRIP, pose: ANVIL_HOME } as const;
+
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= COACH.sameSpotM;
 
 /** The span a blow squeezes on a bar at this roll in its own frame (`materialRoll`). */
@@ -125,12 +137,19 @@ const struckAt = (rollRad: number): StruckAxis => (Math.round(rollRad / QUARTER)
 const squeezesShort = (c: Readonly<StationCompare>, rollRad: number): boolean => (struckAt(rollRad) === 'thickness'
   ? c.thicknessErrM < -toleranceM(c.targetThicknessM) : c.widthErrM < -toleranceM(c.targetWidthM));
 
+/** How far a station is off the guide, in the larger of its two spans, as a share: more than any blow can win there. */
+const offGuide = (c: Readonly<StationCompare>): number =>
+  Math.max(Math.abs(c.thicknessErrM) / c.targetThicknessM, Math.abs(c.widthErrM) / c.targetWidthM);
+
 /** The hammer cannot reach it: the tongs' jaws are there. */
 const underTongs = (shape: Readonly<BilletShape>, grip: Readonly<Grip>, atM: number): boolean =>
   fromHeld(grip, forge.lengthM(shape as BilletShape), atM) < grip.fromEndM + HAMMERING.jawClearM;
 
-/** What no hammer mends: metal that stands over the guide, and metal that is missing. */
-function leftOver(shape: Readonly<BilletShape>, pattern: Pattern): { over: boolean; short: boolean } {
+/** Bent enough to matter. A curl from a blow beside the middle is less (`contracts/spine.ts` `isBent` counts any). */
+const bentBar = (shape: Readonly<BilletShape>): boolean => turnOf(shape) > COACH.bentRad;
+
+/** What no hammer mends as the bar is: metal that stands over the guide, and metal that is missing. */
+function leftOver(shape: Readonly<BilletShape>, pattern: Pattern): { over: boolean; short: boolean; bent: boolean } {
   let over = false, short = false;
   for (let i = HANDLE_TO + 1; i < N; i++) {
     const c = compareStation(shape as BilletShape, pattern, i)!;
@@ -138,7 +157,7 @@ function leftOver(shape: Readonly<BilletShape>, pattern: Pattern): { over: boole
     over ||= c.unreachable || c.thicknessErrM > thickM || c.widthErrM > wideM;
     short ||= c.thicknessErrM < -thickM || c.widthErrM < -wideM;
   }
-  return { over, short };
+  return { over, short, bent: bentBar(shape) };
 }
 
 export interface Coach {
@@ -156,9 +175,6 @@ export function createCoach(anvil: AnvilGeometry): Coach {
   const material = {} as BilletMaterialState;
   let trial: BilletShape | null = null;
   const contact = newContact();
-  /** The lower die for a trial: the solver's own arrays, since the forge keeps nothing of a trial. */
-  const rest: StrikeRest = { held: 'tang', clearanceM: contact.clearanceM, contact01: contact.contact01, support: contact.support };
-  const blow: StrikeInput = { atM: 0, rollRad: 0, energyJ: 0, hammer: 'face', die: { yawRad: 0 } };
   /** This frame's question; the search reads it afresh after every `yield`. */
   let asked: Readonly<CoachAsk>;
   let walk: Walk | null = null;
@@ -168,26 +184,22 @@ export function createCoach(anvil: AnvilGeometry): Coach {
   /** The aim, the bar and its roll are as they were when it was found. */
   const stands = ({ aim, pose }: Readonly<Answer>): boolean => aim === still.aim && pose === still.pose;
 
-  /** Every die at `keys`, struck at `atM` on a copy of the bar; with no `on`, as if the bar lay flat under it. */
-  function strike(atM: number, quarters: Trial['quarters'], rollRad: number, on: StrikeRest | null, keys: readonly PowerKey[], into: Trial[]) {
-    const { shape, pattern, carbonPct } = asked;
-    blow.atM = atM;
-    blow.rollRad = rollRad;
-    if (on) blow.rest = on;
-    else delete blow.rest;
+  /** Every die at `keys`, struck at `atM` on a copy of the bar held so; with no `on`, as if it lay flat under the blow. */
+  function strike(atM: number, quarters: Trial['quarters'], held: Readonly<Stance>, on: Readonly<BarContact> | null, keys: readonly PowerKey[], into: Trial[]) {
+    const { shape, pattern, carbonPct, acrossM, journey } = asked;
     for (const die of DIES) for (const power of keys) {
-      blow.hammer = die === 'face' ? 'face' : 'peen';
-      blow.die!.yawRad = die === 'peenAlong' ? PEEN_YAW_RAD.along : PEEN_YAW_RAD.across;
-      blow.energyJ = blowEnergyJ(POWER_CAPS[power]);
+      const yawRad = die === 'peenAlong' ? PEEN_YAW_RAD.along : PEEN_YAW_RAD.across;
+      const swing = { aimM: atM, acrossM, kind: die === 'face' ? 'face' : 'peen', yawRad } as const;
+      const blow = blowOn({ shape, anvil, journey }, held, on, swing, blowEnergyJ(POWER_CAPS[power]));
       copyShapeInto(trial!, shape);
       const { partAt } = forge.applyStrike(trial!, material, blow, carbonPct);
       if (partAt === undefined) into.push({ die, quarters, power, gain: nearness(trial!, pattern) - walk!.nearness });
     }
   }
 
-  /** The other spots, by what a blow would gain there with the bar flat on the anvil. */
+  /** The other spots, by what a blow would gain there with the bar flat on the anvil; a bent one, by what is wrong there. */
   function* rank(): Generator<undefined, void> {
-    const { shape, pattern } = asked, { spots } = walk!;
+    const { shape, pattern } = asked, { spots } = walk!, bent = bentBar(shape);
     let start = 0, last = -Infinity, lies = 0;
     for (let i = 0; i < N; i++) {
       const atM = start + shape.ds[i]! / 2;
@@ -195,12 +207,12 @@ export function createCoach(anvil: AnvilGeometry): Coach {
       if (i <= HANDLE_TO || atM - last < COACH.spotApartM) continue;
       last = atM;
       const compare = compareStation(shape as BilletShape, pattern, i)!, tried: Trial[] = [];
-      for (const rollRad of [0, QUARTER]) {
+      for (const rollRad of bent ? [] : [0, QUARTER]) {
         if (squeezesShort(compare, rollRad)) continue;
-        strike(atM, 0, rollRad, null, KEYS_ELSEWHERE, tried);
+        strike(atM, 0, { ...ANYHOW, rollRad }, null, KEYS_ELSEWHERE, tried);
         if (++lies % 3 === 0) yield;
       }
-      spots.push({ atM, gain: tried.reduce((best, { gain }) => Math.max(best, gain), 0) });
+      spots.push({ atM, gain: bent ? offGuide(compare) : tried.reduce((best, { gain }) => Math.max(best, gain), 0) });
     }
     spots.sort((a, b) => b.gain - a.gain);
   }
@@ -221,8 +233,7 @@ export function createCoach(anvil: AnvilGeometry): Coach {
       if (squeezesShort(compare, materialRoll(grip, roll))) continue;
       solveContact(shape, grip, pose, roll, anvil, contact);
       if (!strikeMovesMetal(strikeSupport(shape, grip, pose, contact, at))) continue;
-      rest.held = grip.end;
-      strike(atM, quarters, materialRoll(grip, roll), rest, keys, tried);
+      strike(atM, quarters, { grip, pose, rollRad: roll }, contact, keys, tried);
       yield;
     }
     const most = best();
@@ -316,8 +327,8 @@ export function createCoach(anvil: AnvilGeometry): Coach {
         search = answer = null;
       }
       const aim = [stationAt(ask.shape, ask.aimM), ask.grip.end, ask.grip.fromEndM, ask.rollTargetRad].join();
-      const pose = [ask.pose.x, ask.pose.z, ask.pose.tiltRad].join();
-      const hand = [ask.die, ask.power].join();
+      const pose = [ask.pose.x, ask.pose.z, ask.pose.tiltRad, ask.pose.across].join();
+      const hand = [ask.die, ask.power, ask.journey && Math.round(ask.acrossM * 1000)].join();
       if (aim !== still.aim || pose !== still.pose || !ask.rollSettled || nowS < still.sinceS) {
         still = { aim, pose, sinceS: nowS };
         search = null;
