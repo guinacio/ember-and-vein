@@ -72,10 +72,10 @@ export const YARD_SPOTS = {
   clamps: [at(-2.2, 7.7), at(-2.2, 10.1)],
   roastPit: at(0.3, 8.1),
   bloomery: at(0.3, 10.5),
-  dressingStone: at(1.9, 8.4),
-  stump: at(1.9, 10.4),
+  dressingStone: at(2.3, 8.4),
+  stump: at(2.3, 10.4),
   trestles: at(-0.9, 12.4),
-  trough: at(1.1, 12.5),
+  trough: at(2.2, 12.4),
 } as const;
 
 const fixed = (...spots: ReturnType<typeof at>[]): Stand => ({ at: 'fixed', spots });
@@ -116,7 +116,8 @@ export const BUILDS: readonly Build[] = [
     id: 'roof', name: 'Mend the roof', stand: fixed(at(2, 1.3, 0, 1.7)),
     steps: [
       ...times(2, () => ({ acts: ['lift the purlin', 'seat it on the rafters', 'peg it'], sound: 'mallet' as const, takes: [{ timber: 'beam', count: 1, wood: 'larch' } as Need] })),
-      ...times(2, () => ({ acts: ['pass up the slates', 'hang the course', 'nail it'], sound: 'slate' as const, takes: [{ stuff: 'slate', kg: 60 }, { part: 'nail', count: 10 }] as Need[] })),
+      ...times(2, () => ({ acts: ['pass up the slates', 'hang the course', 'nail it'], sound: 'slate' as const, takes: [{ stuff: 'slate', kg: 60 }, { part: 'nail', count: 8 }] as Need[] })),
+      { acts: ['cut the boards to the slope', 'nail them over the gable'], sound: 'nail', takes: [{ timber: 'plank', count: 3, wood: 'larch' }, { part: 'nail', count: 4 }] },
     ],
   },
   {
@@ -192,10 +193,10 @@ export const BUILDS: readonly Build[] = [
     holder: { name: 'Bar rack', takes: ['bar', 'blade'], maxKg: 60, slots: times(9, (i) => lying(0, 0.42 + 0.28 * Math.floor(i / 3), -0.06 + 0.08 * (i % 3))) },
   },
   {
-    id: 'toolRack', name: 'Tool rack', stand: free(1.2, 0.12, 0.3, 'hung'),
+    id: 'toolRack', name: 'Tool rack', stand: free(1.2, 0.12, 0.2, 'hung'),
     steps: [{ acts: ['bore the peg holes', 'drive the pegs', 'fix the board to the wall'], sound: 'mallet', takes: [{ timber: 'plank', count: 1, wood: 'oak' }] }],
-    // Tools hang head up, along the wall.
-    holder: { name: 'Tool rack', takes: ['tool'], maxKg: 40, slots: times(5, (i) => ({ x: -0.48 + 0.24 * i, y: 0.02, z: 0.03, yaw: 0, roll: -Math.PI / 2 })) },
+    // Head up, with the handle hanging down the wall.
+    holder: { name: 'Tool rack', takes: ['tool'], maxKg: 40, slots: times(5, (i) => ({ x: -0.48 + 0.24 * i, y: 0.1, z: 0.05, yaw: 0, roll: Math.PI / 2 })) },
   },
   {
     id: 'shelf', name: 'Shelf', stand: free(1.2, 0.26, 0.3, 'hung'),
