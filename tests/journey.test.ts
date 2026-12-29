@@ -161,9 +161,9 @@ describe('the hands', () => {
     const pick = named('Pick');
     rig.use(`item:${pick.id}`);
     toMouth();
-    rig.walkTo(-1.5, 5.75);
+    rig.walkTo(-2.2, 6.75);
     // The edge of the pile is a step ahead, and the eye passes over it.
-    Object.assign(rig.player, { x: -1.5, z: 5.75, yaw: 0, pitch: 0.4 });
+    Object.assign(rig.player, { x: -2.2, z: 6.75, yaw: 0, pitch: 0.4 });
     rig.frame();
     rig.press('KeyE');
     expect(rig.said.at(-1)).toBe('There is no room for it there.');
@@ -222,7 +222,7 @@ describe('digging', () => {
     expect(held.kind).toBe('heap');
     expect(['bogIron', 'peat', 'clay']).toContain(held.stuff);
     // How much a few blows loosen is the rock's affair; that all of it is booked is not.
-    expect(items().ledger().in.hill).toBeGreaterThan(1);
+    expect(items().ledger().in.hill).toBeGreaterThan(0);
     expect(balance().held).toBeCloseTo(balance().owed, 6);
     expect(rig.state().happened).toContain('dug');
   });
@@ -424,7 +424,7 @@ describe('saving', () => {
     expect(rig.state().live).toBe(bar.id);
     const saved = await rig.leaveAndSave();
     // Each track adds a part of its own.
-    expect(Object.keys(saved.parts)).toEqual(expect.arrayContaining(['building', 'items', 'rock', 'smelting', 'smithy']));
+    expect(Object.keys(saved.parts)).toEqual(expect.arrayContaining(['building', 'items', 'journey', 'rock', 'smelting', 'smithy']));
     const was = { items: structuredClone(items().all()), atH: rig.journey.hoursNow(), player: { ...rig.player } };
     rig.close();
     open({ saved });

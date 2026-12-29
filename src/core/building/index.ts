@@ -19,9 +19,9 @@ import { DOOR, RACK, ROOM } from '../../world/layout';
 import { createWorkshopWorld } from '../../world/workshop';
 import { TREES, type TreeWood } from '../../world/yard';
 import type { AreaFrame, AreaHost, BuildingArea, Fixture } from '../areas/area';
+import { UNDER_THE_HOOD } from '../journey/start';
 import { createBarrow, type Barrow } from './barrow';
 import { createCarry, unseenBox } from './carry';
-import { createDrawings } from './drawings';
 import { createSites, HEARTH_BUILDS, YARD_THINGS } from './sites';
 import { createSupply } from './supply';
 import { createWorks } from './works';
@@ -34,10 +34,9 @@ const OLD_RACK: Holder = {
 /** Left empty by the old smith: a blade of the player's own steel closes the Journey (docs/06). */
 const PEGS: Holder = {
   id: 'pegs', name: 'Pegs over the hearth', place: 'smithy', takes: ['blade'], maxKg: 5,
-  slots: [{ x: -1, y: 1.705, z: -1.35, yaw: 0, roll: 0 }],
+  // On its back, with its side to the room.
+  slots: [{ x: -1, y: 1.72, z: -1.35, yaw: 0, roll: Math.PI / 2 }],
 };
-/** What lay under the fallen hood (docs/05 §1.1): what of it there are items for. */
-const UNDER_THE_HOOD = ['temperPlate', 'oilPot', 'compass'] as const;
 /** Wet joints hiss again after this (s). */
 const HISS_S = 1.5;
 /** The clock's steps for wet joints and the fire, and for timber (h). */
@@ -126,7 +125,6 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
       const pose = supply.floor.nearest(0, { x: -2.25 + 0.36 * i, z: -0.12, yaw: 0.3 });
       const lies = items.all().find((item) => item.kind === 'thing' && item.thing === thing);
       if (lies?.where.at === 'away') items.move(lies.id, { at: 'floor', place: 'smithy', pose });
-      else if (!lies) items.add({ kind: 'thing', thing, where: { at: 'floor', place: 'smithy', pose } }, 'salvage');
     });
     host.say('Under the stones: an iron plate, and the old smith\'s iron box with his oil pot and a compass.');
   };
@@ -155,8 +153,6 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
     binOf,
     takeDown: sites.takeDown,
   });
-
-  const drawings = createDrawings(host, sites);
 
   // ---- fuel
   const coals = unseenBox(new THREE.Box3(new THREE.Vector3(-1.55, 0.5, -2.2), new THREE.Vector3(-0.35, 1.2, -1.26)));
@@ -271,7 +267,7 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
       fixtures.length = 0;
       fixtures.push(...carry.fixtures());
       if (barrow) fixtures.push(...barrow.fixtures());
-      fixtures.push(fuelling, drawings, ...sites.fixtures, ...trades.fixtures);
+      fixtures.push(fuelling, ...sites.fixtures, ...trades.fixtures);
       return fixtures;
     },
     colliders: () => still,

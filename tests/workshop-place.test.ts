@@ -79,8 +79,9 @@ describe('the ruin', () => {
 describe('building by hand', () => {
   it('goes act by act, waits half done, and takes the materials of one step only when it begins', () => {
     open();
+    const lay = kgOf('fieldstone');
     raise('clearHearth');
-    expect(kgOf('fieldstone'), 'good stones go to the pile').toBe(60);
+    expect(kgOf('fieldstone') - lay, 'good stones go to the pile').toBe(60);
     expect(['temperPlate', 'oilPot', 'compass'].map((thing) => named(thing)?.where.at)).toEqual(['floor', 'floor', 'floor']);
     for (const need of buildOf('chimney30').steps[0]!.takes) bring(need, -0.2, -0.4);
     rig.use('site:chimney30');
@@ -258,7 +259,7 @@ describe('the hearth\'s fuel', () => {
 describe('storing', () => {
   it('a bar rack goes against a wall, takes bars, and comes down again with all its oak and iron', () => {
     open();
-    const { id } = place('barRack', -0.4, 1.2, Math.PI);
+    const { id } = place('barRack', 0.55, 1.2, Math.PI);
     const [post] = items().all().filter((item) => item.kind === 'timber');
     expect(post).toBeUndefined();
     const holder = provides().holders.find((one) => one.id === id)!;
@@ -281,15 +282,15 @@ describe('storing', () => {
 
   it('a place only marked out can be walked through, waits for its wood, and can be given up', () => {
     open();
-    const at = { x: -0.4, z: 0.7, yaw: Math.PI, pitch: -0.3 };
+    const at = { x: 0.55, z: 0.7, yaw: Math.PI, pitch: -0.3 };
     Object.assign(rig.player, at);
     choose('barRack');
     rig.press('KeyE');
     expect(rig.said.at(-1)).toContain('Marked out');
     const [site] = workshop().sites;
     expect(site).toMatchObject({ build: 'barRack', steps: 0 });
-    expect(rig.walkTo(-0.4, 2.1), 'nothing stands there').toBe(true);
-    rig.walkTo(-0.4, 0.7);
+    expect(rig.walkTo(0.55, 2.1), 'nothing stands there').toBe(true);
+    rig.walkTo(0.55, 0.7);
     rig.hold('ShiftLeft');
     rig.use(`site:${site!.id}`);
     rig.hold();
@@ -298,13 +299,13 @@ describe('storing', () => {
 
   it('nobody walls themselves in, two marked places cannot close the way between them, and nothing is set on the only pick', () => {
     open();
-    Object.assign(rig.player, { x: -0.4, z: 0.7, yaw: Math.PI });
+    Object.assign(rig.player, { x: 0.55, z: 0.7, yaw: Math.PI });
     choose('barRack');
     rig.press('KeyE');
     const [site] = workshop().sites;
-    for (const need of buildOf('barRack').steps[0]!.takes) bring(need, -0.4, 0.9);
+    for (const need of buildOf('barRack').steps[0]!.takes) bring(need, 1.8, 1.7);
     // Into the marked place itself, and to work from there.
-    Object.assign(rig.player, { x: -0.4, z: 2.1, yaw: 0, pitch: -1.2 });
+    Object.assign(rig.player, { x: 0.55, z: 2.1, yaw: 0, pitch: -1.2 });
     rig.journey.fixtures('smithy').find((one) => one.id === `site:${site!.id}`)!.use();
     workOn(2);
     expect(rig.said.at(-1)).toBe('You are standing in its place.');
@@ -349,7 +350,7 @@ describe('storing', () => {
 
   it('a bin takes more of what is in it, and nothing else', () => {
     open();
-    const { id } = place('bunker', -0.6, 0.4, Math.PI);
+    const { id } = place('bunker', 4.2, 4.85, 0);
     items().split(heap('charcoal')[0]!.id, { massKg: 8 }, { at: 'hands' });
     rig.use(`holder:${id}`);
     items().split(heap('charcoal').find((one) => one.where.at === 'floor')!.id, { massKg: 7 }, { at: 'hands' });
@@ -496,6 +497,7 @@ describe('timber and stone', () => {
 
   it('clay, sand and stone come from the stream, and lime and sand make mortar', () => {
     open();
+    const lay = kgOf('sand');
     toBank();
     for (const stuff of ['clay', 'sand', 'fieldstone']) {
       rig.use(`dig:${stuff}`);
@@ -507,7 +509,7 @@ describe('timber and stone', () => {
     rig.use('trough');
     workOn();
     expect(kgOf('mortar')).toBe(22);
-    expect(kgOf('sand')).toBe(10);
+    expect(kgOf('sand') - lay).toBe(10);
     expect(kgOf('quicklime')).toBe(0);
   });
 

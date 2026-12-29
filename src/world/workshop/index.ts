@@ -27,7 +27,8 @@ export function createWorkshopWorld(scenes: Readonly<Record<PlaceId, Scene>>, sp
   const batches = [indoors, outdoors, far];
   // The floor's material has marks painted for the room: sand is plain.
   const sand = new MeshStandardMaterial({ vertexColors: true, roughness: 1, normalMap: room.textures.hessian.normalMap });
-  for (const key of ['hearthStone', 'timber', 'oak', 'iron', 'clay', 'slate'] as const) indoors.define(key, room.mats[key], TILES[key]);
+  // The iron is bands that lie on wood and stone, which throw the shadow.
+  for (const key of ['hearthStone', 'timber', 'oak', 'iron', 'clay', 'slate'] as const) indoors.define(key, room.mats[key], TILES[key], { cast: key !== 'iron', receive: true });
   indoors.define('floor', sand, TILES.hessian, { cast: false, receive: true });
   for (const key of ['hearthStone', 'timber', 'oak', 'iron', 'clay', 'ash', 'leather', 'ground'] as const) {
     outdoors.define(key, room.mats[key], TILES[key], { cast: key === 'timber' || key === 'ground' || key === 'clay', receive: true });

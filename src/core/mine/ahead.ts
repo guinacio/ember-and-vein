@@ -1,8 +1,9 @@
 /**
  * One of each thing that a scene shows later and that need not be in it when it is loaded: rock and what comes loose of it,
- * timber, holes, dust, a lit lamp, a forged bar, and what is carried in from the yard. (The found tools have the shader of
- * the plain parts there.) It stays hidden in each scene, where `shaders.ts` draws it once, unseen, so that no shader is
- * made while the player walks. It is never freed: three drops a shader with the last material that uses it.
+ * timber, holes, dust, a lit lamp, a forged bar, and what is carried in from the yard: pictured, painted in its points as
+ * the old smith's tools are, or plain as the mine's own tools. It stays hidden in each scene, where `shaders.ts` draws it
+ * once, unseen, so that no shader is made while the player walks. It is never freed: three drops a shader with the last
+ * material that uses it.
  */
 import * as THREE from 'three';
 import { forge } from '../../forge';
@@ -28,7 +29,7 @@ export function createAhead(view: RockView): THREE.Object3D {
   // All shadows share one material, and three asks which shader it needs only when a thing drawn once follows one drawn many
   // times. So the first after the fittings has a picture, and the first after the loose rock has none.
   const all = new THREE.Group().add(
-    createFittings().group, nothingIn(pictured()), view.primer(), nothingIn(matt(0)),
+    createFittings().group, nothingIn(pictured()), view.primer(), nothingIn(matt(0)), nothingIn(new THREE.MeshStandardMaterial({ vertexColors: true })),
     createLampModel().object, createBilletView(forge.createMeshBuffers()).mesh, createMineAir().group, createVeil().mesh,
   );
   // Whoever looks for a thing by its name wants the one that is there.

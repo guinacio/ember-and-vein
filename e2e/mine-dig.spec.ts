@@ -2,6 +2,7 @@
  * The mine played with real input: in with the lamp, the face read, two holes drilled and wedged until rock comes down,
  * and a load of it carried out to the yard. The forged tools are put on the belt in the save, as if they had been made.
  */
+import { make, STEEL } from '../tests/helpers/madePieces';
 import { expect, test, watchErrors, type Page } from './fixtures';
 
 interface Hole { id: number; at: number[]; depthM: number; wedge: { load01: number } | null }
@@ -46,7 +47,7 @@ async function enter(page: Page) {
 }
 
 /** Changes the save as it lies in the store: the forge's part of the work, done before the test begins. */
-const withTools = (page: Page) => page.evaluate(() => new Promise<boolean>((resolve) => {
+const withTools = (page: Page) => page.evaluate((drill) => new Promise<boolean>((resolve) => {
   const open = indexedDB.open('ember-and-vein');
   open.onsuccess = () => {
     const store = open.result.transaction('saves', 'readwrite').objectStore('saves');
@@ -59,7 +60,7 @@ const withTools = (page: Page) => page.evaluate(() => new Promise<boolean>((reso
       }
       const { data } = save.parts.items;
       const add = (item: Record<string, unknown>) => void data.items.push({ ...item, id: data.nextId++ });
-      add({ ...data.items.find((item) => item.name === 'Bar')!, name: 'Drill', where: { at: 'belt', slot: 0 } });
+      add({ ...drill, where: { at: 'belt', slot: 0 } });
       if (!data.items.some((item) => item.thing === 'hammer')) add({ kind: 'thing', thing: 'hammer', where: { at: 'belt', slot: 1 } });
       else data.items.find((item) => item.thing === 'hammer')!.where = { at: 'belt', slot: 1 };
       add({ kind: 'part', part: 'wedge', count: 2, quality: { hardnessHV: 220, toughness01: 0.85, fit01: 1, c: 0.1, s: 0.02, p: 0.1, slag: 1.5 }, where: { at: 'belt', slot: 2 } });
@@ -70,7 +71,7 @@ const withTools = (page: Page) => page.evaluate(() => new Promise<boolean>((reso
       };
     };
   };
-}));
+}), make({ name: 'Drill', lengthM: 0.3, outline: [[0, 0.022, 0.022], [0.8, 0.022, 0.022], [1, 0.022, 0.002]], iron: STEEL, hv: 600 }));
 
 async function walkTo(page: Page, x: number, z: number) {
   await page.keyboard.down('w');

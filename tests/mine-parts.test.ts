@@ -271,6 +271,9 @@ describe('a found tool', () => {
       expect(box.min.y, thing).toBeGreaterThan(-0.005);
     }
   });
+  it('is a straight bar, foot and all, if it is the pry bar', () => {
+    expect(new THREE.Box3().setFromObject(foundTool('pryBar')!).getSize(new THREE.Vector3()).z).toBeLessThan(0.04);
+  });
 });
 
 describe('picking a face of rock', () => {

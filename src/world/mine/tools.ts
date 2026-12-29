@@ -1,7 +1,7 @@
 /**
  * The tools that are found and not forged: hammer, sledge, pry bar and compass. In the hands the working direction of every
  * tool is +X and a handle runs to +Z. Laid down, a tool lies lengthwise along x about the middle of its underside, as a bar
- * does, so a handled one is a part called `IN_HAND` turned inside its group.
+ * does, with the end it hangs by at +X, so a handled one is a part called `IN_HAND` turned inside its group.
  */
 import * as THREE from 'three';
 import { ASH_WOOD, IRON, joined, shaded, shadowed, standard, WORN_IRON } from './build';
@@ -24,21 +24,21 @@ function hammer(headM: number, thickM: number, handleM: number): THREE.Group {
     ), standard(ASH_WOOD)),
   );
   group.name = IN_HAND;
-  group.rotation.y = Math.PI / 2;
-  group.position.x = -handleM / 2;
+  group.rotation.y = -Math.PI / 2;
+  group.position.x = handleM / 2;
   return new THREE.Group().add(group);
 }
 
 /** A crow bar a metre long: a chisel foot with a heel, and a round shaft gone bright where hands hold it. */
 function pryBar(): THREE.Group {
   const group = new THREE.Group();
-  const foot = new THREE.CylinderGeometry(0.004, 0.018, 0.12, 4);
+  const foot = new THREE.CylinderGeometry(0.004, 0.018, 0.12, 4).rotateY(Math.PI / 4);
   group.add(
     shadowed(joined(
       [new THREE.CylinderGeometry(0.0135, 0.0135, 0.42, 10), 0.13, 0.0165, 0, 0, 0, Math.PI / 2],
       // It runs on inside the bright part, so that the bar's shadow is whole.
       [new THREE.CylinderGeometry(0.0122, 0.0122, 0.37, 10), -0.265, 0.0165, 0, 0, 0, Math.PI / 2],
-      [foot, 0.4, 0.0165, 0, 0, Math.PI / 4, -Math.PI / 2],
+      [foot, 0.4, 0.0165, 0, 0, 0, -Math.PI / 2],
       [new THREE.SphereGeometry(0.0165, 10, 8), -0.45, 0.0165],
     ), standard(IRON)),
     shaded(joined([new THREE.CylinderGeometry(0.0132, 0.0132, 0.37, 10), -0.265, 0.0165, 0, 0, 0, Math.PI / 2]), standard(WORN_IRON)),

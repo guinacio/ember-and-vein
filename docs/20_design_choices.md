@@ -110,7 +110,7 @@ Numbers follow the order in which things were decided. Anything here can be reve
 | 70 | The tongs stop at the bend of the adit: lay the bar down first | Let a live bar go into the mine | Nothing in the mine works hot iron, and it keeps one place in charge of the bar | Low |
 | 71 | The hearth burns on while you are in the mine, and a bar left in it can burn | Pause the smithy when you leave | One world, one cause. It is also the first lesson about leaving iron in a fire | Low |
 | 72 | A bar on the ground or a rack cools to about a third of its heat in ten minutes of the day, one minute of play | Full simulation of every bar; or no cooling at all | Close to the real rate for a bar this thick, for no work at all | Low |
-| 73 | In a Journey no key scraps a bar for fresh stock, and damage is always real | Keep both as in Free forge | A bar is iron you dug | Low |
+| 73 | In a Journey no key scraps a bar for fresh stock, and damage is real unless the player turns it off in the settings | Keep both as in Free forge | A bar is iron you dug, and the commissions rest on tools that break | Low |
 | 74 | The old adit is lined to a little past the bend, and cannot be dug there | Let it be dug from the mouth on | The change of scene stays hidden, and nobody digs through it | Low |
 | 75 | Two heaps mix into one with averaged chemistry. A mixed heap counts as washed only if both were | Keep every lot apart; or refuse to mix | Bad ore can be diluted with good, as in life, and nothing is cleaned by mixing | Low |
 | 76 | Sets of small parts join only when they are equally good | Average their quality | Nails do not change by lying in one box | Low |

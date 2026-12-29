@@ -13,6 +13,7 @@ import { GROUND_IDS } from '../src/render/rock/grounds';
 import { IN_HAND } from '../src/world/mine';
 import { wedgeOutM } from '../src/world/mine/fittings';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
+import { make, STEEL } from './helpers/madePieces';
 import * as workshop from './helpers/workshop';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -198,7 +199,7 @@ describe('the digits', () => {
     open();
     rig.use(`item:${pick().id}`);
     rig.press('Digit3');
-    expect(rig.said.at(-1)).toBe('You have no drill with you. At hand: 1 pick, 5 bar.');
+    expect(rig.said.at(-1)).toBe('You have no drill with you. At hand: 1 pick, 2 hammer.');
     expect(items().inHands()?.id, 'and leave the hands as they are').toBe(pick().id);
   });
 
@@ -275,8 +276,8 @@ describe('the barrow and the mine', () => {
 describe('drilling and wedging', () => {
   /** A drill, a hammer and wedges, as the forge would have made them. */
   const equip = (hammer = true) => {
-    const { id: _id, ...bar } = items().all().find((item) => item.kind === 'piece' && item.name === 'Bar')! as never as { id: number } & NewItem;
-    const drill = give({ ...bar, name: 'Drill', where: { at: 'belt', slot: 0 } } as NewItem);
+    const steel = make({ name: 'Drill', lengthM: 0.3, outline: [[0, 0.024, 0.024], [0.8, 0.022, 0.022], [1, 0.022, 0.002]], iron: STEEL, hv: 600 });
+    const drill = give({ ...steel, where: { at: 'belt', slot: 0 } });
     if (hammer) give({ kind: 'thing', thing: 'hammer', where: { at: 'belt', slot: 1 } });
     const quality = { hardnessHV: 200, toughness01: 0.8, fit01: 1, c: 0.1, s: 0.02, p: 0.1, slag: 2 };
     const wedges = give({ kind: 'part', part: 'wedge', count: 2, quality, where: { at: 'belt', slot: 2 } });
@@ -299,6 +300,8 @@ describe('drilling and wedging', () => {
     rig.press('Digit3');
     expect(items().inHands()?.id).toBe(drill);
     const at = [[20.2, 1.65, 4.98], [20.2, 1.65, 5.16]] as const;
+    let blows = 0, written = 0;
+    const deaf = items().subscribe(({ item }) => void (written += Number(item.id === drill)));
     for (const [x, y, z] of at) {
       const before = holes().length;
       rig.lookAt(x, y, z);
@@ -306,12 +309,14 @@ describe('drilling and wedging', () => {
       for (let i = 0; i < 90 && !(holes()[before]?.depthM! > 0.1); i++) {
         if (i !== 4) turn(2);
         rig.swing(0.6);
+        blows++;
       }
       expect(holes(), 'one hole, not one for each blow').toHaveLength(before + 1);
       expect(holes()[before]!.depthM).toBeGreaterThan(0.1);
     }
     const boredM = () => (items().get(drill) as PieceItem).record.uses.drilledM;
-    expect(boredM(), 'written up when it is put away, not at every blow').toBeUndefined();
+    deaf();
+    expect(written, 'written up now and then, not at every blow').toBeLessThan(blows / 4);
     rig.press('Digit4');
     rig.frame();
     expect(boredM()).toBeCloseTo(holes().reduce((sum, { depthM }) => sum + depthM, 0), 6);

@@ -24,7 +24,7 @@ export function wheelNotchesOf(deltaY: number, deltaMode: number): number {
 }
 
 /**
- * Wheel notches as whole steps: the tilt (G3), a sheet of the drawings, a quarter turn. Scroll travel adds up frame by
+ * Wheel notches as whole steps: the tilt (G3), the next cut at the trestles, a quarter turn. Scroll travel adds up frame by
  * frame and whole notches come out, signed, the rest kept for the next frame. `input.wheel()` gives one step per
  * gesture, so notches scrolled closer together than its quiet window, or in the same frame, were lost. A trackpad's
  * fractions add up to steps too.

@@ -106,7 +106,8 @@ export function createFurniture(build: string, mats: FurnitureMats, cast = true)
   const group = new Group();
   group.name = `workshop:${build}`;
   const batch = new PartBatch(mulberry32(build.length * 977));
-  for (const key of ['timber', 'oak', 'iron'] as const) batch.define(key, mats[key], TILES[key], { cast, receive: true });
+  // Pegs, brackets and the tyre are thin, or lie on wood that throws the shadow.
+  for (const key of ['timber', 'oak', 'iron'] as const) batch.define(key, mats[key], TILES[key], { cast: cast && key !== 'iron', receive: true });
   const pieces = PIECES[build] ?? [];
   pieces.forEach((draw, i) => batch.part(String(i), () => draw(batch)));
   const meshes: Mesh[] = batch.build(group);

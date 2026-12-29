@@ -42,7 +42,8 @@ it('all the planks of two trees add next to nothing to a frame, and their drying
   sawnUp();
   rig.frame();
   const { calls } = draw();
-  expect(calls).toBeLessThan(145);
+  // With the old smith's tools on the wall and the bog's rock through the door.
+  expect(calls).toBeLessThan(165);
   expect(calls - before).toBeLessThanOrEqual(3);
   nights(1);
   look(...ANVIL, 1.4, 2.6);

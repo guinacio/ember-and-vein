@@ -112,7 +112,7 @@ const HEAPS: Readonly<Record<string, { colour: number; lumpM: number; rough: num
   rawBrick: { colour: 0x7b6552, lumpM: 0.22, rough: 1, brick: true },
 };
 /** The shadow of a smaller heap than this is not worth drawing it twice more (m). */
-const CASTS_R_M = 0.4;
+export const CASTS_R_M = 0.4;
 const shapes = new Map<string, THREE.BufferGeometry>();
 /** One shape for each stuff and `size` of it, however often its heaps change. */
 function shapeOf(stuff: string, size: number, parts: (rng: Rng) => THREE.BufferGeometry[]): THREE.BufferGeometry {

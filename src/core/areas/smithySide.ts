@@ -3,19 +3,17 @@
  * its structure and its shape (docs/07 §4). While no bar is live the piece store holds plain stock that nobody sees.
  */
 import { TEMP_K } from '../../contracts/constants';
-import type { Done, ItemId, ItemStore, PieceAtRest, PieceItem, Refusal, Where } from '../../contracts/item';
+import type { Done, ItemId, ItemStore, PieceItem, Refusal, Where } from '../../contracts/item';
 import type { SavedPart } from '../../contracts/journey';
 import type { SaveGame } from '../../contracts/save';
 import type { SimRestore } from '../../contracts/sim';
-import { forge } from '../../forge';
 import { parseSave } from '../../game/save';
-import { ironHardness } from '../../forge/chemistry';
-import { createSimCore } from '../../sim/simCore';
 import { soundPiece } from '../../game/pieceFacts';
 import { atRest } from '../stations/history';
 import type { SimClient } from '../simClient';
 import type { WorkpieceStore } from '../workpiece';
 import type { SmithySide } from './journey';
+import { forSim, rested } from './resting';
 
 export interface SmithySidePorts {
   items: ItemStore;
@@ -46,22 +44,6 @@ export function readForge({ version, data }: SavedPart): SavedForge {
   if (!game || !(live === null || Number.isInteger(live))) throw new Error('The saved forge has the wrong form');
   soundPiece(game.piece);
   return { live: live as ItemId | null, game };
-}
-
-/**
- * A bar as its item kept it, after `hours` in still air. The heat core works it out, so a bar put down red has gone soft
- * by the time it is picked up, and not hard as a cold bar full of austenite would.
- */
-function restored(rest: Readonly<PieceAtRest>, hours: number, store: WorkpieceStore): Omit<SimRestore, 'hearth'> {
-  const { composition, shape } = store.piece();
-  const geometry = forge.summarize(shape), carbonPct = store.carbonPct();
-  const made = { geometry, carbonPct, bar: rest.bar, ...(rest.phases ? { phases: rest.phases } : {}), ...ironHardness(composition) };
-  if (!(hours > 0)) return made;
-  const core = createSimCore();
-  core.handle({ type: 'restore', state: { ...made, hearth: { lit: false, fire01: 0, bedK: TEMP_K.ambient } } });
-  core.handle({ type: 'rest', hours });
-  const { bar, phases } = atRest(core.snapshot(), 0);
-  return { ...made, bar, ...(phases ? { phases } : {}) };
 }
 
 const refuse = (why: string): Refusal => ({ ok: false, why });
@@ -98,11 +80,8 @@ export function createSmithySide({ items, hoursNow, store, sim, live: first, col
         live = id;
         latest();
         store.load(soundPiece(structuredClone(item.piece)), 'held');
-        const state = restored(item.rest, hoursNow() - item.rest.atH, store);
-        sim.send({
-          type: 'restore',
-          state: { ...state, hearth },
-        });
+        const piece = store.piece();
+        sim.send({ type: 'restore', state: { ...forSim(piece, rested({ piece, rest: item.rest }, hoursNow())), hearth } });
         taken();
         return moved;
       },

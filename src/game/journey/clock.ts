@@ -20,3 +20,6 @@ export function createClock(startH: number = DAY.startH): RunningClock {
     advance: (hours) => void (atH += Math.max(0, hours)),
   };
 }
+
+/** Mornings that have come since the Journey began: 0 on the first day. */
+export const morningsAt = (atH: number): number => Math.floor((atH - DAY.wakeH) / 24 + 1e-9);

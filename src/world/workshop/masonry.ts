@@ -9,7 +9,6 @@ import { alongSegment, bevelBox, jitterGeometry, trs } from '../kit';
 import { HEARTH, OIL_POT, ROOM, WINDOW } from '../layout';
 import { addBlob } from '../props';
 import { mulberry32, range, type Rng } from '../rng';
-import { drawDrawings } from './drawings';
 import type { PartBatch } from './parts';
 
 export interface Spot {
@@ -21,7 +20,8 @@ export interface Spot {
 const v3 = (x: number, y: number, z: number) => new Vector3(x, y, z);
 /** The room's textures are smoked and old. What is new is brighter than they are: paler stone, yellower wood (docs/02 §1). Clay takes the red out of the leather it is drawn with. */
 export const NEW_OAK = new Color(1.75, 1.42, 1.02), NEW_LARCH = new Color(2.15, 1.7, 1.15), YARD_WOOD = new Color(1.5, 1.45, 1.36);
-const OLD_WOOD = 0x8b8078, CLAY = new Color(1.9, 3.5, 5.4), BRICK = new Color(2.6, 3.9, 4.6), FRESH_STONE = new Color(1.6, 1.46, 1.24), BARK = new Color(1.25, 1.12, 0.98);
+export const FRESH_STONE = new Color(1.6, 1.46, 1.24);
+const OLD_WOOD = 0x8b8078, CLAY = new Color(1.9, 3.5, 5.4), BRICK = new Color(2.6, 3.9, 4.6), BARK = new Color(1.25, 1.12, 0.98);
 
 /** A stone of a wall that was laid today: cleaner than the old ones, and cheap to draw. */
 const stone = (batch: PartBatch, rng: Rng, w: number, h: number, d: number, at: [number, number, number], yaw = 0, tint: Color | number = FRESH_STONE) =>
@@ -108,7 +108,6 @@ function hearth(batch: PartBatch, rng: Rng): void {
 // ---------------------------------------------------------------- room
 
 function room(batch: PartBatch, gap: readonly RoofPanel[]): void {
-  drawDrawings(batch, OLD_WOOD);
   // The bench as found: two legs, and a split top that lies on them at one end.
   batch.part('ruin:bench', () => {
     for (const x of [2.57, 2.93]) timber(batch, 'oak', v3(x, 0, 0.47), v3(x, 0.76, 0.47), 0.07, 0.07, { tint: OLD_WOOD });

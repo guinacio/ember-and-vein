@@ -16,6 +16,8 @@ export function createDrillLog(items: ItemStore) {
   };
 
   return {
+    /** Writes up all that was bored. */
+    write: () => [...metres.keys()].forEach(write),
     bored(hole: number, drill: ItemId, stepM: number) {
       bored.set(hole, (bored.get(hole) ?? new Set()).add(drill));
       metres.set(drill, (metres.get(drill) ?? 0) + stepM);

@@ -1,7 +1,8 @@
-/** The real rock played in a Journey, without a browser: the ruin's own pick and bar bring a block down at the old face. */
+/** The real rock played in a Journey, without a browser: a pick with its point drawn out and the ruin's bar bring a block down at the old face. */
 import { afterEach, expect, it, vi } from 'vitest';
 import type { RockEvent } from '../src/contracts/rock';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
+import { pickHead } from './helpers/madePieces';
 
 vi.setConfig({ testTimeout: 60_000 });
 let rig: JourneyRig;
@@ -19,7 +20,8 @@ it('walk in, sound the face, open the cracks with the pick, lever a block out wi
     expect(items.move(item(name).id, { at: 'hands' }).ok).toBe(true);
     rig.frame(2);
   };
-  hold('Pick');
+  items.remove(item('Pick').id, 'lost');
+  items.add(pickHead(0.0006, 520), 'gift');
   for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [8.4, 7], [12.6, 7], [15, 5.2], [19.2, 5.2]] as const) expect(rig.walkTo(x, z), `to ${x}`).toBe(true);
   expect(rig.place().id).toBe('mine');
 

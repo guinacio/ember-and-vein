@@ -71,6 +71,12 @@ const give = (item: NewItem) => {
 };
 const heap = (stuff: string, massKg: number, x: number, z: number, over: Partial<HeapItem> = {}) =>
   give({ kind: 'heap', stuff, massKg, ...(STUFF[stuff]!.ore ? { ore: { ...STUFF[stuff]!.ore! } } : {}), ...over, where: floor(x, z) } as NewItem);
+/** Without the salvage a Journey begins with, but for what the smelter needs: a test lays the rest there itself. */
+const bareYard = () => {
+  for (const item of [...items().all()]) {
+    if (item.kind === 'thing' || (item.kind === 'heap' && !['cordwood', 'charcoal'].includes(item.stuff))) items().remove(item.id, 'lost');
+  }
+};
 const heaps = (stuff: string) => items().all().filter((item): item is HeapItem => item.kind === 'heap' && item.stuff === stuff);
 const kg = (stuff: string) => heaps(stuff).reduce((sum, one) => sum + one.massKg, 0);
 const bloom = () => items().all().find((item): item is BloomItem => item.kind === 'bloom');
@@ -545,6 +551,7 @@ describe('welding heat', () => {
   it('in the finished hearth a block is folded, sanded, brought to welding heat and welded into one piece', () => {
     open(undefined, true);
     give(block());
+    const lay = kg('sand');
     heap('sand', 5, PLACES.stump[0] + 0.5, PLACES.stump[1] + 0.9);
     light();
     intoCoals();
@@ -554,7 +561,7 @@ describe('welding heat', () => {
     expect(lumpOf(bloom()!).detail.seam).not.toBeNull();
     rig.press('KeyR');
     expect(lumpOf(bloom()!).detail.seam!.sand).toBe(true);
-    expect(kg('sand')).toBeCloseTo(4.8, 6);
+    expect(kg('sand') - lay).toBeCloseTo(4.8, 6);
     rig.press('KeyE');
     items().move(items().inHands()!.id, floor(1.4, 1.6));
     rig.frame(2);
@@ -642,6 +649,7 @@ describe('welding heat', () => {
 describe('lime, brick and steel', () => {
   it('bricks pressed today burst in tonight\'s fire, and are sound after a night of drying', () => {
     open();
+    bareYard();
     const [x, z] = PLACES.dressingStone;
     for (const [stuff, massKg] of [['clay', 20], ['sand', 8], ['oldBrick', 14]] as const) heap(stuff, massKg, x + 1.2, z - (stuff === 'clay' ? 0 : stuff === 'sand' ? 0.9 : -0.9));
     outside();
@@ -919,6 +927,7 @@ describe('what the yard costs to draw (docs/07 §11)', () => {
       shafts: { bloomery: { ...newShaft(), lit: true, wet01: 0, cracked01: 0.3, tempK: newShaft().tempK.map(() => 1450), cells: { ...newShaft().cells, coal: newShaft().cells.coal.map(() => 1.4) }, slag: { ...noSlag(), kg: 4, silica: 1 }, ore: { stuff: 'hematite', kg: 5 } } },
       boxes: { steelBox: { ...newBox(), bars: pack(4, (i) => ({ id: 900 + i, thicknessM: 0.02, c: 0.1, p: 0.02, burn01: 0 })), coalKg: 6, seams: 4, lit: true, tempK: 1150, hottestK: 1150, chimneyM: 3 } },
     }, true);
+    bareYard();
     for (const [stuff, massKg, x, z] of [['charcoal', 40, -1.7, 8.9], ['hematite', 12, -1.4, 7.9], ['limestone', 20, 3.6, 8.6], ['clay', 10, 5.4, 4.9], ['sand', 20, 6.1, 4.9], ['oldBrick', 14, 5.8, 6.6], ['quicklime', 8, 3.4, 4.6], ['rawBrick', 16, 6.3, 6.6]] as const) heap(stuff, massKg, x, z);
     // The ninth: slag, still glowing before the furnace.
     rig.use('smelt:bloomery');

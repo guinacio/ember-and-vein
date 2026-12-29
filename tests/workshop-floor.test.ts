@@ -1,12 +1,13 @@
 /** What the player's work leaves on the floor, where the hands can get at it, and the barrow that brings it. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Box3 } from 'three';
 import type { FloorBox } from '../src/contracts/world';
 import type { TimberItem } from '../src/contracts/item';
 import { SITE } from '../src/contracts/site';
 import { YARD_THINGS } from '../src/core/building/sites';
 import { overlap } from '../src/game/building/placing';
 import { ROOM } from '../src/world/layout';
-import { bring, canTake, floor, heap, items, kgOf, named, open, place, raise, rig, toMine, toYard, workOn, workshop } from './helpers/workshop';
+import { bring, canTake, floor, heap, items, kgOf, named, open, place, provides, raise, rig, toMine, toYard, workOn, workshop } from './helpers/workshop';
 
 vi.setConfig({ testTimeout: 60_000 });
 afterEach(() => rig.close());
@@ -116,13 +117,43 @@ describe('the barrow', () => {
   });
 });
 
+describe('on a tool rack', () => {
+  it('found tools and a forged pick all hang flat to the wall, the head over the pegs and the handle down', () => {
+    open();
+    items().move(named('basket').id, { at: 'back' });
+    const { id: rack } = place('toolRack', 1.6, 1.36, -Math.PI / 2);
+    const TOOLS = ['axe', 'sledge', 'woodSaw', 'pryBar', 'Pick'], tools = TOOLS.map((name) => named(name).id);
+    tools.forEach((id, slot) => expect(items().move(id, { at: 'holder', holder: rack, slot }).ok).toBe(true));
+    rig.frame(2);
+    const { slots } = provides().holders.find((one) => one.id === rack)!;
+    tools.forEach((id, slot) => {
+      // The reticle's box is a little larger than the thing.
+      const easyM = 0.04, { object } = rig.journey.fixtures('smithy').find((one) => one.id === `item:${id}`)!;
+      const box = new Box3().setFromObject(object).expandByScalar(-easyM), { x, y, z } = slots[slot]!;
+      expect(box.max.y - y, `${slot}: up`).toBeGreaterThan(0);
+      expect(box.max.y - y, `${slot}: up`).toBeLessThan(0.1);
+      expect(y - box.min.y, `${slot}: down`).toBeGreaterThan(0.45);
+      expect(x - box.min.x, `${slot}: out from the wall`).toBeLessThan(0.12);
+      expect(box.max.x, `${slot}: out of the wall`).toBeLessThan(ROOM.maxX);
+      expect(Math.max(box.max.z - z, z - box.min.z), `${slot}: to the side`).toBeLessThan(0.25);
+      if (TOOLS[slot] !== 'sledge') return;
+      const parts = object.children.map((part) => new Box3().setFromObject(part)), wideM = ({ min, max }: Box3) => max.z - min.z;
+      const head = parts.reduce((a, b) => (wideM(b) > wideM(a) ? b : a));
+      expect(head.min.y, 'the head of the sledge is at the pegs').toBeGreaterThan(y - 0.1);
+    });
+  });
+});
+
 describe('what is laid on the floor', () => {
   it('parts of a rack taken down lie in the room, before the wall it hung on', () => {
     open();
-    for (const [plan, distance] of [['toolRack', 0.35], ['shelf', 0.4], ['barRack', 0.62]] as const) {
-      const { id } = place(plan, -0.4, 1.2, Math.PI);
+    // Two by the east wall under the hole in the roof, where the basket lay, and one between the cot and the door.
+    items().move(named('basket').id, { at: 'back' });
+    const from = { x: 1.6, z: 1.36, yaw: -Math.PI / 2 };
+    for (const [plan, at, near] of [['toolRack', from, { x: ROOM.maxX - 0.35 }], ['shelf', from, { x: ROOM.maxX - 0.4 }], ['barRack', { x: 0.55, z: 1.2, yaw: Math.PI }, { z: ROOM.maxZ - 0.62 }]] as const) {
+      const { id } = place(plan, at.x, at.z, at.yaw);
       const before = new Set(items().all().map((item) => item.id));
-      Object.assign(rig.player, { x: -0.4, z: ROOM.maxZ - distance, yaw: Math.PI, pitch: 0 });
+      Object.assign(rig.player, { ...at, ...near, pitch: 0 });
       rig.hold('ShiftLeft');
       rig.frame();
       rig.journey.fixtures('smithy').find((one) => one.id === `holder:${id}`)!.use();

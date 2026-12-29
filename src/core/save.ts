@@ -7,6 +7,8 @@ import type { PieceLocation } from '../contracts/workpiece';
 import { parseSave } from '../game/save';
 
 export const SAVE_DB = { name: 'ember-and-vein', store: 'saves', key: 'current' } as const;
+/** A save nobody could read is kept under its key with this and the time behind it. It is never deleted by the game. */
+export const ASIDE = '-unread-';
 
 /** Where one kind of save is kept. `load` gives null when there is none, and rejects when it cannot be read. */
 export interface Saves<T> {
@@ -21,16 +23,22 @@ export interface RawRecord {
   read(): Promise<unknown>;
   write(value: unknown): Promise<void>;
   clear(): Promise<void>;
+  /** Moves it out of the way under a key of its own, in one step: it is never in neither place. */
+  setAside(): Promise<void>;
 }
 
-/** A store that refuses anything `parseSave` rejects, and clears it so the next start is fresh. */
+/** A store that refuses anything `parseSave` rejects, and sets it aside so the next start is fresh. */
 function checked(raw: RawRecord): SaveStore {
   return {
     async load() {
       const value = await raw.read();
       if (value === undefined) return null;
       const game = parseSave(value);
-      if (!game) await raw.clear().catch(() => {});
+      // Rejects when it cannot be moved: the game then never writes over it (`beginLoad`).
+      if (!game) {
+        await raw.setAside();
+        console.warn('Ember & Vein: a save could not be read. It was set aside, not deleted, and the forge starts fresh.');
+      }
       return game;
     },
     save: (game) => raw.write(game),
@@ -66,19 +74,34 @@ export function indexedDbRecord(key: string, factory: IDBFactory | undefined = g
       return run('readwrite', (store) => store.put(copy, key)).then(() => {});
     },
     clear: () => run('readwrite', (store) => store.delete(key)).then(() => {}),
+    setAside: () => run('readwrite', (store) => {
+      const got = store.get(key);
+      got.onsuccess = () => {
+        if (got.result === undefined) return;
+        store.put(got.result, `${key}${ASIDE}${new Date().toISOString()}`);
+        store.delete(key);
+      };
+      return got;
+    }).then(() => {}),
   };
 }
 
 /** In memory, for tests. `initial` is stored as given, so tests can plant a malformed save. */
-export function createMemorySaves(initial?: unknown): SaveStore & { raw(): unknown } {
+export function createMemorySaves(initial?: unknown): SaveStore & { raw(): unknown; aside(): readonly unknown[] } {
   let value = initial;
+  const aside: unknown[] = [];
   return {
     ...checked({
       read: async () => (value === undefined ? undefined : structuredClone(value)),
       write: async (game) => void (value = structuredClone(game)),
       clear: async () => void (value = undefined),
+      setAside: async () => {
+        aside.push(value);
+        value = undefined;
+      },
     }),
     raw: () => value,
+    aside: () => aside,
   };
 }
 

@@ -112,7 +112,8 @@ test('a Journey: from the title card to the rock face, a lump of ore, and back a
     await use(page, lump!);
     await expect.poll(async () => (await state(page)).hands?.kind).toBe('heap');
     kg = (await state(page)).hands!.massKg!;
-    // One swing's worth of peat, which is light, and less of it where the machine is too busy to hold the button long.
+    // One swing's worth of peat, which is light, off a point as blunt as a finger, and less of it where the machine is too
+    // busy to hold the button long.
     expect(kg).toBeGreaterThan(0.2);
     await page.screenshot({ path: test.info().outputPath('6-ore.png') });
   });

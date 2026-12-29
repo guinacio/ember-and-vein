@@ -13,6 +13,7 @@ import { STUFF } from '../../contracts/stuff';
 import { PLAYER } from '../../game/movement';
 import { createRockView } from '../../render/rock';
 import { addMineLights, createFittings, createMineAir, createVeil, feetOf, foundTool, setSmoke } from '../../world/mine';
+import { CASTS_R_M } from '../../world/smelting/parts';
 import type { Activity, Area, AreaFrame, AreaHost, Ground } from '../areas/area';
 import { rockWalk } from '../rockWalk';
 import { createAhead } from './ahead';
@@ -233,7 +234,10 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
       if (item.kind === 'thing') return lamp.look(item) ?? foundTool(item.thing);
       if (item.kind !== 'heap' || (item.stuff !== 'rubble' && !STONY.has(STUFF[item.stuff]?.is ?? ''))) return null;
       if (item.ore && item.ore.size01 < AS_DUG_01) return null;
-      return new THREE.Group().add(view.heap(item.stuff, item.massKg, item.id));
+      const heap = view.heap(item.stuff, item.massKg, item.id);
+      heap.geometry.computeBoundingBox();
+      heap.castShadow = heap.geometry.boundingBox!.max.x > CASTS_R_M;
+      return new THREE.Group().add(heap);
     },
     update(frame: AreaFrame) {
       if (!listening) listen();
@@ -254,7 +258,7 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
       const now = rock.near();
       mishaps.update(frame, now.air);
       const flame = lamp.update(frame);
-      view.seenFrom(place, flame.at);
+      view.seenFrom(place, place === 'mine' ? flame.at : host.camera.position);
       fittings.seenFrom(place);
       if (frame.active) air.update(frame.dtS, frame.timeS, { dust: feet.dust, drips: now.drips, fires: feet.fires, air: now.air, eye: host.camera.position, floorY: player.y, lampAt: flame.at, lamp01: flame.light01 });
       const fireLight = lights.fire, burning = feet.fires[0];
@@ -264,7 +268,10 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
       compass();
       noise.update(frame, { missed01: hands.missed(), fires: feet.fires, gutter01: flame.gutter01 });
     },
-    save: () => saveState(state),
+    save() {
+      drillLog.write();
+      return saveState(state);
+    },
     debugState: () => ({
       rockNear: { chunks: rock.near().chunks.size, bodies: rock.near().bodies.length }, digging: hands.digging(),
       lamp: { carried: lamp.carried(), lit: lamp.lit() }, air: rock.near().air, holes: rock.near().holes, black: mishaps.black(),

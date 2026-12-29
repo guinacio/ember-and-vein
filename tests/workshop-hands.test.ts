@@ -1,4 +1,4 @@
-/** The workshop's finer work in a Journey, played without a browser: the drawings, setting furniture down, cutting timber to fit, and filling bins. */
+/** The workshop's finer work in a Journey, played without a browser: the plans, setting furniture down, cutting timber to fit, and filling bins. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Vector3 } from 'three';
 import type { TimberItem } from '../src/contracts/item';
@@ -9,7 +9,7 @@ import { PLAYER } from '../src/game/movement';
 import { GREEN, log } from '../src/game/building/timber';
 import { spanAt } from '../src/rock/span';
 import { openBench } from './helpers/rockBench';
-import { balance, bring, choose, floor, heap, items, kgOf, named, nights, open, place, provides, raise, rig, toYard, workOn, workshop } from './helpers/workshop';
+import { balance, bring, choose, floor, heap, items, kgOf, named, nights, open, page, place, provides, raise, rig, toYard, workOn, workshop } from './helpers/workshop';
 
 vi.setConfig({ testTimeout: 60_000 });
 afterEach(() => {
@@ -33,18 +33,9 @@ const carrying = (build: string, x: number, z: number) => {
 };
 const timbers = (form: string) => items().all().filter((item): item is TimberItem => item.kind === 'timber' && item.form === form);
 
-describe('the drawings, and setting furniture down', () => {
-  it('one notch is one sheet and one turn, however many frames it takes', () => {
+describe('the plans, and setting furniture down', () => {
+  it('one notch is one turn, however many frames it takes', () => {
     open();
-    rig.use('drawings');
-    const plans = [0, 1, 2].map(() => {
-      const title = prompt().split(/[:·]/)[0]!.trim();
-      notch();
-      return title;
-    });
-    expect(plans).toEqual([buildOf('clearHearth').name, buildOf('firepot14').name, buildOf('firepot18').name]);
-    rig.right(true);
-    rig.right(false);
     carrying('oreBin', 0.9, 1.6);
     const bin = rig.place().scene.getObjectByName('workshop:oreBin')!, { y } = bin.rotation;
     notch();
@@ -58,12 +49,12 @@ describe('the drawings, and setting furniture down', () => {
     rig.use(`item:${graver}`);
     const { camera } = rig.host.cameraRig, inHand = () => rig.place().scene.children.filter((one) => camera.worldToLocal(one.position.clone()).distanceTo(new Vector3(0.22, -0.28, -0.55)) < 0.01).length;
     expect(inHand()).toBe(1);
-    rig.use('drawings');
-    rig.player.pitch -= 0.4;
+    rig.press('Tab');
     rig.frame(2);
+    expect(page(), 'reading').not.toBeNull();
     expect(inHand(), 'reading').toBe(1);
-    rig.right(true);
-    rig.right(false);
+    rig.press('Tab');
+    rig.frame();
     carrying('oreBin', 0.9, 1.6);
     rig.player.yaw += 1;
     rig.walkTo(1.4, 0.8);
@@ -84,7 +75,7 @@ describe('the drawings, and setting furniture down', () => {
   it('stays off what another part of the game has standing there, in the room and in the yard', () => {
     open();
     const walk = rig.journey.walk('smithy'), { blocked } = walk;
-    const tries = [['barRack', -0.6, 1.2, Math.PI], ['oreBin', -0.6, 0.3, Math.PI], ['oreBin', 3.7, 4.85, 0]] as const;
+    const tries = [['barRack', 0.6, 1.2, Math.PI], ['oreBin', 0.2, 0.9, 0], ['oreBin', 3.7, 4.85, 0]] as const;
     const says = () => tries.map(([build, x, z, yaw]) => {
       Object.assign(rig.player, { x, z, yaw, pitch: -0.3 });
       rig.frame();
@@ -95,10 +86,32 @@ describe('the drawings, and setting furniture down', () => {
       return why;
     });
     expect(says(), 'by a free wall, and on open ground').toEqual(['E — set it here', 'E — set it here', 'E — set it here']);
-    // A bed by the south wall and a chest in the yard, as a body feels them.
-    const theirs: FloorBox[] = [{ minX: -1.38, maxX: 0.05, minZ: 1.68, maxZ: 2.36 }, { minX: 3.5, maxX: 3.9, minZ: 3.3, maxZ: 3.6 }], r = PLAYER.radius;
+    // A chest by the south wall, another by the anvil and one in the yard, as a body feels them.
+    const theirs: FloorBox[] = [{ minX: 0.3, maxX: 0.9, minZ: 2, maxZ: 2.36 }, { minX: 0, maxX: 0.4, minZ: -0.6, maxZ: -0.3 }, { minX: 3.5, maxX: 3.9, minZ: 3.3, maxZ: 3.6 }], r = PLAYER.radius;
     vi.spyOn(walk, 'blocked').mockImplementation((x, z, y, h) => blocked(x, z, y, h) || theirs.some((box) => x > box.minX - r && x < box.maxX + r && z > box.minZ - r && z < box.maxZ + r));
     expect(says()).toEqual(['Something stands there already.', 'Something stands there already.', 'Something stands there already.']);
+  });
+
+  it('the cot and the block are neither built over nor walled in, and the wall\'s nails and the letter keep their places', () => {
+    open();
+    const why = (build: string, x: number, z: number, yaw: number) => {
+      carrying(build, x, z);
+      Object.assign(rig.player, { yaw });
+      rig.frame();
+      const said = prompt().split('   ·   ')[1];
+      rig.right(true);
+      rig.right(false);
+      return said;
+    };
+    expect(why('barRack', -0.6, 0.9, Math.PI)).toBe('Something stands there already.');
+    expect(why('bunker', -0.6, -0.2, Math.PI)).toBe('It would block the cot.');
+    expect(why('oreBin', -1.2, 0.05, Math.PI / 2)).toBe('Something stands there already.');
+    expect(why('oreBin', -0.5, -0.1, Math.PI / 2)).toBe('It would block the way to the block.');
+    const nails = 'There is something on that wall already.';
+    expect(why('toolRack', -0.6, 0.9, Math.PI), 'over the cot').toBe(nails);
+    expect(why('toolRack', 0.6, 0.9, Math.PI), 'over the letter').toBe(nails);
+    for (const thing of ['pryBar', 'woodSaw', 'axe', 'woodChisel', 'drawknife', 'waterFlask']) items().move(named(thing).id, { at: 'away', why: 'taken down' });
+    expect(why('toolRack', -0.9, 0.9, Math.PI)).toBe('E — set it here');
   });
 
   it('looks over the room once, and then only at the spot before the player', () => {
@@ -235,6 +248,51 @@ describe('cutting timber, and standing it in the mine', () => {
     expect(timbers('log')).toHaveLength(1);
     expect(['post', 'plank', 'beam', 'billet'].flatMap(timbers)).toHaveLength(0);
     expect(kgOf('cordwood') - had).toBeCloseTo(wholeKg, 6);
+    expect(balance().held).toBeCloseTo(balance().owed, 5);
+  });
+
+  it('an ash billet from the trestles makes the handle at the block, off the floor or off a rack that stands by it', () => {
+    open();
+    toYard();
+    bring({ thing: 'woodSaw' }, -0.9, 11.6);
+    items().add({ kind: 'timber', ...log('ash'), moisture01: 0.15, where: floor(-0.6, 11.6) }, 'wood');
+    rig.use('trestles');
+    for (let i = 0; i < 3; i++) notch();
+    workOn(4);
+    const billets = timbers('billet');
+    expect(billets).toHaveLength(6);
+    const pick = named('Pick').id;
+    const wants = () => {
+      rig.standAt('block');
+      return prompt();
+    };
+    items().change(pick, { handle: undefined }, 'lost');
+    items().move(pick, { at: 'hands' });
+    Object.assign(rig.player, { x: 1.4, z: 1.2 });
+    expect(wants()).toContain('It wants a handle');
+    items().move(billets[0]!.id, floor(-1.8, 0.6));
+    expect(wants()).toContain('fit a handle');
+    items().move(billets[0]!.id, { at: 'away', why: 'elsewhere' });
+    expect(wants()).toContain('It wants a handle');
+    // The drying rack, across the room before the anvil.
+    for (const need of buildOf('dryingRack').steps.flatMap((step) => step.takes)) bring(need, 1, 1);
+    items().move(pick, { at: 'away', why: 'laid aside' });
+    carrying('dryingRack', -0.8, -0.2);
+    rig.player.yaw = -Math.PI / 2;
+    notch();
+    rig.press('KeyE');
+    workOn();
+    const rack = provides().holders.find(({ name }) => name === 'Drying rack')!.id;
+    expect(items().move(billets[1]!.id, { at: 'holder', holder: rack, slot: 0 }).ok).toBe(true);
+    items().move(pick, { at: 'hands' });
+    rig.use('block');
+    expect(rig.state().work).toBe('handle');
+    for (let i = 0; i < 40 && rig.state().work; i++) {
+      if (prompt().includes('is right')) rig.press('KeyE');
+      rig.swing(0.1);
+    }
+    expect(named('Pick')).toMatchObject({ handle: { wood: 'ash', kind: 'eye' } });
+    expect(items().get(billets[1]!.id)).toBeUndefined();
     expect(balance().held).toBeCloseTo(balance().owed, 5);
   });
 

@@ -39,9 +39,11 @@ export function createTimberPiles(scenes: Readonly<Record<PlaceId, Object3D>>, m
     return mesh;
   };
   const some: TimberItem = { id: 0, kind: 'timber', form: 'post', wood: 'larch', lengthM: 1, widthM: 0.1, thicknessM: 0.1, moisture01: 0, where: { at: 'hands' } };
-  // What comes later stands where the first one did: which shaders are needed also depends on what is drawn before and after.
   const layers = { smithy: new Group(), mine: new Group() };
-  for (const place of ['smithy', 'mine'] as const) scenes[place].add(layers[place].add(drawnFirst(meshOf(some, 1))));
+  for (const place of ['smithy', 'mine'] as const) {
+    layers[place].add(drawnFirst(meshOf(some, 1)));
+    scenes[place].add(layers[place]);
+  }
 
   const m = new Matrix4(), q = new Quaternion(), at = new Vector3(), size = new Vector3();
   return {
