@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { FloorBox } from '../../contracts/world';
 import { HEARTH } from '../layout';
-import { merged } from './merge';
+import { still } from './merge';
 
 export type TrialId = 'alden' | 'mara' | 'miller' | 'corin';
 
@@ -51,13 +51,14 @@ const IRON = new THREE.MeshStandardMaterial({ color: 0x3a3836, roughness: 0.6, m
 const PAPER = new THREE.MeshStandardMaterial({ color: 0xdfd3ba, roughness: 1 });
 const CLOTH = new THREE.MeshStandardMaterial({ color: 0x6d6250, roughness: 1 });
 
-function box(l: number, h: number, w: number, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+type Part = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+function box(l: number, h: number, w: number, material: THREE.MeshStandardMaterial, x = 0, y = 0, z = 0): Part {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(l, h, w), material);
   mesh.position.set(x, y, z);
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
-function rod(radius: number, length: number, material: THREE.Material, topRadius = radius): THREE.Mesh {
+function rod(radius: number, length: number, material: THREE.MeshStandardMaterial, topRadius = radius): Part {
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(topRadius, radius, length, 12), material);
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
@@ -74,7 +75,7 @@ function makeCot(): THREE.Group {
   const [l, w] = [COT.maxX - COT.minX, COT.maxZ - COT.minZ];
   const parts = [box(l, 0.06, w, OAK, 0, 0.3, 0), box(l - 0.08, 0.09, w - 0.06, CLOTH, 0, 0.375, 0), box(0.3, 0.07, w - 0.16, PAPER, -l / 2 + 0.2, 0.45, 0)];
   for (const x of [-1, 1]) for (const z of [-1, 1]) parts.push(box(0.07, 0.3, 0.07, OAK, x * (l / 2 - 0.05), 0.15, z * (w / 2 - 0.05)));
-  const cot = merged(parts);
+  const cot = still(parts);
   cot.position.set((COT.minX + COT.maxX) / 2, 0, (COT.minZ + COT.maxZ) / 2);
   return cot;
 }
@@ -148,7 +149,7 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
 
   const round = rod(BLOCK.radius, BLOCK.topY, OAK, BLOCK.radius * 0.92);
   round.position.y = BLOCK.topY / 2;
-  const block = merged([round, box(0.05, 0.1, 0.24, IRON, -0.13, BLOCK.topY + 0.05, 0)]);
+  const block = still([round, box(0.05, 0.1, 0.24, IRON, -0.13, BLOCK.topY + 0.05, 0)]);
   block.position.set(BLOCK.x, 0, BLOCK.z);
   const stick = rod(0.017, 0.7, LARCH, 0.015);
   stick.rotation.x = Math.PI / 2 - 0.12;
@@ -156,13 +157,13 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
   stick.visible = false;
   block.add(stick);
 
-  const letter = group(box(0.17, 0.23, 0.004, PAPER), box(0.014, 0.014, 0.02, IRON, 0, 0.09, -0.01));
+  const letter = still([box(0.17, 0.23, 0.004, PAPER), box(0.014, 0.014, 0.02, IRON, 0, 0.09, -0.01)], false);
   letter.position.set(0.36, 1.5, 2.375);
   letter.rotation.z = 0.04;
 
   const { x, minZ, maxZ } = GATE;
   const parcel = box(0.34, 0.16, 0.22, CLOTH, x + 0.28, 0.08, minZ + 0.1);
-  const gate = merged([
+  const gate = still([
     ...[minZ, maxZ].map((z) => box(0.14, 1.3, 0.14, OAK, x, 0.65, z)),
     ...[0.35, 0.7, 1.02].map((y) => box(0.04, 0.09, maxZ - minZ - 0.16, LARCH, x, y, (minZ + maxZ) / 2)),
     box(0.24, 0.22, 0.3, LARCH, x + 0.05, 1.4, minZ), box(0.3, 0.03, 0.36, OAK, x + 0.05, 1.525, minZ),
@@ -170,12 +171,12 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
   parcel.name = 'parcel';
   parcel.visible = false;
 
-  const pegs = merged([-1, 1].map((side) => {
+  const pegs = still([-1, 1].map((side) => {
     const peg = rod(0.012, 0.12, OAK);
     peg.rotation.x = Math.PI / 2 - 0.2;
     peg.position.set(side * 0.1, 0, 0.05);
     return peg;
-  }));
+  }), false);
   // Two pegs are little to aim at: the reticle rests on the space over them.
   pegs.add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.14).translate(0, 0.05, 0.06), new THREE.MeshBasicMaterial({ visible: false })));
   pegs.position.set(PEGS.x, PEGS.y, PEGS.z);

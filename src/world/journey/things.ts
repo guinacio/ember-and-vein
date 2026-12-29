@@ -1,6 +1,6 @@
 /** The found tools by their outlines (docs/02 §1): a hammer, a saw or an axe must be known on a dark wall. Lengths in metres, x along the tool. */
 import * as THREE from 'three';
-import { merged } from './merge';
+import { merged, painted } from './merge';
 
 type Shape = readonly ['box', l: number, h: number, w: number, x: number, z: number, turn?: number] | readonly ['rod', radius: number, length: number, x: number, z: number, along?: 'x' | 'y' | 'z'];
 interface Part {
@@ -53,9 +53,7 @@ export function thingLook(thing: string): THREE.Object3D | null {
       if (along === 'z') mesh.rotation.x = Math.PI / 2;
       halfH = along === 'y' ? length / 2 : radius;
     }
-    const colours = new Float32Array(mesh.geometry.getAttribute('position').count * 3);
-    for (let i = 0; i < colours.length; i += 3) COLOURS[of].toArray(colours, i);
-    mesh.geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+    painted(mesh.geometry, COLOURS[of]);
     lowest = Math.max(lowest, halfH);
     meshes.push(mesh);
   }

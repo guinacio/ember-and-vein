@@ -9,6 +9,7 @@ import { createLooks, plainLook } from '../src/core/areas/looks';
 import { beginLoad, type RawRecord } from '../src/core/save';
 import { cooled, hottestK } from '../src/game/items/cooling';
 import { createClock, untilMorning } from '../src/game/journey/clock';
+import { createJourneyProps } from '../src/world/journey';
 
 describe('the clock', () => {
   it('starts on the first morning, passes ten minutes of the day for each minute of play, and never goes back', () => {
@@ -91,6 +92,38 @@ describe('looks', () => {
       const box = new THREE.Box3().setFromObject(plainLook(item));
       expect(box.min.y, item.kind).toBeCloseTo(0, 6);
     }
+  });
+});
+
+describe('the props of the smithy', () => {
+  /** What the renderer would draw. */
+  const drawn = (root: THREE.Object3D) => {
+    const meshes: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+    root.traverseVisible((node) => { if (node instanceof THREE.Mesh && node.material.visible) meshes.push(node as (typeof meshes)[number]); });
+    return meshes;
+  };
+  const colours = ({ geometry }: THREE.Mesh) => {
+    const colour = geometry.getAttribute('color');
+    return new Set(Array.from({ length: colour.count }, (_, i) => new THREE.Color().fromBufferAttribute(colour as THREE.BufferAttribute, i).getHexString()));
+  };
+
+  it('are one draw each, and only what stands on the ground casts a shadow', () => {
+    const scene = new THREE.Scene();
+    const props = createJourneyProps(scene);
+    expect(drawn(scene)).toHaveLength(5);
+    expect(drawn(scene).filter((mesh) => mesh.castShadow)).toHaveLength(3);
+    for (const [prop, stuffs, casts] of [[props.cot, 3, true], [props.block, 2, true], [props.gate, 2, true], [props.letter, 2, false], [props.pegs, 1, false]] as const) {
+      const [mesh, ...more] = drawn(prop);
+      expect(more).toEqual([]);
+      expect(colours(mesh!).size).toBe(stuffs);
+      expect(mesh!.castShadow).toBe(casts);
+    }
+    expect(new Set(drawn(scene).map(({ material }) => material)).size).toBe(1);
+    // What comes and goes is a mesh of its own.
+    props.parcel(true);
+    expect(drawn(props.gate)).toHaveLength(2);
+    props.stick(1.2);
+    expect(drawn(props.block)).toHaveLength(2);
   });
 });
 
