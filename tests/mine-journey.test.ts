@@ -276,6 +276,35 @@ describe('loads', () => {
     expect(kg()).toBeCloseTo(owed(), 6);
   });
 
+  it('that do not fit in the basket go into free hands whole, and only what is over 25 kg is too heavy', () => {
+    open();
+    rig.use(`item:${pick().id}`);
+    toFace();
+    const block = digFace(), body = () => rig.rock.near().bodies.find((one) => `rock:${one.id}` === block.id)!;
+    const { massKg } = body();
+    expect(massKg, 'a stone that a person lifts').toBeLessThan(25);
+    give({ kind: 'thing', thing: 'basket', where: { at: 'back' } });
+    give({ kind: 'heap', stuff: 'hematite', massKg: 25 - massKg / 2, where: { at: 'basket' } });
+    expect(block.prompt(), 'with the pick in the hands').toContain('no room for it');
+    block.use();
+    rig.frame(3);
+    expect(rig.said.at(-1)).toContain('no room for it');
+    expect(body(), 'it still lies there').toBeDefined();
+
+    items().move(pick().id, { at: 'floor', place: 'mine', pose: { x: 18, y: 0, z: 5.2, yaw: 0 } });
+    const before = new Set(items().all().map((item) => item.id));
+    expect(block.prompt()).toContain('E — lift');
+    block.use();
+    block.use();
+    rig.frame(3);
+    expect(body()).toBeUndefined();
+    const held = items().inHands() as HeapItem;
+    expect(held, 'the stone whole, not cut in two').toMatchObject({ kind: 'heap', stuff: 'limestone' });
+    const came = items().all().filter((item) => !before.has(item.id));
+    expect(came.reduce((sum, item) => sum + items().massKg(item), 0)).toBeCloseTo(massKg, 6);
+    expect(kg()).toBeCloseTo(owed(), 6);
+  });
+
   it('of rubble are tipped out again where the player looks, and the hill has them back', () => {
     open();
     give({ kind: 'heap', stuff: 'rubble', massKg: 18, where: { at: 'hands' } });

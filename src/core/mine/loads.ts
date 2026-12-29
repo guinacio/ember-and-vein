@@ -14,6 +14,11 @@ const GOES_BACK = new Set(['rubble', 'buildingStone']);
 const TIPS_M = 0.25;
 /** Less room than this in the basket is none (kg). */
 const ROOM_KG = 0.5;
+/** Left over by rounding, and nothing one could pick up (kg). */
+const CRUMB_KG = 1e-6;
+
+/** Where a load goes and how much of it (kg), or why it goes nowhere. */
+type Goes = { to: 'basket' | 'hands'; maxKg: number } | 'tooHeavy' | 'noRoom';
 
 /** "bog iron and clay", the most of it first. */
 export function contents(kg: Readonly<Record<string, number>>): string {
@@ -27,33 +32,37 @@ export function createLoads(host: AreaHost, view: RockView, aim: Aim, kit: Kit) 
   let made = new Map<number, Fixture>();
   /** What the rock last said of each body. */
   let bodies = new Map<number, RockBody>();
-  /** The command that lifts something, until the rock answers: what it really was goes where there was room for it. */
-  let lifting: number | null = null;
+  /** The command that lifts something and where that goes, until the rock answers with what it really was. */
+  let lifting: { seq: number; to: 'basket' | 'hands' } | null = null;
 
-  const tongs = () => host.forge.live()?.location === 'held';
-  /** How much can be taken now (kg); none when neither the back nor the hands have room. */
-  const roomKg = () => {
-    const basket = kit.basketRoomKg();
-    return basket > ROOM_KG ? basket : items.inHands() || tongs() ? 0 : CARRY.basketKg;
+  const handsFree = () => !items.inHands() && host.forge.live()?.location !== 'held';
+  /** Settled here alone, for the prompt, the taking and what comes of it. A block goes whole or not at all. */
+  const goes = (body: RockBody): Goes => {
+    const block = body.kind === 'block', room = kit.basketRoomKg();
+    if (block && body.massKg > CARRY.basketKg) return 'tooHeavy';
+    if (block ? body.massKg <= room : room > ROOM_KG) return { to: 'basket', maxKg: room };
+    return handsFree() ? { to: 'hands', maxKg: CARRY.basketKg } : 'noRoom';
   };
-  const tooHeavy = (body: RockBody, room: number) => body.kind === 'block' && body.massKg > room;
 
   const fixtureOf = (id: number, object: Fixture['object']): Fixture => ({
     id: `rock:${id}`, place: host.place(), object,
     prompt() {
-      const body = bodies.get(id), room = roomKg();
-      if (!body || lifting !== null || room === 0) return null;
-      const what = contents(body.kg);
-      if (tooHeavy(body, room)) return `A block of ${what}, too heavy to lift`;
-      const into = kit.basketRoomKg() > ROOM_KG;
-      if (body.kind === 'block') return into ? `E — put the ${what} in the basket` : `E — lift the ${what}`;
-      return into ? `E — load ${what}` : body.massKg > room ? `E — take an armful of ${what}` : `E — pick up the ${what}`;
+      const body = bodies.get(id);
+      // With no room at all `E` is for what the hands hold.
+      if (!body || lifting || (!handsFree() && kit.basketRoomKg() <= ROOM_KG)) return null;
+      const what = contents(body.kg), load = goes(body);
+      if (load === 'tooHeavy') return `A block of ${what}, too heavy to lift`;
+      if (load === 'noRoom') return `A block of ${what}, and no room for it`;
+      if (body.kind === 'block') return load.to === 'basket' ? `E — put the ${what} in the basket` : `E — lift the ${what}`;
+      return load.to === 'basket' ? `E — load ${what}` : body.massKg > load.maxKg ? `E — take an armful of ${what}` : `E — pick up the ${what}`;
     },
     use() {
-      const body = bodies.get(id), room = roomKg();
-      if (!body) return;
-      if (tooHeavy(body, room)) return host.say(body.massKg > CARRY.basketKg ? 'It is too heavy to lift. Break it first, with the sledge or with wedges.' : 'There is no room in the basket for all of it.');
-      lifting = rock.send({ type: 'take', body: id, maxKg: room });
+      const body = bodies.get(id);
+      if (!body || lifting) return;
+      const load = goes(body);
+      if (load === 'tooHeavy') return host.say('It is too heavy to lift. Break it first, with the sledge or with wedges.');
+      if (load === 'noRoom') return host.say('There is no room for it in the basket, and your hands are full.');
+      lifting = { seq: rock.send({ type: 'take', body: id, maxKg: load.maxKg }), to: load.to };
     },
   });
 
@@ -71,11 +80,12 @@ export function createLoads(host: AreaHost, view: RockView, aim: Aim, kit: Kit) 
     if (same) items.merge(added.id, same.id);
     return massKg - part;
   };
-  const lifted = (kg: Readonly<Record<string, number>>) => {
-    // Hands hold one thing: the heaviest. The rest stays at the player's feet.
+  const intoHands = (stuff: string, massKg: number): number => (massKg > CRUMB_KG && items.add(heap(stuff, massKg, { at: 'hands' }), 'hill').ok ? 0 : massKg);
+  const lifted = (kg: Readonly<Record<string, number>>, to: 'basket' | 'hands') => {
+    // Hands hold one thing: the heaviest. What has no room anywhere stays at the player's feet.
     for (const [stuff, massKg] of Object.entries(kg).sort((a, b) => b[1] - a[1])) {
-      const left = intoBasket(stuff, massKg);
-      if (left > 1e-6 && !items.add(heap(stuff, left, { at: 'hands' }), 'hill').ok) items.add(heap(stuff, left, kit.atFeet()), 'hill');
+      const left = to === 'hands' ? intoBasket(stuff, intoHands(stuff, massKg)) : intoHands(stuff, intoBasket(stuff, massKg));
+      if (left > CRUMB_KG) items.add(heap(stuff, left, kit.atFeet()), 'hill');
       host.happen({ type: 'dug', stuff, massKg });
     }
   };
@@ -104,8 +114,9 @@ export function createLoads(host: AreaHost, view: RockView, aim: Aim, kit: Kit) 
       return load ? tip : null;
     },
     hear(event: RockEvent) {
-      if (event.type === 'taken') lifted(event.kg);
-      if (event.seq !== undefined && event.seq === lifting) lifting = null;
+      const asked = event.seq !== undefined && event.seq === lifting?.seq ? lifting : null;
+      if (event.type === 'taken') lifted(event.kg, asked?.to ?? 'basket');
+      if (asked) lifting = null;
     },
     /** The rock has moved: the loose pieces there are now. */
     changed() {
