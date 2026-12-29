@@ -354,6 +354,7 @@ The user asked for a reason to explore the workshop, one attainable repair, a vi
 | 302 | With the bright strip at the end in the tongs, the temper plate says to take the bar by its other end. In both games | Say to grind another strip, as before | Turning it is one key, and always works since the plate takes the free end of any bar | Low |
 | 303 | A push of the bar that the rock refuses gives its reason again after eight seconds | After three, as before | Heard 182 times in one Journey | Low |
 | 304 | The wheel tells of a high spot once, where the bar has rested on it for half a second. In both games | With every pass, as before; only on the stats line | Its numbers change as the bar moves, so along a sweep it was a new remark several times a second | Low |
+| 305 | The advice line counts how straight a blow leaves the bar, and so has it turned over from time to time. In both games | Only fit to the guide, as before; let it stop a blow too, and then the line gave up early now and then | Struck on the same edge every time, a narrow tip walked sideways: 31 mm on the blade that ends a Journey. Sections alone never show it. A tenth more blows, and over a hundred runs every guide was finished | Low |
 
 ## Chosen by the track agents
 

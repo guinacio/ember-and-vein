@@ -803,7 +803,7 @@ describe('a commission', () => {
       expect(commission(id), rig.said.at(-1)).toMatchObject({ stage: 'done' });
     }
     expect(rig.state().ended).toBe(false);
-    const knife = make({ name: 'Knife', lengthM: 0.35, outline: [[0, 0.016, 0.01], [0.3, 0.034, 0.006], [1, 0.02, 0.004]], iron: STEEL, hv: 600 });
+    const knife = make({ name: 'Knife', lengthM: 0.35, outline: [[0, 0.016, 0.01], [0.3, 0.034, 0.006], [1, 0.02, 0.004]], iron: STEEL, hv: 600, bevelRad: 0.6 });
     const bought = hold({ ...knife });
     rig.use('holder:pegs');
     expect(rig.said.at(-1)).toContain('dug by somebody else');

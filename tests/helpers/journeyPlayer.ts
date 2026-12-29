@@ -693,8 +693,10 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
   /** What the line says to do about a bar that does not lie on the anvil. */
   const wayOut = (line: string) => {
     if (/dress it/.test(line)) {
+      // "A high spot 27 cm from the end", or the end itself.
+      const inM = Number(/^A high spot (\d+) cm/.exec(line)?.[1] ?? 0.4) / 100;
       for (let n = 0; n < 2; n++) {
-        aim(toFree() > 0 ? state().lengthM - 0.004 : 0.004);
+        aim(toFree() > 0 ? state().lengthM - inM : inM);
         rig.seconds(0.5);
         swing();
         rig.press('KeyQ');
@@ -732,7 +734,7 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
         for (let t = 0; t < 40 && / here$/.test(advice()); t++) rig.frame();
         const line = advice();
         if (lines.at(-1) !== line) lines.push(line);
-        if (fitSeen() >= untilFit || line.startsWith('As near the guide') || until()) {
+        if (fitSeen() >= untilFit || line.startsWith('As near the guide') || /^(Now |Harden |This iron will not harden)/.test(line) || until()) {
           done = true;
           break;
         }

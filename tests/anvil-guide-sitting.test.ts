@@ -65,6 +65,17 @@ describe('a guide is finished in one sitting by following the advice line', () =
   });
 });
 
+// A blow leaves the side on the anvil where it is. Struck on one edge only, a narrow tip walked off to that side: 22 mm over
+// its last 25 on this very Knife, and up to 30 on the blade that ends a Journey.
+describe('the bar is straight when the line has been followed', () => {
+  it.each([['Knife', true, 1], ['Knife', false, 42], ['Pick', true, 1], ['Pick', true, 7]] as const)('%s (in a Journey: %s, seed %i)', (guide, journey, seed) => {
+    const { shape: { ds, offset } } = followAdvice(guide, { journey, seed, maxMinutes: 12, aimErrorM: 0.006 }).store.piece();
+    const slopes = Array.from({ length: ds.length - 1 }, (_, i) =>
+      Math.hypot(offset[2 * i + 2]! - offset[2 * i]!, offset[2 * i + 3]! - offset[2 * i + 1]!) / ((ds[i]! + ds[i + 1]!) / 2));
+    expect(Math.max(...slopes)).toBeLessThan(0.6);
+  }, 60_000);
+});
+
 describe('in a Journey, where a bar past the edge bends, the same player still gets there', () => {
   it('Knife', () => {
     const s = followAdvice('Knife', { journey: true, untilFit: 0.8, maxMinutes: 10 });

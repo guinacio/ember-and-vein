@@ -124,8 +124,10 @@ export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMin
   /** What holds the bar up, dealt with as the words say. */
   const wayOut = (line: string) => {
     if (/dress it/.test(line)) {
+      // "A high spot 27 cm from the end", or the end itself.
+      const inM = Number(/^A high spot (\d+) cm/.exec(line)?.[1] ?? 0.4) / 100;
       for (let k = 0; k < 2; k++) {
-        aimAt(toFree() > 0 ? forge.lengthM(store.piece().shape) - 0.004 : 0.004);
+        aimAt(toFree() > 0 ? forge.lengthM(store.piece().shape) - inM : inM);
         wait(thinkS);
         strike(0.72);
         tick('KeyQ');

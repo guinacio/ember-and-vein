@@ -48,6 +48,13 @@ export const COACH = {
   worthGain: 0.0015,
   /** Weight of the squared errors beside the fit (`nearness`). */
   errorShare: 0.45,
+  /**
+   * Weight of how straight a blow leaves the bar (`waver`), past what nobody would see. It chooses between blows; one that
+   * brings the bar nearer its guide is struck all the same when no other does, unless it costs more than `waverGive`.
+   */
+  waverShare: 1.5,
+  waverUnseen: 0.01,
+  waverGive: 0.0015,
   /** The die, the lie and the key in hand are kept while they give this share of the best blow's gain. */
   keepShare: 0.75,
   /** Work this many times as good elsewhere is worth moving the aim for: spread along the bar it leaves no waves. */
@@ -86,6 +93,28 @@ export interface CoachAsk {
 }
 
 /**
+ * How little a bar runs straight: the mean square of the slope of the line through its sections' middles, about its own mean. A blow
+ * leaves the side on the anvil where it is, so a narrow end squeezed again and again on the same edge walks off to that side.
+ * The turns of a bar bent on purpose are left out (`bent`).
+ */
+export function waver({ ds, offset, bend }: Readonly<BilletShape>, bent = false): number {
+  let length = ds[0]!, square = 0, meanU = 0, meanV = 0, turnU = 0, turnV = 0;
+  for (let i = 1; i < N; i++) {
+    const w = ds[i]!, joinM = (w + ds[i - 1]!) / 2;
+    if (bend && !bent) {
+      turnV += bend[2 * i]!;
+      turnU += bend[2 * i + 1]!;
+    }
+    const u = (offset[2 * i]! - offset[2 * i - 2]!) / joinM + turnU, v = (offset[2 * i + 1]! - offset[2 * i - 1]!) / joinM + turnV;
+    length += w;
+    square += w * (u * u + v * v);
+    meanU += w * u;
+    meanV += w * v;
+  }
+  return square / length - (meanU / length) ** 2 - (meanV / length) ** 2;
+}
+
+/**
  * How near a bar is to its guide, to choose blows by: the fit the player reads, less a share of the squared errors. The
  * fit counts only the worst of a station's two spans, so alone it calls a blow useless that mends the other, and stalls.
  */
@@ -94,7 +123,11 @@ function nearness(shape: Readonly<BilletShape>, pattern: Pattern): number {
   return fit - COACH.errorShare * squaredError;
 }
 
-interface Trial { die: HammerDie; quarters: CoachedBlow['quarters']; power: PowerKey; gain: number }
+/** What a bar's waver takes off that. */
+const crooked = (shape: Readonly<BilletShape>, bent: boolean): number => COACH.waverShare * Math.max(0, waver(shape, bent) - COACH.waverUnseen);
+
+/** `gain`: how much nearer its guide the bar comes; `worth`: that, and how much straighter. */
+interface Trial { die: HammerDie; quarters: CoachedBlow['quarters']; power: PowerKey; gain: number; worth: number }
 
 /** What is worth doing at a spot: a blow, or the way out to one. */
 interface Work { gain: number; blow: Trial | null; off: OffAnvil | null }
@@ -116,7 +149,9 @@ interface Answer { found: Found; aimM: number; aim: string; pose: string; hand: 
 /** What the search knows of the bar between two blows. */
 interface Walk {
   bar: string;
+  bent: boolean;
   nearness: number;
+  crooked: number;
   /**
    * The spots along the bar, most to gain first once `ranking` is through; 0 once nothing was found there on the rest it
    * has, or the player was sent there.
@@ -195,13 +230,15 @@ export function createCoach(anvil: AnvilGeometry): Coach {
       const blow = blowOn({ shape, anvil, journey }, held, on, swing, blowEnergyJ(POWER_CAPS[power]));
       copyShapeInto(trial!, shape);
       const { partAt } = forge.applyStrike(trial!, material, blow, carbonPct);
-      if (partAt === undefined) into.push({ die, quarters, power, gain: nearness(trial!, pattern) - walk!.nearness });
+      if (partAt !== undefined) continue;
+      const gain = nearness(trial!, pattern) - walk!.nearness;
+      into.push({ die, quarters, power, gain, worth: gain + walk!.crooked - crooked(trial!, walk!.bent) });
     }
   }
 
   /** The other spots, by what a blow would gain there with the bar flat on the anvil; a bent one, by what is wrong there. */
   function* rank(): Generator<undefined, void> {
-    const { shape, pattern } = asked, { spots } = walk!, bent = bentBar(shape);
+    const { shape, pattern } = asked, { spots, bent } = walk!;
     let start = 0, last = -Infinity, lies = 0;
     for (let i = 0; i < N; i++) {
       const atM = start + shape.ds[i]! / 2;
@@ -227,7 +264,7 @@ export function createCoach(anvil: AnvilGeometry): Coach {
   function* blowAt(atM: number, { grip, pose, rollRad }: Readonly<Stance>, keys: readonly PowerKey[]): Generator<undefined, Trial | null> {
     const { shape, pattern } = asked, at = stationAt(shape, atM);
     const compare = compareStation(shape as BilletShape, pattern, at)!, tried: Trial[] = [];
-    const best = () => tried.reduce((most, { gain }) => Math.max(most, gain), 0);
+    const best = () => tried.reduce((most, { worth }) => Math.max(most, worth), 0);
     let roll = rollRad;
     for (const quarters of [0, 1, 2, 3] as const) {
       if (quarters === 3 && best() >= COACH.worthGain) break;
@@ -238,12 +275,13 @@ export function createCoach(anvil: AnvilGeometry): Coach {
       strike(atM, quarters, { grip, pose, rollRad: roll }, contact, keys, tried);
       yield;
     }
+    if (best() < COACH.worthGain) for (const t of tried) if (t.worth > t.gain - COACH.waverGive) t.worth = t.gain;
     const most = best();
     if (most < COACH.worthGain) return null;
     // Fewest changes of the hand first: as it is, then the key alone, then a turn, then the die.
     const { die, power } = asked;
     const cost = (t: Trial) => 8 * Number(t.die !== die) + 2 * t.quarters + Number(t.power !== power);
-    return tried.filter((t) => t.gain >= most * COACH.keepShare).sort((a, b) => cost(a) - cost(b) || b.gain - a.gain)[0]!;
+    return tried.filter((t) => t.worth >= most * COACH.keepShare).sort((a, b) => cost(a) - cost(b) || b.worth - a.worth)[0]!;
   }
 
   /** What is worth doing at `atM`: a blow; or, where the bar is held off the anvil, the way out if it leads to as good a one. */
@@ -256,9 +294,9 @@ export function createCoach(anvil: AnvilGeometry): Coach {
     if (off?.to && !tookAlready(off.way)) {
       yield;
       const then = yield* blowAt(atM, off.to, KEYS_ELSEWHERE);
-      if (then && then.gain >= COACH.keepShare * (found?.gain ?? 0)) return { gain: then.gain, blow: null, off };
+      if (then && then.worth >= COACH.keepShare * (found?.worth ?? 0)) return { gain: then.worth, blow: null, off };
     }
-    return found && { gain: found.gain, blow: found, off: null };
+    return found && { gain: found.worth, blow: found, off: null };
   }
 
   function* find(): Generator<undefined, Found> {
@@ -326,7 +364,8 @@ export function createCoach(anvil: AnvilGeometry): Coach {
       ironMaterial(ask, ask.state, material);
       const bar = [track(ask.shape), ask.pattern, ask.carbonPct].join();
       if (walk?.bar !== bar) {
-        walk = { bar, nearness: nearness(ask.shape, ask.pattern), spots: [], ranking: null, taken: [] };
+        const bent = bentBar(ask.shape);
+        walk = { bar, bent, nearness: nearness(ask.shape, ask.pattern), crooked: crooked(ask.shape, bent), spots: [], ranking: null, taken: [] };
         walk.ranking = rank();
         search = answer = null;
       }
