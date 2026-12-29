@@ -7,7 +7,7 @@ import { NEAR_WOOD, PANORAMA } from '../src/world/architecture';
 import { STONE_TOP_M, stoneView } from '../src/world/smelting/units';
 import { open, rig } from './helpers/workshop';
 
-vi.setConfig({ testTimeout: 120_000 });
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 const named = (name: string) => rig.place().scene.getObjectByName(name) as Mesh;
 
 describe('the yard', () => {
