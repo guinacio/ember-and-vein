@@ -43,6 +43,8 @@ export const BLOCK = { x: -2.7, z: 0.02, radius: 0.2, topY: 0.55 } as const;
 export const STANDING: readonly FloorBox[] = [COT, { minX: BLOCK.x - BLOCK.radius, maxX: BLOCK.x + BLOCK.radius, minZ: BLOCK.z - BLOCK.radius, maxZ: BLOCK.z + BLOCK.radius }];
 /** Beside the door, and the stretch of the wall it takes. */
 export const LETTER = { x: 0.36, y: 1.5, z: 2.375, wall: { minX: 0.24, maxX: 0.48, minZ: 2.2, maxZ: 2.5, minY: 1.35, maxY: 1.65 } } as const;
+/** In the front wall over the cot, two for each of the old smith's tools, which hang from them head up. */
+export const NAILS = { x: [-1.2, -0.95, -0.68, -0.42, -0.2, 0], y: 1.8, z: 2.35 } as const;
 /** Inside the gate, before the wall: it stands on the ground that is kept clear there, as what is laid down does. */
 export const STAND = { x: GATE.x0 - 0.4, z: GATE.z + 0.85 } as const;
 /** Where what comes in at the gate is laid down, one beside the other: first the row by the wall's end, then the nearer one. */
@@ -164,6 +166,8 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
   letter.position.set(LETTER.x, LETTER.y, LETTER.z);
   letter.rotation.z = 0.04;
 
+  const nails = still(NAILS.x.flatMap((x) => [-0.03, 0.03].map((aside) => box(0.008, 0.008, 0.1, IRON, x + aside, NAILS.y, NAILS.z))), false);
+
   const { x0, x1, z } = GATE, wide = x1 - x0;
   const parcel = box(0.34, 0.16, 0.22, CLOTH, x0 + 0.42, 0.08, z + 0.3);
   // The posts and the rails are the yard's own (`world/yard`): the reticle rests on the space they fill.
@@ -180,7 +184,7 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
     node.visible = false;
     all.add(node);
   }
-  all.add(cot, block, letter, gate);
+  all.add(cot, block, letter, nails, gate);
   scene.add(all);
 
   return {

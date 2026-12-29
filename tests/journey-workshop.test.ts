@@ -1,9 +1,15 @@
 /** Where the Journey and the workshop meet: the ground before the gate, what lies about at the start, and the plans in the ledger. */
+import { Box3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { YARD_WAYS } from '../src/core/building/sites';
 import { startingItems } from '../src/core/journey/start';
-import { LAID, STAND } from '../src/world/journey';
+import { COT, LAID, NAILS, STAND } from '../src/world/journey';
+import { ROOM } from '../src/world/layout';
+import { make, STEEL } from './helpers/madePieces';
 import { canTake, choose, items, named, open, page, raise, rig, toMine, toYard } from './helpers/workshop';
+
+/** What an item fills of the room (m). The reticle's box is a little larger than the thing. */
+const boxOf = (id: number) => new Box3().setFromObject(rig.journey.fixtures('smithy').find((one) => one.id === `item:${id}`)!.object).expandByScalar(-0.04);
 
 vi.setConfig({ testTimeout: 60_000 });
 afterEach(() => rig.close());
@@ -38,6 +44,29 @@ describe('the salvage', () => {
     for (const { item: { where } } of startingItems()) if (where.at === 'floor' && where.pose.z > 2.9) expect(within(where.pose, 0), JSON.stringify(where.pose)).toEqual([]);
     for (const item of items().all()) if (item.where.at !== 'away') expect(canTake(item.id), item.kind === 'thing' ? item.thing : item.kind).toBe(true);
   });
+
+  it('hangs head up on its nails, flat against the wall, over the cot and beside each other', () => {
+    open();
+    const hung = items().all().filter(({ where }) => where.at === 'floor' && where.pose.roll).map(({ id }) => boxOf(id)).sort((a, b) => a.min.x - b.min.x);
+    expect(hung).toHaveLength(NAILS.x.length);
+    hung.forEach(({ min, max }, i) => {
+      expect(max.y).toBeCloseTo(NAILS.y + 0.075, 2);
+      expect(min.y).toBeGreaterThan(COT.topY + 0.2);
+      expect(max.z).toBeLessThan(ROOM.maxZ);
+      expect(max.z - min.z).toBeLessThan(0.16);
+      if (i) expect(min.x).toBeGreaterThan(hung[i - 1]!.max.x);
+    });
+  });
+});
+
+it('the blade over the hearth shows its side to the room', () => {
+  open();
+  const knife = items().add({ ...make({ name: 'Knife', lengthM: 0.35, outline: [[0, 0.016, 0.01], [0.3, 0.034, 0.006], [1, 0.02, 0.004]], iron: STEEL, hv: 600 }), where: { at: 'holder', holder: 'pegs', slot: 0 } }, 'gift');
+  if (!knife.ok) throw new Error(knife.why);
+  rig.frame();
+  const { min, max } = boxOf(knife.id);
+  expect(max.y - min.y).toBeGreaterThan(0.03);
+  expect(max.z - min.z).toBeLessThan(0.015);
 });
 
 describe('a plan chosen in the ledger', () => {

@@ -1,15 +1,16 @@
 /** What lies about when a Journey begins: the only list of salvage (docs/05 §1.1). */
 import type { MassSource, NewItem, Where } from '../../contracts/item';
 import { DAY } from '../../contracts/journey';
+import { NAILS } from '../../world/journey';
 import { oldPiece, shaped, type OldPiece } from './pieces';
 
 const floor = (x: number, z: number, yaw = 0, y = 0): Where => ({ at: 'floor', place: 'smithy', pose: { x, y, z, yaw } });
 const thing = (name: string, where: Where): NewItem => ({ kind: 'thing', thing: name, where });
 const heap = (stuff: string, massKg: number, x: number, z: number): NewItem => ({ kind: 'heap', stuff, massKg, where: floor(x, z) });
 
-/** Hung on nails in the front wall, over the cot. */
-const WALL_Z = 2.3;
-const hung = (name: string, x: number, y: number): NewItem => thing(name, floor(x, WALL_Z, 0, y));
+/** On the nails over the cot, one after another from the corner to the door. */
+const HUNG = ['pryBar', 'woodSaw', 'axe', 'drawknife', 'woodChisel', 'waterFlask'];
+const hung = (name: string, i: number): NewItem => thing(name, { at: 'floor', place: 'smithy', pose: { x: NAILS.x[i]!, y: NAILS.y, z: NAILS.z, yaw: Math.PI, roll: Math.PI / 2 } });
 /** What went down with the hood. It is there, and nobody can reach it until the rubble is cleared: whoever clears it moves it. */
 export const UNDER_THE_HOOD = ['temperPlate', 'oilPot', 'compass'] as const;
 const BURIED: Where = { at: 'away', why: 'under the fallen hood' };
@@ -40,12 +41,7 @@ export function startingItems(): { item: NewItem; from: MassSource }[] {
     thing('nailPlate', floor(2.1, 1.2)),
     thing('eyePunch', floor(2.45, 0.8)),
     thing('drift', floor(2.45, 1)),
-    hung('pryBar', -0.9, 1.75),
-    hung('woodSaw', -0.9, 1.5),
-    hung('axe', -0.9, 1.25),
-    hung('woodChisel', -0.2, 1.75),
-    hung('drawknife', -0.2, 1.5),
-    hung('waterFlask', -0.2, 1.25),
+    ...HUNG.map(hung),
     thing('lamp', floor(1.85, 1.45)),
     thing('basket', floor(2.6, 1.3)),
     ...UNDER_THE_HOOD.map((name) => thing(name, BURIED)),

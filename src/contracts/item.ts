@@ -166,7 +166,8 @@ export type Where =
   | { at: 'barrow' }
   /** On a rack, a shelf, a hook, or in a bin (`Holder` in building.ts). */
   | { at: 'holder'; holder: string; slot: number }
-  | { at: 'floor'; place: PlaceId; pose: Omit<Stance, 'pitch'> }
+  /** On the ground, or on a nail in a wall: `roll` is then as in a holder's slot (`Holder`). */
+  | { at: 'floor'; place: PlaceId; pose: Omit<Stance, 'pitch'> & { roll?: number } }
   /** In the forge: the piece store says where. At most one item. */
   | { at: 'live' }
   /** Out of the player's reach for now: under a rock fall, or gone to a villager. */

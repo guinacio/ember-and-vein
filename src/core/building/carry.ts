@@ -193,7 +193,7 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
   /** Where an item is seen: the pose of its slot, or on the ground. Null: nowhere, as in the basket. */
   const seenAt = (item: Readonly<Item>, load: Readonly<Item>[]): Seen | null => {
     const { where } = item;
-    if (where.at === 'floor') return { place: where.place, into: layers[where.place], ...where.pose, roll: 0 };
+    if (where.at === 'floor') return { place: where.place, into: layers[where.place], roll: 0, ...where.pose };
     if (where.at === 'holder') {
       const holder = provides().holders.find((one) => one.id === where.holder), slot = holder?.slots[where.slot];
       return holder && slot ? { place: holder.place, into: layers[holder.place], ...slot } : null;

@@ -188,10 +188,10 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
   const here = () => items.all().flatMap((item) => (item.where.at === 'floor' && item.where.place === 'smithy' ? [{ item, pose: item.where.pose }] : []));
   /** What lies about on the ground. It could not be got out from under a build. */
   const lying = () => here().flatMap(({ item, pose }) => (pose.y < HANGS_Y ? [around(pose, item.kind === 'heap' ? 0.25 : 0.1)] : []));
-  /** The old smith's tools on their nails, along the front wall. */
+  /** The old smith's tools on their nails, which hang down along the front wall. */
   const onNails = () => here().flatMap(({ item, pose }) => {
-    const half = item.kind === 'thing' && THINGS[item.thing]?.size === 'long' ? 0.45 : 0.15;
-    return pose.y < HANGS_Y ? [] : [{ ...around(pose, 0.15), minX: pose.x - half, maxX: pose.x + half, minY: pose.y - 0.08, maxY: pose.y + 0.08 }];
+    const downM = item.kind === 'thing' && THINGS[item.thing]?.size === 'long' ? 1.1 : 0.25;
+    return pose.y < HANGS_Y ? [] : [{ ...around(pose, 0.12), minY: pose.y - downM, maxY: pose.y + 0.08 }];
   });
   const covered = ({ build, at }: Site): boolean => {
     const r = UNIT_R[build];

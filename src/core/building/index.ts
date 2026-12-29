@@ -34,7 +34,8 @@ const OLD_RACK: Holder = {
 /** Left empty by the old smith: a blade of the player's own steel closes the Journey (docs/06). */
 const PEGS: Holder = {
   id: 'pegs', name: 'Pegs over the hearth', place: 'smithy', takes: ['blade'], maxKg: 5,
-  slots: [{ x: -1, y: 1.705, z: -1.35, yaw: 0, roll: 0 }],
+  // On its back, with its side to the room.
+  slots: [{ x: -1, y: 1.72, z: -1.35, yaw: 0, roll: Math.PI / 2 }],
 };
 /** Wet joints hiss again after this (s). */
 const HISS_S = 1.5;
