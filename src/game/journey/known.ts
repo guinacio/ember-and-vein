@@ -118,13 +118,18 @@ function written(what: Happening, known: Known, origin: Origin | undefined): Wri
         flatCold: { key: 'tore:flatCold', drawing: 'flat' as const, text: 'It snapped cold. The break is flat and bright, with coarse grains.',
           advice: `Iron that breaks like this takes no hard blow cold.${known.met.length > 1 ? ' Other ore gives other iron.' : ''}` },
         alongTheBar: { key: 'tore:alongTheBar', drawing: 'along' as const, text: 'It split along its length. The crack is dark inside, like a seam.', advice: `There is slag in the seams.${known.seen.folded ? ' Fold and weld it again.' : ' It wants working at a welding heat.'}` },
+        overworked: { key: 'tore:overworked', drawing: 'tear' as const, text: 'It came apart under the hammer. The torn end is bright.', advice: 'It was worked too far, or too cold. When the colour goes, it goes back to the fire.' },
         burnt: { key: 'tore:burnt', drawing: 'burnt' as const, text: 'It threw sparks and then crumbled under the hammer.', advice: 'Take it out before it sparks. Burnt iron does not come back.' },
       }[what.look];
     }
     case 'quenched':
       return what.cracked ? { key: 'quenchCracked', drawing: 'quench', text: `A ping in the ${what.in}, and a crack in the steel.`, advice: 'Quench at the lowest heat that hardens. Oil is gentler.' }
-        : what.hard ? { key: 'quenchHard', drawing: 'quench', text: `Out of the ${what.in} hard. A file slides off it.` }
-          : { key: 'quenchSoft', drawing: 'quench', text: `Out of the ${what.in} as soft as it went in.`, advice: 'Plain iron does not harden. Steel does, from a heat where the magnet lets go.' };
+        : {
+          hard: { key: 'quenchHard', drawing: 'quench' as const, text: `Out of the ${what.in} hard. A file slides off it.` },
+          partly: { key: 'quenchPartly', drawing: 'quench' as const, text: `Out of the ${what.in} harder than it went in, but a file still bites.`,
+            advice: 'Take it straight from the fire, hot all through, and leave it in until it is cold.' },
+          soft: { key: 'quenchSoft', drawing: 'quench' as const, text: `Out of the ${what.in} as soft as it went in.`, advice: 'Plain iron does not harden. Steel does, from a heat where the magnet lets go.' },
+        }[what.came];
     case 'mortarFailed':
       return { key: 'mortarFailed', drawing: 'hearth', text: 'The joints blew when the fire was built up.', advice: 'New mortar wants a night.' };
     case 'handled':

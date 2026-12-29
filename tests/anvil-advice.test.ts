@@ -1,8 +1,7 @@
 /**
  * Round 4 playtest, items 2 and 3, through the real anvil controller (stand-in world, billet rig and hammer, as in
  * the other anvil tests): the advice line the panel gets. Freehand shows the parting warning when the next blow at the
- * key in use could part the web under the peen; with a guide, the line asks for a lighter key when the anvil's own
- * trial blow at the key in use would carry the station past the guide.
+ * key in use could part the web under the peen; with a guide, the line asks for a lighter key near it.
  */
 import { describe, expect, it } from 'vitest';
 import { PerspectiveCamera, Quaternion } from 'three';
@@ -19,7 +18,7 @@ import type { StationController, StationFrame } from '../src/core/stations/stati
 import { createWorkpieceStore, newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { stationAt } from '../src/forge/bench';
-import { compareStation } from '../src/forge/patterns';
+import { compareStation, reachableTarget } from '../src/forge/patterns';
 import { projectRange } from '../src/forge/section';
 import { DIES } from '../src/forge/tuning';
 import { markOf, PARTING_ADVICE, PARTING_WEB_M } from '../src/game/guidance';
@@ -28,6 +27,13 @@ import { AIM_M_PER_PX } from '../src/game/stations/anvil';
 import { createSimCore } from '../src/sim/simCore';
 import { ANVIL_GEOMETRY } from '../src/world/layout';
 import { cloneShape, hotState } from './helpers/smith';
+
+/** Station `i` made the section a hammer is asked for there, `thickM` thicker. */
+function onGuide(shape: BilletShape, pattern: Pattern, i: number, thickM = 0): void {
+  const { width, height } = reachableTarget(shape, pattern, i);
+  const part = forge.createStock({ ...STOCK, widthM: width, thicknessM: height + thickM });
+  shape.section.set(part.section.subarray(0, 32), i * 32);
+}
 
 function rig(shape: BilletShape, guide: Pattern | null, tempK = 1300) {
   const store = createWorkpieceStore();
@@ -56,6 +62,7 @@ function rig(shape: BilletShape, guide: Pattern | null, tempK = 1300) {
   }, { roam: idle('roam'), anvil, inspect: idle('inspect'), vise: idle('vise'), grindstone: idle('grindstone') },
   { station: 'anvil', lit: true });
   let dx = 0;
+  let timeS = 0;
   let pressed = new Set<string>();
   const input = {
     pressed: (code: string) => pressed.has(code), held: () => false, down: () => false, look: () => ({ dx, dy: 0 }),
@@ -64,14 +71,17 @@ function rig(shape: BilletShape, guide: Pattern | null, tempK = 1300) {
   };
   const camera = new PerspectiveCamera();
   const frame = (): StationFrame => ({
-    dtS: 1 / 60, timeS: 0, active: true, input: input as never, camera, target: null,
+    dtS: 1 / 60, timeS, active: true, input: input as never, camera, target: null,
     piece: store.piece(), location: store.location(), lit: true, snapshot,
   });
   const tick = (keys: string[] = []) => {
     pressed = new Set(keys);
     effects.apply(anvil.step(frame()).effects, frame);
+    hands.settle(1 / 60);
     anvil.pose(frame());
     dx = 0;
+    timeS += 1 / 60;
+    return anvil.hud(frame()).anvil?.advice;
   };
   anvil.reset(store.piece());
   anvil.enter(frame(), 'roam');
@@ -84,7 +94,11 @@ function rig(shape: BilletShape, guide: Pattern | null, tempK = 1300) {
       tick();
       expect(aim()).toBeCloseTo(atM, 9);
     },
-    advice: () => anvil.hud(frame()).anvil?.advice,
+    /** The line once the hand has stood still for as long as the trial blows take (`core/stations/coach.ts`). */
+    advice() {
+      for (let n = 0; n < 120; n++) tick();
+      return tick();
+    },
   };
 }
 
@@ -161,26 +175,18 @@ describe('Freehand shows the parting warning (round 4, item 2a)', () => {
   });
 });
 
-describe('with a guide, the line asks for a lighter key from the anvil\'s own trial blow (round 4, item 3)', () => {
-  it('Short sword station 24, near the guide after full blows: "Press 2" at 90 J, not once struck lighter', () => {
-    // The blows a 90 J player made there following the line (tests/guidance.test.ts): the face, then the peen along.
+describe('with a guide, the line asks for a lighter key near it (round 4, item 3)', () => {
+  it('a bar on its guide but for one spot just too thick: a lighter key, and not named again once pressed', () => {
     const shape = forge.createStock(STOCK);
-    const i = 24;
-    const centre = shape.ds.slice(0, i).reduce((x, d) => x + d, 0) + shape.ds[i]! / 2;
-    const blows = [['face', 0], ['peen', PEEN_YAW_RAD.along], ['peen', PEEN_YAW_RAD.along], ['peen', PEEN_YAW_RAD.along], ['peen', PEEN_YAW_RAD.along]] as const;
-    for (const [hammer, yawRad] of blows) {
-      forge.applyStrike(shape, hotState(1250), { atM: centre, rollRad: 0, energyJ: 90, hammer, die: { yawRad } }, STOCK.carbonPct);
-    }
-    const n = compareStation(shape, 'Short sword', i)!;
-    expect(markOf(n)).toBe('thick');
-    const r = rig(shape, 'Short sword', 1250);
+    for (let k = 0; k < BILLET.stations; k++) if (k > 21) onGuide(shape, 'Paddle', k, k >= 31 && k <= 33 ? 0.0009 : 0);
+    const centre = shape.ds.slice(0, 32).reduce((x, d) => x + d, 0) + shape.ds[32]! / 2;
+    expect(markOf(compareStation(shape, 'Paddle', 32))).toBe('thick');
+    const r = rig(shape, 'Paddle', 1250);
     r.aimAt(centre);
-    // R twice: the peen along the bar, the die the line named last.
-    r.tick(['KeyR']);
-    r.tick(['KeyR']);
-    expect(r.advice()).toMatch(/^Press [12] for a lighter blow: a full 90 J one goes past the guide here$/);
-    // At key 1 a full blow does not go past here: the line goes back to the guide's advice.
-    r.tick(['Digit1']);
-    expect(r.advice()).not.toMatch(/lighter|Tap/);
+    const key = /press ([12]), then strike flat/.exec(r.advice() ?? '')?.[1];
+    expect(key, r.advice()).toBeDefined();
+    r.tick([`Digit${key}`]);
+    expect(r.advice()).toMatch(/too thick/);
+    expect(r.advice()).not.toMatch(/press/);
   });
 });

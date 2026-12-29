@@ -3,6 +3,7 @@
  * round the bend changes the scene unseen. It is the lead's: neither the yard nor the mine changes it alone.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SITE } from '../contracts/site';
 
 const SET_EVERY_M = 1.5;
@@ -41,26 +42,19 @@ export function buildAdit(): THREE.Group {
   lining.receiveShadow = true;
   group.add(lining);
 
-  // Timber sets, so that the depth can be read.
-  const timber = new THREE.MeshStandardMaterial({ color: 0x4f3d2a, roughness: 0.9 });
+  // Timber sets, so that the depth can be read. One mesh: the smithy draws them through its wall too.
   const post = new THREE.BoxGeometry(0.14, heightM, 0.14), cap = new THREE.BoxGeometry(0.14, 0.14, widthM);
+  const timbers: THREE.BufferGeometry[] = [];
   for (let i = 1; i < path.length; i++) {
     const from = path[i - 1]!, leg = path[i]!.clone().sub(from);
     const yaw = -Math.atan2(leg.y, leg.x);
     for (let s = SET_EVERY_M / 2; s < leg.length(); s += SET_EVERY_M) {
-      const set = new THREE.Group();
-      set.position.set(from.x + (leg.x * s) / leg.length(), floorY, from.y + (leg.y * s) / leg.length());
-      set.rotation.y = yaw;
-      for (const side of [-1, 1]) {
-        const leftOrRight = new THREE.Mesh(post, timber);
-        leftOrRight.position.set(0, heightM / 2, side * (widthM / 2 - 0.07));
-        set.add(leftOrRight);
-      }
-      const above = new THREE.Mesh(cap, timber);
-      above.position.y = heightM - 0.07;
-      set.add(above);
-      group.add(set);
+      const set = new THREE.Matrix4().makeRotationY(yaw).setPosition(from.x + (leg.x * s) / leg.length(), floorY, from.y + (leg.y * s) / leg.length());
+      const stand = (timber: THREE.BoxGeometry, y: number, z: number) => void timbers.push(timber.clone().translate(0, y, z).applyMatrix4(set));
+      for (const side of [-1, 1]) stand(post, heightM / 2, side * (widthM / 2 - 0.07));
+      stand(cap, heightM - 0.07, 0);
     }
   }
+  group.add(new THREE.Mesh(mergeGeometries(timbers), new THREE.MeshStandardMaterial({ color: 0x4f3d2a, roughness: 0.9 })));
   return group;
 }

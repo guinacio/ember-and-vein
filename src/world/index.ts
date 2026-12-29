@@ -25,10 +25,12 @@ import { BENCH_PROXIES, buildBench, GRINDSTONE_COLLIDER, VISE_COLLIDER_MIN_X } f
 import { quenchRipples } from './water';
 import { createEffects } from './effects';
 import { createOffcutProps } from './offcut';
-import { buildCoalBed, buildHearthMasonry, buildHood, createFireLights } from './hearth';
-import { boxUV, StaticBatch, trs } from './kit';
+import { buildCoalBed, buildHearthMasonry, buildHood, buildHoodFrame, createFireLights } from './hearth';
+import { boxUV, trs } from './kit';
 import { ANVIL, ANVIL_GEOMETRY, BAR_POSES, BELLOWS, HEARTH, OIL_POT, PLATE, RACK, ROOM, SPAWN, TUB } from './layout';
 import { createDuskLights, createEnvironment, SUN_DIR } from './lighting';
+import { PartBatch } from './workshop/parts';
+import { keepRoom } from './workshop/room';
 import { createMaterials, TILES, type SmithyMaterials } from './materials';
 import { addBlob, buildAnvil, buildDressing, buildRack, buildTub, createBlobMaterial, hammerParts, tongsParts, type ToolParts } from './props';
 import { mulberry32 } from './rng';
@@ -118,7 +120,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
   const mats = createMaterials(textures, surface);
 
   // ---- static geometry, merged per material
-  const batch = new StaticBatch(rng);
+  const batch = new PartBatch(rng);
   for (const key of Object.keys(TILES) as (keyof SmithyMaterials)[]) {
     if (key === 'water' || key === 'ground') continue;
     batch.define(key, mats[key], TILES[key], key === 'floor' ? { cast: false, receive: true } : { cast: true, receive: true });
@@ -127,10 +129,11 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
 
   buildWalls(batch, rng);
   batch.add('floor', floorGeometry(), undefined, { keepUV: true, vary: 0 });
-  buildRoof(batch, rng);
-  buildDoorLeaf(batch, rng);
+  const roofGap = buildRoof(batch, rng);
+  batch.part('door', () => buildDoorLeaf(batch, rng));
   buildHearthMasonry(batch, rng);
-  buildHood(batch);
+  buildHoodFrame(batch);
+  batch.part('hood', () => buildHood(batch));
   buildAnvil(batch, rng);
   const water = buildTub(batch, rng, mats.water);
   buildRack(batch, rng);
@@ -159,8 +162,8 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
   const coals = buildCoalBed(rng);
   scene.add(coals.mesh, water, bellows.group, bench.group);
   const fire = createFireLights(scene);
-  createDuskLights(scene);
-  buildOutside(scene, mats.ground, SUN_DIR, textures.valley);
+  const lights = createDuskLights(scene);
+  const sky = buildOutside(scene, mats.ground, SUN_DIR, textures.valley);
 
   const tubPose = pose('tub');
   const steamAt = tubPose.position.clone().addScaledVector(new Vector3(...BAR_POSES.tub.dir).normalize(), 0.09);
@@ -206,6 +209,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
 
   const forgeColor = new Color();
   scene.updateMatrixWorld(true);
+  keepRoom(scene, { parts: batch.parts, mats, textures, roofGap, lights, mouth: fire.mouth, sky, showStation: bench.showStation });
 
   return {
     scene,

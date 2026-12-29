@@ -24,9 +24,9 @@ const ALL: Happening[] = [
   ...(['cold', 'good', 'castLumps'] as const).map((burn): Happening => ({ type: 'smelted', smelt: 1, ore: 'bogIron', bloomKg: 5, burn, tapped: true })),
   { type: 'bloomBroke', hard: true }, { type: 'bloomBroke', hard: false }, { type: 'folded', took: true, folds: 1 }, { type: 'folded', took: false, folds: 0 },
   { type: 'steeled', thicknessM: 0.006, sealed: true }, { type: 'steeled', thicknessM: 0.006, sealed: false },
-  ...(['raggedHot', 'flatCold', 'alongTheBar', 'burnt'] as const).map((look): Happening => ({ type: 'tore', item: 1, tempK: 1250, look })),
-  { type: 'finished', item: 1 }, { type: 'parted', item: 1 }, { type: 'quenched', item: 1, in: 'water', cracked: true, hard: true },
-  { type: 'quenched', item: 1, in: 'oil', cracked: false, hard: true }, { type: 'quenched', item: 1, in: 'water', cracked: false, hard: false }, { type: 'tempered', item: 1, peakK: 530 },
+  ...(['raggedHot', 'flatCold', 'alongTheBar', 'burnt', 'overworked'] as const).map((look): Happening => ({ type: 'tore', item: 1, tempK: 1250, look })),
+  { type: 'finished', item: 1 }, { type: 'parted', item: 1 }, { type: 'quenched', item: 1, in: 'water', cracked: true, came: 'hard' },
+  ...(['hard', 'partly', 'soft'] as const).map((came): Happening => ({ type: 'quenched', item: 1, in: 'oil', cracked: false, came })), { type: 'tempered', item: 1, peakK: 530 },
   { type: 'built', build: 'bloomery' }, { type: 'mortarFailed' }, { type: 'handled', item: 1, wood: 'ash', green: false }, { type: 'handled', item: 1, wood: 'ash', green: true },
   { type: 'hung', item: 1, holder: 'pegs' },
 ];
@@ -61,6 +61,17 @@ describe('a note', () => {
       expect(known.notes[0]!.times).toBe(n);
       expect(known.notes[0]!.advice === undefined, `after ${n}`).toBe(n < TELLS_AT);
     }
+  });
+
+  it('tells the three ways out of a bath apart, and iron that was only worked too far from iron with a flaw in it', () => {
+    const texts = (list: readonly Happening[]) => list.map((what) => text(after([what, what, what])));
+    const baths = texts((['hard', 'partly', 'soft'] as const).map((came) => ({ type: 'quenched', item: 1, in: 'water', cracked: false, came })));
+    expect(new Set(baths).size).toBe(3);
+    expect(baths[1]).toContain('a file still bites');
+    const [overworked, coldShort] = texts((['overworked', 'flatCold'] as const).map((look) => ({ type: 'tore', item: 1, tempK: 700, look })));
+    expect(overworked).toContain('worked too far, or too cold');
+    expect(overworked).not.toContain('iron that');
+    expect(coldShort).not.toContain('too far');
   });
 
   it('follows the iron back to a roast that was stopped too soon, when it was', () => {

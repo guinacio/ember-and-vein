@@ -894,3 +894,21 @@ describe('the grindstone throws sparks where it bites', () => {
     expect(still.sparks).toEqual([]);
   });
 });
+
+it('a Journey keeps what the saw takes off, all of it, and Free forge says nothing of it', () => {
+  const sawn = (keepsEnds: boolean) => {
+    const r = rig(((deps: object) => createVise({ ...deps, keepsEnds } as never)) as never);
+    r.press('Digit1');
+    const before = forge.volumeM3(r.piece().shape);
+    const seen: StationEffect[] = [];
+    for (let k = 0; k < 40 && !seen.some((e) => e.type === 'remove'); k++) seen.push(...r.stroke());
+    const off = seen.find((e): e is Extract<StationEffect, { type: 'offcut' }> => e.type === 'offcut');
+    return { off, order: seen.map((e) => e.type), lost: before - forge.volumeM3(r.piece().shape) };
+  };
+  const journey = sawn(true);
+  expect(journey.off!.lengthM * journey.off!.areaM2).toBeCloseTo(journey.lost, 9);
+  expect(journey.order.indexOf('offcut')).toBeLessThan(journey.order.indexOf('remove'));
+  const free = sawn(false);
+  expect(free.lost).toBeCloseTo(journey.lost, 12);
+  expect(free.off).toBeUndefined();
+});

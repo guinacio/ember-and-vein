@@ -100,36 +100,36 @@ As built, the softening `1 − g(P)` is weighted by `√(C / 0.8)`: low-carbon m
 
 Tempering uses the Hollomon–Jaffe parameter with `t` in seconds: `P = T · (16.44 + log10 t)` (Hollomon and Jaffe 1945, `C = 20` with hours). Varying temperature is handled with equivalent time: `t_eq = 10^(P/T − 16.44)`, then `P = max(P, T · (16.44 + log10(t_eq + dt)))`. It is skipped below 330 K.
 
-`g(P)` is a table fitted (M5 review) so that **1 h tempers** of water-quenched 0.8 % C steel, with the ~11 % retained austenite the quench leaves, give the hardness of 1095-class steel. The first plan instead fitted a 60 s plate temper at each colour's temperature to the docs/04 §7.5 colour table. That made a 1 h temper at 650 °C as soft as annealed stock, and put 300 °C for an hour at 45 HRC.
+`g(P)` is a table fitted (M5 review, and again in the review of Anvil round 6) so that **1 h tempers** of water-quenched 0.8 % C steel give the hardness of 1095-class steel. The ~11 % austenite the quench keeps breaks down between P 8200 and 9100 and tempers on with the martensite beside it, so the whole section follows the table and the next dip has nothing left to harden. The first plan instead fitted a 60 s plate temper at each colour's temperature to the docs/04 §7.5 colour table. That made a 1 h temper at 650 °C as soft as annealed stock, and put 300 °C for an hour at 45 HRC.
 
 | 1 h temper | P | HRC target | As built | g(P) |
 | --- | --- | --- | --- | --- |
 | none | ≤ 8199 | — | 65.5 | 1.00 |
-| 200 °C | 9458 | 62.5 | 62.5 | 0.863 |
-| 300 °C | 11458 | 56 | 56.0 | 0.622 |
-| 400 °C | 13457 | 50 | 50.0 | 0.447 |
-| 500 °C | 15457 | 44 | 44.0 | 0.334 |
-| 600 °C | 17456 | 36 | 36.0 | 0.224 |
-| 650 °C | 18456 | — | 31.0 | 0.166 |
-| 700 °C | 19456 | — | 29.8 | 0.16 |
+| 200 °C | 9458 | 62.5 | 62.5 | 0.779 |
+| 300 °C | 11458 | 56 | 56.0 | 0.582 |
+| 400 °C | 13457 | 50 | 50.0 | 0.442 |
+| 500 °C | 15457 | 44 | 44.0 | 0.335 |
+| 600 °C | 17456 | 36 | 36.0 | 0.225 |
+| 650 °C | 18456 | — | 31.0 | 0.165 |
+| 700 °C | 19456 | — | 29.8 | 0.151 |
 | long subcritical soaks | 21000 → 23000 | annealed | → 12 | 0.07 → 0 |
 
-**Source.** The 200–600 °C targets are the lead's review figures for 1095-class steel, water-quenched and tempered for 1 h. I could not find an authoritative 1 h table to cite beyond them. The one public table found, a 1095 double-temper recipe chart (heattreatbench.pages.dev/1095), gives 63 HRC at 204 °C, which agrees with the 200 °C point. The 650 and 700 °C points are chosen, not sourced: they keep any tempering heat short of a long spheroidizing soak above the normalized blade (~27 HRC). `tests/phases.test.ts` holds the five targets to ±3 HRC and checks that 10 s, 60 s and 600 s at 700–995 K never fall below normalized.
+**Source.** The 200–600 °C targets are the lead's review figures for 1095-class steel, water-quenched and tempered for 1 h. I could not find an authoritative 1 h table to cite beyond them. The one public table found, a 1095 double-temper recipe chart (heattreatbench.pages.dev/1095), gives 63 HRC at 204 °C, which agrees with the 200 °C point. The 650 and 700 °C points are chosen, not sourced: they keep any tempering heat short of a long spheroidizing soak above the normalized blade (~27 HRC). `tests/phases.test.ts` holds the five targets to ±0.5 HRC, checks that a longer or hotter temper is always softer from the first minute on, and checks that 10 s, 60 s and 600 s at 700–995 K never fall below normalized.
 
 **Colour tempers are short, so they temper lightly.** The colour still comes from `filmP`, unchanged: a 60 s temper at each colour's temperature reaches that colour. By Hollomon–Jaffe a minute at the colour's heat equals far less than an hour at it, so the hardness of a colour temper now reads:
 
 | Colour (docs/04) | T (K) | P at 60 s | docs/04 §7.5 | As built (60 s) |
 | --- | --- | --- | --- | --- |
-| pale straw | 473 | 8618 | 62 | 64.6 |
-| golden straw | 493 | 8982 | 60 | 63.7 |
-| bronze | 513 | 9347 | 58 | 62.8 |
-| purple | 548 | 9985 | 55 | 60.9 |
-| blue | 578 | 10531 | 50 | 58.9 |
-| grey-blue | 613 | 11169 | 44 | 56.5 |
+| pale straw | 473 | 8616 | 62 | 65.0 |
+| golden straw | 493 | 8980 | 60 | 64.4 |
+| bronze | 513 | 9344 | 58 | 63.0 |
+| purple | 548 | 9982 | 55 | 61.0 |
+| blue | 578 | 10528 | 50 | 59.3 |
+| grey-blue | 613 | 11166 | 44 | 57.0 |
 
 docs/04 §7.5's colour-to-hardness column cannot hold alongside the 1 h data: blue at 50 HRC would need far more than a minute at 305 °C. The colour remains the smith's thermometer, and a longer hold, or a second pass on the plate, draws the temper further.
 
-Oxide film growth is thermally activated too, which is why colour tempering works at all. So the colour is read from the same kind of parameter: `oxide01 = clamp((filmP − 8000) / 4500)`, where the colour bands sit at fixed `oxide01` values and 1 means scaled over (no colour). As built, `filmP` is its own field: it grows like `temperP` but only while the station is out of the quench, because no film forms under water or oil while the steel still tempers there. Both reset while the station is more than half austenite, so the film is gone after a hardening heat; dipping in water drops `T` below where they can grow, so **the colour stops**, with no extra rule.
+Oxide film growth is thermally activated too, which is why colour tempering works at all. So the colour is read from the same kind of parameter: `oxide01 = clamp((filmP − 8000) / 4500)`, where the colour bands sit at fixed `oxide01` values and 1 means scaled over (no colour). As built, `filmP` is its own field: it grows like `temperP` but only while the station is out of the quench, because no film forms under water or oil while the steel still tempers there. Both reset while the station is more than half austenite from a new heat (austenite a quench kept resets neither), so the film is gone after a hardening heat; dipping in water drops `T` below where they can grow, so **the colour stops**, with no extra rule.
 
 Grinding friction (M6's `friction` command) heats the surface shell, raising `P`, so a burnt edge loses hardness and shows the colour without any M6-specific code.
 
@@ -194,7 +194,7 @@ With it off, quench cracks still form (they are part of the heat-treat model and
 
 - **Stock choice.** At the rack, while the piece there is unworked, `Q` swaps it for the other grade (`freshStock { steel }`), and the prompt says which (`Q — high-carbon stock instead`). Fresh stock (Backspace twice, M1) keeps the current grade. The prompt and a remark name the grade, so no new HUD is needed.
 - **Magnet.** Holding the bar and aiming at the magnet swings it toward the bar by the pull of the free end (the outer 30 %); `E` touches it and remarks on the pull in words ("snaps to the steel", "a weak pull", "hangs slack"). A click plays when it snaps on.
-- **Oil pot and temper plate** are places like the tub: `E — quench it in the oil`, `E — lay it on the temper plate`. `Shift+E` at the tub or the oil pot lays the piece in **flat**: the roam rule emits `move { plunge: 'flat' }`, the store keeps the plunge beside the location until the next move, and `placementFor` sets `Placement.plunge = 'flat'`. It is not saved, so a reloaded piece in the tub sits edge-on. Plain `E` plunges tip-first as today. Leaving the plate or the pot works like leaving the tub.
+- **Oil pot and temper plate** are places like the tub: `E — quench it in the oil`, `E — lay it on the temper plate`. `Shift+E` at the tub or the oil pot lays the piece in **flat**: the roam rule emits `move { plunge: 'flat' }`, the store keeps the plunge beside the location until the next move, and `placementFor` sets `Placement.plunge = 'flat'`. The save writes a flat lay as a depth of the bar's whole length (`SaveGame.hold`), which no tip-first dip reaches, so a piece laid in flat is still flat after a reload. Plain `E` plunges tip-first; `Q` at the tub or the oil then changes between the tip alone (3 cm) and all of it, and the wheel sets any depth between. Leaving the plate or the pot works like leaving the tub.
 - **Oxide colours** showed on any surface until M6 merged; since the M1/M5/M6 integration they show only on bright metal: filed, ground, polished or freshly cut (docs/11, `temperGate` in `render/billetView.ts`). The shader tints by `oxide01` through straw, bronze, purple and blue to grey, fading out at 1.
 - **Settings** live on the title (pause) screen, saved in `localStorage` (`ev-settings`), and are sent to the worker on start and on change: **Heating pace** (Workshop 3.5× default, Realistic 1×) and **Real damage** (off by default). No new global keys.
 - **Readouts.** `__ev.state()` gains `steel`, `surfaceHRC` (max over the free end), `austenite01`, `martensite01`, `grain`, `oxide01`, `magnetPull01`, `plateK`, `flare01`, `maxCrack`. Existing keys are unchanged.

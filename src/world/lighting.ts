@@ -28,6 +28,7 @@ export interface DuskLights {
   hemi: HemisphereLight;
   sun: DirectionalLight;
   doorFill: SpotLight;
+  windowFill: SpotLight;
 }
 
 export function createDuskLights(parent: Object3D): DuskLights {
@@ -66,7 +67,7 @@ export function createDuskLights(parent: Object3D): DuskLights {
   windowFill.target.position.set(-.7, .25, -.3);
   parent.add(windowFill, windowFill.target);
   parent.add(hemi, sun, sun.target, doorFill, doorFill.target);
-  return { hemi, sun, doorFill };
+  return { hemi, sun, doorFill, windowFill };
 }
 
 /**

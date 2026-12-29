@@ -215,6 +215,7 @@ export interface AbrasionResult {
 const copyShape = (s: BilletShape): BilletShape => ({
   ds: s.ds.slice(), offset: s.offset.slice(), section: s.section.slice(),
   cutEdges: s.cutEdges?.slice(), trimmed: s.trimmed, trimmedTang: s.trimmedTang, endScale: s.endScale, endBias: s.endBias,
+  ...(s.bend ? { bend: s.bend.slice() } : {}),
 });
 
 /**

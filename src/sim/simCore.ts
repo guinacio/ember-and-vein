@@ -5,9 +5,9 @@ import type { Placement, SimCommand, SimCore, SimRestore, SimSettings, SimSnapsh
 import { createBar, type BarState } from './bar';
 import { anyBurning, applyStrikeDamage, stepDamage } from './damage';
 import { buildGeometry, coverage } from './geometry';
-import { createHearth, setAirflow, stepHearth, type HearthState } from './hearth';
+import { createHearth, setAirflow, stepHearth, usableCurve, type HearthState } from './hearth';
 import {
-  createPhases, hvCoarse, hvToHrc, magneticFraction, oxideFromP, PHASE_FIELDS, stationHV, stepPhases, type PhaseField,
+  createPhases, hvCoarse, hvToHrc, magneticFraction, oxideFromP, PHASE_FIELDS, restHours, restLeft, stationHV, stepPhases, type PhaseField,
   type PhaseState,
 } from './phases';
 import { clamp01, clampK } from './steel';
@@ -63,6 +63,9 @@ export class SimEngine implements SimCore {
   flare01 = 0;
   plateK: number = TEMP_K.ambient;
   readonly settings: SimSettings = { heatGain: HEARTH.transferGain, realDamage: false };
+  /** Base game: how much faster this room's air cools a bar (`draught`). 1 in Free forge. */
+  private draught = 1;
+  private phosphorusHV = 0;
   private placement: Placement = AT_REST;
   private readonly coverage = new Float64Array(this.bar.n);
   private readonly scratch: ThermalScratch = createScratch(this.bar.n);
@@ -78,6 +81,7 @@ export class SimEngine implements SimCore {
       case 'reset':
         this.bar = createBar(command.geometry, command.carbonPct);
         this.phases = createPhases(this.bar.n, this.bar.carbonPct);
+        this.phosphorusHV = 0;
         this.generation++;
         this.refreshCoverage();
         break;
@@ -127,7 +131,32 @@ export class SimEngine implements SimCore {
         this.settings.realDamage = command.realDamage === true;
         break;
       }
+      case 'hearth':
+        this.hearth.curve = usableCurve(command.curve) ?? this.hearth.curve;
+        break;
+      case 'draught':
+        if (Number.isFinite(command.gain) && command.gain > 0) this.draught = command.gain;
+        break;
+      case 'rest':
+        this.rest(command.hours);
+        break;
     }
+  }
+
+  /**
+   * Hours of the day pass at once (docs/06 §5): the bar lies cooling wherever it is, the plate cools, and nobody is at the
+   * bellows, so a lit fire sinks to its embers under the ash.
+   */
+  private rest(hours: number): void {
+    if (!(hours > 0) || !Number.isFinite(hours)) return;
+    restHours(this.phases, this.bar, this.prevSurfaceK, hours);
+    const left = restLeft(hours);
+    this.hearth.flow01 = 0;
+    const embersK = this.hearth.lit ? this.hearth.curve.embersK : TEMP_K.ambient;
+    this.hearth.bedK = embersK + (this.hearth.bedK - embersK) * left;
+    this.plateK = TEMP_K.ambient + (this.plateK - TEMP_K.ambient) * left;
+    this.boil01 = 0;
+    this.flare01 = 0;
   }
 
   /** Resume a saved bar and hearth. Bad arrays leave that field at a fresh bar's value. */
@@ -161,6 +190,8 @@ export class SimEngine implements SimCore {
     this.plateK = this.hearth.lit && Number.isFinite(hearth?.plateK) ? clampK(hearth.plateK!) : TEMP_K.ambient;
     this.boil01 = 0;
     this.flare01 = 0;
+    const { phosphorusHV } = state;
+    this.phosphorusHV = phosphorusHV !== undefined && phosphorusHV > 0 && Number.isFinite(phosphorusHV) ? phosphorusHV : 0;
     this.generation++;
     this.refreshCoverage();
   }
@@ -177,11 +208,12 @@ export class SimEngine implements SimCore {
       hearth: this.hearth,
       heatGain: this.settings.heatGain,
       plateK: this.plateK,
+      draught: this.draught,
     };
     this.prevSurfaceK.set(this.bar.surfaceK);
     const steamW = stepThermal(this.bar, env, this.scratch, dt);
     this.hearth.bedK -= this.scratch.bedW * dt / HEARTH.capacityJPerK;
-    stepDamage(this.bar, this.placement.medium, this.coverage, this.hearth.flow01, dt);
+    stepDamage(this.bar, this.placement.medium, this.coverage, this.hearth.flow01, dt, this.hearth.curve.rawAir);
     const quenching = this.placement.medium === 'water' || this.placement.medium === 'oil';
     stepPhases(this.phases, this.bar, this.prevSurfaceK, {
       submerged: quenching ? this.coverage : null,
@@ -225,7 +257,7 @@ export class SimEngine implements SimCore {
 
   private hardness(): Float32Array {
     const out = new Float32Array(this.bar.n);
-    for (let i = 0; i < this.bar.n; i++) out[i] = hvToHrc(stationHV(this.phases, i, this.bar.carbonPct));
+    for (let i = 0; i < this.bar.n; i++) out[i] = hvToHrc(stationHV(this.phases, i, this.bar.carbonPct, this.phosphorusHV));
     return out;
   }
 

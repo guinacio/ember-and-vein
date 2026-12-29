@@ -14,6 +14,7 @@
 import { TEMP_K } from '../contracts/constants';
 import type { StationEffect } from '../contracts/station';
 import type { PieceStatus } from '../contracts/workpiece';
+import { TIP_DIP_M } from './hands';
 import { roundedC } from './heat';
 
 /** Per-station readings over the whole bar, tang end first (`SimSnapshot` fields). */
@@ -47,7 +48,7 @@ export interface StationSpan {
 export interface SteelPoints {
   /** Austenite starts to form above this; below it, it turns to pearlite. */
   ac1K: number;
-  /** Martensite start: the hardening point. */
+  /** Martensite start: hardening begins as the steel cools past it. */
   msK: number;
   /** The nose of the C-curve: austenite above it in the air turns soft before it can harden. */
   noseK: number;
@@ -93,6 +94,8 @@ export interface QuenchNow extends HardnessReading {
   hottestK: number;
   /** The length (m) of the stations that went in late and have already turned more than half soft. */
   lateSoftM: number;
+  /** The bar is held less deep than the tongs allow, so only its tip is under. Absent reads as a whole dip. */
+  tipOnly?: boolean;
 }
 
 export type QuenchVerdictKind = 'cooled' | 'leaveIn' | 'hard';
@@ -109,7 +112,7 @@ const AUSTENITIZED01 = 0.5;
  * less: 0.8 % C keeps at most about 0.17 retained austenite in the oil, 0.11 in the tub. The latest stations of the
  * round-2 knife had already begun to turn in the air and went in at 0.31, so the bar is not `AUSTENITIZED01`.
  */
-const LIVE_AUSTENITE01 = 0.25;
+export const LIVE_AUSTENITE01 = 0.25;
 /** A piece that went in at least this hot (K) was meant to harden. */
 const HOT_ENTRY_K = 900;
 /**
@@ -143,9 +146,23 @@ const HARD_HRC = 50;
 /** Below this the Rockwell C number means little (the scale is extended down for soft steel). */
 const SOFT_HRC = 20;
 
+/** How a quench left the steel. The verdict on the screen and a Journey's ledger both take it from `cameOut`. */
+export type CameOut = 'hard' | 'partly' | 'soft';
+/** `settledHRC` is the hardest of it once cooled on. However hard that is, with a part gone soft it is only partly hardened. */
+export const cameOut = (settledHRC: number, partSoft: boolean): CameOut => {
+  const hrc = Math.round(settledHRC);
+  return hrc < SOFT_HRC ? 'soft' : hrc >= HARD_HRC && !partSoft ? 'hard' : 'partly';
+};
+/** Part of the blade had cooled before it went in, and stayed soft for it. */
+export const partWentSoft = (now: Pick<QuenchNow, 'lateSoftM'>): boolean => now.lateSoftM >= LOST_MIN_M;
+
 export const COOLED_REMARK = 'Part of the blade had cooled below critical heat before it went in — it stayed soft there. Quench straight from the fire.';
-export const LEAVE_IN_REMARK = 'The thick end is still above the hardening point — leave it in.';
-const LEAVE_IN_EVEN_REMARK = 'It is still above the hardening point — leave it in.';
+/**
+ * "May": thick stock in water loses 17 HRC lifted there, but in the oil less than 1 for most of the time this is said
+ * (review of round 6). `LIFTED_ABOVE_MS_REMARK` says the same.
+ */
+export const LEAVE_IN_REMARK = 'The thick end is still too hot to be hard — leave it in, or it may come out softer.';
+export const LEAVE_IN_EVEN_REMARK = 'It is still too hot to be hard — leave it in, or it may come out softer.';
 /** Below Ms, until the number settles: martensite is still forming in steel turning hard, so it is not done either. */
 export const STILL_HARDENING_REMARK = 'It is still hardening — leave it in.';
 /** U1: the quench finishes a worked piece as bare metal; the grip is the smith's choice. */
@@ -160,8 +177,8 @@ const FINISHED_TAIL = 'Finished — H adds a grip at the anvil.';
  * lifted at 240 °C, 17 K above Ms, reached 63.55 against 62.85 left in), so above Ms it "may" come out less hard.
  */
 export const LIFTED_GLOWING_REMARK = 'Out of the bath too soon: part of it is still hot enough to go soft in the air.';
-export const LIFTED_ABOVE_MS_REMARK = 'Out of the bath above the hardening point: it goes on hardening in the air, and may come out less hard.';
-export const LIFTED_HARDENING_REMARK = 'Out of the bath below the hardening point: it finishes hardening in the air.';
+export const LIFTED_ABOVE_MS_REMARK = 'Out of the bath early: it hardens on in the air as it cools, and may come out less hard.';
+export const LIFTED_HARDENING_REMARK = 'Out of the bath: it is cool enough to finish hardening by itself.';
 
 const underCm = (m: number) => `${Math.max(0, Math.round(m * 100))} cm under`;
 
@@ -176,13 +193,15 @@ export function dipRemark(deltaM: number, movedM: number, underM: number): strin
 }
 
 /**
- * docs/18 Q1: the tub's and the oil pot's prompt with the bar in a tip-first dip: the wheel directions that move it
- * (up deeper, down lifts it, as at the hearth) and how much is under.
+ * docs/18 Q1: the tub's and the oil pot's prompt for a tip-first dip: the wheel directions that move it (up deeper,
+ * down lifts it, as at the hearth), Q to the tip alone or back to all of it (round 6 F1), and how much is under, or
+ * will be with the bar still in the tongs. "The tip", not "the edge": on a blade that is the edge along its side.
  */
-export function dipHint(underM: number, canDeeper: boolean, canLift: boolean): string {
+export function dipHint(underM: number, canDeeper: boolean, canLift: boolean, inBath = true): string {
   const wheel = canDeeper && canLift ? 'Wheel up — deeper, down — lift it'
     : canDeeper ? 'Wheel up — deeper' : canLift ? 'Wheel down — lift it' : null;
-  return [wheel, underCm(underM)].filter(Boolean).join('   ·   ');
+  const quick = canDeeper ? 'Q — all of it' : canLift ? `Q — only the tip (${Math.round(TIP_DIP_M * 100)} cm)` : null;
+  return [wheel, quick, inBath ? underCm(underM) : `${underCm(underM)} when it goes in`].filter(Boolean).join('   ·   ');
 }
 
 /**
@@ -279,9 +298,9 @@ export function quenchNow(
  * What the smith is told about a quench, or null for nothing (yet):
  * - "Part of the blade had cooled below critical heat before it went in": as soon as 2 cm of the stations that went
  *   in late have turned more than half soft, which the quench cannot undo (a thin blade gets there in seconds);
- * - "… still above the hardening point — leave it in": until the hottest station under the quench passes Ms (24 mm
+ * - "… still too hot to be hard — leave it in": until the hottest station under the quench passes Ms (24 mm
  *   stock takes half a minute in the oil); then "It is still hardening — leave it in" until the number settles;
- * - "Hard: about N HRC at the edge": once settled (no station holding live austenite is above Ms − `SETTLE_K`) and
+ * - "Hard: about N HRC at the edge", or "at the tip" of a dip that was not whole: once settled (no station holding live austenite is above Ms − `SETTLE_K`) and
  *   less than `TO_COME_HRC` of hardening is still to come. N is the settled number, the one the result line gives.
  * `said` holds the verdicts already given this quench: "cooled" is said once, then the watch goes on to the hardness,
  * which can then be no better than "Only partly hardened". `inHand`: the piece was lifted out before its verdict, so
@@ -296,7 +315,7 @@ export function quenchVerdict(
   entry: QuenchEntry, now: QuenchNow, steel: SteelPoints, said: ReadonlySet<QuenchVerdictKind> = new Set(), inHand = false,
 ): QuenchVerdict | null {
   if (!entry.hardening || said.has('hard')) return null;
-  if (!said.has('cooled') && now.lateSoftM >= LOST_MIN_M) return { kind: 'cooled', text: COOLED_REMARK };
+  if (!said.has('cooled') && partWentSoft(now)) return { kind: 'cooled', text: COOLED_REMARK };
   const leaveIn = (text: string): QuenchVerdict | null => (inHand ? null : { kind: 'leaveIn', text });
   if (now.hottestK > steel.msK) return leaveIn(entry.thickEnd ? LEAVE_IN_REMARK : LEAVE_IN_EVEN_REMARK);
   const toCome = !(now.settledHRC - now.hardestHRC < TO_COME_HRC);
@@ -305,10 +324,12 @@ export function quenchVerdict(
     return now.settledHRC >= SOFT_HRC ? leaveIn(STILL_HARDENING_REMARK) : null;
   }
   const hrc = Math.round(now.settledHRC);
-  // Part of it already went soft (said as "cooled"), so however hard the rest, it is only partly hardened.
   const cold = toCome ? ' once cold' : '';
-  const text = hrc >= HARD_HRC && !said.has('cooled') ? `Hard: about ${hrc} HRC at the edge${cold}.`
-    : hrc >= SOFT_HRC ? `Only partly hardened: about ${hrc} HRC at its hardest${cold}.` : 'It stayed soft.';
+  const text = {
+    hard: `Hard: about ${hrc} HRC at the ${now.tipOnly ? 'tip' : 'edge'}${cold}.`,
+    partly: `Only partly hardened: about ${hrc} HRC at its hardest${cold}.`,
+    soft: 'It stayed soft.',
+  }[cameOut(now.settledHRC, said.has('cooled'))];
   return { kind: 'hard', text };
 }
 

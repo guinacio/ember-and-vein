@@ -53,8 +53,8 @@ describe('the quench verdict rule', () => {
   it('says to leave it in until the hottest station under the quench passes the hardening point', () => {
     expect(quenchVerdict(entry(), now(1000), STEEL)).toEqual({ kind: 'leaveIn', text: LEAVE_IN_REMARK });
     expect(quenchVerdict(entry(), now(HIGH.ms + 1), STEEL)!.text).toBe(LEAVE_IN_REMARK);
-    expect(LEAVE_IN_REMARK).toBe('The thick end is still above the hardening point — leave it in.');
-    expect(quenchVerdict(entry({ thickEnd: false }), now(700), STEEL)!.text).toMatch(/^It is still above the hardening point/);
+    expect(LEAVE_IN_REMARK).toBe('The thick end is still too hot to be hard — leave it in, or it may come out softer.');
+    expect(quenchVerdict(entry({ thickEnd: false }), now(700), STEEL)!.text).toMatch(/^It is still too hot to be hard/);
   });
 
   it('then that it is still hardening, until the hottest is well below Ms and less than 1 HRC is to come (C6, round 3)', () => {
@@ -68,6 +68,8 @@ describe('the quench verdict rule', () => {
     expect(quenchVerdict(entry(), cold(62.4 - TO_COME_HRC), STEEL)).toEqual(still);
     // The number said is the settled one.
     expect(quenchVerdict(entry(), cold(62.4 - TO_COME_HRC * 0.9), STEEL)).toEqual({ kind: 'hard', text: 'Hard: about 62 HRC at the edge.' });
+    // Only the tip under: a blade's edge, along its side, stays soft (review of round 6).
+    expect(quenchVerdict(entry(), { ...cold(62.4), tipOnly: true }, STEEL)!.text).toBe('Hard: about 62 HRC at the tip.');
     expect(quenchVerdict(entry(), now(340, 43.8, { settledHRC: 44.2 }), STEEL)!.text).toBe('Only partly hardened: about 44 HRC at its hardest.');
     expect(quenchVerdict(entry(), now(340, 12), STEEL)!.text).toBe('It stayed soft.');
     // Steel staying soft is not "still hardening": it waits quietly for its verdict.
@@ -240,7 +242,7 @@ describe('lifting a piece out before its verdict (round 3)', () => {
     expect(lift([400, 900, 600], [0.1, 0.9, 0.9])).toBe(LIFTED_GLOWING_REMARK);
     expect(lift([1000, 600, 600], [0.05, 0.9, 0.9])).toBe(LIFTED_ABOVE_MS_REMARK);
     expect(lift([HIGH.ms, 400, 400], [0.9, 0.3, 0.3])).toBe(LIFTED_HARDENING_REMARK);
-    expect(LIFTED_HARDENING_REMARK).toBe('Out of the bath below the hardening point: it finishes hardening in the air.');
+    expect(LIFTED_HARDENING_REMARK).toBe('Out of the bath: it is cool enough to finish hardening by itself.');
     // Review 3b (c): 513 K is above Ms for 0.8 % C (496 K), whatever share of austenite is left from 0.25 up.
     expect(lift([513, 400, 400], [0.4, 0.1, 0.1])).toBe(LIFTED_ABOVE_MS_REMARK);
   });
@@ -351,7 +353,7 @@ class Forge {
       this.tick(false);
       const snap = this.sim.snapshot();
       // As roam and the engine read them: one reader for the watch and the result line.
-      const stations = quenchedStations(snap, this.grade, inHand ? 'held' : medium);
+      const stations = quenchedStations(snap, STEELS[this.grade].carbonPct, inHand ? 'held' : medium);
       const reading = quenchNow(stations, this.g.ds, span, watch.entry, this.steel);
       last = reading;
       const maxSurfaceK = Math.max(...snap.surfaceK);
@@ -404,7 +406,7 @@ describe('the knife replay (round 2, docs/16 Q1)', () => {
     expect(Math.min(...Array.from(f.sim.snapshot().hardnessHRC).slice(14, 38))).toBeLessThan(40);
     // Told to leave it in at first, then why it stayed soft as soon as the thin blade has settled.
     const cooled = late.said.find((s) => s.text === COOLED_REMARK)!;
-    expect(late.said[0]!.text).toMatch(/still above the hardening point/);
+    expect(late.said[0]!.text).toMatch(/still too hot to be hard/);
     expect(cooled.atS).toBeLessThan(5);
     // Never "Hard": however hard the thick end, the last word is that it only partly hardened, and the finish with it.
     expect(late.verdict!.text).toMatch(/^Only partly hardened: about \d+ HRC at its hardest\. Finished — H adds a grip/);
@@ -414,7 +416,7 @@ describe('the knife replay (round 2, docs/16 Q1)', () => {
   it.each(['oil', 'tub'] as const)('quenched promptly in the %s, it says how hard, settled, and finishes with it', (medium) => {
     const prompt = knife(1300).quench(medium, 120);
     expect(prompt.said.some((s) => s.text === COOLED_REMARK)).toBe(false);
-    expect(prompt.said[0]!.text).toMatch(/still above the hardening point/);
+    expect(prompt.said[0]!.text).toMatch(/still too hot to be hard/);
     expect(prompt.verdict!.text).toMatch(/^Hard: about \d+ HRC at the edge\. Finished — H adds a grip at the anvil\.$/);
     expect(Math.abs(prompt.saidHRC - prompt.hardestHRC)).toBeLessThanOrEqual(1);
     // C8: the finish comes with the verdict, though the whole bar was below the old finish line before it.
@@ -562,7 +564,7 @@ describe('the result line under a finished piece (review 3b)', () => {
     sim.step();
     const snap = sim.snapshot();
     expect(Math.max(...snap.hardnessHRC)).toBeGreaterThan(20);
-    const reading = hardnessReading(quenchedStations(snap, 'mild', 'held'), { first: 0, last: N - 1 }, steelPoints('mild'));
+    const reading = hardnessReading(quenchedStations(snap, STEELS['mild'].carbonPct, 'held'), { first: 0, last: N - 1 }, steelPoints(STEELS['mild'].carbonPct));
     expect(resultHRC(reading)).toBeNull();
     const done = { worked: true, finished: true, decorativeGrip: false };
     expect(resultLine('held', done, 0.3, resultHRC(reading))).toBe('Finished  ·  30.0 cm  ·  Bare metal');

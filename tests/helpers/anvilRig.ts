@@ -17,9 +17,11 @@ import { createSimCore } from '../../src/sim/simCore';
 import { ANVIL_GEOMETRY } from '../../src/world/layout';
 
 export const DT = 1 / 60;
+/** Long enough for the roll to come round and for a whole answer, also where nothing is left to do (s). */
+export const READ_S = 2;
 
-/** A rig at `tempK` throughout, with the Spatula guide; `realDamage` is the setting the anvil reads. */
-export function rig(tempK = 1250, opts: { realDamage?: boolean } = {}) {
+/** A rig at `tempK` throughout, with the Spatula guide; `realDamage` is the setting the anvil reads, `tools` a Journey's. */
+export function rig(tempK = 1250, opts: { realDamage?: boolean; tools?: boolean } = {}) {
   const store = createWorkpieceStore();
   store.move('anvil');
   store.setGuide('Spatula');
@@ -38,6 +40,7 @@ export function rig(tempK = 1250, opts: { realDamage?: boolean } = {}) {
   const world = { anvil: ANVIL_GEOMETRY, billetAnchors: { anvil: { quaternion: new Quaternion() } } };
   const anvil = createAnvil({
     world, billet, hammerRig: { pose() {}, hide() {} }, hands, realDamage: () => opts.realDamage ?? false,
+    ...(opts.tools ? { tools: { show() {} } } : {}),
   } as never);
   const idle = (id: StationId): StationController => ({
     id, enter() {}, exit() {}, release() {}, reset() {}, debugState: () => ({}), pose: () => null,
@@ -53,15 +56,15 @@ export function rig(tempK = 1250, opts: { realDamage?: boolean } = {}) {
   }, { roam: idle('roam'), anvil, inspect: idle('inspect'), vise: idle('vise'), grindstone: idle('grindstone') },
   { station: 'anvil', lit: true });
 
-  const mouse = { pressed: false, released: false, dx: 0 };
+  const mouse = { pressed: false, released: false, dx: 0, dy: 0, tilting: false, notches: 0 };
   /** Keys pressed this frame. */
   const keys = new Set<string>();
   /** Keys held down until let go. */
   const down = new Set<string>();
   const input = {
     pressed: (code: string) => keys.has(code), held: (code: string) => down.has(code), down: (code: string) => down.has(code),
-    look: () => ({ dx: mouse.dx, dy: 0 }),
-    rightPressed: () => false, rightHeld: () => false, wheelDelta: () => 0, wheel: () => 0 as const,
+    look: () => ({ dx: mouse.dx, dy: mouse.dy }),
+    rightPressed: () => false, rightHeld: () => mouse.tilting, wheelDelta: () => mouse.notches, wheel: () => 0 as const,
     leftPressed: () => mouse.pressed, leftReleased: () => mouse.released, leftHeld: () => false,
   };
   const camera = new PerspectiveCamera();
@@ -76,8 +79,8 @@ export function rig(tempK = 1250, opts: { realDamage?: boolean } = {}) {
   const tick = (): StationHud => {
     const step = anvil.step(frame());
     effects.apply(step.effects, frame);
-    mouse.pressed = mouse.released = false;
-    mouse.dx = 0;
+    mouse.pressed = mouse.released = mouse.tilting = false;
+    mouse.dx = mouse.dy = mouse.notches = 0;
     keys.clear();
     // The engine eases the shown roll after the step, before the pose.
     hands.settle(DT);
@@ -88,9 +91,21 @@ export function rig(tempK = 1250, opts: { realDamage?: boolean } = {}) {
   };
   return {
     store, anvil, tick, frame, snapshot, hands, remarks,
-    /** Moves the aim along the bar by mouse travel (px); the stand-in camera looks straight along the anvil. */
-    aim(px: number) {
+    /** Moves the aim along the bar, and across it toward the smith, by mouse travel (px); the stand-in camera looks straight along the anvil. */
+    aim(px: number, acrossPx = 0) {
       mouse.dx = px;
+      mouse.dy = acrossPx;
+      return tick();
+    },
+    /** The bar rolled by whole notches of the wheel. */
+    roll(notches: number) {
+      mouse.notches = notches;
+      return tick();
+    },
+    /** The tong end raised by mouse travel (px) with the right button held. */
+    tilt(px: number) {
+      mouse.tilting = true;
+      mouse.dy = -px;
       return tick();
     },
     /** A key pressed for one frame (`KeyQ`); the HUD of that frame. */
@@ -99,11 +114,17 @@ export function rig(tempK = 1250, opts: { realDamage?: boolean } = {}) {
       return tick();
     },
     /** A key held for `frames` frames, then let go; the HUD of the frame it was let go. */
-    hold(code: string, frames: number) {
+    hold(code: string, frames: number, each: (hud: StationHud) => void = () => {}) {
       down.add(code);
-      for (let n = 0; n < frames; n++) tick();
+      for (let n = 0; n < frames; n++) each(tick());
       down.delete(code);
       return tick();
+    },
+    /** The hand stands still while the advice line tries its blows (`core/stations/coach.ts`); the HUD with the whole answer. */
+    read(): StationHud {
+      let hud = tick();
+      for (let s = DT; s < READ_S; s += DT) hud = tick();
+      return hud;
     },
     /** A full-power blow at the aim; the HUD of the frame it landed on. */
     blow(): StationHud {

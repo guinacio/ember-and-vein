@@ -122,6 +122,8 @@ export interface StrikeRest {
   contact01: Float32Array;
   /** The surface under each station, as an index into `SUPPORT_KINDS` (`contracts/handling.ts`). */
   support: Uint8Array;
+  /** Base game: the curve of the edge or horn that a bend follows (m). Absent: the anvil's own edge. */
+  radiusM?: number;
 }
 
 /** Per-station state a blow depends on. Arrays of length BILLET.stations. */
@@ -150,9 +152,11 @@ export interface BilletMaterialState {
 /**
  * Strike v2 phase C: why a blow parts the bar (docs/17 §4.3). `through`: a web driven under the parting thickness by
  * a narrow die (the peen, an anvil edge); that is cutting and always parts. `fracture`: a station's crack damage
- * reached 1; it parts only with Real damage on (docs/16 Decisions 1).
+ * reached 1; it parts only with Real damage on (docs/16 Decisions 1). Base game, only of iron with a `Composition`: what
+ * took most of its ductility away. `hotShort`: sulphur. `coldShort`: phosphorus. `slag`: pulled across its strings.
+ * `burnt`: burnt in the fire, whatever iron it is.
  */
-export type PartCause = 'through' | 'fracture' | 'hotShort' | 'coldShort' | 'slag';
+export type PartCause = 'through' | 'fracture' | 'hotShort' | 'coldShort' | 'slag' | 'burnt';
 
 export interface StrikeResult {
   /** Compressive (log) strain applied per station, >= 0. */
@@ -178,6 +182,11 @@ export interface StrikeResult {
    */
   partAt?: number;
   partCause?: PartCause;
+  /**
+   * Base game (docs/04 §7): per station, 1 where the blow pulled the bar open across the slag's strings, at a free edge
+   * or a hinge. The tears it leaves there may be the slag's doing. Absent: the iron has no `Composition`.
+   */
+  pulled?: Uint8Array;
 }
 
 export interface BilletMeshBuffers {

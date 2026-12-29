@@ -92,6 +92,19 @@ export interface WayOutAdvice {
   onEdge: boolean;
 }
 
+/** How the bar is held and laid: with the anvil, all that settles where it rests. */
+export interface Stance {
+  grip: Readonly<Grip>;
+  pose: Readonly<BarPose>;
+  rollRad: number;
+}
+
+/** A way out as `wayOut` finds it: in words, and as it leaves the bar. */
+export interface WayOutFound extends WayOutAdvice {
+  /** The bar once the way out is taken, as the solver tried it; null for `dressEnd`, which is blows and not a move. */
+  to: Stance | null;
+}
+
 const trial = newContact();
 
 /**
@@ -107,29 +120,53 @@ export function wayOut(
   anvil: AnvilGeometry,
   at: number,
   rollTargetRad = rollRad,
-): WayOutAdvice {
-  const works = (g: Readonly<Grip>, p: Readonly<BarPose>, roll: number) =>
-    onAnvil(strikeSupport(shape, g, p, solveContact(shape, g, p, roll, anvil, trial), at));
+): WayOutFound {
+  /** The bar held and laid so, if that puts the aim on the anvil. */
+  const works = (g: Readonly<Grip>, p: Readonly<BarPose>, roll: number): Stance | null =>
+    (onAnvil(strikeSupport(shape, g, p, solveContact(shape, g, p, roll, anvil, trial), at)) ? { grip: g, pose: p, rollRad: roll } : null);
   // X levels the tilt and squares the roll; Q squares an off-square bar, and turns a square one a quarter.
   const square = Math.round(rollTargetRad / QUARTER) * QUARTER;
   const levelFirst = pose.tiltRad > 0;
   const squareFirst = !isSquareRoll(rollTargetRad);
   const onEdge = lieOf(shape, grip, at, rollTargetRad) === 'edge';
-  const advice = (way: WayOut): WayOutAdvice => ({ way, levelFirst, squareFirst, onEdge });
+  const advice = (way: WayOut, to: Stance | null): WayOutFound => ({ way, levelFirst, squareFirst, onEdge, to });
   const level: BarPose = { ...pose, tiltRad: 0 };
   const base = levelFirst ? level : pose;
   const roll = levelFirst ? square : rollRad;
-  if (levelFirst && works(grip, level, square)) return advice('level');
-  if (works(grip, base, square + Math.PI)) return advice('turnOver');
+  let to = levelFirst ? works(grip, level, square) : null;
+  if (to) return advice('level', to);
+  if ((to = works(grip, base, square + Math.PI))) return advice('turnOver', to);
   // On edge, a quarter turn (Q, once the bar is square) lays it on a face: an end spread past both edges by blows on
   // the edge need not stand proud of the faces.
-  if (onEdge && works(grip, base, square + QUARTER)) return advice('layFlat');
-  if (base.x < REACH.x[1] && works(grip, { ...base, x: REACH.x[1] }, roll)) return advice('slideHeel');
+  if (onEdge && (to = works(grip, base, square + QUARTER))) return advice('layFlat', to);
+  if (base.x < REACH.x[1] && (to = works(grip, { ...base, x: REACH.x[1] }, roll))) return advice('slideHeel', to);
   // Taken by the other end, an aim inside the new bite is moved clear of the jaws (`moveAim`): not this station.
   const length = slabSpans(shape, grip, near, far);
   const clearOfJaws = length - (near[at]! + far[at]!) / 2 > grip.fromEndM + HAMMERING.jawClearM;
-  if (clearOfJaws && works(otherEnd(grip), base, roll)) return advice('otherEnd');
-  return advice('dressEnd');
+  if (clearOfJaws && (to = works(otherEnd(grip), base, roll))) return advice('otherEnd', to);
+  return advice('dressEnd', null);
+}
+
+/** A slide leaves the aim this far inside the end of the face (m). */
+const SLIDE_IN_M = 0.02;
+
+/** The key that slides the bar until the aim is over the face again: A toward the horn, D toward the heel. */
+export type SlideKey = 'A' | 'D';
+
+/**
+ * The shortest slide that brings station `at` back over the face, past an end of which it lies; null when it is over the
+ * face already. By the lengths alone, with no solve: whether the bar then rests under the aim is for the solver to say.
+ */
+export function slideToFace(
+  shape: Readonly<BilletShape>, { grip, pose, rollRad }: Readonly<Stance>, anvil: AnvilGeometry, at: number,
+): { key: SlideKey; to: Stance } | null {
+  slabSpans(shape, grip, near, far);
+  const { x0, x1 } = anvil.face;
+  const aimX = pose.x + ((near[at]! + far[at]!) / 2) * Math.cos(pose.tiltRad);
+  if (aimX >= x0 && aimX <= x1) return null;
+  const key = aimX > x1 ? 'A' : 'D';
+  const x = pose.x + (key === 'A' ? x1 - SLIDE_IN_M : x0 + SLIDE_IN_M) - aimX;
+  return { key, to: { grip, pose: { ...pose, x: Math.max(REACH.x[0], Math.min(REACH.x[1], x)) }, rollRad } };
 }
 
 /** The prop in words, as the subject of a sentence: "The end", or a high spot short of it. */
