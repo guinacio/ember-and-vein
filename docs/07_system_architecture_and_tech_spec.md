@@ -181,7 +181,7 @@ At 1080p on a laptop with integrated graphics, in Balanced:
 | --- | --- | --- |
 | Frame rate | 60 | 60 |
 | Draw calls | 220 | 160 |
-| Triangles | 380 k | 300 k |
+| Triangles, shadows included | 600 k in the yard, 800 k in the finished room | 300 k |
 | Lights casting shadows | 2 | 2: the lamp and one hung light |
 
 - Whole tab under 450 MB. First load under 20 MB.
@@ -190,6 +190,17 @@ At 1080p on a laptop with integrated graphics, in Balanced:
 - No allocation in the frame loop.
 
 The browser tests check draw calls and triangles, because those are the same on every machine. Frame rate is checked by the lead on a real GPU.
+
+**Measured on 2026-12-29**, the whole frame with both shadow maps:
+
+| | Draw calls | Triangles |
+| --- | --- | --- |
+| Free forge | 81 to 93 | 552 to 598 k |
+| Journey, everything built and in use: from the adit's mouth | 148 to 175 | up to 587 k |
+| the same, from the anvil to the door | up to 222, and 11 fewer since the adit's timbers are one mesh | up to 796 k |
+| the same, from the anvil to the hearth | 160 | 734 k |
+
+The first budget said 380 k triangles for the smithy. Nobody had measured it, and Free forge alone was over it. Two thirds of the finished room is the room Free forge has too, so a smaller number would mean a plainer room in both games. What the budget rests on: what is not built is not drawn, what is behind the player is not drawn, and while the player is in the yard the fire's shadows stay as last drawn.
 
 ## 12. Testing
 

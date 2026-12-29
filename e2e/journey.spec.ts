@@ -61,7 +61,8 @@ async function use(page: Page, fixture: string) {
 test('a Journey: from the title card to the rock face, a lump of ore, and back after a reload', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Free forge' })).toHaveAttribute('aria-pressed', 'true');
+  // The first page of a run waits for the dev server to translate the whole game: 7 s where 4 s is usual, on a busy machine.
+  await expect(page.getByRole('button', { name: 'Free forge' })).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
   await page.getByRole('button', { name: 'Journey' }).click();
   await page.waitForURL(/mode=journey/);
   await expect(page.getByRole('button', { name: 'Journey' })).toHaveAttribute('aria-pressed', 'true');

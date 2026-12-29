@@ -13,7 +13,7 @@ import { readSmelt, saveSmelt } from '../../smelt';
 import { TICK_H, type SmeltEvent } from '../../smelt/types';
 import { createYardAir } from '../../world/smelting/air';
 import { heapLook } from '../../world/smelting/parts';
-import { clampView, furnaceView, pitView, steelBoxView, stoneView, stumpView } from '../../world/smelting/units';
+import { clampView, crackFirst, furnaceView, pitView, steelBoxView, stoneView, stumpView } from '../../world/smelting/units';
 import type { Area, AreaHost, Fixture } from '../areas/area';
 import { createBench } from './bench';
 import { createSmeltClient, smeltWorker } from './client';
@@ -62,6 +62,7 @@ export function createSmelting(host: AreaHost, savedPart?: SavedPart): Area {
       return sound;
     },
   };
+  host.scenes.smithy.add(crackFirst());
   const lumps = createLumps(host, yard.air.sparks);
   const always: readonly Fixture[] = [lumps.coals, washing(yard)];
   let fixtures = always;

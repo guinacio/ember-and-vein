@@ -11,8 +11,9 @@ import { DRILL_BITS_M, drillReadout, holeTip, isThrough, normalAngle, planDrill,
 import { bandOf, fitVise, kerfAtM, newVise, releaseVise, rollOf, stepVise, TOOLS, type ViseIntents, type ViseState, type ViseTool, type ViseWork } from '../../game/stations/vise';
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
+import { createNotchCounter } from '../wheel';
 import {
-  benchReadout, createNotchCounter, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn, hottestIn, passEffects, toolPose,
+  benchReadout, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn, hottestIn, passEffects, toolPose,
   turnedOver, turnedOverRemark, type BarPose,
 } from './bench';
 import type { StationController, StationFrame } from './station';

@@ -19,6 +19,7 @@ import { WORLD } from '../contracts/constants';
 import { bevelBox, jitterGeometry, loftRoundedRects, taperTube, trs, type StaticBatch } from './kit';
 import { ANVIL, ANVIL_BODY, ANVIL_GEOMETRY, RACK, ROOM, TUB } from './layout';
 import { range, type Rng } from './rng';
+import type { PartBatch } from './workshop/parts';
 import { basisAlong as basis, timber } from './architecture';
 
 const v3 = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -123,7 +124,7 @@ export function buildTub(batch: StaticBatch, rng: Rng, waterMat: MeshStandardMat
 
 // ---------------------------------------------------------------- rack
 
-export function buildRack(batch: StaticBatch, rng: Rng): void {
+export function buildRack(batch: PartBatch, rng: Rng): void {
   const { minX, maxX, minZ, maxZ, topY } = RACK;
   const cx = (minX + maxX) / 2;
   const cz = (minZ + maxZ) / 2;
@@ -137,7 +138,13 @@ export function buildRack(batch: StaticBatch, rng: Rng): void {
       timber(batch, 'oak', v3(x + sx * 0.03, 0, z + sz * 0.02), v3(x, topY - 0.07, z), 0.07, 0.07, { tint: 0xbfac9c });
     }
   for (const sz of [-1, 1]) timber(batch, 'oak', v3(minX + 0.08, 0.22, cz + sz * (d / 2 - 0.06)), v3(maxX - 0.08, 0.22, cz + sz * (d / 2 - 0.06)), 0.05, 0.06);
-  // Spare stock: square and round bars along the back of the bench.
+  // Spare stock: square and round bars along the back of the bench. A Journey has none: its iron comes from the hill.
+  batch.part('stock', () => buildStock(batch, rng));
+}
+
+function buildStock(batch: StaticBatch, rng: Rng): void {
+  const { minX, maxX, minZ, topY } = RACK;
+  const cx = (minX + maxX) / 2;
   for (let i = 0; i < 4; i++) {
     const len = range(rng, 0.45, 0.75);
     const s = i % 2 === 0 ? 0.02 : 0.016;
@@ -164,10 +171,11 @@ export interface ToolParts {
   add(key: string, geo: BufferGeometry, x: number, y: number, z: number, rx?: number, ry?: number, rz?: number): void;
 }
 
-export function buildDressing(batch: StaticBatch, rng: Rng): void {
+export function buildDressing(batch: PartBatch, rng: Rng): void {
   // Right wall: workbench, tool rail with hanging tools, shelf with crocks.
   const wx = ROOM.maxX;
   const bench = { z0: -1.05, z1: 0.55, top: 0.84, depth: 0.5 };
+  batch.label = 'bench';
   batch.add('oak', bevelBox(bench.depth, 0.07, bench.z1 - bench.z0, 0.015), trs(wx - bench.depth / 2, bench.top - 0.035, (bench.z0 + bench.z1) / 2), { tint: 0xe2d2c5 });
   for (const z of [bench.z0 + 0.08, bench.z1 - 0.08])
     for (const x of [wx - bench.depth + 0.07, wx - 0.07]) timber(batch, 'oak', v3(x, 0, z), v3(x, bench.top - 0.07, z), 0.07, 0.07, { tint: 0x7a6858 });
@@ -176,6 +184,7 @@ export function buildDressing(batch: StaticBatch, rng: Rng): void {
   batch.add('hearthStone', bevelBox(0.22, 0.05, 0.07, 0.012), trs(wx - 0.3, bench.top + 0.025, bench.z0 + 0.3, 0, 0.3, 0), { tint: 0xb0a090 });
   cooper(batch, rng, v3(wx - 0.22, bench.top, -0.25), { radius: 0.13, height: 0.24, staves: 12, hoops: [0.05, 0.19] });
 
+  batch.label = '';
   // Tool rail.
   const railY = 1.5;
   timber(batch, 'oak', v3(wx - 0.04, railY, -1.15), v3(wx - 0.04, railY, 0.65), 0.05, 0.1);
@@ -187,6 +196,7 @@ export function buildDressing(batch: StaticBatch, rng: Rng): void {
   const hang: ToolParts = {
     add: (key, geo, x, y, z, rx = 0, ry = 0, rz = 0) => batch.add(key, geo, trs(x, y, z, rx, ry, rz)),
   };
+  batch.label = 'spare';
   for (let i = 0; i < 3; i++) {
     const z = -1.0 + i * 0.25;
     tongsParts(withMatrix(hang, trs(wx - 0.11, railY - 0.04, z, 0, Math.PI / 2, Math.PI / 2 + range(rng, -0.05, 0.05))), 0.42 + i * 0.05);
@@ -195,6 +205,7 @@ export function buildDressing(batch: StaticBatch, rng: Rng): void {
     const z = -0.25 + i * 0.25;
     hammerParts(withMatrix(hang, trs(wx - 0.12, railY - 0.36, z, 0, Math.PI / 2, range(rng, -0.04, 0.04))), i === 0 ? 1.0 : 0.8);
   }
+  batch.label = '';
   // Horseshoes on a nail.
   for (let i = 0; i < 3; i++) {
     const shoe = new TorusGeometry(0.06, 0.008, 5, 16, Math.PI * 1.4);
@@ -223,6 +234,7 @@ export function buildDressing(batch: StaticBatch, rng: Rng): void {
 
   // Front-left corner: a water barrel, charcoal sacks, and a coal box by the window wall.
   cooper(batch, rng, v3(-2.62, 0, 2.0), { radius: 0.25, height: 0.82, staves: 18, hoops: [0.1, 0.4, 0.72], bulge: 0.035, lid: true });
+  batch.label = 'spare';
   for (let i = 0; i < 2; i++) {
     const sack = jitterGeometry(new CylinderGeometry(0.17, 0.21, 0.55, 14, 5), 0.025, rng);
     const p = sack.getAttribute('position');
@@ -237,6 +249,7 @@ export function buildDressing(batch: StaticBatch, rng: Rng): void {
     sack.computeVertexNormals();
     batch.add('hessian', sack, trs(-2.05 + i * 0.42, 0.27, 2.12, range(rng, -0.08, 0.08), rng() * 3, range(rng, -0.12, 0.12)));
   }
+  batch.label = '';
   const box = { x: -2.72, z: -0.65 };
   for (const [w, d, x, zz] of [
     [0.5, 0.03, 0, -0.3],
@@ -245,6 +258,7 @@ export function buildDressing(batch: StaticBatch, rng: Rng): void {
     [0.03, 0.6, 0.235, 0],
   ] as const)
     batch.add('timber', bevelBox(w, 0.36, d, 0.006), trs(box.x + x, 0.18, box.z + zz), { tint: 0x8a7a68 });
+  batch.label = 'spare';
   for (let i = 0; i < 70; i++) {
     const r = range(rng, 0.02, 0.04);
     const lump = jitterGeometry(new CylinderGeometry(r, r * 0.9, r * 1.3, 6, 1), 0.006, rng);
@@ -253,6 +267,7 @@ export function buildDressing(batch: StaticBatch, rng: Rng): void {
     const mound = 0.36 + 0.03 * (1 - Math.hypot((lx - box.x) / 0.25, (lz - box.z) / 0.3));
     batch.add('charcoal', lump, trs(lx, mound - r * 0.3, lz, rng() * 3, rng() * 3, rng() * 3), { vary: 0.2 });
   }
+  batch.label = '';
   // A shovel and poker leaning against the hearth's right side.
   const hx = -0.27;
   timber(batch, 'timber', v3(hx + 0.02, 0.05, -1.62), v3(hx + 0.01, 1.05, -1.9), 0.03, 0.03, { tint: 0xe2d2c5 });
