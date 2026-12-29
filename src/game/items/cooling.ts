@@ -7,8 +7,8 @@ const COOLS_IN_H = 1 / 6;
 
 /**
  * `rest` with its heat as it is at `atH`; the same object when no time has passed. Only for what a piece feels and looks
- * like lying there: its steel stays as it was put down. A bar goes back to the forge through `restored()` in
- * `core/areas/smithySide.ts`, where the heat core turns the structure too. Never restore one from this.
+ * like lying there: its steel stays as it was put down. What it is by then is `rested()` in `core/areas/resting.ts`, where
+ * the heat core turns the structure too. Never keep, read or restore a piece from this.
  */
 export function cooled(rest: PieceAtRest, atH: number): PieceAtRest {
   const hours = atH - rest.atH;

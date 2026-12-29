@@ -1,15 +1,21 @@
 /** The small parts of a Journey: its clock, a bar cooling on a shelf, how items are drawn, and the save's outside. */
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { TEMP_K } from '../src/contracts/constants';
+import { BILLET, TEMP_K } from '../src/contracts/constants';
 import type { HeapItem, Item, PieceAtRest } from '../src/contracts/item';
 import { DAY, JOURNEY_SAVE_VERSION, type JourneySave } from '../src/contracts/journey';
 import { createJourneySaves, readJourney } from '../src/core/areas/journeySaves';
 import { createLooks, plainLook } from '../src/core/areas/looks';
+import { rested } from '../src/core/areas/resting';
 import { beginLoad, type RawRecord } from '../src/core/save';
+import { atRest } from '../src/core/stations/history';
+import { forge } from '../src/forge';
 import { cooled, hottestK } from '../src/game/items/cooling';
 import { createClock, untilMorning } from '../src/game/journey/clock';
+import { SimEngine } from '../src/sim/simCore';
 import { createJourneyProps } from '../src/world/journey';
+import { place, run } from './helpers/heatTreat';
+import { asItem, make } from './helpers/madePieces';
 
 describe('the clock', () => {
   it('starts on the first morning, passes ten minutes of the day for each minute of play, and never goes back', () => {
@@ -45,6 +51,29 @@ describe('a piece at rest', () => {
     expect(cooled(hot, 10), 'no time, no change').toBe(hot);
     expect(later.bar.scale01).toBe(hot.bar.scale01);
     expect(hottestK(hot), 'the one that was put down is not touched').toBe(1200);
+  });
+
+  it('laid down red it is soft two minutes later, and no longer the steel it was in the fire', () => {
+    const sim = new SimEngine();
+    const all = (value: number) => new Float32Array(BILLET.stations).fill(value);
+    const { piece } = asItem(make({ lengthM: 0.3, outline: [[0, 0.02, 0.006], [1, 0.02, 0.006]], iron: { c: 0.2, s: 0, p: 0, slag: 1 } }));
+    sim.handle({ type: 'reset', geometry: forge.summarize(piece.shape), carbonPct: 0.2 });
+    sim.bar.surfaceK.fill(1200);
+    sim.bar.coreK.fill(1200);
+    place(sim, 'air');
+    run(sim, 1);
+    const red = { piece, rest: atRest(sim.snapshot(), 10) };
+    expect(red.rest.phases!.austenite[20]).toBeGreaterThan(0.9);
+    const hours = 120 * DAY.hoursPerRealS;
+    const later = rested(red, 10 + hours);
+    expect(later.phases!.austenite[20]).toBeLessThan(0.05);
+    expect(later.phases!.martensite[20]).toBeLessThan(0.01);
+    expect(later.atH).toBe(10 + hours);
+    expect(hottestK(later), 'it cools by the law of the hand and the eye').toBeCloseTo(hottestK(cooled(red.rest, 10 + hours)), 0);
+    expect(rested({ piece, rest: later }, 40).phases!.softHV[20], 'and stays as soft').toBeCloseTo(later.phases!.softHV[20]!, 0);
+    expect(rested(red, 10)).toBe(red.rest);
+    const cold = { piece, rest: { atH: 1, bar: { surfaceK: all(293), coreK: all(293), scale01: all(0), workHardening: all(0), crack: all(0), burn: all(0) } } };
+    expect(rested(cold, 1000), 'a cold one is as it was').toBe(cold.rest);
   });
 });
 
