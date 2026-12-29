@@ -108,7 +108,7 @@ The one thing that passes between systems. `contracts/item.ts` has the types and
 **Relief** (`src/rock/relief.ts`) is how a flat-sided block is drawn as rock. It is a picture and nothing else: blocks, cracks, weights, falls and walking all use the flat sides.
 
 - Drawn rock stands out of its true face by at most `ROCK.reliefM`, mostly far less, and side walls run back behind that face. An edge of a block crumbles only where no other block touches it. So there is no gap between two blocks, whatever each of them does.
-- Every drawn corner carries its true place (`RockChunk.rest`). `truly()` in `render/rock` takes what the eye rests on back to the true face, and that is what the core is told. The other way, `aim.seen` finds where a true place is seen, for holes, tools, chips and dust. **Never send the core a drawn point.**
+- Every drawn corner carries its true place (`RockChunk.rest`). `truly()` in `render/rock` takes what the eye rests on back to the true face, and that is what the core is told. The other way, `drawnAt()` finds where a true place is drawn, for the holes, and the tools and wedges in them. **Never send the core a drawn point.**
 - How far a crack gapes comes from the core, in three steps, so a chunk is sent again only when the eye would see a difference.
 - Shadows are thrown by coarser triangles in the same buffers: `seen` and `castsFrom` say which are for the eye and which for the shadow maps.
 - Relief begins 20 cm past the end of the lining (`LINING_ENDS_X`), because `render/rock/shapes.ts` cuts the rock off there. Rock nearer to the yard, and earth, keep the plain shell.

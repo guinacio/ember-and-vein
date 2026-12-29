@@ -1,6 +1,7 @@
 /** The hands of a player in the mine: they look for cracks, try the bar, open with the pick, and go on where something gives. */
-import { Vector3, type BufferAttribute, type Mesh } from 'three';
+import { Raycaster, Vector3, type Mesh } from 'three';
 import type { RockChunk, RockEvent, Vec3 } from '../../src/contracts/rock';
+import { truly } from '../../src/render/rock';
 import type { Player } from './journeyPlayer';
 
 /** A place beside a crack between two blocks, as it is seen from where the player stands. */
@@ -15,6 +16,8 @@ export interface Trace {
   ore01: number;
 }
 const REACH_M = 2.05;
+/** So near to a crack a tool still gets at it, with something to spare (`TRACE_M` in the rock). */
+const GETS_M = 0.08;
 
 export interface Laid {
   sledge: readonly [number, number];
@@ -36,35 +39,62 @@ export function createMiner(p: Player, laid: Laid) {
     });
     return out;
   };
-  /** Every crack before the player, within reach. */
+  /**
+   * Every crack that the player can get at from here: one place beside each, as near to it and to its middle as can be seen. Where the next
+   * block stands out before the rim, that is a little further in.
+   */
   const traces = (): Trace[] => {
-    const from = eye().clone(), out: Trace[] = [];
-    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
-    for (const { chunk, mesh } of chunks()) {
-      const position = mesh.geometry.getAttribute('position') as BufferAttribute, edge = mesh.geometry.getAttribute('edge') as BufferAttribute;
-      for (let t = 0; t < chunk.planes.length; t++) {
-        a.fromBufferAttribute(position, t * 3);
-        if (a.distanceTo(from) > REACH_M + 0.6) continue;
-        b.fromBufferAttribute(position, t * 3 + 1);
-        c.fromBufferAttribute(position, t * 3 + 2);
-        const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
-        const corners = [a, b, c];
+    const from = eye().clone(), cracks: { trace: Trace; on: Vector3; true: Vector3; lengthM: number; pieces: { mid: Vector3; inward: Vector3 }[] }[] = [];
+    const read = (list: Float32Array, t: number) => [0, 1, 2].map((k) => new Vector3().fromArray(list, (t * 3 + k) * 3)) as [Vector3, Vector3, Vector3];
+    const facing = ([a, b, c]: [Vector3, Vector3, Vector3]) => b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    const solid = chunks();
+    for (const { chunk } of solid) {
+      for (let t = 0; t < chunk.seen; t++) {
+        const corners = read(chunk.positions, t);
+        if (corners[0].distanceTo(from) > REACH_M + 0.6) continue;
+        const own = read(chunk.rest, t), flat = facing(own);
         for (let k = 0; k < 3; k++) {
-          if (edge.getComponent(t * 3 + k, k) >= 1) continue;
-          const [p0, p1, off] = [corners[(k + 1) % 3]!, corners[(k + 2) % 3]!, corners[k]!];
-          const along = p1.clone().sub(p0), lengthM = along.length();
-          if (lengthM < 0.08) continue;
-          along.normalize();
-          const mid = p0.clone().addScaledVector(along, lengthM / 2);
-          const inward = off.clone().sub(mid);
+          const [i, j] = [(k + 1) % 3, (k + 2) % 3] as [number, number];
+          if (chunk.outline[t * 3 + i]! > 1e-6 || chunk.outline[t * 3 + j]! > 1e-6) continue;
+          const mid = corners[i]!.clone().add(corners[j]!).divideScalar(2), side = own[j]!.clone().sub(own[i]!), lengthM = side.length();
+          if (lengthM < 0.02) continue;
+          side.divideScalar(lengthM);
+          const inward = corners[k]!.clone().sub(mid), along = corners[j]!.clone().sub(corners[i]!).normalize();
           inward.addScaledVector(along, -inward.dot(along)).normalize();
-          const at = mid.addScaledVector(inward, 0.02), to = from.clone().sub(at);
-          if (to.length() > REACH_M || to.normalize().dot(normal) < 0.2) continue;
-          out.push({ at, normal, along, block: chunk.blocks[t]!, plane: chunk.planes[t]!, ore01: chunk.ground[t * 12 + 1]! / 255 });
+          const to = from.clone().sub(mid), piece = { mid, inward };
+          if (to.length() > REACH_M || to.normalize().dot(flat) < 0.2) continue;
+          // The relief breaks a crack into short pieces. For the core all of them lie on one line of one flat face.
+          const crack = cracks.find((one) => one.trace.block === chunk.blocks[t] && one.true.dot(flat) > 0.999 && Math.abs(one.trace.along.dot(side)) > 0.999
+            && own[i]!.clone().sub(one.on).cross(one.trace.along).length() < 0.004);
+          if (crack) {
+            crack.pieces.push(piece);
+            crack.lengthM += lengthM;
+          } else {
+            const trace = { at: mid, normal: flat, along: side, block: chunk.blocks[t]!, plane: chunk.planes[t]!, ore01: chunk.ground[t * 12 + 1]! / 255 };
+            cracks.push({ trace, on: own[i]!, true: flat, lengthM, pieces: [piece] });
+          }
         }
       }
     }
-    return out;
+    const caster = new Raycaster(), meshes = solid.map(({ mesh }) => mesh);
+    /** What the eye meets on the way to a place, if that is this side of this crack and no other is nearer. */
+    const met = (at: Vector3, { trace }: (typeof cracks)[number]): Vector3 | null => {
+      caster.set(from, at.clone().sub(from).normalize());
+      const hit = caster.intersectObjects(meshes, false)[0], own = hit && truly(hit);
+      if (!own || own.normal.dot(trace.normal) < 0.999 || (hit.object.userData.chunk as RockChunk).blocks[hit.faceIndex!] !== trace.block) return null;
+      const awayM = (one: (typeof cracks)[number]) => own.at.clone().sub(one.on).cross(one.trace.along).length();
+      const nearest = cracks.filter((one) => one.trace.block === trace.block && one.true.dot(own.normal) > 0.999).sort((a, b) => awayM(a) - awayM(b))[0];
+      return nearest?.trace === trace && awayM(nearest) < GETS_M ? hit.point : null;
+    };
+    return cracks.filter(({ lengthM }) => lengthM > 0.08).flatMap((crack) => {
+      const { pieces, trace } = crack, middle = pieces.reduce((sum, { mid }) => sum.add(mid), new Vector3()).divideScalar(pieces.length);
+      pieces.sort((a, b) => a.mid.distanceTo(middle) - b.mid.distanceTo(middle));
+      for (const inM of [0.02, 0.045, 0.07]) for (const { mid, inward } of pieces) {
+        const at = met(mid.clone().addScaledVector(inward, inM), crack);
+        if (at) return [{ ...trace, at }];
+      }
+      return [];
+    });
   };
   const look = (at: Vector3) => {
     rig.lookAt(at.x, at.y, at.z);

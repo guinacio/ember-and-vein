@@ -12,7 +12,7 @@ import { fromLining, heapBuffers, OWN_ROWS, rockGeometry } from './shapes';
 export { layerLook } from './grounds';
 export { BED_UP, createTimberMaterial } from './material';
 export { rockNoise } from './noise';
-export { truly } from './truly';
+export { drawnAt, truly } from './truly';
 
 export interface RockView {
   /** Moved into the scene the player is in. */

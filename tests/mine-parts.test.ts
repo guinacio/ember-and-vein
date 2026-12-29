@@ -15,7 +15,7 @@ import { land, letFall, newSwing, stepSwing } from '../src/core/mine/swing';
 import { CLIMB_M, ledgeAhead, shutIn } from '../src/core/mine/ways';
 import { GROUND_IDS, layerLook, layerRow, stuffRow } from '../src/render/rock/grounds';
 import { flameFalloff, nearFlame, underRock } from '../src/render/glsl';
-import { createRockView, truly } from '../src/render/rock';
+import { createRockView, drawnAt, truly } from '../src/render/rock';
 import { createRockMaterial, createTimberMaterial } from '../src/render/rock/material';
 import { rockChips } from '../src/render/rock/noise';
 import { heapBuffers, OWN_ROWS, rockGeometry } from '../src/render/rock/shapes';
@@ -405,7 +405,8 @@ describe('the relief on the rock', () => {
     return eye.intersectObject(view.solid, true)[0];
   };
 
-  it('leaves no gap to look through, wherever one looks, in the old drift and where somebody dug', () => {
+  /** The end of the drift and both its walls, hacked open: notches, slots and blocks on the floor. */
+  const hacked = () => {
     const core = createRockCore({ scene: 'hill', drillGain: 1 }), dug = createRockView();
     core.handle({ type: 'player', at: [18.4, 0, 5.2], heightM: 1.75, lampLit: true });
     for (const y of [0.4, 0.8, 1.2, 1.5, 1.8]) for (let i = 0; i < 14; i++) {
@@ -416,12 +417,42 @@ describe('the relief on the rock', () => {
     }
     dug.apply(core.snapshot(), core.hello().layers);
     dug.group.updateMatrixWorld(true);
-    // Spread evenly, from anywhere somebody can have their eyes, every way.
-    const spread = (i: number, k: number) => ((i + 0.5) * k) % 1, gaps: string[] = [];
-    for (const [name, { solid }, count] of [['old', view, 60_000], ['dug', dug, 120_000]] as const) for (let i = 0; i < count; i++) {
-      const from = eye.ray.origin.set(16 + 4 * spread(i, 0.7548776662), 0.25 + 1.5 * spread(i, 0.5698402909), 4.7 + spread(i, 0.8191725134));
-      const y = 1 - 2 * spread(i, 0.6710436067), r = Math.sqrt(1 - y * y), turn = 2 * Math.PI * spread(i, 0.5497004779);
-      const way = eye.ray.direction.set(Math.cos(turn) * r, y, Math.sin(turn) * r);
+    return dug;
+  };
+  /** Number `i` of many looks from anywhere somebody can have their eyes, every way, spread evenly. */
+  const glance = (i: number) => {
+    const spread = (k: number) => ((i + 0.5) * k) % 1;
+    const y = 1 - 2 * spread(0.6710436067), r = Math.sqrt(1 - y * y), turn = 2 * Math.PI * spread(0.5497004779);
+    return {
+      from: eye.ray.origin.set(16 + 4 * spread(0.7548776662), 0.25 + 1.5 * spread(0.5698402909), 4.7 + spread(0.8191725134)),
+      way: eye.ray.direction.set(Math.cos(turn) * r, y, Math.sin(turn) * r),
+    };
+  };
+  it('shows a place where it was pointed at, in the narrowest cut and on a loose block too', () => {
+    const { group, solid, bodies } = hacked();
+    let met = 0, onLoose = 0, off = 0;
+    for (let i = 0; i < 12_000; i++) {
+      glance(i);
+      const hit = eye.intersectObject(group, true).find(({ object }) => !object.userData.heap), own = hit && truly(hit);
+      if (!own || own.normal.lengthSq() < 0.5) continue;
+      met++;
+      onLoose += Number(hit.object.userData.body !== undefined);
+      const at = own.at.toArray(), into = own.normal.negate().toArray();
+      const drawn = [...solid.children, ...bodies.values()].map((one) => drawnAt(one, at, into)).find((one) => one);
+      expect(drawn, `${i}`).toBeTruthy();
+      expect(drawn!.distanceTo(hit.point), `${i}`).toBeLessThan(0.15);
+      // The sides that run back into the rock are for the core the rim of the face, and are shown there.
+      const side = Math.abs(hit.face!.normal.clone().applyQuaternion(hit.object.quaternion).dot(own.normal)) < 0.5;
+      off += Number(!side && drawn!.distanceTo(hit.point) > 0.01);
+    }
+    expect(met).toBeGreaterThan(10_000);
+    expect(onLoose).toBeGreaterThan(100);
+    expect(off / met).toBeLessThan(0.01);
+  });
+  it('leaves no gap to look through, wherever one looks, in the old drift and where somebody dug', () => {
+    const gaps: string[] = [];
+    for (const [name, { solid }, count] of [['old', view, 60_000], ['dug', hacked(), 120_000]] as const) for (let i = 0; i < count; i++) {
+      const { from, way } = glance(i);
       if (eye.intersectObject(solid, true).length) continue;
       // Out through the mouth of the drift there is no rock: the lining stands there, longest in the south.
       const awayM = Math.min((way.y > 0 ? 2 - from.y : from.y) / Math.abs(way.y), (way.z > 0 ? 6 - from.z : from.z - 4.4) / Math.abs(way.z));

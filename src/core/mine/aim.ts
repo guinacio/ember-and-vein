@@ -1,8 +1,8 @@
 /** What the reticle rests on in the rock, within a tool's reach: a face, a crack, a loose block, a drill hole, a prop. */
 import * as THREE from 'three';
 import type { RockHit } from '../../contracts/mining';
-import { PLANES, ROCK, type RockChunk, type RockSnapshot, type Vec3 } from '../../contracts/rock';
-import { truly, type RockView } from '../../render/rock';
+import { PLANES, type RockChunk, type RockSnapshot, type Vec3 } from '../../contracts/rock';
+import { drawnAt, truly, type RockView } from '../../render/rock';
 import { feetOf } from '../../world/mine';
 import type { AreaHost } from '../areas/area';
 
@@ -32,8 +32,24 @@ export function createAim(host: AreaHost, view: RockView) {
   const centre = new THREE.Vector2();
   const [corner, a, b] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 
-  /** Where each hole is seen, as long as neither it nor the rock has changed. */
-  const seats = new Map<number, Vec3>();
+  /** Where each hole is seen, and on what, for as long as neither it nor that has changed. */
+  const seats = new Map<number, { at: Vec3; dir: Vec3; on: unknown; seen: Vec3 }>();
+  /** Where a true place on the rock is seen. */
+  const seen = (id: number, at: Vec3, dir: Vec3): Vec3 => {
+    const was = seats.get(id), look = [...view.solid.children, ...view.bodies.values()];
+    const of = ({ userData }: THREE.Object3D) => userData.chunk ?? userData.shape;
+    if (was && at.every((v, i) => v === was.at[i]) && dir.every((v, i) => v === was.dir[i]) && look.some((one) => of(one) === was.on)) return was.seen;
+    for (const one of look) {
+      const drawn = drawnAt(one, at, dir);
+      if (!drawn) continue;
+      const seen = tuple(drawn);
+      seats.set(id, { at: [...at], dir: [...dir], on: of(one), seen });
+      return seen;
+    }
+    // Its rock has just gone, and the next news of it will say so.
+    seats.delete(id);
+    return at;
+  };
 
   const along = (from: THREE.Vector3, dir: THREE.Vector3, farM: number): THREE.Intersection | null => {
     raycaster.set(from, dir);
@@ -46,25 +62,14 @@ export function createAim(host: AreaHost, view: RockView) {
     along,
     /** The true place of what a line met: what the core is told. */
     truly: (hit: THREE.Intersection): THREE.Vector3 => truly(hit)?.at ?? hit.point,
-    /** Where a true place on the rock is seen: the drawn rock that a line along `dir` meets there. */
-    seen(at: Vec3, dir: Vec3): Vec3 {
-      const into = b.fromArray(dir).normalize(), from = a.fromArray(at).addScaledVector(into, -ROCK.reliefM);
-      raycaster.set(from, into);
-      raycaster.far = 2 * ROCK.reliefM;
-      const hit = raycaster.intersectObject(view.group, true).find(({ object }) => !object.userData.heap);
-      return hit ? tuple(hit.point) : at;
-    },
     /** The rock changed: looks again where the holes in it are seen. */
     seat(holes: RockSnapshot['holes']): RockSnapshot['holes'] {
-      seats.clear();
-      return holes.map((hole) => {
-        const at = this.seen(hole.at, hole.dir);
-        seats.set(hole.id, at);
-        return { ...hole, at };
-      });
+      const now = new Set(holes.map(({ id }) => id));
+      for (const id of seats.keys()) if (!now.has(id)) seats.delete(id);
+      return holes.map((hole) => ({ ...hole, at: seen(hole.id, hole.at, hole.dir) }));
     },
     /** Where the mouth of a hole is seen. */
-    mouth: ({ id, at }: Pick<RockSnapshot['holes'][number], 'id' | 'at'>): Vec3 => seats.get(id) ?? at,
+    mouth: ({ id, at }: Pick<RockSnapshot['holes'][number], 'id' | 'at'>): Vec3 => seats.get(id)?.seen ?? at,
     /** Whether the eye has a clear line to a point, past the rock and all that lies loose. */
     sees(at: Readonly<{ x: number; y: number; z: number }>): boolean {
       const to = a.set(at.x, at.y, at.z).sub(camera.position), farM = to.length();
@@ -93,7 +98,7 @@ export function createAim(host: AreaHost, view: RockView) {
       const own = hit && truly(hit);
       let point = own?.at ?? hit?.point, seen = hit?.point;
       for (const { id, at, dir, radiusM, wedge } of holes) {
-        corner.fromArray(seats.get(id) ?? at);
+        corner.fromArray(seats.get(id)?.seen ?? at);
         if (corner.distanceTo(origin) > REACH_M + 0.2) continue;
         const { alongM, besideM } = passes(origin, direction, a.fromArray(dir).multiplyScalar(wedge ? -STANDS_OUT_M : -0.01).add(corner), corner);
         if (besideM > radiusM + HOLE_EASY_M || alongM > distanceM + 0.06) continue;
