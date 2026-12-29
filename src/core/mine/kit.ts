@@ -6,8 +6,6 @@ import { SITE } from '../../contracts/site';
 import type { AreaHost } from '../areas/area';
 import type { Aim } from './aim';
 
-/** The lamp's own place: in the left hand or on its hook, where it takes no room from a tool. */
-export const LAMP_CARRIED: Where = { at: 'away', why: 'the lamp, in your other hand' };
 /** Where a wedge is while it stands in the rock. */
 export const inHole = (hole: number): Where => ({ at: 'away', why: `wedge:${hole}` });
 

@@ -453,6 +453,8 @@ describe('what the hands hold', () => {
   it('never goes down through a wall, from the room or from the yard', () => {
     open();
     const pick = named('Pick').id, wall = 2.65;
+    // It hangs by the door, where E would take it along.
+    items().move(named('lamp').id, floor(-2.4, 5));
     for (const [z, yaw] of [[2.15, Math.PI], [3.2, 0]] as const) for (const x of [-0.6, 0.2, 0.3, 0.5, 2.3, 2.5]) {
       if (rig.journey.walk('smithy').blocked(x, z, 0, 1.7)) continue;
       items().move(pick, { at: 'hands' });

@@ -324,6 +324,7 @@ The user asked for a reason to explore the workshop, one attainable repair, a vi
 | 272 | The swing, the tap, setting down, the belt and the basket are lessons too, and go once they are known | Their full lines, always | The mine had the longest line of all, over the darkest picture | Low |
 | 273 | What the tool in the hand does is said before where the hand could put it | The other way round, as before | At the rock face the first words were about the floor | Low |
 | 274 | A part that lies by the tongs, outside the coals, is not sent to the fire again: "To reheat this part, take the other end in the tongs (tap G)". In both games | "Reheat", as before; heat the whole bar alike | "Reheat" sent the smith back and forth for a part the fire never reached, and there was no way on | Low |
+| 275 | The lamp and the basket can be taken along with full hands: "E — take the lamp in the other hand" | Put down what you hold first, as before; take the lamp by itself on the way out | The lamp has always gone to the other hand. With the mended pick in the hand nothing was offered at its nail, just when a player walks out | Low |
 
 ## Chosen by the track agents
 
