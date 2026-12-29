@@ -1,19 +1,23 @@
 /**
  * How rock takes the light (docs/02 §6.1 and §6.2). One material draws every wall, loose block and heap; what differs is in
- * the vertices. The pattern lives in the rock's own space, `rest`: bands along the bed, seams of ore, and at each block's
- * outline a groove and a worn edge, which a lamp held low and to the side picks out and a lamp straight on flattens.
+ * the vertices. The pattern lives in the rock's own space, `rest`: chips that broke off at a slant, bands along the bed, seams
+ * of ore, and between the blocks a crack. A lamp held low and to the side picks out the chips and a lamp straight on flattens them.
  */
 import { Color, MeshStandardMaterial, Vector3, Vector4, type IUniform } from 'three';
 import { PLANES } from '../../contracts/rock';
-import { bumpGlsl, noiseGlsl } from '../glsl';
+import { bumpGlsl, nearFlame, noiseGlsl } from '../glsl';
 import { GROUND_IDS, GROUNDS } from './grounds';
-import { rockNoise } from './noise';
+import { SITE } from '../../contracts/site';
+import { rockChips, rockNoise, STEEPEST } from './noise';
 
 /** Up out of the beds, which dip 12° to the south-east (docs/03 §2.1). */
 export const BED_UP = new Vector3(Math.sin(0.2094) / Math.SQRT2, Math.cos(0.2094), Math.sin(0.2094) / Math.SQRT2);
 
+const { bog } = SITE;
 /** Longest distance to an edge that is kept (m); farther is as good as none. */
 export const EDGE_FAR_M = 4;
+/** From the bottom of a crack up its side to the flat of the face, as `rock/mesh.ts` breaks it (m). */
+const RIM_M = 0.0154;
 
 const FORM = { band: 0, lump: 1, stain: 2 } as const;
 const rows = GROUND_IDS.map((id) => GROUNDS[id]);
@@ -27,7 +31,7 @@ attribute vec4 ground;
 attribute vec4 edge;
 varying vec3 vRest;
 varying vec3 vGround;
-varying vec3 vEdge;
+varying float vDeep;
 flat varying int vRow;
 flat varying int vPlane;
 flat varying float vTone;`;
@@ -36,35 +40,46 @@ const vertexBody = /* glsl */ `
 vRest = rest;
 vRow = int(ground.x + .5);
 vGround = ground.yzw / 255.;
-vEdge = edge.xyz * ${EDGE_FAR_M.toFixed(1)};
 int kind = int(edge.w * 65535. + .5);
 vPlane = kind & 7;
-vTone = float(kind >> 3) / 31.;`;
+vTone = float((kind >> 3) & 31) / 31.;
+vDeep = float(kind >> 8) / 255.;`;
 
 const fragmentHead = /* glsl */ `
 #include <common>
 varying vec3 vRest;
 varying vec3 vGround;
-varying vec3 vEdge;
+varying float vDeep;
 flat varying int vRow;
 flat varying int vPlane;
 flat varying float vTone;
 uniform sampler3D uNoise;
+uniform sampler3D uChips;
 uniform vec4 uBase[${rows.length}];
 uniform vec4 uDark[${rows.length}];
 uniform vec4 uSurf[${rows.length}];
 uniform vec3 uOre[${rows.length}];
 uniform vec4 uOreSurf[${rows.length}];
 ${noiseGlsl}${bumpGlsl}
-struct Rock { vec3 colour; float rough; float metal; float glint; float height; vec3 grain; };
+struct Rock { vec3 colour; float rough; float metal; float glint; float height; vec3 slope; vec3 grain; };
+/** Slope and tone of the chips. */
+vec4 chipsAt(vec3 p) { vec4 c = texture(uChips, p); return vec4((c.rgb * 2. - 1.) * ${STEEPEST.toFixed(2)}, c.a); }
 Rock rockAt(vec3 p) {
   vec4 surf = uSurf[vRow], oreSurf = uOreSurf[vRow];
   const vec3 up = vec3(${BED_UP.toArray().map((v) => v.toFixed(6)).join(', ')});
-  // Everything in the rock lies flat along its bed.
+  // Ore and stains lie flat along the bed.
   vec3 flatly = p + up * dot(p, up) * 4. * surf.y;
   vec4 broad = texture(uNoise, p * .31);
   vec4 mid = texture(uNoise, flatly.zxy * 1.1);
   vec4 fine = texture(uNoise, p * 8.3);
+  // Earth has no chips. Rock has large ones and small ones, whose edges the clouds bend.
+  bool earth = uDark[vRow].w > .5;
+  vec4 large = vec4(0., 0., 0., .5), small = large;
+  if (!earth) {
+    vec3 bent = p + (broad.rgb - .5) * .06 + (fine.rgb - .5) * .003;
+    large = chipsAt(bent * .93);
+    small = chipsAt(bent.zxy * 4.3).yzxw;
+  }
   bool broken = vPlane == ${PLANES.indexOf('broken')}, bed = vPlane == ${PLANES.indexOf('bed')}, cut = vPlane == ${PLANES.indexOf('cut')};
   float fresh = broken || cut ? 1. : 0.;
 
@@ -76,7 +91,7 @@ Rock rockAt(vec3 p) {
   float bedTone = texture(uNoise, vec3(.61, along * .16, .27)).g;
 
   Rock rock;
-  float shade = mix(.55 + (mid.g - .5) * 1.4, band, surf.y * .8) + (fine.r - .5) * .5 + (broad.g - .5) * .5;
+  float shade = mix(.55 + (mid.g - .5) * .9, band, surf.y * .4) + (fine.r - .5) * .7 + (broad.g - .5) * .6 + (large.a - .5) * .5 + (small.a - .5) * .5;
   rock.colour = mix(uDark[vRow].rgb, uBase[vRow].rgb, clamp(shade, 0., 1.));
   // Veins of white quartz, which glitters and stands proud.
   float vein = uBase[vRow].w * smoothstep(.93, .97, 1. - 8. * abs(ev_vnoise(p * 2.3 + 7.) - .5)) * smoothstep(.45, .53, broad.g);
@@ -84,16 +99,22 @@ Rock rockAt(vec3 p) {
   // An old face is dull with dust and lamp soot; a fresh break is paler and cleaner.
   rock.colour *= mix(.78 + .2 * broad.b, 1.15, fresh);
   // No two blocks weathered quite alike.
-  rock.colour *= (.86 + .28 * vTone) * (.55 + .85 * smoothstep(.32, .68, bedTone));
+  rock.colour *= (.8 + .4 * vTone) * (.78 + .44 * smoothstep(.32, .68, bedTone));
   rock.rough = surf.x + (fine.g - .5) * .2 - (bed ? .06 : 0.);
   rock.metal = 0.;
   rock.glint = max(surf.w * (.35 + .65 * fresh), vein * .8);
-  // The relief is worked out rather than read from the texture, whose facets would show in the slope.
-  float lumps = ev_vnoise(flatly * 6.), pits = ev_vnoise(p * 19.);
-  rock.height = lumps * .009 + pits * .003 + (fine.r - .5) * .0016 + vein * .004 + band * surf.y * (bed ? 0. : .0035);
-  if (broken) rock.height += lumps * .016 + pits * .004;
-  // Walls that were dressed with a pick long ago are all hollows and ridges.
-  if (cut) rock.height += ev_vnoise(p * vec3(2.9, 3.7, 2.9)) * .05 + lumps * .012;
+  rock.slope = vec3(0.);
+  if (earth) {
+    // Worked out rather than read from the texture, whose facets would show in the slope.
+    rock.height = ev_vnoise(flatly * 6.) * .009 + ev_vnoise(p * 19.) * .003 + (fine.r - .5) * .0016;
+  } else {
+    // A bed parts smoothly, an old joint has weathered, and a fresh break is all chips.
+    float rugged = broken ? 1.35 : bed ? .5 : cut ? 1. : .8;
+    rock.slope = (large.xyz * .32 + small.xyz * (.12 + .26 * smoothstep(.4, .62, broad.r))) * rugged;
+    rock.height = (fine.r - .5) * .003 + vein * .004 + band * surf.y * (bed ? 0. : .0012);
+    // Walls that were dressed with a pick long ago are all hollows and ridges.
+    if (cut) rock.height += ev_vnoise(p * vec3(2.9, 3.7, 2.9)) * .05;
+  }
 
   float share = vGround.x;
   if (share > .004) {
@@ -101,9 +122,11 @@ Rock rockAt(vec3 p) {
     if (oreSurf.w < 1.5) {
       // Cuts off just about 'share' of all rock: these lines follow how often the noise reaches a height.
       float level = oreSurf.w < .5 ? .565 - .19 * share : .62 - .23 * share;
-      float ore = smoothstep(level - .012, level + .012, seam);
+      // In earth it is rust in the soil, with no edge to it.
+      float edge = earth ? .045 : .012, ore = smoothstep(level - edge, level + edge, seam + (earth ? (fine.r - .5) * .09 : 0.));
       // Ore is not one colour: metal-grey where it is dense, red or black where it is earthy.
       vec3 dense = mix(uOre[vRow], vec3(.085, .08, .082), .75 * oreSurf.y / .55);
+      if (earth) ore *= .8;
       rock.colour = mix(rock.colour, mix(uOre[vRow], dense, smoothstep(.42, .6, mid.g)) * (.55 + .9 * fine.r), ore);
       rock.colour = mix(rock.colour, uOre[vRow] * 1.1, (1. - ore) * share * .5 * smoothstep(.4, .7, mid.r));
       rock.rough = mix(rock.rough, oreSurf.x, ore);
@@ -118,25 +141,41 @@ Rock rockAt(vec3 p) {
     }
   }
 
-  // The outline of the block: open cracks are dark, and their edges are worn round.
-  float off = min(vEdge.x, min(vEdge.y, vEdge.z)) + (mid.g - .5) * .008 + (fine.g - .5) * .004 + uDark[vRow].w;
-  // Some gape, some are a hair, and along one crack it changes.
-  float gapes = smoothstep(.34, .66, texture(uNoise, p * .57 + .3).g);
-  rock.height += .004 * gapes * smoothstep(0., .011, off);
-  rock.colour *= mix(1. - (.35 + .5 * gapes), 1., smoothstep(.0005, .0025 + .0075 * gapes, off));
+  if (earth && p.y > -.03) {
+    // The skin of the bog, until somebody digs there: turf creeps in over its rim, and the hollows are black and wet.
+    float inside = min(min(p.x - ${bog.minX.toFixed(1)}, ${bog.maxX.toFixed(1)} - p.x), min(p.z - ${bog.minZ.toFixed(1)}, ${bog.maxZ.toFixed(1)} - p.z));
+    float rim = inside + (broad.r - .5) * 1.7 + (mid.g - .5) * .9 + (fine.r - .5) * .25;
+    float black = 1. - smoothstep(.15, .9, rim), turf = 1. - smoothstep(.06, .24, rim);
+    rock.colour *= 1. - .55 * black;
+    rock.colour = mix(rock.colour, mix(vec3(.022, .018, .009), vec3(.048, .05, .018), smoothstep(.25, .75, .5 * ev_vnoise(p * 31.) + .3 * ev_vnoise(p * 9.) + .4 * mid.b)), turf);
+    rock.height += .012 * turf;
+    float pool = smoothstep(.40, .30, broad.g + (mid.r - .5) * .3) * (1. - turf);
+    rock.colour *= 1. - .45 * pool;
+    rock.rough = mix(rock.rough, .8, pool);
+    rock.height *= 1. - .6 * pool;
+  }
+
+  // Between two blocks: a crack, here a hair and there open, whose sides have crumbled. Out of it no light comes back.
+  float gapes = smoothstep(.36, .68, texture(uNoise, p * .57 + .3).g);
+  float off = (1. - vDeep) * ${RIM_M.toFixed(4)} + (small.a - .5) * .006 + (fine.g - .5) * .005;
+  float crack = vDeep > .02 ? 1. - smoothstep(0., .0022, off - .0012 - .0055 * gapes * gapes) : 0.;
+  rock.colour *= 1. - .92 * crack;
+  rock.rough = mix(rock.rough, 1., crack);
+  rock.height -= .004 * crack;
 
   float heat = vGround.z;
   if (heat > .01) {
     // A burnt face: reddened, sooty, and cracked all over.
-    float crack = smoothstep(.80, .97, mid.b) * heat;
-    rock.colour = mix(rock.colour, rock.colour * vec3(1.15, .68, .55), heat * .7) * (1. - .55 * heat * broad.r) * (1. - .75 * crack);
-    rock.height -= crack * .006;
+    float crazed = smoothstep(.80, .97, mid.b) * heat;
+    rock.colour = mix(rock.colour, rock.colour * vec3(1.15, .68, .55), heat * .7) * (1. - .55 * heat * broad.r) * (1. - .75 * crazed);
+    rock.height -= crazed * .006;
     rock.rough = mix(rock.rough, 1., heat * .6);
   }
   float wet = vGround.y * smoothstep(.0, .35, vGround.y + (mid.r - .5) * .5);
   rock.colour *= 1. - .38 * wet;
   rock.rough = mix(rock.rough, .2 + .15 * fine.g, wet * .85);
   rock.height *= 1. - .35 * wet;
+  rock.slope *= 1. - .25 * wet;
   rock.rough = clamp(rock.rough, .08, 1.);
   rock.grain = fine.rga - .5;
   rock.glint *= smoothstep(.86, .93, texture(uNoise, p.yzx * 4.7).a);
@@ -147,13 +186,14 @@ Rock rockAt(vec3 p) {
 export function createRockMaterial(): MeshStandardMaterial {
   const uniforms: Record<string, IUniform> = {
     uNoise: { value: rockNoise() },
+    uChips: { value: rockChips() },
     uBase: { value: rows.map((row) => {
       const { r, g, b } = new Color(row.base).multiplyScalar(REFLECTS);
       return new Vector4(r, g, b, row.veins01 ?? 0);
     }) },
     uDark: { value: rows.map((row) => {
       const { r, g, b } = new Color(row.dark).multiplyScalar(REFLECTS);
-      // Where there are no cracks, every point is a metre from one.
+      // Earth, which has no cracks and no chips.
       return new Vector4(r, g, b, row.close ? 1 : 0);
     }) },
     uSurf: { value: rows.map((row) => new Vector4(row.roughness, row.bands01, row.bandsPerM, row.glint01)) },
@@ -166,13 +206,14 @@ export function createRockMaterial(): MeshStandardMaterial {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', vertexHead).replace('#include <begin_vertex>', vertexBody);
-    shader.fragmentShader = shader.fragmentShader
+    shader.fragmentShader = nearFlame(shader.fragmentShader)
       .replace('#include <common>', fragmentHead)
       .replace('#include <map_fragment>', 'Rock rock = rockAt(vRest);\ndiffuseColor.rgb = rock.colour;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(rock.rough, .16, rock.glint);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = max(rock.metal, rock.glint * .6);')
       .replace('#include <normal_fragment_maps>', /* glsl */ `
-normal = ev_bump(-vViewPosition, normal, rock.height, 1.);
+vec3 pixelX = dFdx(vRest), pixelY = dFdy(vRest);
+normal = ev_tilt(-vViewPosition, normal, vec2(dFdx(rock.height) + dot(rock.slope, pixelX), dFdy(rock.height) + dot(rock.slope, pixelY)));
 normal = normalize(normal + rock.glint * rock.grain * 1.6);`);
   };
   material.customProgramCacheKey = () => 'rock';
@@ -193,7 +234,7 @@ vRest = rest;
 #ifdef USE_INSTANCING
 vRest = rest * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)) + instanceMatrix[3].xyz;
 #endif`);
-    shader.fragmentShader = shader.fragmentShader
+    shader.fragmentShader = nearFlame(shader.fragmentShader)
       .replace('#include <common>', `#include <common>\nvarying vec3 vRest;\nuniform sampler3D uNoise;\nuniform vec3 uDark;\n${bumpGlsl}`)
       .replace('#include <map_fragment>', /* glsl */ `
 float grain = texture(uNoise, vRest * vec3(3.1, .16, 3.1)).r * .6 + texture(uNoise, vRest * vec3(11., .5, 11.)).g * .4;

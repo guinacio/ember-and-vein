@@ -12,6 +12,7 @@ import { mulberry32 } from '../rng';
 import { FRESH_STONE, NEW_LARCH, YARD_WOOD } from '../workshop/masonry';
 import { roomOf } from '../workshop/room';
 import { GATE } from '../yard';
+import { makeCot } from './cot';
 import { still } from './merge';
 
 export type TrialId = 'alden' | 'mara' | 'miller' | 'corin';
@@ -59,11 +60,8 @@ export const STAND = { x: GATE.x0 - 0.4, z: GATE.z + 0.85 } as const;
 /** Where what comes in at the gate is laid down, one beside the other: first the row by the wall's end, then the nearer one. */
 export const LAID: readonly { x: number; z: number }[] = [GATE.x1 + 0.35, GATE.x0 + 0.45].flatMap((x) => [0, 1, 2, 3, 4, 5].map((n) => ({ x, z: GATE.z + 0.45 + 0.45 * n })));
 
-// ---- what is painted in plain colours: small things, and the cot, whose wood and cloth are one draw
-const OAK = new THREE.MeshStandardMaterial({ color: 0x46341f, roughness: 0.92 });
+// ---- what is painted in plain colours: small things
 const IRON = new THREE.MeshStandardMaterial({ color: 0x3a3836, roughness: 0.6, metalness: 0.6 });
-const PAPER = new THREE.MeshStandardMaterial({ color: 0xdfd3ba, roughness: 1 });
-const CLOTH = new THREE.MeshStandardMaterial({ color: 0x6d6250, roughness: 1 });
 const OLD_PAPER = new THREE.MeshStandardMaterial({ color: 0xbfa97f, roughness: 1 });
 const INK = new THREE.MeshStandardMaterial({ color: 0x4a4238, roughness: 1 });
 
@@ -112,15 +110,6 @@ const holder = (x: number, y: number, z: number, roll = 0) => {
   at.rotation.z = roll;
   return at;
 };
-
-function makeCot(): THREE.Group {
-  const [l, w] = [COT.maxX - COT.minX, COT.maxZ - COT.minZ];
-  const parts = [box(l, 0.06, w, OAK, 0, 0.3, 0), box(l - 0.08, 0.09, w - 0.06, CLOTH, 0, 0.375, 0), box(0.3, 0.07, w - 0.16, PAPER, -l / 2 + 0.2, 0.45, 0)];
-  for (const x of [-1, 1]) for (const z of [-1, 1]) parts.push(box(0.07, 0.3, 0.07, OAK, x * (l / 2 - 0.05), 0.15, z * (w / 2 - 0.05)));
-  const cot = still(parts);
-  cot.position.set((COT.minX + COT.maxX) / 2, 0, (COT.minZ + COT.maxZ) / 2);
-  return cot;
-}
 
 /** The limestone block, already drilled, in the two halves it will part into. */
 function wedgeStand(make: Make): TrialStand & { node: THREE.Group } {
@@ -198,7 +187,8 @@ function springStand(make: Make): TrialStand & { node: THREE.Group } {
 export function createJourneyProps(scene: THREE.Scene): JourneyProps {
   const all = new THREE.Group(), make = makerOf(scene);
   all.name = 'journey';
-  const cot = makeCot();
+  const cot = makeCot(COT.maxX - COT.minX, COT.maxZ - COT.minZ, COT.topY);
+  cot.position.set((COT.minX + COT.maxX) / 2, 0, (COT.minZ + COT.maxZ) / 2);
 
   // A round of oak, with a stop on it for what is shaved.
   const block = make((batch) => {

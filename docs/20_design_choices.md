@@ -101,7 +101,7 @@ Numbers follow the order in which things were decided. Anything here can be reve
 
 | # | Chosen | Other options considered | Why this one | Cost to change |
 | --- | --- | --- | --- | --- |
-| 64 | The title offers both games, opens on the Journey the first time, then on whichever was played last. Changing over loads the page again | Start in Free forge, as until 2026-12-29; ask every time; swap games without a reload | The user put the Journey's first minutes first. A reload cannot leave half of one game behind | Low |
+| 64 | The title offers both games, and opens on the Journey until the player has chosen, then on whichever was played last. Changing over loads the page again | Start in Free forge, as until 2026-12-29; ask every time; swap games without a reload | The user put the Journey's first minutes first. A reload cannot leave half of one game behind | Low |
 | 65 | The yard lies south of the smithy, the hill rises at its east edge, and the way in is about 9 m from the door. The stream runs along the far edge | The hill behind the smithy; a longer walk through the wood | The mouth is in sight from the door, and carrying ore home takes well under a minute | Medium |
 | 66 | Hands hold one thing. Loose stuff goes by the armful of 25 kg, a single thing up to 50 kg | A list of things carried without weight; a real limit for each arm | The mass of what you dug is felt, and the basket and barrow become worth making | Low |
 | 67 | The basket is worn on the back and hands stay free | Carried in the hands | A hand is needed for the lamp or a tool | Low |
@@ -279,7 +279,7 @@ The user asked for a reason to explore the workshop, one attainable repair, a vi
 | 227 | Prompts say "left mouse" and "right mouse" in full | `LMB` and `RMB`; "hold and let go" | Not everyone knows the letters, and "hold" did not say what | Low |
 | 228 | The pick's handle waits on the chopping block, wherever its head came off | On the floor by the block, as before; it stays on the head; in the tool rack | Two of three players never saw a stick on a dark floor. On the block it lies where it is wanted, in the light of the window | Low |
 | 229 | Whoever carries the bare head about hears where its handle is, after four seconds and then every 45 | Once; an arrow; nothing | It is the one step where the first morning stopped, and it is quiet at the block itself | Low |
-| 230 | The block takes a cold head straight out of the tongs | Lay it down and pick it up by hand first | Nobody thought of that second step | Low |
+| 230 | The block takes the head straight out of the tongs (how warm it may be: 246) | Lay it down and pick it up by hand first | Nobody thought of that second step | Low |
 | 231 | Nothing is "finished" in a Journey: `F` and the wooden grip (`H`) are Free forge's | Keep both; a finish that gives something | One player put the wooden grip on the pick's head and took it for the handle, and another was sent to `H` for it | Low |
 | 232 | In a Journey the quench ends in what a file tells: hard, harder than it was, or soft, and what it wanted | The hardness in HRC, as in Free forge; both | A number nobody can judge does not say what to do next. It stands on the back of the piece's page | Low |
 | 233 | The game says when the pick's end is a point again, at 7 mm thick | 5 mm; show the thickness; say nothing | A hammer that stays where it was aimed never gets it under 6.6 mm, because the end grows past it. Six good blows do it | Low |
@@ -294,6 +294,19 @@ The user asked for a reason to explore the workshop, one attainable repair, a vi
 | 242 | The ledger can be read with a bar in the tongs | Put it down first | The letter was refused at the moment it was wanted | Low |
 | 243 | A thing that is missed is said with where it is: "One hangs in the smithy" | Only say that it is missing; mark it | A person who works there would know | Low |
 | 244 | The box at the gate says what it is for while it is empty | No prompt until something comes | Players looked it over and could not tell | Low |
+| 245 | After the last word in the tub the rest of the piece goes in by itself, and comes out cold enough for the hand | Do it by hand with `Shift + E`; let the block take it hot; wait | The end you held stayed at 590 °C, and nothing said that the wooden handle was waiting for that | Low |
+| 246 | The block takes a head up to about 200 °C, where wood begins to char. Bare hands still want 57 °C | One limit for both | That is how a handle is fitted, and it saves a wait | Low |
+| 247 | A quench that went in too cold to harden says so: "As soft as it went in: a file bites easily. It wanted more heat, up to a full orange." | Say only that it is soft; stop the player before the tub | You learn it from the piece, as a smith does, and you learn what to do about it | Low |
+| 248 | "The fire wants air" comes back after three quiet seconds at the hearth, once the bellows are known | Say it at once; never again after the first lesson | Players who had learnt the stroke stood waiting for the pick to heat by itself | Low |
+| 249 | Lighting the fire leaves the piece in your hand | The same key lights the fire and puts the piece in the tongs, as before | One key did two things, and the second was not asked for | Low |
+| 250 | Nothing is said about the pick's handle or the rusty ground until the pick has been struck at the anvil | Say it as soon as the head is off | The head comes off before the forging, and the words sent people away from the fire | Low |
+| 251 | "That is a point again" is said once, and again only after the end has been blunt in between | Every time it is under 7 mm; once in a game | It came back at each blow near the limit | Low |
+| 252 | `P` at the anvil begins with the outline of the piece in the tongs | Begin where Free forge does, at the knife | Whoever has a pick wants to see a pick | Low |
+| 253 | A handle can be laid back on the chopping block, and the game says where it lies when it is somewhere else | It always goes back to the block by itself | Things stay where you put them, everywhere in the game | Low |
+| 254 | The heap under the reticle says that free hands or a basket would take it, when your hands are full | No prompt; put down what you hold by itself | A heap that is silent looks like part of the ground | Low |
+| 255 | *Steady view* also stills the blows at the anvil in a Journey | The mine only, as before | The setting promises blows. Free forge does not show the setting, and does not change | Low |
+| 256 | The word at the tub begins with what to do: "Leave it in: …", in both games | Begin with what the steel does | It is read while the seconds run | Low |
+| 257 | Nothing is laid down behind a wall or a closed door | Any free spot in reach | A pick could end up out in the yard, on the other side of the logs | Low |
 
 ## Chosen by the track agents
 

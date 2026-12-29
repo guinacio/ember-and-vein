@@ -628,6 +628,13 @@ describe('loads', () => {
     rig.lookAt(x, y + 0.05, z);
     rig.frame();
     expect(rig.hud.setPrompt).toContain('E — load peat and bog iron');
+    // Without the basket the pick keeps `E`, and the heap says what it wants.
+    const basket = items().all().find((item) => item.where.at === 'back')!.id;
+    items().move(basket, { at: 'floor', place: 'smithy', pose: { x: 1, y: 0, z: 0, yaw: 0 } });
+    rig.frame(2);
+    expect(rig.hud.setPrompt).toMatch(/^Peat and bog iron   ·   free hands or a basket would take it   ·   E — set down the pick/);
+    items().move(basket, { at: 'back' });
+    rig.frame(2);
     rig.press('KeyE');
     rig.frame(3);
     const load = items().all().filter((item): item is HeapItem => item.where.at === 'basket');

@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { SITE } from '../contracts/site';
+import { byFlame } from '../render';
 import { timber } from './architecture';
 import { StaticBatch } from './kit';
 import { ROOM } from './layout';
@@ -21,7 +22,7 @@ const FLOOR = 0x8d7a64;
 const BEHIND = 0x0c0a09;
 
 const old = ({ map, normalMap, roughnessMap }: TextureSet, color: number): THREE.MeshStandardMaterial =>
-  new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, color, vertexColors: true, side: THREE.DoubleSide });
+  byFlame(new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, color, vertexColors: true, side: THREE.DoubleSide }));
 
 export function buildAdit(): THREE.Group {
   const { line, widthM, heightM, floorY, linedToX } = SITE.adit;

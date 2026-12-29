@@ -268,11 +268,13 @@ it('the record keeps the blows, the heats, the hottest it was and the quench, an
   const id = lay(1300);
   strike(3);
   // A piece of a Journey is worked on for as long as it is used: the finish and the grip are Free forge's.
+  const { status } = get(id).piece;
+  expect(status.finished).toBe(false);
   rig.press('KeyF');
   rig.press('KeyH');
   rig.frame(2);
   expect(rig.said.join(' ')).not.toMatch(/[Ff]inished|grip/);
-  expect(get(id).piece.status).toMatchObject({ finished: false, decorativeGrip: false });
+  expect(get(id).piece.status).toEqual(status);
   rig.press('KeyE');
   rig.frame(3);
   expect(get(id).record).toMatchObject({ blows: 3 });
@@ -289,7 +291,7 @@ describe('a quench is in the record and the ledger as it was on the screen', () 
     rig.press('KeyE');
     rig.frame(3);
     // In a Journey the file says it: the number is overleaf in the ledger.
-    expect(rig.said.filter((s) => s.startsWith('Hard')), rig.said.join(' | ')).toEqual(['Hard: a file skates off it.']);
+    expect(rig.said.filter((s) => s.startsWith('Hard')), rig.said.join(' | ')).toEqual(['Hard: a file skates off it. The rest goes in to cool.']);
     expect(get(id).piece.status.finished).toBe(false);
     expect(get(id).record.quenches).toEqual(['water']);
     expect(rig.journey.live()?.id).toBe(id);

@@ -161,8 +161,7 @@ describe('the first morning', () => {
     const { id } = pick();
     rig.use(`item:${id}`);
     const kg = items().massKg(pick());
-    rig.clearHearth();
-    rig.use('hearth');
+    rig.takeInTongs();
     expect(items().get(id)!.where.at).toBe('live');
     expect(pick().handle).toBeUndefined();
     expect(handles()).toHaveLength(1);
@@ -239,7 +238,7 @@ it('a hot piece that is laid down stops glowing as the clock passes', () => {
 it('a piece too warm for the hand says that it goes into the tongs, and at the block why nothing is done with it', () => {
   open();
   const { handle: _handle, ...head } = pickHead(0.008, 520);
-  head.rest.bar.surfaceK.fill(400);
+  head.rest.bar.surfaceK.fill(520);
   const put = items().add({ ...head, where: { at: 'floor', place: 'smithy', pose: { x: 1.4, y: 0, z: 0, yaw: 0 } } }, 'gift');
   const id = put.ok ? put.id : 0;
   rig.standAt(`item:${id}`);
@@ -248,9 +247,9 @@ it('a piece too warm for the hand says that it goes into the tongs, and at the b
   rig.frame(2);
   expect(items().get(id)!.where.at).toBe('live');
   rig.standAt('block');
-  expect(rig.hud.setPrompt).toContain('It would char the wood. Let it cool, or quench it.');
+  expect(rig.hud.setPrompt).toContain('It would char the wood   ·   Shift + E at the tub cools all of it, or lay it down a while');
   expect(other.host!.forge.putAway({ at: 'floor', place: 'smithy', pose: { x: 1.4, y: 0, z: 0, yaw: 0 } }).ok).toBe(true);
-  rig.seconds(90);
+  rig.seconds(240);
   rig.standAt(`item:${id}`);
   expect(rig.hud.setPrompt).toBe('E — pick up the pick');
   rig.press('KeyE');
@@ -449,8 +448,7 @@ describe('a set', () => {
   const OLD = { c: 0.12, s: 0.015, p: 0.05, slag: 2.2 };
   const first = (iron = OLD) => worked(RIGHT.alden({ iron }));
   const fire = () => {
-    rig.clearHearth();
-    rig.use('hearth');
+    rig.lightHearth();
     rig.seconds(2);
   };
   const bars = () => items().all().filter((item): item is PieceItem => item.kind === 'piece' && item.name === 'Bar');
@@ -725,9 +723,7 @@ describe('a commission', () => {
     items().change(id, { piece: { ...piece, status: { ...piece.status, worked: true } } });
     rig.use(`item:${id}`);
     expect(() => rig.use('gate')).toThrow('Nowhere to use');
-    rig.clearHearth();
-    rig.use('hearth');
-    if (rig.state().live !== id) rig.use('hearth');
+    rig.takeInTongs();
     expect(rig.state().live).toBe(id);
     rig.use('holder:rack');
     rig.frame(2);

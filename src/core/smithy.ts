@@ -8,6 +8,7 @@ import { burnPointK, TEMP_K } from '../contracts/constants';
 import { SITE } from '../contracts/site';
 import type { Provides } from '../contracts/building';
 import type { Stance } from '../contracts/place';
+import type { Prompt } from '../contracts/presentation';
 import type { SaveGame, SaveStore } from '../contracts/save';
 import type { SimSnapshot } from '../contracts/sim';
 import type { StationEffect, StationId } from '../contracts/station';
@@ -26,7 +27,7 @@ import { byName, joined, WALK } from '../game/lessons';
 import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
 import { hardnessReading, resultRange } from '../game/quench';
 import { toSave } from '../game/save';
-import { actionFor, FOCUS_STATION, placementFor, placementOnBend, promptFor } from '../game/session';
+import { actionFor, FOCUS_STATION, placementFor, placementOnBend, promptFor, type SessionAction } from '../game/session';
 import { damageIsReal } from '../game/settings';
 import { freeEndPull } from '../game/stations/roam';
 import { grainTargetAt } from '../sim/phases';
@@ -107,7 +108,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
   const laidFlat = !!saved && savedFlat(saved.hold, forge.lengthM(saved.piece.shape));
   if (saved) store.load(saved.piece, saved.location, laidFlat ? 'flat' : 'edge');
 
-  const anvil = createAnvil({ world, billet, hammerRig, hands, realDamage, ...(tools ? { tools } : {}) });
+  const anvil = createAnvil({ world, billet, hammerRig, hands, realDamage, ...(tools ? { tools, named: () => pieceName() } : {}) });
   const grindstone = createGrindstone({ world, billet, sound: (s) => audio.setBench(s) });
   const stations: Record<StationId, StationController> = {
     roam: createRoam({
@@ -153,10 +154,10 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
       return { ...(journey.walk('smithy').blocked(at.x, at.z, 0, 0.1) ? { x, z } : at), y: 0, yaw };
     },
   });
-  /** A Journey's piece, by its name. The stations know it as the bar, which it is in Free forge. */
+  /** The Journey's piece the stations speak of, by its name: they know it as the bar, which it is in Free forge. */
   const pieceName = (): string | null => {
-    const live = journey?.live(), item = live && journey!.items.get(live.id);
-    return item ? itemName(item) : null;
+    const live = journey?.live(), item = live ? journey!.items.get(live.id) : journey?.items.inHands();
+    return item?.kind === 'piece' ? itemName(item) : null;
   };
   const effects: Effects = createEffects({
     store,
@@ -171,7 +172,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
       // A cracked bar rings dead: the crack at the struck station, from the latest snapshot (before this blow's damage).
       const crack01 = sim.latest()?.crack[billet.stationAt(blow.atM)] ?? 0;
       audio.strike({ tempK: result.tempAtHitK, energy01, cold: result.cold, crack01 });
-      cameraRig.kick(energy01);
+      if (!journey || !host.settings.current().steadyView) cameraRig.kick(energy01);
       if (result.tempAtHitK > TEMP_K.cherry - 100) {
         billet.surfacePoint(blow.atM, hands.state.rollRad, point);
         world.burstSparks(point, Math.round(6 + 26 * energy01), result.tempAtHitK);
@@ -219,7 +220,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
   });
 
   const side = journey && createSmithySide({
-    items: journey.items, hoursNow: journey.hoursNow, store, sim, live: resumed?.live ?? null, collect,
+    items: journey.items, hoursNow: journey.hoursNow, store, sim, live: resumed?.live ?? null, collect, atWork: () => !roaming(),
     taken() {
       hands.reset();
       for (const station of Object.values(stations)) station.reset(store.piece());
@@ -251,24 +252,24 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
 
   const roaming = () => effects.active().id === 'roam';
 
-  /** `E` does something at the station under the reticle, with what the hands hold. */
-  const stationActs = (journey: Journey): boolean => {
+  /** What `E` does at the station under the reticle, with what the hands hold. */
+  const stationAct = (journey: Journey): SessionAction | null => {
     const location = barAt(journey, store.location());
-    return target !== null && location !== null && actionFor({ location, lit: effects.lit() }, target) !== null;
+    return target !== null && location !== null ? actionFor({ location, lit: effects.lit() }, target) : null;
   };
   /** A Journey's half of `step`, before the station's: fixtures, work and the thing in the hands. */
   const stepJourney = (journey: Journey, side: SmithySide) => {
     if (!roaming()) return;
     const carried = journey.items.inHands();
-    const acts = stationActs(journey);
-    // A bar carried by hand goes into the tongs when it is brought to a station.
-    if (now.active && !journey.runner.work() && carried && acts && input.pressed('KeyE')) {
+    const act = stationAct(journey);
+    // A bar carried by hand goes into the tongs when it is brought to a station. A fire can be lit with it in the hand.
+    if (now.active && !journey.runner.work() && carried && act && act.type !== 'ignite' && input.pressed('KeyE')) {
       const taken = side.forge.take(carried.id);
       if (taken.ok) journey.runner.leave();
       else effects.apply([{ type: 'remark', text: taken.why }], frameNow);
       return;
     }
-    journey.runner.step(now, 'smithy', acts);
+    journey.runner.step(now, 'smithy', act !== null);
   };
 
   /** Round the bend in the adit the mine begins. Tongs and a live bar stay on this side of it. `from`: before this step. */
@@ -356,6 +357,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
   const showHud = (snapshot: SimSnapshot | null) => {
     const { active, timeS } = now;
     const view = effects.active().hud(frameNow());
+    const own = (prompt: Prompt) => byName(prompt, pieceName());
     // Round 3: the result line carries the piece's hardness, where the quench's verdict can be found again. Round 3b:
     // the verdict's own reading of it, over the whole bar, and only once settled (never a hot piece's austenite).
     // docs/18 Q3: with the softest of its hardened stations, so a temper shows as a range.
@@ -370,9 +372,9 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     hud.setAnvil(view.anvil);
     hud.setHeat(view.heat ?? null);
     // A scrap is asked for: the prompt says only what the second Backspace does, not the station's hints.
-    const { prompt, reticle, charge01 } = (active && journey && roaming() ? withJourney(journey, view, stationActs(journey), target, effects.lit()) : null) ?? view;
+    const { prompt, reticle, charge01 } = (active && journey && roaming() ? withJourney(journey, view, stationAct(journey) !== null, target, effects.lit(), own) : null) ?? { ...view, prompt: own(view.prompt) };
     const idle = roaming() && !journey?.runner.work();
-    host.prompt(byName(active ? discardPrompt(discard, timeS) ?? prompt ?? (idle ? WALK : null) : prompt, pieceName()));
+    host.prompt(active ? discardPrompt(discard, timeS) ?? prompt ?? (idle ? WALK : null) : prompt);
     hud.setReticle(reticle);
     hud.setCharge(charge01);
   };
@@ -507,14 +509,19 @@ function barAt(journey: Journey, location: PieceLocation): PieceLocation | null 
   return carried.kind === 'piece' && journey.live() === null ? 'held' : null;
 }
 
-/** While walking in a Journey: what the runner shows, with what the smithy's own station under the reticle does. */
-function withJourney(journey: Journey, own: StationHud, acts: boolean, target: InteractableId | null, lit: boolean): ActivityHud {
+/**
+ * While walking in a Journey: what the runner shows, with what the smithy's own station under the reticle does. `named`: the
+ * stations' words for the piece. The runner's things have their names already, and may well be other bars.
+ */
+function withJourney(
+  journey: Journey, own: StationHud, acts: boolean, target: InteractableId | null, lit: boolean, named: (prompt: Prompt) => Prompt,
+): ActivityHud {
   const shown = journey.runner.hud('smithy', acts);
   if (shown && journey.runner.work()) return shown;
   const prompt = !target || !journey.items.inHands() ? own.prompt
     : barAt(journey, 'held') ? promptFor({ location: 'held', lit }, target) : null;
   return {
-    prompt: joined(shown?.prompt, prompt),
+    prompt: joined(shown?.prompt, named(prompt)),
     reticle: shown?.reticle === 'active' ? 'active' : own.reticle,
     charge01: shown?.charge01 ?? own.charge01,
   };

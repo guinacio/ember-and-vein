@@ -31,7 +31,7 @@ const DT = 0.05;
 const HIGH = criticalK(STEELS.highCarbon.carbonPct);
 const STEEL = { ac1K: HIGH.ac1, msK: HIGH.ms, noseK: METALLURGY.noseK };
 
-const entry = (patch: Partial<QuenchEntry> = {}): QuenchEntry => ({ hardening: true, late: new Uint8Array(N), thickEnd: true, hotEnough: true, ...patch });
+const entry = (patch: Partial<QuenchEntry> = {}): QuenchEntry => ({ hardening: true, late: new Uint8Array(N), thickEnd: true, hotEnough: true, wentInK: 1200, ...patch });
 /** The stations now; settled (nothing more to come) unless `patch` says otherwise. */
 const now = (hottestK: number, hardestHRC = 62.4, patch: Partial<QuenchNow> = {}): QuenchNow =>
   ({ hottestK, hardestHRC, settledHRC: hardestHRC, lateSoftM: 0, settled: hottestK <= HIGH.ms - SETTLE_K, ...patch });
@@ -53,7 +53,7 @@ describe('the quench verdict rule', () => {
   it('says to leave it in until the hottest station under the quench passes the hardening point', () => {
     expect(quenchVerdict(entry(), now(1000), STEEL)).toEqual({ kind: 'leaveIn', text: LEAVE_IN_REMARK });
     expect(quenchVerdict(entry(), now(HIGH.ms + 1), STEEL)!.text).toBe(LEAVE_IN_REMARK);
-    expect(LEAVE_IN_REMARK).toBe('Leave it in: the thick end is still too hot to be hard.');
+    expect(LEAVE_IN_REMARK).toBe('Leave it in: the thick end is still too hot to be hard, and may come out softer.');
     expect(quenchVerdict(entry({ thickEnd: false }), now(700), STEEL)!.text).toMatch(/^Leave it in: it is still too hot to be hard/);
   });
 

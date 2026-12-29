@@ -56,6 +56,12 @@ export function createLoads(host: AreaHost, view: RockView, aim: Aim, kit: Kit) 
       if (body.kind === 'block') return load.to === 'basket' ? `E — put the ${what} in the basket` : `E — lift the ${what}`;
       return load.to === 'basket' ? `E — load ${what}` : body.massKg > load.maxKg ? `E — take an armful of ${what}` : `E — pick up the ${what}`;
     },
+    aside() {
+      const body = bodies.get(id);
+      if (!body || lifting || goes(body) === 'tooHeavy') return null;
+      const what = contents(body.kg);
+      return `${what[0]!.toUpperCase()}${what.slice(1)}   ·   free hands or a basket would take it`;
+    },
     use() {
       const body = bodies.get(id);
       if (!body || lifting) return;

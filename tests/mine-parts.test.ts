@@ -12,10 +12,13 @@ import { freshState, readState, saveState } from '../src/core/mine/state';
 import { land, letFall, newSwing, stepSwing } from '../src/core/mine/swing';
 import { CLIMB_M, ledgeAhead, shutIn } from '../src/core/mine/ways';
 import { GROUND_IDS, layerLook, layerRow, stuffRow } from '../src/render/rock/grounds';
+import { flameFalloff, nearFlame } from '../src/render/glsl';
 import { createRockView } from '../src/render/rock';
-import { heapBuffers, outline, OWN_ROWS, rockGeometry } from '../src/render/rock/shapes';
+import { createRockMaterial, createTimberMaterial } from '../src/render/rock/material';
+import { rockChips } from '../src/render/rock/noise';
+import { grooves, heapBuffers, outline, OWN_ROWS, rockGeometry } from '../src/render/rock/shapes';
 import { heapShape } from '../src/rock/bodies';
-import { createFittings, foundTool } from '../src/world/mine';
+import { addMineLights, createFittings, createLampModel, foundTool } from '../src/world/mine';
 import { STUFF } from '../src/contracts/stuff';
 import { createRockCore } from '../src/rock';
 
@@ -50,6 +53,26 @@ describe('the flame', () => {
     expect(darkness('smithy', 5, 12)).toBe(0);
     expect(darkness('smithy', 5, 23)).toBe(1);
     expect(darkness('smithy', 5, 3)).toBe(1);
+  });
+});
+
+describe('the light of the flame', () => {
+  const lamp = addMineLights({ mine: new THREE.Scene(), smithy: new THREE.Scene() }).lamp.mine;
+  const at = (distanceM: number) => flameFalloff(distanceM, lamp.decay);
+  it('leaves the stone to be seen a hand\'s breadth from it, and the far wall as bright as ever', () => {
+    for (const nearM of [0.12, 0.16, 0.3]) expect(at(nearM) / at(3.5), `${nearM} m`).toBeLessThan(9);
+    for (const farM of [3, 4, 8]) expect(at(farM) / farM ** -lamp.decay, `${farM} m`).toBeGreaterThan(0.985);
+  });
+  it('falls on rock, on timber and on the lamp itself in that way', () => {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+    const iron = (createLampModel().object.children as THREE.Mesh[]).map(({ material }) => material as THREE.Material).filter((material) => material instanceof THREE.MeshStandardMaterial);
+    expect(iron.length).toBeGreaterThan(0);
+    for (const material of [createRockMaterial(), createTimberMaterial(0xffffff, 0), ...iron]) {
+      const shader = { uniforms: {}, vertexShader, fragmentShader };
+      material.onBeforeCompile(shader as never, null as never);
+      expect(shader.fragmentShader, material.name).toContain('lightDistance * lightDistance + ');
+    }
+    expect(nearFlame(fragmentShader)).not.toContain('#include <lights_pars_begin>');
   });
 });
 
@@ -329,6 +352,34 @@ describe('how rock is drawn', () => {
   it('draws no line where one chunk ends and the next begins', () => {
     const edges = outline({ ...flat(square(0.4, 3.6), [7, 7]), key: [0, 0, 0] });
     expect(nearest(edges, 0, [0, 0.5, 0.5]), 'at x = 4').toBeGreaterThan(0.1);
+  });
+  it('knows from the core\'s rims how deep in a crack each corner lies, and lights a rim beside a crack as the face', () => {
+    const core = createRockCore({ scene: 'hill', drillGain: 1 });
+    core.handle({ type: 'player', at: [19, 0, 5.2], heightM: 1.75, lampLit: true });
+    const chunk = core.snapshot().chunks.find(({ planes, positions }) => planes.length > 400 && positions[0]! > 16)!;
+    const deep = grooves(chunk), lit = rockGeometry(chunk, OWN_ROWS).getAttribute('normal').array;
+    expect(deep[0]).toBe(0);
+    let bottoms = 0, leaning = 0;
+    for (let t = 0; t < chunk.planes.length; t++) {
+      const corners = [...deep.subarray(t * 3, t * 3 + 3)];
+      if (Math.max(...corners) < 250) continue;
+      bottoms++;
+      // The flat it belongs to is the last triangle before it that lies in no crack.
+      let flat = t;
+      while (Math.max(deep[flat * 3]!, deep[flat * 3 + 1]!, deep[flat * 3 + 2]!) > 0) flat--;
+      if ([0, 1, 2].reduce((sum, k) => sum + lit[flat * 9 + k]! * lit[t * 9 + k]!, 0) < 0.995) leaning++;
+    }
+    expect(bottoms / chunk.planes.length).toBeGreaterThan(0.2);
+    expect(leaning).toBe(0);
+  });
+  it('is chipped alike from one end of its pattern into the next', () => {
+    const { data, width: n } = rockChips().image as { data: Uint8Array; width: number };
+    const jump = (x: number, next: number) => {
+      let sum = 0;
+      for (let z = 0; z < n; z++) for (let y = 0; y < n; y++) for (let k = 0; k < 4; k++) sum += Math.abs(data[((z * n + y) * n + x) * 4 + k]! - data[((z * n + y) * n + next) * 4 + k]!);
+      return sum;
+    };
+    expect(jump(n - 1, 0)).toBeLessThan(1.4 * jump(n / 2, n / 2 + 1));
   });
   it('has a look for all stony stuff, and tells ground nobody has drawn from nothing', () => {
     for (const [stuff, { is }] of Object.entries(STUFF)) if (['ore', 'rock', 'earth'].includes(is)) expect(GROUND_IDS[stuffRow(stuff)], stuff).not.toBe('rubble');

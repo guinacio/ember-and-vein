@@ -69,8 +69,7 @@ describe('beginning a Journey', () => {
     expect(drawn()).toBe(pieces);
     rig.use(`item:${named('Bar').id}`);
     expect(drawn(), 'in the hands').toBe(pieces);
-    rig.clearHearth();
-    rig.use('hearth');
+    rig.takeInTongs();
     expect(rig.state().location).toBe('held');
     expect(drawn(), 'in the tongs').toBe(pieces);
     rig.use('holder:rack');
@@ -319,8 +318,7 @@ describe('a bar in a Journey', () => {
   const heatBar = (untilK: number) => {
     const bar = named('Bar');
     rig.use(`item:${bar.id}`);
-    rig.clearHearth();
-    rig.use('hearth');
+    rig.lightHearth();
     rig.use('hearth');
     if (rig.state().location === 'held') rig.use('hearth');
     expect(rig.state()).toMatchObject({ location: 'hearth', live: bar.id });
@@ -340,8 +338,7 @@ describe('a bar in a Journey', () => {
     const bar = named('Bar');
     rig.use(`item:${bar.id}`);
     expect(items().inHands()?.id).toBe(bar.id);
-    rig.clearHearth();
-    rig.use('hearth');
+    rig.takeInTongs();
     expect(items().get(bar.id)!.where).toEqual({ at: 'live' });
     expect(rig.state()).toMatchObject({ live: bar.id, location: 'held' });
     // Full tongs pick nothing up.
@@ -375,8 +372,7 @@ describe('a bar in a Journey', () => {
     open();
     const { id } = named('Bar');
     rig.use(`item:${id}`);
-    rig.clearHearth();
-    rig.use('hearth');
+    rig.takeInTongs();
     toMouth();
     rig.walkTo(12.6, 7);
     expect(rig.walkTo(15, 5.2)).toBe(false);
@@ -412,7 +408,7 @@ describe('a bar in a Journey', () => {
     open();
     const { id } = named('Bar');
     rig.use(`item:${id}`);
-    rig.clearHearth();
+    rig.lightHearth();
     rig.use('hearth');
     if (rig.state().location === 'held') rig.use('hearth');
     expect(rig.state()).toMatchObject({ location: 'hearth', live: id });
@@ -483,8 +479,7 @@ describe('saving', () => {
     items().move(pick.id, { at: 'floor', place: 'smithy', pose: { x: 1.4, y: 0, z: 1.2, yaw: 0 } });
     for (const [x, z] of [[1.4, 3.6], [1.4, 1.9]] as const) rig.walkTo(x, z);
     rig.use(`item:${bar.id}`);
-    rig.clearHearth();
-    rig.use('hearth');
+    rig.takeInTongs();
     expect(rig.state().live).toBe(bar.id);
     const saved = await rig.leaveAndSave();
     // Each track adds a part of its own.
@@ -562,8 +557,7 @@ describe('saving', () => {
     open();
     const { id } = named('Bar');
     rig.use(`item:${id}`);
-    rig.clearHearth();
-    rig.use('hearth');
+    rig.takeInTongs();
     const saved = await rig.leaveAndSave();
     const spoil = (part: 'items' | 'smithy'): JourneySave => ({ ...saved, parts: { ...saved.parts, [part]: { version: 99, data: null } } });
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -578,8 +572,7 @@ describe('saving', () => {
     expect(rig.state().live).toBeNull();
     expect(items().get(id)!.where).toMatchObject({ at: 'floor', place: 'smithy' });
     rig.use(`item:${id}`);
-    rig.clearHearth();
-    rig.use('hearth');
+    rig.takeInTongs();
     expect(rig.state().live, 'and the forge takes it again').toBe(id);
     error.mockRestore();
   });

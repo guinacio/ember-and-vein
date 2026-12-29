@@ -109,7 +109,8 @@ export function lessonOf(prompt: Prompt, learnt: Learnt): Hint | null {
 export function told(prompt: Prompt, learnt: Learnt): string | null {
   if (!prompt || typeof prompt === 'string') return prompt || null;
   const lesson = lessonOf(prompt, learnt);
-  const said = prompt.filter((hint) => !hint.teaches || hint === lesson);
+  const open = ({ after }: Hint) => prompt.some((one) => one.teaches?.id === after && !known(one, learnt));
+  const said = prompt.filter((hint) => (hint.teaches ? hint === lesson : !hint.after || !open(hint)));
   // Not by itself: whoever walks about and knows how is left with the view.
   if (said.length && prompt.some((hint) => hint.teaches)) said.push(ALL_KEYS);
   return said.map((hint) => hint.words).join(SEP) || null;

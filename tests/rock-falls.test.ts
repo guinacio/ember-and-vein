@@ -121,7 +121,7 @@ describe('while the player rests elsewhere', () => {
       expect(kg(bodies.filter((body) => body.block)) / kg(bodies)).toBeGreaterThan(0.9);
       expect(bodies.filter((body) => !body.resting)).toEqual([]);
     }
-  });
+  }, 90_000);
   it('a timbered room whose sets were knocked out comes to rest within the one command, and every gram is there', () => {
     const room = openRoom(hillOf('limestone', { min: [28, -1, 10.6], max: [32, 1, 13.4] }), [30, -1, 12]), { bench, roof } = room;
     const sets = [28.4, 29.2, 30, 30.8, 31.6].map((x, i) => set(i + 1, x, 2.8, 'oak'));

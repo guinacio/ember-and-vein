@@ -8,7 +8,7 @@ import type { Holder, Provides } from '../../contracts/building';
 import { CARRY, type Done, type HeapItem, type Item, type ItemId, type Where } from '../../contracts/item';
 import type { PlaceId } from '../../contracts/place';
 import { SITE } from '../../contracts/site';
-import { cooled, hottestK } from '../../game/items/cooling';
+import { cooled, HANDS_BEAR_K, hottestK } from '../../game/items/cooling';
 import { fitsBasket, isSmall, itemName } from '../../game/items/store';
 import type { BinSize } from '../../game/building/builds';
 import { woodWord } from '../../game/building/timber';
@@ -17,8 +17,6 @@ import type { AreaFrame, AreaHost, Fixture } from '../areas/area';
 import { covers, overlap, type Covers, type Pose } from './floor';
 import { volumeOf, type Supply } from './supply';
 
-/** Hotter than this (K), a bar is for the tongs. */
-const HANDS_BEAR_K = 330;
 /**
  * Where a thing goes down, ahead of the feet and to the right of them (m): a step ahead where that is free, else beside
  * what lies there, the nearest first.
@@ -172,7 +170,7 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
       if (held && item.where.at === 'barrow') return null;
       if (held?.kind === 'heap' && item.kind === 'heap' && held.stuff === item.stuff) return `E — add to the ${the(item)}`;
       if (full()) return null;
-      if (warm(item)) return `Too warm for the hand   ·   E — take the ${the(item)} in the tongs`;
+      if (warm(item)) return `Too warm for the hand   ·   ${host.forge.live() ? 'there is a bar in the forge already' : `E — take the ${the(item)} in the tongs`}`;
       return item.kind === 'heap' && item.massKg > CARRY.basketKg ? `E — take an armful of ${the(item)}` : `E — pick up the ${the(item)}`;
     },
     use() {
@@ -320,6 +318,7 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
     if (past(spots[0]!)) spots.unshift({ x, z });
     for (const spot of spots) {
       if (past(spot) && (spot.x !== x || spot.z !== z)) continue;
+      if (!supply.floor.clear({ x, y, z }, spot)) continue;
       const pose = supply.floor.lie(item?.kind === 'timber' ? item.lengthM : 0, { ...spot, yaw }, y);
       if (pose && !taken.some((one) => overlap(one.covers, covers(box, pose)))) return pose;
     }
@@ -346,7 +345,8 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
         const held = items.inHands();
         if (!held && host.forge.live()?.location !== 'held') return null;
         if (!room()) return NO_ROOM;
-        return held ? `E — set down the ${the(held)}${hint(held)}` : 'E — lay the bar down';
+        const live = host.forge.live(), inTongs = live && items.get(live.id);
+        return held ? `E — set down the ${the(held)}${hint(held)}` : `E — lay the ${inTongs ? the(inTongs) : 'bar'} down`;
       },
       use() {
         const at = room();

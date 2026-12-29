@@ -134,6 +134,10 @@ export interface JourneyRig {
   use(id: string): void;
   /** Lifts the fallen hood off the fire bed, if it still lies there. No fire can be lit before that. */
   clearHearth(): void;
+  /** The hearth cleared and a fire in it. What the hands hold stays in them. */
+  lightHearth(): void;
+  /** What the hands hold is in the tongs: it went into the lit hearth, and straight out again. */
+  takeInTongs(): void;
   /** Leaves the world, waits for the save and gives it. */
   leaveAndSave(): Promise<JourneySave>;
   close(): void;
@@ -283,6 +287,14 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
       rig.use('site:clearHearth');
       for (let i = 0; i < 6; i++) rig.swing(0.4);
       frame(2);
+    },
+    lightHearth() {
+      rig.clearHearth();
+      if (!rig.state().lit) rig.use('hearth');
+    },
+    takeInTongs() {
+      rig.lightHearth();
+      for (let i = 0; i < 2 && rig.state().location !== 'held'; i++) rig.use('hearth');
     },
     async leaveAndSave() {
       // One asked for earlier may be written first. The clock stands still out here, so the one made now has this hour.

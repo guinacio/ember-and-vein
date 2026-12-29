@@ -28,7 +28,7 @@ export interface GroundLook {
 const STAIN: GroundLook['ore'] = { form: 'stain', colour: 0x8a5426, roughness: 0.95, metalness: 0, glint01: 0 };
 const HEMATITE: GroundLook['ore'] = { form: 'band', colour: 0x64362f, roughness: 0.55, metalness: 0.4, glint01: 0.3 };
 const MAGNETITE: GroundLook['ore'] = { form: 'lump', colour: 0x23282f, roughness: 0.38, metalness: 0.55, glint01: 0.9 };
-const BOG_IRON: GroundLook['ore'] = { form: 'lump', colour: 0xa06a2c, roughness: 0.92, metalness: 0, glint01: 0 };
+const BOG_IRON: GroundLook['ore'] = { form: 'lump', colour: 0x8f5b2c, roughness: 0.92, metalness: 0, glint01: 0 };
 const plain = (base: number, dark: number, hard01: number, roughness = 0.95): GroundLook => ({ base, dark, roughness, bands01: 0, bandsPerM: 6, glint01: 0, hard01, ore: STAIN });
 
 const LIMESTONE: GroundLook = { base: 0x9c968a, dark: 0x625d53, roughness: 0.93, bands01: 0.65, bandsPerM: 9, glint01: 0.04, hard01: 0.5, ore: STAIN };
