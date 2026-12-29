@@ -1,10 +1,13 @@
 /**
- * The tools that are found and not forged: hammer, sledge, pry bar and compass. In every tool the working direction is +X
- * and a handle runs to +Z; the origin is the middle of its underside, so that it can be laid down where it is told.
+ * The tools that are found and not forged: hammer, sledge, pry bar and compass. In the hands the working direction of every
+ * tool is +X and a handle runs to +Z. Laid down, a tool lies lengthwise along x about the middle of its underside, as a bar
+ * does, so a handled one is a part called `IN_HAND` turned inside its group.
  */
 import * as THREE from 'three';
 import { ASH_WOOD, IRON, joined, shadowed, standard, WORN_IRON } from './build';
 
+
+export const IN_HAND = 'in hand';
 
 /** A head with two worn faces across a handle of ash. */
 function hammer(headM: number, thickM: number, handleM: number): THREE.Group {
@@ -21,7 +24,10 @@ function hammer(headM: number, thickM: number, handleM: number): THREE.Group {
       [new THREE.CylinderGeometry(r * 1.12, r, handleM * 0.1, 9), 0, y, handleM * 0.94 - thickM * 0.6, -Math.PI / 2],
     ), standard(ASH_WOOD)),
   );
-  return group;
+  group.name = IN_HAND;
+  group.rotation.y = Math.PI / 2;
+  group.position.x = -handleM / 2;
+  return new THREE.Group().add(group);
 }
 
 /** A crow bar a metre long: a chisel foot with a heel, and a round shaft gone bright where hands hold it. */

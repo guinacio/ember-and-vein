@@ -8,6 +8,7 @@ import type { MiningIntent, MiningStep, MiningTool, RockHit } from '../../contra
 import type { RockCommand, RockEvent, RockSnapshot, Vec3 } from '../../contracts/rock';
 import type { ToolEdge } from '../../contracts/tool';
 import { mining } from '../../game/mining';
+import { IN_HAND } from '../../world/mine';
 import { wedgeOutM } from '../../world/mine/fittings';
 import type { Activity, AreaHost } from '../areas/area';
 import type { Aim } from './aim';
@@ -154,6 +155,7 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
   let missed = 0;
   const [rest, back, contact, now] = [newPose(), newPose(), newPose(), newPose()];
   const [toRock, into, eyeHands] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const partAt = new THREE.Vector3();
   const [drillHead, drillInto] = [new THREE.Vector3(), new THREE.Vector3()];
   let drillStands = false;
   const roll = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
@@ -161,6 +163,11 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
     tool.visible = true;
     tool.position.copy(position);
     tool.quaternion.copy(quaternion);
+    // One that lies otherwise than it is held: its part in the hand is what goes to the pose.
+    const part = tool.getObjectByName(IN_HAND);
+    if (!part) return;
+    tool.quaternion.multiply(roll.copy(part.quaternion).invert());
+    tool.position.sub(partAt.copy(part.position).applyQuaternion(tool.quaternion));
   };
   /** From rest to drawn back, and from there onto the rock. `rest` is set. */
   const drawSwung = (tool: THREE.Object3D, tip: THREE.Vector3, hold: (typeof HOLDS)[MiningTool], at: THREE.Vector3 | null, dir: THREE.Vector3 | null) => {

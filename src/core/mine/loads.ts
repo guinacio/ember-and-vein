@@ -50,7 +50,7 @@ export function createLoads(host: AreaHost, view: RockView, aim: Aim, kit: Kit) 
     use() {
       const body = bodies.get(id), room = roomKg();
       if (!body) return;
-      if (tooHeavy(body, room)) return host.say(body.massKg > CARRY.basketKg ? 'Break it first, with the sledge or with wedges.' : 'There is no room in the basket for all of it.');
+      if (tooHeavy(body, room)) return host.say(body.massKg > CARRY.basketKg ? 'It is too heavy to lift. Break it first, with the sledge or with wedges.' : 'There is no room in the basket for all of it.');
       lifting = rock.send({ type: 'take', body: id, maxKg: room });
     },
   });

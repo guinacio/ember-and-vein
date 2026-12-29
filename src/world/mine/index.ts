@@ -8,7 +8,7 @@ import { SITE } from '../../contracts/site';
 import { buildAdit } from '../adit';
 
 export { createLampModel, type LampModel } from './lamp';
-export { compassLook, foundTool } from './tools';
+export { compassLook, foundTool, IN_HAND } from './tools';
 export { createFittings, feetOf, type Fittings } from './fittings';
 export { createMineAir, type MineAir } from './air';
 export { createVeil, type Veil } from './veil';

@@ -13,6 +13,7 @@ import { CLIMB_M, ledgeAhead, shutIn } from '../src/core/mine/ways';
 import { GROUND_IDS, layerLook, layerRow, stuffRow } from '../src/render/rock/grounds';
 import { createRockView } from '../src/render/rock';
 import { heapBuffers, outline } from '../src/render/rock/shapes';
+import { foundTool } from '../src/world/mine';
 import { STUFF } from '../src/contracts/stuff';
 import { createRockCore } from '../src/rock';
 
@@ -126,6 +127,18 @@ describe('the reticle on a hole', () => {
     expect(besideM).toBeCloseTo(0.03, 6);
     expect(alongM).toBeGreaterThan(1.39);
     expect(passes(eye, new THREE.Vector3(-1, 0, 0), ...wedge).besideM, 'behind the back').toBeGreaterThan(1);
+  });
+});
+
+describe('a found tool', () => {
+  it('lies lengthwise about its middle on the ground, no wider than a hand\'s breadth or two', () => {
+    for (const thing of ['hammer', 'sledge', 'pryBar']) {
+      const box = new THREE.Box3().setFromObject(foundTool(thing)!), size = box.getSize(new THREE.Vector3());
+      expect(size.x, thing).toBeGreaterThan(1.8 * size.z);
+      expect(size.z, thing).toBeLessThan(0.2);
+      expect(Math.abs(box.min.x + box.max.x), thing).toBeLessThan(0.15);
+      expect(box.min.y, thing).toBeGreaterThan(-0.005);
+    }
   });
 });
 
