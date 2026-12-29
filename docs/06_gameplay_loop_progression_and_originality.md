@@ -67,7 +67,7 @@ Not money. Each owner sends something useful from their trade, and a page for th
 | --- | --- |
 | Alden | A set of good old feathers, and where he would drive the drift |
 | Mara | Ash billets, seasoned three years |
-| The miller | A cloth for the bellows: they hold their air better |
+| The miller | Firebrick, out of the old bread oven |
 | Corin | A graver and a touchmark blank, so the player can mark their work |
 
 ## 4. The ledger

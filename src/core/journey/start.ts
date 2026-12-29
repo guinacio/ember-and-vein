@@ -11,7 +11,8 @@ const heap = (stuff: string, massKg: number, x: number, z: number): NewItem => (
 const WALL_Z = 2.3;
 const hung = (name: string, x: number, y: number): NewItem => thing(name, floor(x, WALL_Z, 0, y));
 /** What went down with the hood. It is there, and nobody can reach it until the rubble is cleared: whoever clears it moves it. */
-export const UNDER_THE_HOOD: Where = { at: 'away', why: 'under the fallen hood' };
+export const UNDER_THE_HOOD = ['temperPlate', 'oilPot', 'compass'] as const;
+const BURIED: Where = { at: 'away', why: 'under the fallen hood' };
 
 /** Wrought iron from before, as good as it was then. */
 const OLD_IRON = { c: 0.12, s: 0.015, p: 0.05, slag: 2.2 } as const;
@@ -47,9 +48,7 @@ export function startingItems(): { item: NewItem; from: MassSource }[] {
     hung('waterFlask', -0.2, 1.25),
     thing('lamp', floor(1.85, 1.45)),
     thing('basket', floor(2.6, 1.3)),
-    thing('temperPlate', UNDER_THE_HOOD),
-    thing('oilPot', UNDER_THE_HOOD),
-    thing('compass', UNDER_THE_HOOD),
+    ...UNDER_THE_HOOD.map((name) => thing(name, BURIED)),
   ];
   // West of the door, off the ways to the adit, the gate and the fires (`YARD_WAYS` in `core/building/sites.ts`).
   const yard: NewItem[] = [

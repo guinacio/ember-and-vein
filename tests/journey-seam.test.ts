@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SavedPart } from '../src/contracts/journey';
 import { BILLET } from '../src/contracts/constants';
 import type { PieceItem } from '../src/contracts/item';
-import type { AreaHost, BuildingArea, CreateArea } from '../src/core/areas/area';
+import type { AreaHost, CreateArea } from '../src/core/areas/area';
 import { fit } from '../src/forge/patterns';
 import { called, nameFor } from '../src/game/tools/edge';
 import { createPhases, PHASE_FIELDS } from '../src/sim/phases';
@@ -25,20 +25,6 @@ vi.mock('../src/core/mine', async (actual) => {
       mine.from = from;
       return Object.assign(createMine(host), mine.part && { save: () => mine.part! });
     }) satisfies CreateArea,
-  };
-});
-
-/** The workshop with its pegs up: a holder that takes a blade and nothing else. */
-vi.mock('../src/core/building', async (actual) => {
-  const { createBuilding } = await actual<typeof import('../src/core/building')>();
-  return {
-    createBuilding: ((host) => {
-      const area = createBuilding(host);
-      const ruin = area.provides();
-      const pegs = { id: 'pegs', name: 'Pegs', place: 'smithy' as const, takes: ['blade' as const], maxKg: 3, slots: [{ x: 1.2, y: 2, z: -1.8, yaw: 0, roll: 0 }] };
-      const provides = { ...ruin, holders: [...ruin.holders, pegs] };
-      return { ...area, provides: () => provides };
-    }) satisfies CreateArea<BuildingArea>,
   };
 });
 

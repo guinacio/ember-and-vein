@@ -71,7 +71,7 @@ const ON_WALLS: Surroundings['onWalls'] = [
   LETTER.wall,
 ];
 /** Ways across the yard that stay open, and ground that is somebody's. */
-const YARD_WAYS: Surroundings['keepFree'] = [
+export const YARD_WAYS: Surroundings['keepFree'] = [
   { minX: 0.5, maxX: 2.4, minZ: 2.9, maxZ: 6.6, why: 'It would block the door.' },
   // For whoever comes to the gate, what they leave there, and the stand where a piece is tried.
   { minX: GATE.x0 - 0.9, maxX: GATE.x1 + 0.9, minZ: 2.9, maxZ: 5.9, why: 'That ground is kept clear before the gate.' },

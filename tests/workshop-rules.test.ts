@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { FINISHED_HEARTH, RUINED_HEARTH } from '../src/contracts/building';
 import type { Item, NewItem } from '../src/contracts/item';
 import { STUFF, WOODS } from '../src/contracts/stuff';
+import { startingItems, UNDER_THE_HOOD } from '../src/core/journey/start';
 import { BUILDS, buildOf, type Build, type Need } from '../src/game/building/builds';
 import { banked, burnFuel, burning, burnsAs, CHIMNEY, FUEL, FULL_FIRE_K, hearthCurve, inFullFireS, NIGHT_H, warmHours, type PotM } from '../src/game/building/hearth';
 import { covers, waysThrough, whyNot, type Surroundings } from '../src/game/building/placing';
@@ -288,9 +289,9 @@ describe('building', () => {
   });
 
   it('4: every build can be completed from what the start, the land and the builds before it give', () => {
-    /** What lies in the ruin (docs/05 §1.1), what the land gives by hand, and what the salvaged tools fell. */
-    const got = new Set(['thing:axe', 'thing:woodSaw', 'thing:sledge', 'thing:pick', 'thing:hammer', 'thing:nailPlate', 'thing:eyePunch', 'thing:brickMould',
-      'stuff:cordwood', 'stuff:charcoal', 'stuff:slate', 'stuff:oldBrick', 'bar', 'stuff:clay', 'stuff:sand', 'stuff:fieldstone', 'stuff:bogIron']);
+    /** What lies in the ruin within reach, and what the land gives by hand. */
+    const got = new Set(['stuff:clay', 'stuff:sand', 'stuff:fieldstone', 'stuff:bogIron', ...startingItems().flatMap(({ item }) => (item.where.at === 'away' ? []
+      : item.kind === 'thing' ? [`thing:${item.thing}`] : item.kind === 'heap' ? [`stuff:${item.stuff}`] : item.kind === 'piece' && item.name === 'Bar' ? ['bar'] : []))]);
     /** Each: what comes of it, and what it needs. The first rows are other tracks' work, as docs/03, 04 and 05 §6 have it. */
     const ways: [string[], string[]][] = [
       [['stuff:charcoal'], ['unit:clamp']], [['bar'], ['unit:bloomery', 'stuff:bogIron', 'stuff:charcoal']],
@@ -300,7 +301,7 @@ describe('building', () => {
       [['stuff:firebrick'], ['unit:roastPit', 'stuff:clay', 'stuff:sand', 'stuff:oldBrick', 'thing:brickMould', 'stuff:cordwood']],
       [['stuff:mortar'], ['stuff:quicklime', 'stuff:sand']],
       [['timber:log'], ['thing:axe', 'thing:woodSaw']], [['timber:post', 'timber:beam', 'timber:plank', 'timber:billet'], ['timber:log', 'thing:woodSaw']],
-      [['thing:temperPlate', 'thing:oilPot'], ['built:clearHearth']],
+      [UNDER_THE_HOOD.map((name) => `thing:${name}`), ['built:clearHearth']],
     ];
     const keyOf = (need: Need) => 'stuff' in need ? `stuff:${need.stuff}` : 'part' in need ? `part:${need.part}` : 'thing' in need ? `thing:${need.thing}` : `timber:${need.timber}`;
     const open = (build: Build) => (!build.on || got.has(`built:${build.on}`)) && build.steps.every((step) => step.takes.every((need) => got.has(keyOf(need))));
