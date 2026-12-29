@@ -10,7 +10,7 @@ const REACH_M = 2.2;
 /** A hole is found this far beside its mouth, or beside the wedge that stands out of it (m). */
 const HOLE_EASY_M = 0.045;
 const STANDS_OUT_M = 0.1;
-/** This near the outline of a block's face there is a crack for a bar (m). */
+/** This near the outline of a block's face a hole runs along the crack there, for the rock as well (m). */
 const CRACK_M = 0.055;
 
 const tuple = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];
@@ -68,7 +68,7 @@ export function createAim(host: AreaHost, view: RockView) {
       const roomM = along(from, out, outM * 2)?.distance ?? Infinity;
       return tuple(from.addScaledVector(out, Math.min(outM, roomM / 2)));
     },
-    /** `cracks`: say so when it rests on a crack, which only a bar asks. */
+    /** `cracks`: say so when it rests on a crack, which only a drill asks. */
     look(cracks: boolean): RockHit | null {
       raycaster.setFromCamera(centre, camera);
       raycaster.far = REACH_M;

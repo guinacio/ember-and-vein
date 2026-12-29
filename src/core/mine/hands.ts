@@ -47,7 +47,8 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
   /** Where the drill was last seen to stand, so that it does not jump with the eye between two blows. */
   let hit: RockHit | null = null;
 
-  const strikesWithHammer = () => !!held && (held.is === 'drill' || (held.is !== 'bar' && hit?.on.is === 'hole' && hit.on.wedged));
+  /** A drill, and the wedge just set, are struck with the hammer from the belt. What is swung itself needs none. */
+  const strikesWithHammer = () => held?.is === 'drill' || (held?.is === 'wedge' && hit?.on.is === 'hole' && hit.on.wedged);
 
   /** A wedge has left the hands for a hole; the last of a set leaves the hammer hand free to drive it. */
   const wedgeIn = (seq: number, hole: number, item: Readonly<Item>) => {
@@ -94,7 +95,7 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
     step({ dtS }) {
       const { input } = host;
       if (!held) return;
-      hit = aim.look(held.is === 'bar');
+      hit = aim.look(held.is === 'drill');
       let tool: MiningIntent['tool'] = held;
       const hammer = kit.hammer();
       if (strikesWithHammer() && !hammer) {
@@ -136,18 +137,14 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
       if (held.is === 'drill') drawDrill(tool, hold);
       else if (held.is === 'bar') drawBar(tool, tip);
       else if (held.is === 'wedge') drawWedge(tool, tip);
-      else drawSwung(tool, tip, hold, target ? toRock.fromArray(target.at) : null, target ? into.fromArray(target.dir) : null);
+      else {
+        // A pick goes for the rock beside the wedge.
+        const lands = target !== null && ((held.is !== 'pick' && wedgeBack(target)) || onFace(target));
+        drawSwung(tool, tip, hold, lands);
+      }
       if (!next || !second) return;
-      // What it strikes: the drill's head, or the back of the wedge that stands in the rock.
-      const at = target ?? hit;
-      const struckHole = at?.on.is === 'hole' ? rock.near().holes.find((one) => at.on.is === 'hole' && one.id === at.on.hole) : undefined;
-      if (held.is === 'drill') {
-        toRock.copy(drillHead);
-        into.copy(drillInto);
-      } else if (struckHole) toRock.fromArray(struckHole.at).addScaledVector(into.fromArray(struckHole.dir), -wedgeOutM(struckHole.wedge?.load01 ?? 0));
       inHands(rest, second.end.tip, HOLDS.hammer.rest, camera);
-      const strikes = held.is === 'drill' ? drillStands : struckHole !== undefined;
-      drawSwung(next, second.end.tip, HOLDS.hammer, strikes ? toRock : null, strikes ? into : null);
+      drawSwung(next, second.end.tip, HOLDS.hammer, held.is === 'drill' ? drillsHead() : wedgeBack(target ?? hit));
     },
     hud: () => ({ prompt: last?.prompt ?? null, reticle: hit && last?.prompt ? 'active' : 'idle', charge01: last?.charge01 ?? null }),
   };
@@ -169,10 +166,29 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
     tool.quaternion.multiply(roll.copy(part.quaternion).invert());
     tool.position.sub(partAt.copy(part.position).applyQuaternion(tool.quaternion));
   };
-  /** From rest to drawn back, and from there onto the rock. `rest` is set. */
-  const drawSwung = (tool: THREE.Object3D, tip: THREE.Vector3, hold: (typeof HOLDS)[MiningTool], at: THREE.Vector3 | null, dir: THREE.Vector3 | null) => {
+  // What a swung tool comes down on. Each sets `toRock` and `into`, or says that it is not there.
+  const onFace = ({ at, dir }: RockHit): boolean => {
+    toRock.fromArray(at);
+    into.fromArray(dir);
+    return true;
+  };
+  const drillsHead = (): boolean => {
+    toRock.copy(drillHead);
+    into.copy(drillInto);
+    return drillStands;
+  };
+  /** The back of the wedge that stands in the hole. */
+  const wedgeBack = (at: RockHit | null): boolean => {
+    const id = at?.on.is === 'hole' ? at.on.hole : null;
+    const hole = rock.near().holes.find((one) => one.id === id);
+    if (!hole?.wedge) return false;
+    toRock.fromArray(hole.at).addScaledVector(into.fromArray(hole.dir), -wedgeOutM(hole.wedge.load01));
+    return true;
+  };
+  /** From rest to drawn back, and from there onto `toRock` if it lands. `rest` is set. */
+  const drawSwung = (tool: THREE.Object3D, tip: THREE.Vector3, hold: (typeof HOLDS)[MiningTool], lands: boolean) => {
     blend(now, rest, inHands(back, tip, hold.back, camera), swing.lift);
-    if (at && dir && swing.reach > 0) blend(now, now, onRock(contact, tip, at, dir, eyeHands), swing.reach);
+    if (lands && swing.reach > 0) blend(now, now, onRock(contact, tip, toRock, into, eyeHands), swing.reach);
     show(tool, now);
   };
   /** The drill stands where the rules say; `drillHead` is then its struck end. */

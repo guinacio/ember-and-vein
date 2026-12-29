@@ -15,6 +15,7 @@ import { addMineLights, createFittings, createMineAir, createVeil, feetOf, found
 import type { Activity, Area, AreaFrame, AreaHost, Ground } from '../areas/area';
 import { rockWalk } from '../rockWalk';
 import { createAim } from './aim';
+import { createDrillLog } from './drillLog';
 import { createEye } from './eye';
 import { createFireSetting } from './fire';
 import { createHands } from './hands';
@@ -40,7 +41,7 @@ export function createMine(host: AreaHost): Area {
   const kit = createKit(host), aim = createAim(host, view), eye = createEye(host);
   const hands = createHands(host, aim, kit), loads = createLoads(host, view, aim, kit), fire = createFireSetting(host, aim, kit);
   const lamp = createLamp(host, lights, aim, kit), mishaps = createMishaps(host, kit, eye, veil, (at) => tellRock(at, BODY.standingM));
-  const noise = createNoise(host);
+  const noise = createNoise(host), drillLog = createDrillLog(host.items);
 
   // ---- the ground
   const inRock = rockWalk(() => rock.near().chunks);
@@ -88,6 +89,7 @@ export function createMine(host: AreaHost): Area {
         eye.jolt(event.jammed ? 0.3 : 0.12);
         air.puff(event.at, out, 0.02 + 0.06 * event.dust01);
         if (!event.jammed) air.chips(event.at, out, 2);
+        if (stroke) drillLog.bored(event.hole, stroke.item, event.stepM);
         break;
       case 'wedged':
         eye.jolt(0.1 + 0.12 * event.load01);
@@ -96,7 +98,7 @@ export function createMine(host: AreaHost): Area {
         eye.jolt(0.7);
         air.puff(event.at, event.normal, 0.45);
         air.chips(event.at, event.normal, 10);
-        host.happen({ type: 'split', plane: event.plane === 'broken' ? 'across' : event.plane === 'cut' ? 'beside' : 'along', clean: event.clean, tools: wedgesOut(event.holes, event.at) });
+        host.happen({ type: 'split', plane: event.plane === 'broken' ? 'across' : event.plane === 'cut' ? 'beside' : 'along', clean: event.clean, tools: [...drillLog.parted(event.holes), ...wedgesOut(event.holes, event.at)] });
         break;
       case 'freed':
         air.puff(event.at, DOWN, 0.15);
@@ -220,6 +222,7 @@ export function createMine(host: AreaHost): Area {
       if (!listening) listen();
       if (rock.awake()) tellRock(player, host.walk().blocked(player.x, player.z, player.y, BODY.standingM) ? BODY.crouchedM : BODY.standingM);
       fire.update();
+      drillLog.update(kit.now().hands?.id);
       eye.lean(frame.active && free && host.input.rightHeld() ? hands.leansTo() : null);
       eye.settle(frame);
       if (frame.active && free) {

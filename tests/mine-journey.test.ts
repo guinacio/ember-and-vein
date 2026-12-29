@@ -1,11 +1,31 @@
 /** The mine played without a browser (`journeyRig.ts`): the lamp, the tools and their digits, loads, falls and ways out. */
+import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { HeapItem, NewItem, Where } from '../src/contracts/item';
+import type { HeapItem, NewItem, PieceItem, Where } from '../src/contracts/item';
+import type { Happening } from '../src/contracts/journey';
 import type { RockCommand } from '../src/contracts/rock';
 import { SITE } from '../src/contracts/site';
+import type { AreaHost } from '../src/core/areas/area';
+import { endOf } from '../src/core/mine/grips';
+import { IN_HAND } from '../src/world/mine';
+import { wedgeOutM } from '../src/world/mine/fittings';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
 
 vi.setConfig({ testTimeout: 60_000 });
+/** Everything the ledger was told, whole, and what the areas are lent. */
+const { told, lent } = vi.hoisted(() => ({ told: [] as Happening[], lent: {} as { host: AreaHost } }));
+vi.mock('../src/core/journey', async (actual) => {
+  const real = await actual<typeof import('../src/core/journey')>();
+  return {
+    ...real,
+    createJourneyArea: (...args: Parameters<typeof real.createJourneyArea>) => {
+      const area = real.createJourneyArea(...args);
+      lent.host = args[0];
+      told.length = 0;
+      return { ...area, happened: (what: Happening) => void (told.push(what), area.happened(what)) };
+    },
+  };
+});
 let rig: JourneyRig;
 const open = (options?: Parameters<typeof openJourney>[0]) => (rig = openJourney(options));
 afterEach(() => rig.close());
@@ -166,7 +186,11 @@ describe('drilling and wedging', () => {
       expect(holes(), 'one hole, not one for each blow').toHaveLength(before + 1);
       expect(holes()[before]!.depthM).toBeGreaterThan(0.1);
     }
+    const boredM = () => (items().get(drill) as PieceItem).record.uses.drilledM;
+    expect(boredM(), 'written up when it is put away, not at every blow').toBeUndefined();
     rig.press('Digit4');
+    rig.frame();
+    expect(boredM()).toBeCloseTo(holes().reduce((sum, { depthM }) => sum + depthM, 0), 6);
     expect(items().inHands()?.id).toBe(wedges);
     const mass = kg();
     const lookIn = ({ at: [x, y, z] }: Hole) => rig.lookAt(x!, y!, z!);
@@ -184,7 +208,9 @@ describe('drilling and wedging', () => {
       rig.swing(0.6);
       rig.frame(3);
     }
-    expect(rig.state().happened).toContain('split');
+    const parted = told.find((what) => what.type === 'split')!;
+    expect(parted.type === 'split' && parted.tools.filter((id) => id === drill), 'the drill that bored both holes, once').toEqual([drill]);
+    expect(parted.type === 'split' && parted.tools).toContain(wedges);
     const [set, ...others] = items().all().filter((item) => item.kind === 'part');
     expect(others, 'both wedges lie at its foot, as one set').toEqual([]);
     expect(set).toMatchObject({ count: 2, where: { at: 'floor', place: 'mine' } });
@@ -204,6 +230,84 @@ describe('drilling and wedging', () => {
     rig.seconds(1);
     expect(loose()).toBeDefined();
     expect(kg()).toBeCloseTo(owed(), 6);
+  });
+
+  describe('with a wedge in the rock and no hammer', () => {
+    const wedged = () => {
+      open();
+      const { wedges } = equip(false);
+      toFace();
+      const edge = { hardnessHV: 650, toughness01: 0.8, radiusM: 0.0005, angleRad: 1.2, widthM: 0.03, massKg: 2 };
+      for (let i = 0; i < 200 && !(holes()[0]?.depthM! > 0.13); i++) {
+        rig.rock.send({ type: 'drill', hole: holes()[0]?.id ?? null, at: [20.2, 1.5, 5.1], dir: [1, 0, 0], energyJ: 45, turnRad: 0.4, edge, wet: true });
+        rig.frame();
+      }
+      rig.lookAt(20.2, 1.5, 5.1);
+      items().move(wedges, { at: 'hands' });
+      rig.frame();
+      rig.swing(0.1);
+      rig.frame(3);
+      expect(holes()[0]!.wedge).toEqual(expect.objectContaining({ load01: 0 }));
+      const left = items().inHands();
+      if (left) items().move(left.id, { at: 'belt', slot: 2 });
+    };
+    /** How near the tool's working end came to the back of the wedge in one short swing. */
+    const comesNear = (tool: THREE.Object3D, tip: THREE.Vector3) => {
+      let least = Infinity;
+      rig.left(true);
+      rig.seconds(0.3);
+      rig.left(false);
+      for (let i = 0; i < 12; i++) {
+        rig.frame();
+        const [{ at: [x, y, z], wedge }] = holes() as [Hole];
+        least = Math.min(least, tool.localToWorld(tip.clone()).distanceTo(new THREE.Vector3(x! - wedgeOutM(wedge!.load01), y, z)));
+      }
+      return least;
+    };
+    const asked = () => rig.said.filter((line) => line.includes('need a hammer'));
+
+    it('the sledge drives it by itself, and is seen to come down on its back', () => {
+      wedged();
+      const sledge = thing('sledge');
+      items().move(sledge.id, { at: 'hands' });
+      rig.frame(2);
+      const sent = watch();
+      expect(comesNear(lent.host.look(sledge).getObjectByName(IN_HAND)!, endOf(sledge).tip)).toBeLessThan(0.03);
+      expect(sent().filter((command) => command.type === 'tapWedge')).toHaveLength(1);
+      expect(holes()[0]!.wedge!.load01).toBeGreaterThan(0);
+      expect(asked()).toEqual([]);
+    });
+
+    it('the pick strikes the rock there, and a wedge in the hand asks for the hammer', () => {
+      wedged();
+      const sent = watch();
+      const wedge = items().all().find((item) => item.kind === 'part' && item.where.at === 'belt')!;
+      items().move(pick().id, { at: 'hands' });
+      rig.frame(2);
+      rig.swing();
+      expect(asked()).toEqual([]);
+      expect(sent().map((command) => command.type)).toContain('blow');
+      items().move(pick().id, { at: 'floor', place: 'mine', pose: { x: 18, y: 0, z: 5.2, yaw: 0 } });
+      items().move(wedge.id, { at: 'hands' });
+      rig.frame(2);
+      rig.swing();
+      if (holes()[0]?.wedge) expect(asked()).toHaveLength(1);
+    });
+  });
+
+  it('is told where a hole would run along a crack, and nowhere else', () => {
+    open();
+    equip();
+    toFace();
+    rig.press('Digit3');
+    const says = new Map<string, number>();
+    for (let y = 1.2; y < 1.7; y += 0.04) for (const z of [4.8, 4.93, 5.06, 5.2]) {
+      rig.lookAt(20.2, y, z);
+      const words = String(rig.hud.setPrompt).replace(/.*start a hole, /, '');
+      says.set(words, (says.get(words) ?? 0) + 1);
+    }
+    expect(says.get('along the crack')).toBeGreaterThan(3);
+    expect(says.get('along the bed')).toBeGreaterThan(3);
   });
 
   it('gives a wedge back that the hole would not take', () => {
