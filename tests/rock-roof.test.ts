@@ -1,7 +1,7 @@
 /** The physical claims of docs/03 §11 about the roof: claim 6, and the promise of §5.2. */
 import { describe, expect, it } from 'vitest';
 import { layerOf } from '../src/rock/hill';
-import { safetyOf, WARNS_S } from '../src/rock/roof';
+import { safetyOf, spanAt, WARNS_S } from '../src/rock/roof';
 import { drift, hillOf, openRoom, safetyIn, set } from './helpers/rockRooms';
 
 describe('claim 6: how wide a roof stands', () => {
@@ -25,6 +25,12 @@ describe('claim 6: how wide a roof stands', () => {
     const timbered = safetyIn('shale', 1.8, false, [27.6, 28.4, 29.2, 30, 30.8, 31.6, 32.4].map((x, i) => set(i + 1, x, 1.8)));
     expect(bare).toBeLessThan(0.6);
     expect(timbered).toBeGreaterThan(1);
+  });
+  it('a set stands across the way it faces: turned to the wall, its cap leaves the sides of the drift bare', () => {
+    const { mass } = openRoom(hillOf('shale', drift(1, 1.8)), [30, -1, 12]).bench, { w } = mass.hill.masses[0]!.frame;
+    const beside: [number, number, number] = [30, 1, 12.7];
+    expect(spanAt(mass, [set(1, 30, 1.8)], beside, w), 'the cap is over it').toBeCloseTo(0.35, 6);
+    expect(spanAt(mass, [{ ...set(1, 30, 1.8), yaw: 0 }], beside, w)).toBeGreaterThan(0.55);
   });
 });
 
