@@ -5,17 +5,17 @@ import { changeMode, MODE_KEY, readMode } from '../src/core/mode';
 const kept = (value: string | null) => ({ getItem: () => value });
 
 describe('readMode', () => {
-  it('is Free forge until the player chooses', () => {
-    expect(readMode('', kept(null))).toBe('forge');
-    expect(readMode('', undefined)).toBe('forge');
-    expect(readMode('?mode=dig', kept('nonsense'))).toBe('forge');
+  it('is the Journey until the player chooses', () => {
+    expect(readMode('', kept(null))).toBe('journey');
+    expect(readMode('', undefined)).toBe('journey');
+    expect(readMode('?mode=dig', kept('nonsense'))).toBe('journey');
   });
   it('is the last choice, unless the address says otherwise', () => {
-    expect(readMode('', kept('journey'))).toBe('journey');
+    expect(readMode('', kept('forge'))).toBe('forge');
     expect(readMode('?mode=forge', kept('journey'))).toBe('forge');
   });
   it('survives a browser that blocks storage', () => {
-    expect(readMode('', { getItem: () => { throw new Error('blocked'); } })).toBe('forge');
+    expect(readMode('', { getItem: () => { throw new Error('blocked'); } })).toBe('journey');
   });
 });
 

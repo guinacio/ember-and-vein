@@ -38,7 +38,7 @@ const state = (page: Page) => page.evaluate(() => (window as unknown as { __ev: 
 
 async function enterGame(page: Page) {
   // A fresh browser context has no save, so every run starts from the same stock.
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());

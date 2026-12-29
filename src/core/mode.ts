@@ -8,16 +8,16 @@ export const MODE_KEY = 'ev-mode';
 
 const isMode = (value: unknown): value is GameMode => value === 'journey' || value === 'forge';
 
-/** `?mode=` in the address wins, then the player's last choice, then Free forge. */
+/** `?mode=` in the address wins, then the player's last choice, then the Journey. */
 export function readMode(search: string, storage: Pick<Storage, 'getItem'> | undefined): GameMode {
   const asked = new URLSearchParams(search).get('mode');
   if (isMode(asked)) return asked;
   try {
     const kept = storage?.getItem(MODE_KEY);
-    return isMode(kept) ? kept : 'forge';
+    return isMode(kept) ? kept : 'journey';
   } catch {
     // Storage may be blocked.
-    return 'forge';
+    return 'journey';
   }
 }
 

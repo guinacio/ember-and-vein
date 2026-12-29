@@ -1,4 +1,4 @@
-/** A Journey in the browser: chosen on the title card, walked from the anvil to the rock face, dug in, and reloaded. */
+/** A Journey in the browser: offered on the title card, walked from the anvil to the rock face, dug in, and reloaded. */
 import { expect, test, watchErrors, type Page } from './fixtures';
 
 interface State {
@@ -62,10 +62,7 @@ test('a Journey: from the title card to the rock face, a lump of ore, and back a
   const errors = watchErrors(page);
   await page.goto('/');
   // The first page of a run waits for the dev server to translate the whole game: 7 s where 4 s is usual, on a busy machine.
-  await expect(page.getByRole('button', { name: 'Free forge' })).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
-  await page.getByRole('button', { name: 'Journey' }).click();
-  await page.waitForURL(/mode=journey/);
-  await expect(page.getByRole('button', { name: 'Journey' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Journey' }), 'a new player is offered the Journey').toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
   await enter(page);
   expect(await state(page)).toMatchObject({ place: 'smithy', live: null, hands: null, saves: true });
   await page.screenshot({ path: test.info().outputPath('1-smithy.png') });

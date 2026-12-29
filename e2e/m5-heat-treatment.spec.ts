@@ -62,7 +62,7 @@ async function pumpUntil(page: Page, done: (s: State) => boolean, limitS: number
 
 test('the settings on the title card stay put and do not start play', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   const panel = page.locator('.ev-settings');
   const realistic = panel.locator('[data-setting=heatingPace] [data-value=realistic]');
@@ -92,7 +92,7 @@ test('the settings on the title card stay put and do not start play', async ({ p
 test('high-carbon stock: magnet, a thin tip hardened in oil, and a temper on the plate', async ({ page }, info) => {
   const errors = watchErrors(page);
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());

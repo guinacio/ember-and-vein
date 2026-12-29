@@ -72,7 +72,7 @@ async function use(page: Page, id: Station, expected: Partial<State>) {
 
 /** Into the game with a cold bar laid on the anvil. */
 async function atAnvil(page: Page) {
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());
@@ -244,7 +244,7 @@ async function pumpUntil(page: Page, done: (s: State) => boolean, limitS: number
  */
 test('a tip turned over is knocked down onto the face, then forged', async ({ page }, info) => {
   const errors = watchErrors(page);
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());
@@ -358,7 +358,7 @@ test('Backspace asks before it discards', async ({ page }) => {
 
 test('the wheel pushes the bar deeper into the hearth and draws it back', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());

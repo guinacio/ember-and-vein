@@ -91,7 +91,7 @@ test('cold hearth to glowing taper', async ({ page }, info) => {
     }
   };
 
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window);
   await shot('0-title');
   // The click below asks for pointer lock: fail first if the fake is not in place.
@@ -167,7 +167,7 @@ test('cold hearth to glowing taper', async ({ page }, info) => {
 
 test('previews, cancels and commits edits on the actual workpiece', async ({ page }, info) => {
   const errors = watchErrors(page);
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());
@@ -218,7 +218,7 @@ test('previews, cancels and commits edits on the actual workpiece', async ({ pag
 
 test('finish belongs to the work across guide changes, edits and reheating', async ({ page }, info) => {
   const errors = watchErrors(page);
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());
@@ -292,7 +292,7 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
 });
 
 test('pattern selection and repeatable light blow', async ({ page }, info) => {
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());

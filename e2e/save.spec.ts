@@ -91,7 +91,7 @@ async function enterGame(page: Page) {
 test('a piece worked mid-heat survives a reload', async ({ page }) => {
   const errors = watchErrors(page);
 
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await enterGame(page);
   await use(page, 'hearth', { lit: true });
   await pumpUntil(page, (s) => s.bedK > 1250, 60);

@@ -101,7 +101,7 @@ Numbers follow the order in which things were decided. Anything here can be reve
 
 | # | Chosen | Other options considered | Why this one | Cost to change |
 | --- | --- | --- | --- | --- |
-| 64 | The title offers both games, opens in Free forge the first time, then in whichever was played last. Changing over loads the page again | Start in the Journey; ask every time; swap games without a reload | Free forge is finished and the Journey is not yet. A reload cannot leave half of one game behind | Low |
+| 64 | The title offers both games, opens on the Journey the first time, then on whichever was played last. Changing over loads the page again | Start in Free forge, as until 2026-12-29; ask every time; swap games without a reload | The user put the Journey's first minutes first. A reload cannot leave half of one game behind | Low |
 | 65 | The yard lies south of the smithy, the hill rises at its east edge, and the way in is about 9 m from the door. The stream runs along the far edge | The hill behind the smithy; a longer walk through the wood | The mouth is in sight from the door, and carrying ore home takes well under a minute | Medium |
 | 66 | Hands hold one thing. Loose stuff goes by the armful of 25 kg, a single thing up to 50 kg | A list of things carried without weight; a real limit for each arm | The mass of what you dug is felt, and the basket and barrow become worth making | Low |
 | 67 | The basket is worn on the back and hands stay free | Carried in the hands | A hand is needed for the lamp or a tool | Low |

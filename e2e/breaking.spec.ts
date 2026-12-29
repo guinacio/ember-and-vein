@@ -78,7 +78,7 @@ test('the peen driven into one spot of a hot bar parts it: the bar is shorter, a
   const errors = watchErrors(page);
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
 
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window);
   // The click below asks for pointer lock: fail first if the fake is not in place.
   expect(await page.evaluate(() => '__fakePointerLock' in window), 'pointer lock is faked').toBe(true);
