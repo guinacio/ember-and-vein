@@ -177,7 +177,7 @@ export const THE_HILL: Hill = {
   magnets: [{ at: [30.8, -0.2, 5.6], pull: 5 }, { at: [32.6, -1.7, 2.9], pull: 8 }],
   // What the old miners left standing. Their numbers are below zero, so they are never mistaken for the player's.
   props: [16.6, 18.6].map((x, i) => ({
-    id: -1 - i, at: [x, adit.floorY, bendZ] as Vec3, yaw: 0, kind: 'set' as const, heightM: adit.heightM, widthM: adit.widthM - 0.3, thicknessM: 0.15, wood: 'larch', moisture01: 0.2, tight01: 0.8,
+    id: -1 - i, at: [x, adit.floorY, bendZ] as Vec3, yaw: -Math.PI / 2, kind: 'set' as const, heightM: adit.heightM, widthM: adit.widthM - 0.3, thicknessM: 0.15, wood: 'larch', moisture01: 0.2, tight01: 0.8,
   })),
 };
 

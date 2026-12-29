@@ -5,7 +5,7 @@
 import { ROCK, type Vec3 } from '../contracts/rock';
 import { STUFF } from '../contracts/stuff';
 import { createCells, type Cell, type Cells } from './cells';
-import { inBox, type Box, type Hill, type Layer } from './hill';
+import { inBox, type Box, type Hill } from './hill';
 import { areaOf, clipLoop, cut, middleOf, type Face, type Plane, type Solid } from './solid';
 import { add, dot, unit } from './vec';
 
@@ -52,7 +52,6 @@ const TOUCH_M = 0.003;
 export const chunkKey = (x: number, y: number, z: number) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
 export const chunkAt = (key: number): Vec3 => [Math.floor(key / 1048576) - 512, Math.floor(key / 1024) % 1024 - 512, key % 1024 - 512];
 
-export const layerOfBlock = (block: Block): Layer => block.cell.layer;
 export function kgOf(volume: number, { layer, ore01 }: Cell): Record<string, number> {
   const kg: Record<string, number> = {};
   if (layer.ore) kg[layer.ore.stuff] = volume * ore01 * STUFF[layer.ore.stuff]!.density;

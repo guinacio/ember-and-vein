@@ -110,7 +110,8 @@ The skeleton leaves a place in the lead's files for every track. `src/rock/` and
 | Keys | Digits pick a tool from the belt when no station has the hands: M shows and handles 1 to 5, in the yard too. W owns the belt, the basket and the barrow behind them |
 | The bog cut in the yard | Part of R's hill. M draws it and runs its digging, as in the mine. W leaves the bank free and builds the ground up to it |
 | A forged piece used on rock | J turns the piece into an edge and wear back into changes to the piece (`ToolsPort`). R knows only edges |
-| A furnace, clamp or pit | W owns the steps to build it. S owns how it works and how it looks at work |
+| A furnace, clamp or pit | W owns the steps to build it, and draws it while it is being built or mended. From the day it is in `Provides.units`, S draws it, says what floor it covers, and owns how it works. The same holds for the stump and the dressing stone, which are there from the start |
+| Mortar | W mixes it, in the trough in the yard. S's part ends at quicklime |
 | A clamp that has burnt | S says so with `SmeltUnit.spent()`. W then takes it off its list, and the ground can be built on again |
 | Plans in the ledger | W owns the builds and what each still lacks (`plans()`), and begins one when asked (`startPlan`). J shows them, with the drawings |
 | Time | J owns the clock and rest, and calls `advance(hours)` on every slow job. S and W own their jobs |

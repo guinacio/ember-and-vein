@@ -52,9 +52,9 @@ export interface Hanging {
 function reaches(prop: PropSpec, p: Vec3): number {
   const dx = p[0] - prop.at[0], dz = p[2] - prop.at[2];
   if (prop.kind === 'prop') return Math.sqrt(dx * dx + dz * dz);
-  // A set stands across the way it faces: yaw 0 looks along x here, as in the hill's own sets.
+  // A set stands across the way it faces. Yaw 0 faces -z, as everywhere (`Stance`), so its cap then lies along x.
   const s = Math.sin(prop.yaw), c = Math.cos(prop.yaw);
-  const across = Math.max(0, Math.abs(dx * s + dz * c) - prop.widthM / 2), along = dx * c - dz * s;
+  const across = Math.max(0, Math.abs(dx * c - dz * s) - prop.widthM / 2), along = dx * s + dz * c;
   return Math.sqrt(across * across + along * along);
 }
 

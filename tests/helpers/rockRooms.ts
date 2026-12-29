@@ -44,4 +44,4 @@ export const safetyIn = (layer: string, widthM: number, wet = false, props: Prop
   return weakest(room.roof);
 };
 export const set = (id: number, x: number, widthM: number, wood = 'larch'): PropSpec =>
-  ({ id, at: [x, -1, 12], yaw: 0, kind: 'set', heightM: 2, widthM, thicknessM: 0.15, wood, moisture01: 0.8, tight01: 0.8 });
+  ({ id, at: [x, -1, 12], yaw: -Math.PI / 2, kind: 'set', heightM: 2, widthM, thicknessM: 0.15, wood, moisture01: 0.8, tight01: 0.8 });

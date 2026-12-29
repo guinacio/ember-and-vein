@@ -66,6 +66,8 @@ export interface HeapItem extends ItemBase {
   /** For scrap iron. */
   iron?: Composition;
   origin?: Origin;
+  /** For raw brick: the clock hour at which it is dry all through. None: it is dry. Poured together, the later counts. */
+  dryAtH?: number;
 }
 
 /** Fresh from the furnace or part worked: not a bar yet. */
