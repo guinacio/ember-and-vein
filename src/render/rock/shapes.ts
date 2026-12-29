@@ -2,6 +2,7 @@
 import { BufferAttribute, BufferGeometry, ConeGeometry, IcosahedronGeometry, Matrix4, Quaternion, Vector3 } from 'three';
 import type { RockChunk } from '../../contracts/rock';
 import { PLANES, ROCK } from '../../contracts/rock';
+import { SITE } from '../../contracts/site';
 import { STUFF } from '../../contracts/stuff';
 import { GROUND_IDS, GROUNDS, layerRow, stuffRow } from './grounds';
 import { EDGE_FAR_M } from './material';
@@ -111,6 +112,59 @@ export function rockGeometry(buffers: Buffers, rowOf: readonly number[], restAt?
   // A wall's own place is its place in the hill, so both read the same buffer.
   made.setAttribute('rest', restAt ? new BufferAttribute(positions.map((v, i) => v + restAt[i % 3]!), 3) : position);
   return made;
+}
+
+const { line: [, [beforeX, beforeZ], [turnX, turnZ]], widthM } = SITE.adit;
+const SOUTH_Z = turnZ + widthM / 2;
+/** The lining is cut aslant where the drift goes straight on: so far in its south wall ends. */
+const LINED_X = turnX + (widthM / 2) * Math.tan(Math.atan2(beforeZ - turnZ, turnX - beforeX) / 2);
+/** Rock lies as deep behind its face as this at most, where a crack is (m). */
+const FACE_M = 0.03;
+
+/**
+ * The rock reports its south wall from a little before the lining's end. That part would stand in the open, seen from behind,
+ * so the wall is cut off at the lining's edge. A triangle keeps its place in the list. Where two are needed for what is left
+ * of one, the second is added at the end, and `added` says which it is a part of.
+ */
+export function fromLining(geometry: BufferGeometry): { geometry: BufferGeometry; added: readonly number[] } {
+  const p = geometry.getAttribute('position').array;
+  const before = (i: number) => p[i * 3]! > beforeX && p[i * 3]! < LINED_X;
+  /** Corners to write: each lies on the edge, on the way from one corner of its triangle to another. */
+  const cuts: { to: number; from: number; towards: number }[] = [];
+  const added: number[] = [];
+  let count = p.length / 3;
+  for (let i = 0, all = count; i < all; i += 3) {
+    const own = [i, i + 1, i + 2], gone = own.filter(before).length;
+    if (!gone || own.some((k) => p[k * 3 + 2]! < SOUTH_Z - FACE_M)) continue;
+    // Turned until the corner that is alone on its side comes first.
+    if (gone < 3) while (before(own[0]!) === before(own[1]!) || before(own[0]!) === before(own[2]!)) own.push(own.shift()!);
+    const [a, b, c] = own as [number, number, number];
+    if (gone === 3) cuts.push({ to: b, from: a, towards: a }, { to: c, from: a, towards: a });
+    else if (gone === 2) cuts.push({ to: b, from: a, towards: b }, { to: c, from: a, towards: c });
+    else {
+      cuts.push({ to: a, from: b, towards: a }, { to: count, from: b, towards: a }, { to: count + 1, from: c, towards: c }, { to: count + 2, from: c, towards: a });
+      added.push(i / 3);
+      count += 3;
+    }
+  }
+  if (!cuts.length) return { geometry, added };
+  // What the core sent stays as it is.
+  for (const name of ['position', 'normal', 'ground', 'edge']) {
+    const { array: old, itemSize, normalized } = geometry.getAttribute(name);
+    const cut = new (old.constructor as Float32ArrayConstructor)(count * itemSize);
+    cut.set(old);
+    for (const { to, from, towards } of cuts) {
+      const far = from === towards ? 0 : (LINED_X - p[from * 3]!) / (p[towards * 3]! - p[from * 3]!);
+      for (let k = 0; k < itemSize; k++) {
+        const at = old[from * itemSize + k]!;
+        // A layer, a kind of plane and a tone are names, not measures.
+        cut[to * itemSize + k] = name === 'ground' || k === 3 ? at : at + (old[towards * itemSize + k]! - at) * far;
+      }
+    }
+    geometry.setAttribute(name, new BufferAttribute(cut, itemSize, normalized));
+  }
+  geometry.setAttribute('rest', geometry.getAttribute('position'));
+  return { geometry, added };
 }
 
 const BROKEN = PLANES.indexOf('broken');

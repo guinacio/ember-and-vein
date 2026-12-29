@@ -3,22 +3,25 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { WalkSpace } from '../src/contracts/place';
 import { PLANES } from '../src/contracts/rock';
+import { SITE } from '../src/contracts/site';
 import { createAim, passes } from '../src/core/mine/aim';
 import { AIR, bodyIn, flameIn } from '../src/core/mine/breath';
 import { onRock, newPose } from '../src/core/mine/grips';
 import { darkness } from '../src/core/mine/lamp';
+import { behindLining, keepOffLining } from '../src/core/mine/lining';
 import { contents } from '../src/core/mine/loads';
 import { freshState, readState, saveState } from '../src/core/mine/state';
 import { land, letFall, newSwing, stepSwing } from '../src/core/mine/swing';
 import { CLIMB_M, ledgeAhead, shutIn } from '../src/core/mine/ways';
 import { GROUND_IDS, layerLook, layerRow, stuffRow } from '../src/render/rock/grounds';
-import { flameFalloff, nearFlame } from '../src/render/glsl';
+import { flameFalloff, nearFlame, underRock } from '../src/render/glsl';
 import { createRockView } from '../src/render/rock';
 import { createRockMaterial, createTimberMaterial } from '../src/render/rock/material';
 import { rockChips } from '../src/render/rock/noise';
 import { grooves, heapBuffers, outline, OWN_ROWS, rockGeometry } from '../src/render/rock/shapes';
 import { heapShape } from '../src/rock/bodies';
-import { addMineLights, createFittings, createLampModel, foundTool } from '../src/world/mine';
+import { buildAdit } from '../src/world/adit';
+import { addMineLights, createFittings, createLampModel, createMineScene, foundTool, setDay } from '../src/world/mine';
 import { STUFF } from '../src/contracts/stuff';
 import { createRockCore } from '../src/rock';
 
@@ -56,6 +59,27 @@ describe('the flame', () => {
   });
 });
 
+describe('the old lining', () => {
+  const { line, linedToX, widthM, floorY } = SITE.adit;
+  it('stops a body in the mine, though the rock has open space behind it', () => {
+    for (const [x, z] of [[13.97, 4.66], [13.75, 4.5], [14.4, 4.55]] as const) expect(behindLining(x, z), `${x}, ${z}`).toBe(true);
+    for (let at = 0; at <= 1; at += 0.1) expect(behindLining(line[1][0] + (line[2][0] - line[1][0]) * at, line[1][1] + (line[2][1] - line[1][1]) * at)).toBe(false);
+    expect(behindLining(linedToX + 0.01, 4.5), 'from there on the rock itself does').toBe(false);
+  });
+  it('stops the lamp a hand holds out, and leaves it where there is room', () => {
+    const held = { x: 13.9, y: floorY + 1.3, z: 4.6 }, free = { x: 13.8, z: 6.1 }, yard = { x: 5, z: 1 };
+    keepOffLining(held, 0.2);
+    const [ax, az] = line[1], [bx, bz] = line[2], long = Math.hypot(bx - ax, bz - az);
+    expect(Math.abs((held.x - ax) * (bz - az) - (held.z - az) * (bx - ax)) / long).toBeCloseTo(widthM / 2 - 0.2, 6);
+    expect(held.y).toBe(floorY + 1.3);
+    for (const one of [free, yard]) {
+      const was = { ...one };
+      keepOffLining(one, 0.2);
+      expect(one).toEqual(was);
+    }
+  });
+});
+
 describe('the light of the flame', () => {
   const lamp = addMineLights({ mine: new THREE.Scene(), smithy: new THREE.Scene() }).lamp.mine;
   const at = (distanceM: number) => flameFalloff(distanceM, lamp.decay);
@@ -73,6 +97,27 @@ describe('the light of the flame', () => {
       expect(shader.fragmentShader, material.name).toContain('lightDistance * lightDistance + ');
     }
     expect(nearFlame(fragmentShader)).not.toContain('#include <lights_pars_begin>');
+  });
+  it('is all the light there is inside the hill: rock, timber and lining leave the day behind', () => {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+    const lining = buildAdit().children.map((one) => (one as THREE.Mesh).material as THREE.Material);
+    expect(lining).toHaveLength(2);
+    for (const material of [createRockMaterial(), createTimberMaterial(0xffffff, 0), ...lining]) {
+      const shader = { uniforms: {}, vertexShader, fragmentShader };
+      material.onBeforeCompile(shader as never, null as never);
+      expect(shader.fragmentShader).toContain('directLight.color *= day01;');
+      expect(shader.fragmentShader).toContain('reflectedLight.indirectDiffuse *= day01;');
+    }
+    expect(underRock(fragmentShader)).not.toContain('#include <lights_fragment_begin>');
+  });
+  it('is not the only light at the mouth by day, and nearly so by night', () => {
+    const scene = createMineScene(), day = scene.getObjectByName('mine:day') as THREE.PointLight, view = (scene.getObjectByName('mine:outdoors') as THREE.Mesh).material as THREE.MeshBasicMaterial;
+    setDay(scene, 1);
+    const [light, sky] = [day.intensity, view.color.r];
+    setDay(scene, 0);
+    expect(day.intensity / light).toBeLessThan(0.2);
+    expect(view.color.r / sky).toBeLessThan(0.2);
+    expect(day.intensity, 'a light that goes out would change every shader').toBeGreaterThan(0);
   });
 });
 

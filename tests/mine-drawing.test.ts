@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NewItem } from '../src/contracts/item';
 import type { Vec3 } from '../src/contracts/rock';
 import type { AreaHost } from '../src/core/areas/area';
+import { SITE } from '../src/contracts/site';
 import { PARTS, STUFF, THINGS } from '../src/contracts/stuff';
 import { countingPipeline } from './helpers/countingGl';
 import { dugOut } from './helpers/dugOut';
@@ -253,21 +254,94 @@ describe('where the old lining ends and the rock begins', () => {
     expect(both).toBeGreaterThan(3);
   });
 
-  it('no rock is seen from the yard: it is dark round the bend', () => {
-    open();
-    for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [8.4, 7], [12.6, 7]] as const) rig.walkTo(x, z);
-    rig.frame(4);
-    expect(rig.state().place).toBe('smithy');
-    const scene = game.host.scenes.smithy, { rock } = parts('smithy');
+  const EYE_M = 1.68;
+  /** What can be seen in a scene, a face only from its front, as it is drawn. */
+  const solidIn = (scene: THREE.Object3D) => {
     scene.updateMatrixWorld(true);
     const solid: THREE.Object3D[] = [];
     scene.traverseVisible((one) => void (one instanceof THREE.Mesh && solid.push(one)));
-    const from = new THREE.Vector3(), to = new THREE.Vector3();
-    for (const [x, z] of [[8, 7.2], [12.4, 7], [13.6, 6.8], [13.7, 5.9]] as const) for (let z1 = 4; z1 < 6.4; z1 += 0.06) for (const y of [0.05, 0.7, 1.9]) {
-      from.set(x, 1.68, z);
-      eye.set(from, to.set(15, y, z1).sub(from).normalize());
-      const [first] = eye.intersectObjects(solid, false);
-      expect(isOf(rock, first?.object ?? null), `from ${x}, ${z} to ${y}, ${z1.toFixed(2)}: rock at x ${first?.point.x.toFixed(2)}`).toBe(false);
+    return solid;
+  };
+
+  it('round the bend the smithy shows the old drift, and never the open air behind it', () => {
+    open();
+    for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [8.4, 7]] as const) rig.walkTo(x, z);
+    rig.frame(4);
+    const drift = () => {
+      const seen: THREE.Object3D[] = [];
+      parts('smithy').rock.traverse((one) => void (one.visible && (one.userData.chunk as { key: Vec3 } | undefined)?.key[0]! >= 3 && seen.push(one)));
+      return seen;
+    };
+    expect(drift(), 'from the yard it is not worth its draws').toHaveLength(0);
+    rig.walkTo(12.6, 7);
+    rig.frame(4);
+    expect(rig.state().place).toBe('smithy');
+    expect(drift().length).toBeGreaterThan(1);
+    const { adit, rock } = parts('smithy');
+    // The rock is told of only once somebody comes near: without it there is still no hole in the hill.
+    for (const known of [true, false]) {
+      rock.visible = known;
+      const solid = solidIn(game.host.scenes.smithy), from = new THREE.Vector3(), to = new THREE.Vector3();
+      const seen = { lining: 0, rock: 0, dark: 0 };
+      for (const [x, z] of [[9.4, 7.2], [12.4, 7], [13.6, 6.8], [13.7, 5.9]] as const) for (let z1 = 4; z1 < 6.4; z1 += 0.06) for (const y of [0.05, 0.7, 1.9]) {
+        from.set(x, EYE_M, z);
+        eye.set(from, to.set(15, y, z1).sub(from).normalize());
+        const [first] = eye.intersectObjects(solid, false), at = first?.point;
+        if (isOf(adit, first?.object ?? null)) seen.lining++;
+        else if (isOf(rock, first?.object ?? null)) seen.rock++;
+        else if (first && first.object.name !== 'yard:ground' && at!.x > 14.4 && at!.x < 21 && Math.abs(at!.z - 5.2) < 1 && at!.y > -0.2 && at!.y < 2.2) seen.dark++;
+        else expect(first?.object.name, `from ${x}, ${z} to ${y}, ${z1.toFixed(2)}: ${at?.toArray().map((v) => v.toFixed(2)).join(', ')}`).toBe('the drift');
+      }
+      expect(seen.lining).toBeGreaterThan(100);
+      expect(known ? seen.rock : seen.dark).toBeGreaterThan(50);
     }
+    rock.visible = true;
+  });
+
+  it('whoever can stand there has stone or daylight before their eyes, whichever way they look', () => {
+    open();
+    for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [8.4, 7], [12.6, 7], [14.4, 5.65]] as const) rig.walkTo(x, z);
+    rig.frame(4);
+    expect(rig.state().place).toBe('mine');
+    const solid = solidIn(game.host.scenes.mine), walk = rig.journey.walk('mine'), from = new THREE.Vector3(), way = new THREE.Vector3();
+    let stood = 0;
+    for (let x = 13.7; x < 16.4; x += 0.15) for (let z = 4.4; z < 7; z += 0.1) {
+      const floor = walk.floorAt(x, z, 0);
+      if (floor === null || walk.blocked(x, z, floor, 1.75)) continue;
+      stood++;
+      from.set(x, floor + EYE_M, z);
+      for (let n = 0; n < 36; n++) {
+        // Between two stones there can be a slit finer than a pixel, which is not a hole: a hair to the side there is stone again.
+        const meets = (aside: number) => {
+          eye.set(from, way.set(Math.cos((n * Math.PI) / 18 + aside), -0.1, Math.sin((n * Math.PI) / 18 + aside)).normalize());
+          return eye.intersectObjects(solid, false)[0];
+        };
+        const first = meets(0) ?? meets(0.01) ?? meets(-0.01);
+        expect(first, `from ${x.toFixed(2)}, ${z.toFixed(2)} at ${n * 10} degrees there is nothing`).toBeDefined();
+        expect(first!.distance, `from ${x.toFixed(2)}, ${z.toFixed(2)} the wall is in the eye`).toBeGreaterThan(0.1);
+      }
+    }
+    expect(stood).toBeGreaterThan(60);
+  });
+
+  it('no rock stands in the open before the lining, seen from behind', () => {
+    open();
+    for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [8.4, 7], [12.6, 7], [14.4, 5.65]] as const) rig.walkTo(x, z);
+    rig.frame(4);
+    const { line, linedToX, widthM } = SITE.adit, corner = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    /** Inside the slanting leg, and past the corner of the south wall. */
+    const inLeg = (p: THREE.Vector3) => p.x < linedToX + 0.26 && p.x > line[1][0] && p.z > line[2][1] + widthM / 2 - 0.02 && p.y > 0.05 && p.y < 1.95;
+    let walls = 0;
+    parts('mine').rock.traverse((one) => {
+      if (!(one instanceof THREE.Mesh) || !one.userData.chunk) return;
+      const at = (one.geometry as THREE.BufferGeometry).getAttribute('position');
+      for (let t = 0; t < at.count; t += 3) {
+        for (const [k, v] of [a, b, c].entries()) v.fromBufferAttribute(at, t + k);
+        walls++;
+        if (b.clone().sub(a).cross(corner.copy(c).sub(a)).length() < 1e-9) continue;
+        expect(inLeg(corner.copy(a).add(b).add(c).divideScalar(3)), `rock at ${corner.toArray().map((v) => v.toFixed(2)).join(', ')}`).toBe(false);
+      }
+    });
+    expect(walls).toBeGreaterThan(500);
   });
 });

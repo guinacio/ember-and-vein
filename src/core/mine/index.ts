@@ -13,7 +13,7 @@ import { STUFF } from '../../contracts/stuff';
 import { whereabouts } from '../../game/items/whereabouts';
 import { PLAYER } from '../../game/movement';
 import { createRockView } from '../../render/rock';
-import { addMineLights, createFittings, createMineAir, createVeil, feetOf, foundTool, setSmoke } from '../../world/mine';
+import { addMineLights, createFittings, createMineAir, createVeil, feetOf, foundTool, setDay, setSmoke } from '../../world/mine';
 import { CASTS_R_M } from '../../world/smelting/parts';
 import type { Activity, Area, AreaFrame, AreaHost, Ground } from '../areas/area';
 import { rockWalk } from '../rockWalk';
@@ -24,7 +24,8 @@ import { createEye } from './eye';
 import { createFireSetting } from './fire';
 import { createHands } from './hands';
 import { createKit } from './kit';
-import { createLamp } from './lamp';
+import { createLamp, darkness } from './lamp';
+import { behindLining } from './lining';
 import { createLoads } from './loads';
 import { createMishaps } from './mishaps';
 import { createNoise } from './noise';
@@ -70,7 +71,7 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
   const { bog } = SITE;
   const grounds: Record<PlaceId, Ground> = {
     smithy: { covers: (x, z) => x > bog.minX && x < bog.maxX && z > bog.minZ && z < bog.maxZ, walk },
-    mine: { covers: () => true, walk },
+    mine: { covers: () => true, walk: { floorAt: walk.floorAt, blocked: (x, z, y, heightM) => behindLining(x, z) || walk.blocked(x, z, y, heightM) } },
   };
   const strewn = createStrewn(host, aim, kit, { floorAt: walk.floorAt, covers: ({ place, pose }) => grounds[place].covers(pose.x, pose.z) });
 
@@ -263,13 +264,15 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
       const now = rock.near();
       mishaps.update(frame, now.air);
       const flame = lamp.update(frame);
-      view.seenFrom(place, place === 'mine' ? flame.at : host.camera.position);
-      fittings.seenFrom(place);
+      const near = place === 'mine' ? flame.at : host.camera.position;
+      view.seenFrom(place, near);
+      fittings.seenFrom(place, near);
       if (frame.active) air.update(frame.dtS, frame.timeS, { dust: feet.dust, drips: now.drips, fires: feet.fires, air: now.air, eye: host.camera.position, floorY: player.y, lampAt: flame.at, lamp01: flame.light01 });
       const fireLight = lights.fire, burning = feet.fires[0];
       fireLight.intensity = burning ? burning.heat01 * (10 + 2 * Math.sin(frame.timeS * 11) + Math.sin(frame.timeS * 27)) : 0;
       if (burning) fireLight.position.set(burning.at[0], burning.at[1] + 0.5, burning.at[2]);
       setSmoke(scenes.mine, now.air.smoke01);
+      setDay(scenes.mine, 1 - darkness('smithy', SITE.adit.line[0][0], host.clock.hour));
       compass();
       noise.update(frame, { missed01: hands.missed(), fires: feet.fires, gutter01: flame.gutter01 });
     },

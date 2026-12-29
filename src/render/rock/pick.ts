@@ -35,8 +35,12 @@ function sort(p: Float32Array, [x0, y0, z0]: readonly number[]): { start: Uint32
 const [a, b, c, point, normal] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const box = new THREE.Box3(), entry = new THREE.Vector3();
 
-/** In place of a mesh's own `raycast`. The mesh lies at the origin, unturned, with three corners for each triangle. */
-export function chunkRaycast(positions: Float32Array, key: readonly [number, number, number]): THREE.Mesh['raycast'] {
+/**
+ * In place of a mesh's own `raycast`. The mesh lies at the origin, unturned, with three corners for each triangle. The last
+ * triangles are parts of the ones in `added`, and a hit counts as a hit on those.
+ */
+export function chunkRaycast(positions: Float32Array, key: readonly [number, number, number], added: readonly number[] = []): THREE.Mesh['raycast'] {
+  const own = positions.length / 9 - added.length;
   const from = key.map((v) => v * ROCK.chunkM);
   let sorted: ReturnType<typeof sort> | null = null;
   return function (this: THREE.Mesh, { ray, near, far }, hits) {
@@ -81,7 +85,7 @@ export function chunkRaycast(positions: Float32Array, key: readonly [number, num
     c.fromArray(positions, face * 9 + 6);
     THREE.Triangle.getNormal(a, b, c, normal);
     hits.push({
-      distance: best, point: ray.at(best, new THREE.Vector3()), object: this, faceIndex: face,
+      distance: best, point: ray.at(best, new THREE.Vector3()), object: this, faceIndex: added[face - own] ?? face,
       face: { a: face * 3, b: face * 3 + 1, c: face * 3 + 2, normal: normal.clone(), materialIndex: 0 },
     });
   };

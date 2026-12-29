@@ -322,9 +322,15 @@ function inBatches(batch: PartBatch, far: PartBatch): void {
   // The dug bank of clay, and the spit of sand.
   for (let i = 0; i < 7; i++) batch.add('clay', jitterGeometry(new IcosahedronGeometry(range(rng, 0.14, 0.24), 1), 0.03, rng).scale(1.3, 0.5, 1), trs(DIGS.clay.x + range(rng, -0.45, 0.45), 0.02, DIGS.clay.z + range(rng, -0.12, 0.18), 0, rng() * 3), { tint: new Color(1.5, 2.3, 3), vary: 0.12 });
   batch.add('floor', jitterGeometry(new IcosahedronGeometry(0.6, 2), 0.03, rng).scale(1, 0.1, 0.5), trs(DIGS.sand.x, 0, DIGS.sand.z), { tint: 0xb09468 });
-  // Round the bend it is dark: there is no scene behind the lining's end.
-  const [endX, endZ] = [adit.linedToX, adit.line[2]![1]];
-  batch.add('ash', bevelBox(0.1, 2.4, 2.8, 0), trs(endX + 0.05, 1, endZ), { tint: 0x000000, vary: 0 });
+  // Round the bend it is dark: a black sleeve stands just behind the rock of the old drift, where there is no scene.
+  const toX = adit.line[3][0] + 0.6, driftZ = adit.line[2][1], midY = adit.floorY + adit.heightM / 2;
+  const [wide, high] = [adit.widthM + 0.2, adit.heightM + 0.2];
+  const black = (fromX: number, h: number, d: number, y: number, z: number) => batch.add('ash', bevelBox(toX - fromX, h, d, 0), trs((fromX + toX) / 2, y, z), { tint: 0x000000, vary: 0 });
+  // The lining is cut aslant, so its north wall ends sooner than its south wall.
+  black(adit.linedToX - 0.5, high, 0.04, midY, driftZ - wide / 2);
+  black(adit.linedToX + 0.2, high, 0.04, midY, driftZ + wide / 2);
+  for (const side of [-1, 1]) black(adit.linedToX - 0.5, 0.04, wide, midY + side * high / 2, driftZ);
+  black(toX - 0.04, high, wide, midY, driftZ);
   // The timber frame of the mouth.
   const [, mouthZ] = adit.line[0]!, mx = hill.minX - 0.02;
   for (const s of [-1, 1]) timber(batch, 'oak', v3(mx, -0.05, mouthZ + s * 0.82), v3(mx, 2, mouthZ + s * 0.82), 0.2, 0.18, { tint: new Color(1.2, 1.15, 1.08) });

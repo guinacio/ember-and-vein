@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { PlaceId } from '../../contracts/place';
 import type { RockHole, RockSnapshot, Vec3 } from '../../contracts/rock';
+import { SITE } from '../../contracts/site';
 import { createTimberMaterial } from '../../render/rock';
 import { IRON, joined, standard, WORN_IRON } from './build';
 
@@ -44,8 +45,8 @@ export interface Fittings {
   setProps(props: RockSnapshot['props']): void;
   setHoles(holes: readonly RockHole[]): void;
   setFires(fires: RockSnapshot['fires']): void;
-  /** Timber stands under a roof, and every roof is round the bend. */
-  seenFrom(place: PlaceId): void;
+  /** Timber stands under a roof, and every roof is round the bend: from the smithy's side it is seen only out of the adit. */
+  seenFrom(place: PlaceId, near: Readonly<THREE.Vector3>): void;
 }
 
 export function createFittings(): Fittings {
@@ -94,8 +95,8 @@ export function createFittings(): Fittings {
 
   return {
     group,
-    seenFrom(place) {
-      posts.visible = caps.visible = place === 'mine';
+    seenFrom(place, near) {
+      posts.visible = caps.visible = place === 'mine' || near.x > SITE.hill.minX;
     },
     setProps(props) {
       clear(posts, caps);

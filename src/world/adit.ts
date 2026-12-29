@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { SITE } from '../contracts/site';
-import { byFlame } from '../render';
+import { nearFlame, underRock } from '../render';
 import { timber } from './architecture';
 import { StaticBatch } from './kit';
 import { ROOM } from './layout';
@@ -21,8 +21,12 @@ const FLOOR = 0x8d7a64;
 /** What is seen between the boards: no light comes there. */
 const BEHIND = 0x0c0a09;
 
-const old = ({ map, normalMap, roughnessMap }: TextureSet, color: number): THREE.MeshStandardMaterial =>
-  byFlame(new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, color, vertexColors: true, side: THREE.DoubleSide }));
+function old({ map, normalMap, roughnessMap }: TextureSet, color: number): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, color, vertexColors: true, side: THREE.DoubleSide });
+  material.onBeforeCompile = (shader) => void (shader.fragmentShader = underRock(nearFlame(shader.fragmentShader)));
+  material.customProgramCacheKey = () => 'adit';
+  return material;
+}
 
 export function buildAdit(): THREE.Group {
   const { line, widthM, heightM, floorY, linedToX } = SITE.adit;

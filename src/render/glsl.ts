@@ -1,5 +1,6 @@
 /** Shared GLSL snippets for patched materials. */
 import { ShaderChunk, type Material } from 'three';
+import { SITE } from '../contracts/site';
 
 /** Hashes, 3D value noise and 3D cellular (F1, F2) noise. */
 export const noiseGlsl = /* glsl */ `
@@ -79,6 +80,26 @@ export function nearFlame(fragmentShader: string): string {
   const hard = '1.0 / max( pow( lightDistance, decayExponent ), 0.01 )', lights = ShaderChunk.lights_pars_begin;
   if (!lights.includes(hard)) throw new Error('How three lets light fall off changed: update nearFlame');
   return fragmentShader.replace('#include <lights_pars_begin>', lights.replace(hard, `pow( lightDistance * lightDistance + ${FLAME_R_M ** 2}, -.5 * decayExponent )`));
+}
+const { adit, bendX, hill } = SITE;
+/**
+ * Daylight goes into the hill from the adit's mouth: half of it is left at the bend, and next to none where the lining ends.
+ * It counts in the scene that has a sun; the mine's own dark is lit for itself.
+ */
+export function underRock(fragmentShader: string): string {
+  const sun = 'getDirectionalLightInfo( directionalLight, directLight );', lights = ShaderChunk.lights_fragment_begin;
+  if (!lights.includes(sun)) throw new Error('How three adds up its suns changed: update underRock');
+  return fragmentShader
+    .replace('#include <lights_fragment_begin>', `#if NUM_DIR_LIGHTS > 0
+float inX = cameraPosition.x - dot(viewMatrix[0].xyz, vViewPosition);
+float day01 = mix(1., .5, smoothstep(${hill.minX.toFixed(2)}, ${bendX.toFixed(2)}, inX)) * mix(1., .24, smoothstep(${bendX.toFixed(2)}, ${adit.linedToX.toFixed(2)}, inX));
+#endif
+${lights.replace(sun, `${sun}\n\t\tdirectLight.color *= day01;`)}`)
+    .replace('#include <aomap_fragment>', `#if NUM_DIR_LIGHTS > 0
+reflectedLight.indirectDiffuse *= day01;
+reflectedLight.indirectSpecular *= day01;
+#endif
+#include <aomap_fragment>`);
 }
 /** For a plain material that a flame comes near. */
 export function byFlame<M extends Material>(material: M): M {

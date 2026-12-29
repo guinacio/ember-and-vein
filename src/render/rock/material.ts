@@ -5,7 +5,7 @@
  */
 import { Color, MeshStandardMaterial, Vector3, Vector4, type IUniform } from 'three';
 import { PLANES } from '../../contracts/rock';
-import { bumpGlsl, nearFlame, noiseGlsl } from '../glsl';
+import { bumpGlsl, nearFlame, noiseGlsl, underRock } from '../glsl';
 import { GROUND_IDS, GROUNDS, layerRow } from './grounds';
 import { SITE } from '../../contracts/site';
 import { rockChips, rockNoise, STEEPEST } from './noise';
@@ -208,14 +208,15 @@ export function createRockMaterial(): MeshStandardMaterial {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', vertexHead).replace('#include <begin_vertex>', vertexBody);
-    shader.fragmentShader = nearFlame(shader.fragmentShader)
+    shader.fragmentShader = underRock(nearFlame(shader.fragmentShader))
       .replace('#include <common>', fragmentHead)
       .replace('#include <map_fragment>', 'Rock rock = rockAt(vRest);\ndiffuseColor.rgb = rock.colour;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(rock.rough, .16, rock.glint);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = max(rock.metal, rock.glint * .6);')
       .replace('#include <normal_fragment_maps>', /* glsl */ `
 vec3 pixelX = dFdx(vRest), pixelY = dFdy(vRest);
-normal = ev_tilt(-vViewPosition, normal, vec2(dFdx(rock.height) + dot(rock.slope, pixelX), dFdy(rock.height) + dot(rock.slope, pixelY)));
+// A crack finer than a pixel has no slope that could be told from its neighbours'.
+normal = normalize(mix(ev_tilt(-vViewPosition, normal, vec2(dFdx(rock.height) + dot(rock.slope, pixelX), dFdy(rock.height) + dot(rock.slope, pixelY))), normal, smoothstep(.2, .6, fwidth(vDeep))));
 normal = normalize(normal + rock.glint * rock.grain * 1.6);`);
   };
   material.customProgramCacheKey = () => 'rock';
@@ -236,7 +237,7 @@ vRest = rest;
 #ifdef USE_INSTANCING
 vRest = rest * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)) + instanceMatrix[3].xyz;
 #endif`);
-    shader.fragmentShader = nearFlame(shader.fragmentShader)
+    shader.fragmentShader = underRock(nearFlame(shader.fragmentShader))
       .replace('#include <common>', `#include <common>\nvarying vec3 vRest;\nuniform sampler3D uNoise;\nuniform vec3 uDark;\n${bumpGlsl}`)
       .replace('#include <map_fragment>', /* glsl */ `
 float grain = texture(uNoise, vRest * vec3(3.1, .16, 3.1)).r * .6 + texture(uNoise, vRest * vec3(11., .5, 11.)).g * .4;
