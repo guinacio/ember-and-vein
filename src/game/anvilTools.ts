@@ -1,0 +1,88 @@
+/** What is said at the anvil in a Journey: at the hardy, the eye punch and the drift, and the step after the hammering. Pure. */
+import { TOOL_PATTERNS, type Pattern, type ToolPattern } from '../contracts/billet';
+import type { AnvilTool } from './stations/anvil';
+
+interface Remark { text: string; key?: string; everyS?: number }
+
+export function hardyRemark(what: 'cold' | 'begun' | 'short'): Remark {
+  switch (what) {
+    case 'cold': return { text: 'Too cold to part: it only blunts the hardy. Back to the fire.', key: 'hardy-cold', everyS: 8 };
+    case 'begun': return { text: 'The hardy bites. Keep striking the same place.', key: 'hardy-begun', everyS: 60 };
+    case 'short': return { text: 'Too little would be left in the tongs. Take the other end (tap G), or slide the bar.', key: 'hardy-short', everyS: 6 };
+  }
+}
+
+/** What the smith feels through the punch or the drift, when it changes. */
+export function eyeBlowRemark(said: 'sinks' | 'solid' | 'through' | 'opens' | 'full', cold: boolean): Remark | null {
+  if (cold) return { text: 'Too cold: the punch cracks the bar rather than sink. Back to the fire.', key: 'eye-cold', everyS: 6 };
+  switch (said) {
+    case 'solid': return { text: 'It feels solid under the punch. Turn the bar over (Q twice) and punch the dark spot.', key: 'eye-solid', everyS: 6 };
+    case 'through': return { text: 'A small slug drops through the hole. The eye is through: open it with the drift (T).' };
+    case 'full': return { text: 'The drift is home, and the cheeks stand out around it. The eye is ready for a handle.', key: 'eye-full', everyS: 8 };
+    default: return null;
+  }
+}
+
+export interface AnvilToolFacts {
+  tool: Exclude<AnvilTool, 'hammer'>;
+  cold: boolean;
+  /** Cut on the hardy so far, 0..1, and what would fall (m). */
+  kerf01: number;
+  fallsM: number;
+  /** The eye under the punch or the drift. */
+  eye: { depth01: number; widthM: number; cheekM: number; faceUp: 'first' | 'other' | 'side' } | null;
+}
+
+/** The advice line while a tool is in use: one line, what to do next. */
+export function toolLine({ tool, cold, kerf01, fallsM, eye }: AnvilToolFacts): string {
+  if (cold) return 'Too cold here: back to the fire, to a bright orange.';
+  if (tool === 'hardy') {
+    return kerf01 > 0 ? `${Math.round(kerf01 * 100)} % through. Keep striking.`
+      : `${Math.round(fallsM * 100)} cm would fall. A / D moves the cut, then strike.`;
+  }
+  const mm = (m: number) => (m * 1000).toFixed(0);
+  if (!eye) return tool === 'punch' ? 'A / D and W / S of the mouse set the place. Strike to start an eye.' : 'No eye here. Press T until the punch is in hand.';
+  if (eye.faceUp === 'side') return 'The eye runs the other way through the bar: turn it (Q).';
+  if (eye.depth01 >= 1) return tool === 'punch' ? 'The eye is through. T for the drift.' : `Eye ${mm(eye.widthM)} mm wide, cheeks ${mm(eye.cheekM)} mm. Strike to open it.`;
+  if (tool === 'drift') return 'Not through yet. Punch it from the other side.';
+  return eye.faceUp === 'first' && eye.depth01 >= 0.6 ? 'Solid from this side: Q twice, then punch the dark spot.' : `${Math.round(eye.depth01 * 100)} % through. Keep striking.`;
+}
+
+interface Step {
+  /** An eye belongs in it, and how far it is turned in all (rad). */
+  eye?: boolean;
+  bendRad?: number;
+  bend?: string;
+  /** Once it is shaped. */
+  last: string;
+}
+const HARDEN = 'Now harden the last 3 cm (heat it to orange, dip only the edge), then temper it to';
+const PART = 'Now part it: aim behind the shape, T for the hardy, and strike.';
+const OVER_EDGE = 'aim past where it turns, slide it (D) until that hangs over the heel of the anvil, and strike.';
+const STEPS: Readonly<Record<ToolPattern, Step>> = {
+  Drill: { last: `${HARDEN} straw. Leave the struck end soft.` },
+  Gad: { last: `${HARDEN} bronze.` },
+  Chisel: { last: `${HARDEN} purple.` },
+  Wedge: { last: PART },
+  Feather: { last: PART },
+  Nail: { last: PART },
+  Pin: { last: PART },
+  Strap: { last: 'Now drill its holes at the vise.' },
+  Bracket: { bendRad: 1.2, bend: `Now bend it square: ${OVER_EDGE}`, last: 'Now drill its two holes at the vise.' },
+  'Strap hinge': { eye: true, bendRad: 1, bend: 'Now bend the hook: B lays it across the horn. Strike what hangs past.', last: 'Now drill its holes at the vise.' },
+  Pick: { eye: true, bendRad: 0.12, bend: 'Now give it a slight curve: B lays it across the horn. Two light blows past it.', last: `${HARDEN} bronze. The eye stays soft.` },
+  'Pry bar': { bendRad: 0.4, bend: `Now bend the foot: ${OVER_EDGE}`, last: 'Now harden it, and temper it to blue: it must spring, not snap.' },
+  Crank: { bendRad: 1.2, bend: `Now bend it square: ${OVER_EDGE}`, last: 'A crank needs no hardening.' },
+  'Pruning hook': { bendRad: 0.8, bend: 'Now curve it: B lays it across the horn. Strike what hangs past, a little at a time.', last: `${HARDEN} purple, then grind the edge.` },
+  'Flat spring': { last: 'Now harden it all, and temper it to blue.' },
+  Touchmark: { last: `${HARDEN} straw. The mark is cut into its end.` },
+};
+
+/** What the chosen tool still wants once the hammer has brought it near its outline; null for Free forge's guides. */
+export function nextStep(pattern: Pattern, piece: { eye: boolean; turnedRad: number }): string | null {
+  const step = (TOOL_PATTERNS as readonly string[]).includes(pattern) ? STEPS[pattern as ToolPattern] : null;
+  if (!step) return null;
+  if (step.eye && !piece.eye) return 'Now its eye: aim where the handle goes, T twice for the punch, and strike.';
+  if (step.bendRad && piece.turnedRad < step.bendRad) return step.bend!;
+  return step.last;
+}

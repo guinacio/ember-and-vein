@@ -6,16 +6,17 @@
  * coordinates, turned end for end when the tongs hold the tip. `game/contact.ts` uses the same transform.
  */
 import * as THREE from 'three';
+import type { BilletShape } from '../contracts/billet';
 import { BILLET, IMMERSION_FROM, OIL_REACH_M, PLATE_CONTACT_M, STOCK, TEMP_K } from '../contracts/constants';
-import type { BarPose } from '../contracts/handling';
 import type { SimSnapshot } from '../contracts/sim';
 import type { SmithyWorld } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
 import { forge } from '../forge';
 import { sectionCentre, sectionScale } from '../forge/shape';
-import { solveContact } from '../game/contact';
+import { isBent, newSpine, spineOf } from '../forge/spine';
+import { pointOnBar, solveContact, type Lay } from '../game/contact';
 import { fromHeld } from '../game/grip';
-import { holeView } from '../game/holes';
+import { drawnHoles, drawnShape } from './barLook';
 import { ANVIL_HOME } from '../game/pose';
 import { plateContactM } from '../game/temper';
 import { createBilletView, drawnDamage } from '../render';
@@ -28,11 +29,30 @@ const HELD_ROTATION = new THREE.Quaternion().setFromUnitVectors(
   new THREE.Vector3(0.5, 0.14, -0.855).normalize(),
 );
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
+const ACROSS = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+
+const spine = newSpine();
+/** Stands a bent bar so that its slab at `atM` lies where a straight bar's would. */
+function straightenAt(bar: THREE.Object3D, shape: Readonly<BilletShape>, atM: number) {
+  const { at, m } = spineOf(shape, spine);
+  let i = 0, begins = 0;
+  while (i < BILLET.stations - 1 && begins + shape.ds[i]! < atM) begins += shape.ds[i++]!;
+  const k = i * 9;
+  const frame = new THREE.Matrix4().set(
+    m[k]!, m[k + 3]!, m[k + 6]!, at[3 * i]! + m[k]! * (atM - begins),
+    m[k + 1]!, m[k + 4]!, m[k + 7]!, at[3 * i + 1]! + m[k + 1]! * (atM - begins),
+    m[k + 2]!, m[k + 5]!, m[k + 8]!, at[3 * i + 2]! + m[k + 2]! * (atM - begins),
+    0, 0, 0, 1,
+  ).invert();
+  frame.premultiply(new THREE.Matrix4().makeTranslation(atM, 0, 0));
+  bar.updateMatrix();
+  bar.matrix.multiply(frame).decompose(bar.position, bar.quaternion, bar.scale);
+}
 
 /** Where the hand holds the bar this frame, beyond its location. */
 export interface Hold {
   /** On the anvil: the resolved pose and the tong end's height from the contact solver. */
-  anvil?: { pose: BarPose; heldY: number };
+  anvil?: { pose: Lay; heldY: number };
   /**
    * In the hearth: how far the bar is drawn back from where the hearth anchor rests it (m); below 0 a short bar goes
    * deeper (`hearthRigDrawM`, docs/18 H2).
@@ -42,19 +62,26 @@ export interface Hold {
   quenchLiftM?: number;
 }
 
+/** The middle of slab `i`, from the tang (m). */
+const midOf = (shape: Readonly<BilletShape>, i: number): number => shape.ds.subarray(0, i).reduce((a, b) => a + b, 0) + shape.ds[i]! / 2;
+const LEVEL: Readonly<Lay> = { x: 0, z: 0, tiltRad: 0 };
+
 /** The parts of the bar's transform, shared with tests that check it against the contact solver. */
 export function poseBarParts(
   parts: { root: THREE.Object3D; roll: THREE.Object3D; bar: THREE.Object3D },
   origin: THREE.Vector3,
   base: THREE.Quaternion,
-  anvil: { pose: BarPose; heldY: number },
+  anvil: { pose: Lay; heldY: number },
   rollRad: number,
   tip: boolean,
   lengthM: number,
 ) {
   const { pose, heldY } = anvil;
   parts.root.position.set(origin.x + pose.x, origin.y + heldY, origin.z + pose.z);
-  parts.root.quaternion.copy(base).multiply(new THREE.Quaternion().setFromAxisAngle(Z_AXIS, -pose.tiltRad));
+  parts.root.quaternion.copy(base);
+  // Laid across the anvil, the free end lies away from the smith.
+  if (pose.across) parts.root.quaternion.multiply(ACROSS);
+  parts.root.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(Z_AXIS, -pose.tiltRad));
   parts.root.scale.setScalar(1);
   parts.roll.position.set(0, 0, 0);
   parts.roll.rotation.set(rollRad, 0, 0);
@@ -81,7 +108,8 @@ function restingSpan(location: PieceLocation, grip: Readonly<Grip>, lengthM: num
 export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
   const buffers = forge.createMeshBuffers();
   const shapeOf = () => store.piece().shape;
-  forge.writeMesh(shapeOf(), buffers);
+  const draw = () => forge.writeMesh(drawnShape(store.piece()), buffers);
+  draw();
 
   const view = createBilletView(buffers);
   /** The damage drawn per station, refilled each snapshot (`drawnDamage`). */
@@ -109,19 +137,18 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
   let flipped = false;
   const inspectTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), .14);
   const changed = () => {
-    forge.writeMesh(shapeOf(), buffers);
+    draw();
     view.markGeometryChanged();
   };
   // M6: every face shows its own finish, and drilled holes go through.
   const showSurface = () => {
-    const { shape, surface, holes } = store.piece();
-    view.setFinish(surface.finish);
-    view.setHoles((holes ?? []).map((hole) => holeView(shape, hole)));
+    view.setFinish(store.piece().surface.finish);
+    view.setHoles(drawnHoles(store.piece()));
   };
   showSurface();
   store.subscribe((change) => {
     if (change === 'shape' || change === 'surface' || change === 'holes' || change === 'replaced') showSurface();
-    if (change === 'shape') changed();
+    if (change === 'shape' || (change === 'holes' && store.piece().eyes)) changed();
     if (change !== 'replaced') return;
     world.patternTrim.visible = false;
     spill.intensity = 0;
@@ -179,6 +206,11 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
     surfacePoint(atM: number, rollRad: number, target: THREE.Vector3): THREE.Vector3 {
       const shape = shapeOf();
       root.updateMatrixWorld();
+      if (isBent(shape)) {
+        // Where the bend has taken it: the solver's own geometry, with the held end at the origin.
+        const top = pointOnBar(shape, store.piece().grip, LEVEL, rollRad, 0, atM, 0) ?? { x: 0, y: 0, z: 0 };
+        return root.localToWorld(target.set(top.x + roll.position.x, top.y, top.z));
+      }
       const { max, lateral } = extent(stationAt(atM), rollRad, sectionScale(shape, forge.lengthM(shape) - atM));
       return root.localToWorld(target.set(alongRoot(atM), max, lateral));
     },
@@ -204,6 +236,7 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       roll.position.set(keepTongs && inspectRoll === null ? -piece.grip.fromEndM : 0, 0, 0);
       bar.position.set(tip ? length : 0, 0, 0);
       bar.rotation.set(0, tip ? Math.PI : 0, 0);
+      if (tip && isBent(shape)) straightenAt(bar, shape, length);
       flipped = tip;
       root.scale.setScalar(1);
       if (location === 'held') {
@@ -228,6 +261,7 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       if (location === 'anvil') {
         const anvil = hold.anvil ?? { pose: ANVIL_HOME, heldY: solveContact(shape, piece.grip, ANVIL_HOME, roll.rotation.x, world.anvil).heldY };
         poseBarParts({ root, roll, bar }, anvilOrigin, world.billetAnchors.anvil.quaternion, anvil, roll.rotation.x, tip, length);
+        if (tip && isBent(shape)) straightenAt(bar, shape, length);
         if (world.patternTrim.visible) {
           // A finished piece rests on its wooden grip where that sits lower than the metal.
           root.updateMatrixWorld(true);
@@ -244,7 +278,9 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       if (rest) {
         // Rest the lowest part of the bar that lies over the plate on it. (The decorative grip never shows here.)
         let lowest = 0;
-        for (let i = stationAt(rest.fromM); i <= stationAt(rest.toM); i++) lowest = Math.min(lowest, extent(i, rollRad).min);
+        for (let i = stationAt(rest.fromM); i <= stationAt(rest.toM); i++) {
+          lowest = Math.min(lowest, isBent(shape) ? pointOnBar(shape, piece.grip, LEVEL, rollRad, 0, midOf(shape, i), 0, -1)?.y ?? 0 : extent(i, rollRad).min);
+        }
         root.position.y -= lowest;
       }
       if (location === 'hearth' && hold.hearthDrawM) {
@@ -272,7 +308,7 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
      * M6: set the bar in the vise or at the grindstone. `position` and `quaternion` are the pose of the tang end
      * (billet local frame before the roll), worked out by the station; no tongs, no decorative grip.
      */
-    mount(position: THREE.Vector3, quaternion: THREE.Quaternion, rollRad: number) {
+    mount(position: THREE.Vector3, quaternion: THREE.Quaternion, rollRad: number, workM = 0) {
       if (onAnvil) world.reflectBar(0, 0, 0);
       onAnvil = false;
       world.patternTrim.visible = false;
@@ -284,6 +320,8 @@ export function createBilletRig(world: SmithyWorld, store: WorkpieceStore) {
       roll.rotation.set(rollRad, 0, 0);
       bar.position.set(0, 0, 0);
       bar.rotation.set(0, 0, 0);
+      // A bent bar is held so that the part under the tool lies as a straight one would.
+      if (isBent(shapeOf())) straightenAt(bar, shapeOf(), workM);
       flipped = false;
       root.scale.setScalar(1);
       root.position.copy(position);

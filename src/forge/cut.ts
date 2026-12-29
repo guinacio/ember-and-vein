@@ -2,6 +2,7 @@
 import type { BilletShape } from '../contracts/billet';
 import { clipOutline, projectRange, resampleCorners } from './section';
 import { at, lengthM, minWidth, N, R, recentre, sectionArea, volumeM3 } from './shape';
+import { bendThrough } from './spine';
 
 export type CutMode = 'Bevel' | 'Slope' | 'Trim';
 export interface CutPlan {
@@ -77,6 +78,7 @@ export function planCut(original: BilletShape, mode: CutMode, aim: number, turns
     ds: original.ds.slice(), offset: original.offset.slice(), section: original.section.slice(),
     cutEdges: original.cutEdges?.slice(), trimmed: original.trimmed,
     endScale: mode === 'Trim' ? undefined : original.endScale,
+    ...(original.bend ? { bend: original.bend.slice() } : {}),
   };
   const depth = Math.max(.05, Math.min(.975, fraction));
   const plan: CutPlan = {
@@ -87,6 +89,7 @@ export function planCut(original: BilletShape, mode: CutMode, aim: number, turns
   if (![aim,turns,fraction].every(Number.isFinite)) return { ...plan, blocked: 'Invalid cut' };
   if (mode === 'Trim') {
     trim(original,plan);
+    if (original.bend) shape.bend = bendThrough(original, plan.source)!;
   } else {
     // A tapered end is a single interval from its base ring to its cap.
     const tipBase = length - shape.ds[N-1];

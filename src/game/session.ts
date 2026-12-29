@@ -1,10 +1,12 @@
 /** Where the bar is, what `E` does about it, and what that means for the heat solver. */
+import type { BilletShape } from '../contracts/billet';
 import { IMMERSION_FROM, STOCK } from '../contracts/constants';
 import type { Placement } from '../contracts/sim';
 import type { StationId } from '../contracts/station';
 import type { InteractableId } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
-import { freeSpan, TANG_GRIP } from './grip';
+import { isBent, metalAtReach } from './spine';
+import { freeSpan, fromHeld, TANG_GRIP } from './grip';
 import { dipUnderM, flatLayM, hearthHeldOutM } from './hands';
 import { hearthPrompt } from './heat';
 import { plateWindow } from './temper';
@@ -135,6 +137,16 @@ export function placementFor(
   // today's exact shape.
   if ((medium === 'water' || medium === 'oil') && plunge === 'flat') placement.plunge = 'flat';
   return placement;
+}
+
+/** `placement` for a bent bar: the coals, the bath and the plate reach as far as they do, and what lies there is what the bend brings there. */
+export function placementOnBend(placement: Placement, shape: Readonly<BilletShape>, grip: Readonly<Grip>, lengthM: number): Placement {
+  if (placement.medium === 'air' || placement.medium === 'anvil' || !isBent(shape)) return placement;
+  const moved = (from01: number) => {
+    const reachM = fromHeld(grip, lengthM, from01 * lengthM);
+    return from01 <= 0 || from01 >= 1 ? from01 : fromHeld(grip, lengthM, Math.min(lengthM, metalAtReach(shape, grip, reachM))) / lengthM;
+  };
+  return { ...placement, from01: moved(placement.from01), to01: moved(placement.to01) };
 }
 
 const MEDIUM: Record<BilletLocation, Placement['medium']> = {

@@ -12,6 +12,7 @@
  */
 import type { BilletMeshBuffers, BilletShape } from '../contracts/billet';
 import { N, R, at, sectionCentre } from './shape';
+import { isBent, newSpine, spineOf } from './spine';
 import { MESH } from './tuning';
 
 export const RINGS = N + 2;
@@ -242,4 +243,35 @@ export function writeMesh(shape: BilletShape, buffers: BilletMeshBuffers): void 
       setVec(normals, start + 1 + j, nx, 0, 0);
     }
   }
+  if (isBent(shape)) bendMesh(shape, buffers);
+}
+
+const spine = newSpine();
+/** Lays every ring of a straight bar's mesh into the frame of its place on the bent centre line. */
+function bendMesh(shape: BilletShape, { positions, normals }: BilletMeshBuffers): void {
+  const { at: begins, m } = spineOf(shape, spine);
+  const lay = (from: number, to: number, ring: number) => {
+    const i = ringStation(ring), k = i * 9;
+    const along = ringX[ring]! - slabX(shape, i);
+    for (let v = from; v < to; v++) {
+      const o = v * 3;
+      const y = positions[o + 1]!, z = positions[o + 2]!;
+      const nx = normals[o]!, ny = normals[o + 1]!, nz = normals[o + 2]!;
+      for (let a = 0; a < 3; a++) {
+        const x = m[k + a]!, up = m[k + 3 + a]!, side = m[k + 6 + a]!;
+        positions[o + a] = begins[3 * i + a]! + x * along + up * y + side * z;
+        normals[o + a] = x * nx + up * ny + side * nz;
+      }
+    }
+  };
+  for (let r = 0; r < RINGS; r++) lay(r * PER_RING, (r + 1) * PER_RING, r);
+  lay(CAP0, CAP0 + CAP_VERTS, 0);
+  lay(CAP1, CAP1 + CAP_VERTS, RINGS - 1);
+}
+
+/** Where slab `i` begins on a straight bar. */
+function slabX(shape: BilletShape, i: number): number {
+  let x = 0;
+  for (let n = 0; n < i; n++) x += shape.ds[n]!;
+  return x;
 }

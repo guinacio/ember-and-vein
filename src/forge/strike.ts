@@ -43,6 +43,8 @@ import { stationFlowPa, strikeStrainRate } from './flow';
 import { bendDamage, damageOf, ductility, tension } from './fracture';
 import { projectRange } from './section';
 import { N, R, at, meanArea, minWidth, recentre, stationCentres } from './shape';
+import { isBent } from './spine';
+import { curl, squareShare, turnBar } from './turn';
 import { HAMMERS, PART, STRIKE, SUPPORT } from './tuning';
 
 export { flowStressPa } from './flow';
@@ -212,7 +214,16 @@ export function applyStrike(
         break;
       }
     }
-    if (energy > 0 && gaps[aim]! > SUPPORT.contactM && Number.isFinite(gaps[aim]!)) {
+    const bent = strike.bends === true && isBent(shape);
+    // A part that hangs steeply takes only what falls square on it.
+    if (bent) energy *= squareShare(shape, aim, rest.held, nu, nv);
+    if (strike.bends === true && energy > 0 && (bent ? gaps[aim]! > SUPPORT.contactM : gaps[aim]! > SUPPORT.reachM)) {
+      const turned = turnBar(shape, state, rest, gaps, aim, nu, nv, energy, carbonPct);
+      result.setDownM = turned.downM;
+      result.bendJ = turned.bendJ;
+      energy = Math.max(0, energy - turned.bendJ);
+      if (turned.hinges.length > 0) hinges = turned.hinges;
+    } else if (energy > 0 && gaps[aim]! > SUPPORT.contactM && Number.isFinite(gaps[aim]!)) {
       const bend = setDown(shape, state, rest.held, gaps, aim, nu, nv, energy, carbonPct);
       if (bend.bendJ > 0) {
         result.setDownM = bend.setDownM;
@@ -284,6 +295,10 @@ export function applyStrike(
     // float32 rounding from drifting the volume over many blows.
     shape.ds[i] = volume / meanArea(shape, i);
     strain[i] = e;
+    if (strike.bends === true && rest && strike.die?.acrossM) {
+      // Measured toward the smith, which is the section's other side when the tip is held.
+      curl(shape, i, e, share, rest.held === 'tip' ? -strike.die.acrossM : strike.die.acrossM, widths[i]!, thick[i]!, tu, tv);
+    }
     if (strain[i]! > peak) peak = strain[i]!;
   }
   result.peakStrain = peak;

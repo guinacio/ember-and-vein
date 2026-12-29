@@ -82,3 +82,7 @@ export function causeOf(iron: Readonly<Composition> | undefined, tempK: number, 
   const [cause, factor] = left.reduce((worst, one) => (one[1] < worst[1] ? one : worst));
   return factor < 0.7 ? cause : 'fracture';
 }
+
+/** What phosphorus adds to the hardness of a piece's soft iron (HV), for the worker's `restore`. Empty for clean iron. */
+export const ironHardness = (iron: Readonly<Composition> | undefined): { phosphorusHV?: number } =>
+  iron && iron.p > 0 ? { phosphorusHV: iron.p * CHEMISTRY.phosphorusHV } : {};

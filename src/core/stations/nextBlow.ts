@@ -50,6 +50,7 @@ export function copyShapeInto(into: BilletShape, from: Readonly<BilletShape>): v
   if (from.cutEdges === undefined) delete into.cutEdges; else into.cutEdges = from.cutEdges;
   if (from.trimmed === undefined) delete into.trimmed; else into.trimmed = from.trimmed;
   if (from.trimmedTang === undefined) delete into.trimmedTang; else into.trimmedTang = from.trimmedTang;
+  if (from.bend === undefined) delete into.bend; else into.bend = from.bend.slice();
 }
 
 const sameArray = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
@@ -62,6 +63,7 @@ const sameArray = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
 function sameShape(a: Readonly<BilletShape>, b: Readonly<BilletShape>): boolean {
   return a.endScale === b.endScale && a.endBias?.[0] === b.endBias?.[0] && a.endBias?.[1] === b.endBias?.[1]
     && a.cutEdges === b.cutEdges && a.trimmed === b.trimmed && a.trimmedTang === b.trimmedTang
+    && (a.bend === b.bend || (!!a.bend && !!b.bend && sameArray(a.bend, b.bend)))
     && sameArray(a.ds, b.ds) && sameArray(a.offset, b.offset) && sameArray(a.section, b.section);
 }
 

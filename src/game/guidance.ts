@@ -240,6 +240,11 @@ export function nextGuide<G extends string>(guides: readonly G[], current: G | n
   return guides[current ? guides.indexOf(current) + 1 : 0] ?? null;
 }
 
+/** The one before, for Shift + P: a Journey has twenty guides. */
+export function lastGuide<G extends string>(guides: readonly G[], current: G | null): G | null {
+  return (current ? guides[guides.indexOf(current) - 1] : guides.at(-1)) ?? null;
+}
+
 export function guideRemark<G extends string>(guides: readonly G[], shown: G | null): string {
   const upcoming = nextGuide(guides, shown);
   return `${shown ? `Guide: ${shown}` : 'No guide: Freehand'}   ·   P next: ${upcoming ?? 'Freehand'}`;
