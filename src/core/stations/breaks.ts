@@ -14,14 +14,14 @@ import { causeOf } from '../../forge/chemistry';
 import { extentAlong } from '../../forge/bench';
 import { sever, type Severance } from '../../forge/sever';
 import { PART } from '../../forge/tuning';
-import { breakLook, breakOutcome, BURNT_PARTS, type BreakFacts, type BreakLook, type BreakRemark } from '../../game/breaking';
+import { breakLook, breakOutcome, scalesOver, type BreakFacts, type BreakLook, type BreakRemark } from '../../game/breaking';
 import { HAMMERING } from '../../game/hammering';
 import { VISE } from '../../game/stations/vise';
 
 type OffcutEffect = Extract<StationEffect, { type: 'offcut' }>;
 type RemoveEffect = Extract<StationEffect, { type: 'remove' }>;
 
-/** The snapshot fields a break reads: each station's crack before the blow and its surface heat. */
+/** The snapshot fields a break reads: each station's crack and burn before the blow, and its surface heat. */
 export interface BreakSnapshot {
   crack: ArrayLike<number>;
   surfaceK: ArrayLike<number>;
@@ -130,8 +130,8 @@ export function breakAfterStrike(
     crackBefore,
     crackAfter,
     cold: result.cold,
-    burnt: !!piece.composition && (snapshot.burn?.[result.partAt ?? 0] ?? 0) >= BURNT_PARTS,
-    ...(piece.composition && cracked >= 0 ? { crackCause: causeOf(piece.composition, snapshot.surfaceK[cracked]!, true) } : {}),
+    ...(piece.composition && cracked >= 0
+      ? { crackCause: causeOf(piece.composition, snapshot.surfaceK[cracked]!, result.pulled?.[cracked] === 1, snapshot.burn?.[cracked]) } : {}),
     falls: fell === 'tip' ? 'tip' : 'tang end',
     keepable: trial !== null,
   };
@@ -146,9 +146,8 @@ export function breakAfterStrike(
     areaM2: fallenM > 0 ? trial.removedM3 / fallenM : 0,
     tempK: fallenHeatK(shape, snapshot.surfaceK, atM, fell),
   };
-  const look = breakLook(result.partCause!, facts.burnt);
-  // A hot tear scales over as it opens: only a cold break shows bright metal.
-  if (look && look !== 'flatCold') {
+  const look = breakLook(result.partCause!);
+  if (look && scalesOver(look)) {
     delete trial.shape[keep === 'tang' ? 'trimmed' : 'trimmedTang'];
   }
   return {

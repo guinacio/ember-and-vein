@@ -72,12 +72,15 @@ export function impactCrack(iron: Readonly<Composition> | undefined, tempK: numb
   return clamp01((load - cracksFrom) / (1 - cracksFrom));
 }
 
-/** Why steel in this state fails there: what takes most of its ductility away, or plain fracture. */
-export function causeOf(iron: Readonly<Composition> | undefined, tempK: number, acrossGrain: boolean): PartCause {
+/**
+ * Why steel in this state fails there: what takes most of its ductility away, or plain fracture. Burning (`burn01`, 0..1)
+ * is weighed beside what is in the iron, by the share of the ductility it leaves (`fracture.ts`).
+ */
+export function causeOf(iron: Readonly<Composition> | undefined, tempK: number, acrossGrain: boolean, burn01 = 0): PartCause {
   if (!iron) return 'fracture';
   const left: [PartCause, number][] = [
     ['hotShort', sulphurFactor(iron.s, tempK)], ['coldShort', phosphorusFactor(iron.p, tempK)],
-    ['slag', acrossGrain ? slagFactor(iron.slag) : 1],
+    ['slag', acrossGrain ? slagFactor(iron.slag) : 1], ['burnt', (1 - clamp01(burn01)) ** 2],
   ];
   const [cause, factor] = left.reduce((worst, one) => (one[1] < worst[1] ? one : worst));
   return factor < 0.7 ? cause : 'fracture';

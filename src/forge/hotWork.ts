@@ -11,11 +11,11 @@
 import type { BilletMaterialState, BilletShape, StrikeResult } from '../contracts/billet';
 import { forgeFloorK } from '../contracts/constants';
 import type { Eye } from '../contracts/workpiece';
-import { causeOf } from './chemistry';
+import { causeOf, impactCrack } from './chemistry';
 import { REF_STRAIN_RATE, stationFlowPa } from './flow';
 import { damageOf } from './fracture';
 import { projectRange } from './section';
-import { at as pointAt, lengthM, N, R } from './shape';
+import { at as pointAt, lengthM, meanArea, N, R } from './shape';
 import { ductilityAt, surfaceAtM } from './strike';
 import { PART, STRIKE } from './tuning';
 
@@ -65,7 +65,7 @@ export interface ToolBlow {
 }
 
 /** What the forge says of a blow through a tool; the damage goes to the worker as a strike's does. */
-export type ToolResult = Pick<StrikeResult, 'tempAtHitK' | 'cold' | 'damage' | 'partAt' | 'partCause'>;
+export type ToolResult = Pick<StrikeResult, 'tempAtHitK' | 'cold' | 'damage' | 'pulled' | 'partAt' | 'partCause'>;
 
 function toolResult(shape: BilletShape, state: BilletMaterialState, blow: ToolBlow, carbonPct: number): ToolResult & { damage: Float32Array } {
   const tempAtHitK = surfaceAtM(shape, state.surfaceK, blow.atM);
@@ -76,12 +76,19 @@ function toolResult(shape: BilletShape, state: BilletMaterialState, blow: ToolBl
 function breaks(result: ToolResult & { damage: Float32Array }, state: BilletMaterialState, i: number): void {
   if ((state.crack?.[i] ?? 0) + result.damage[i]! < PART.fractureAt) return;
   result.partAt = i;
-  result.partCause = causeOf(state.composition, state.surfaceK[i]!, true);
+  result.partCause = causeOf(state.composition, state.surfaceK[i]!, result.pulled?.[i] === 1, state.burn?.[i]);
+}
+
+/** Station `i` pulled open by `pull` (strain) across its strings, as a hole is driven into it. */
+function pullOpen(result: ToolResult & { damage: Float32Array }, state: BilletMaterialState, i: number, pull: number, carbonPct: number): void {
+  result.damage[i] = damageOf(pull, 1, ductilityAt(state, i, carbonPct, true));
+  if (state.composition) (result.pulled = new Uint8Array(N))[i] = 1;
+  breaks(result, state, i);
 }
 
 /**
  * How much deeper a blow drives a bar onto the hardy (m), `depthM` in already. The whole bar's thickness along the blow is
- * `throughM`; less than a parting web left, and it falls.
+ * `throughM`; less than a parting web left, and it falls. Until then the edge under it is where cold-short iron snaps.
  */
 export function cutOnHardy(shape: BilletShape, state: BilletMaterialState, blow: ToolBlow, depthM: number, carbonPct: number): ToolResult & { depthM: number; throughM: number; parts: boolean } {
   const result = toolResult(shape, state, blow, carbonPct);
@@ -94,7 +101,12 @@ export function cutOnHardy(shape: BilletShape, state: BilletMaterialState, blow:
   // Work grows with the square of the depth: the wedge is wider the deeper it is.
   const perM2 = HARDY.work * flow * (right - left) * HARDY.slope;
   const next = Math.min(throughM, Math.sqrt(depthM * depthM + (STRIKE.efficiency * Math.max(0, blow.energyJ)) / perM2));
-  return { ...result, depthM: next, throughM, parts: next >= throughM - HARDY.holdsM };
+  const parts = next >= throughM - HARDY.holdsM;
+  if (!parts) {
+    result.damage[i] = impactCrack(state.composition, state.surfaceK[i]!, Math.max(0, blow.energyJ), meanArea(shape, i));
+    breaks(result, state, i);
+  }
+  return { ...result, depthM: next, throughM, parts };
 }
 
 export interface EyeBlow extends ToolResult {
@@ -148,8 +160,7 @@ export function punchEye(
   // The metal beside the punch is pulled open across its strings, as much as the punch is wide against the bar.
   const [near, far] = projectRange(shape.section, i, nv, -nu);
   const pull = ((eye.depth01 - was) * eye.widthM) / (far - near);
-  result.damage[i] = damageOf(pull, 1, ductilityAt(state, i, carbonPct, true));
-  breaks(result, state, i);
+  pullOpen(result, state, i, pull, carbonPct);
   return { ...result, eyes: next, said: eye.depth01 >= 1 ? 'through' : first && eye.depth01 >= EYE.solid01 ? 'solid' : 'sinks' };
 }
 
@@ -174,8 +185,7 @@ export function driftEye(shape: BilletShape, state: BilletMaterialState, eyes: r
   if (cheekM(shape, eye) < EYE.cheekM) return { blocked: 'The cheeks are as thin as they may be. Any wider and the eye would split.' };
   // The thinner cheek takes the stretch.
   const pull = (wide - was) / (was + 2 * cheekM(shape, eye));
-  result.damage[i] = damageOf(pull, 1, ductilityAt(state, i, carbonPct, true));
-  breaks(result, state, i);
+  pullOpen(result, state, i, pull, carbonPct);
   return { ...result, eyes: next, said: wide >= EYE.drift.widthM - 1e-6 ? 'full' : 'opens' };
 }
 

@@ -56,6 +56,12 @@ export function ductility(
   return Math.max(FRACTURE.minDuctility, base * left);
 }
 
+/** The part of that tension which pulls the sides open, across the bar: thin metal spreading at a free edge. */
+export function edgeTension(elongation: number, widthM: number, thicknessM: number): number {
+  const aspect = thicknessM > 0 ? widthM / thicknessM : 0;
+  return (1 - clamp01(elongation)) * clamp01((aspect - FRACTURE.aspectFrom) / FRACTURE.aspectSpan);
+}
+
 /**
  * The tension factor τ of a blow on one station (docs/17 §4.2): the share of its compressive strain that appears as
  * tension at a free surface.
@@ -70,11 +76,8 @@ export function tension(
   areaM2: number,
   neighbourAreaM2: number,
 ): number {
-  const a = clamp01(elongation);
-  const aspect = thicknessM > 0 ? widthM / thicknessM : 0;
-  const edge = (1 - a) * clamp01((aspect - FRACTURE.aspectFrom) / FRACTURE.aspectSpan);
-  const neck = neighbourAreaM2 > 0 ? a * clamp01(1 - areaM2 / neighbourAreaM2) : 0;
-  return FRACTURE.tau0 + edge + neck;
+  const neck = neighbourAreaM2 > 0 ? clamp01(elongation) * clamp01(1 - areaM2 / neighbourAreaM2) : 0;
+  return FRACTURE.tau0 + edgeTension(elongation, widthM, thicknessM) + neck;
 }
 
 /** One blow's crack damage on a station: strain `e` at tension `tau` on steel of ductility `ductilityLeft`. */

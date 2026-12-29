@@ -179,7 +179,9 @@ Bog iron must stay **usable**: at 0.15 to 0.25 % phosphorus it takes light and m
 | **Slag** | Bending, splitting, punching near an end | Strength across the bar falls | A crack that runs along the bar, dark inside |
 | **Carbon** | Quenching | As today | As today |
 
-A smith's answers must work: sulphurous iron forges safely at a bright yellow heat above the band or a dull red below it. Slag stays harmless when it runs with the load. Phosphorus is only a problem for things that are struck.
+A smith's answers must work: sulphurous iron forges safely at a bright yellow heat above the band or a dull red below it. Slag stays harmless when it runs with the load: a bar drawn out is pulled along its strings, however deep the neck. Phosphorus is only a problem for things that are struck, and a full blow finds it on the face, over an edge, across the horn or on the hardy.
+
+The crack, the break and the ledger name one cause, the thing that took most of the iron's toughness away. Burning counts among them. Sound iron that cracks through was worked too cold or too far.
 
 Every broken piece shows its cause on the broken face. The commissions in [06](./06_gameplay_loop_progression_and_originality.md) depend on that.
 

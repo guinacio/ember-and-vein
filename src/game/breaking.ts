@@ -8,6 +8,7 @@
  * shows on the steel, and is said.
  */
 import type { PartCause } from '../contracts/billet';
+import type { Happening } from '../contracts/journey';
 
 /** From here a crack shows on the steel and stays; below it the damage is incubation, which anneals out. */
 export const CRACK_SEEN = 0.3;
@@ -29,9 +30,7 @@ export interface BreakFacts {
   cold: boolean;
   /** The end that would fall: the one not in the tongs. */
   falls: 'tang end' | 'tip';
-  /** The station was burnt before the blow (`BURNT_PARTS` and up): that, and nothing in the iron, is what broke it. */
-  burnt?: boolean;
-  /** What opened the crack this blow added, when the bar holds. Absent: sound iron, worked too far. */
+  /** What opened the crack this blow added, when the bar holds. Absent: iron nobody analysed. */
   crackCause?: PartCause;
   /** The forge's `sever` at the part would leave enough in the tongs to hold. */
   keepable: boolean;
@@ -54,22 +53,22 @@ export const NEARLY_THROUGH_REMARK = 'Nearly through, but too little would be le
 export const WOULD_BREAK_REMARK = 'That would have broken it.';
 export const OPENING_REMARK = 'The crack is opening.';
 
-/** From this much burn a break shows burnt grains and no other cause. */
-export const BURNT_PARTS = 0.3;
+/** How a break looks, as the ledger hears of it. */
+export type BreakLook = Extract<Happening, { type: 'tore' }>['look'];
+const LOOKS: Record<Exclude<PartCause, 'through'>, BreakLook> = {
+  hotShort: 'raggedHot', coldShort: 'flatCold', slag: 'alongTheBar', burnt: 'burnt', fracture: 'overworked',
+};
+/** Null for a bar cut through. */
+export const breakLook = (cause: PartCause): BreakLook | null => (cause === 'through' ? null : LOOKS[cause]);
 
-/** How a break looks (`Happening` `tore`), or null for a bar cut through or sound iron worked too far. */
-export type BreakLook = 'raggedHot' | 'flatCold' | 'alongTheBar' | 'burnt';
-export function breakLook(cause: PartCause, burnt = false): BreakLook | null {
-  if (cause === 'through') return null;
-  if (burnt) return 'burnt';
-  return cause === 'hotShort' ? 'raggedHot' : cause === 'coldShort' ? 'flatCold' : cause === 'slag' ? 'alongTheBar' : null;
-}
+/** The two faces of this break scale over as they open. The others show bright metal. */
+export const scalesOver = (look: BreakLook): boolean => look !== 'flatCold' && look !== 'overworked';
 
 /**
  * What a smith sees where the iron itself is at fault (docs/04 §7): the look first, then what to do about it. Said as
  * the crack opens and again as it parts, so the cause is learned before the bar is lost.
  */
-const FLAWS: Record<BreakLook, { cracks: string; parts: string }> = {
+const FLAWS: Record<Exclude<BreakLook, 'overworked'>, { cracks: string; parts: string }> = {
   raggedHot: {
     cracks: 'Ragged dark tears open across the edges. This iron will not take a red heat: work it bright yellow, or dull.',
     parts: 'It tears apart at a red heat, ragged and dark.',
@@ -85,14 +84,19 @@ const FLAWS: Record<BreakLook, { cracks: string; parts: string }> = {
   burnt: { cracks: 'Burnt grains open under the hammer.', parts: 'It breaks like old mortar. The steel is burnt.' },
 };
 
+const flawOf = (cause: PartCause | undefined) => {
+  const look = cause === undefined ? null : breakLook(cause);
+  return look === 'overworked' ? null : look;
+};
+
 /** The words for a crack that has just begun to show: blame the cold only when the blow was struck cold. */
 export const crackSeenRemark = (cold: boolean): string =>
   cold ? 'Hairline cracks along the edge. It is too cold for this steel: back to the fire.' : 'Hairline cracks along the edge.';
 
-export function partRemark(cause: PartCause, falls: BreakFacts['falls'], cold: boolean, burnt = false): string {
+export function partRemark(cause: PartCause, falls: BreakFacts['falls'], cold: boolean): string {
   if (cause === 'through') return `The ${falls} parts and falls: you drove it through.`;
-  const look = breakLook(cause, burnt);
-  return `${look ? FLAWS[look].parts : `It snaps${cold ? ', worked too cold' : ''}.`} The ${falls} falls.`;
+  const flaw = flawOf(cause);
+  return `${flaw ? FLAWS[flaw].parts : `It snaps${cold ? ', worked too cold' : ''}.`} The ${falls} falls.`;
 }
 
 /**
@@ -101,12 +105,12 @@ export function partRemark(cause: PartCause, falls: BreakFacts['falls'], cold: b
  * `CRACK_OPENING`; the crack crossing `CRACK_SEEN`.
  */
 export function breakOutcome(facts: Readonly<BreakFacts>): BreakOutcome {
-  const { cause, realDamage, crackBefore, crackAfter, cold, falls, keepable, burnt = false } = facts;
+  const { cause, realDamage, crackBefore, crackAfter, cold, falls, keepable } = facts;
   const wouldPart = cause === 'through' || (cause !== undefined && realDamage);
-  if (wouldPart && keepable) return { parts: true, remark: { text: partRemark(cause!, falls, cold, burnt) } };
+  if (wouldPart && keepable) return { parts: true, remark: { text: partRemark(cause!, falls, cold) } };
   if (wouldPart) return { parts: false, remark: { text: NEARLY_THROUGH_REMARK, key: 'nearlyThrough', everyS: 10 } };
   if (cause !== undefined) return { parts: false, remark: { text: WOULD_BREAK_REMARK, key: 'wouldBreak', everyS: 20 } };
-  const flaw = facts.crackCause && breakLook(facts.crackCause);
+  const flaw = flawOf(facts.crackCause);
   if (flaw && crackBefore < CRACK_SEEN && crackAfter >= CRACK_SEEN) {
     return { parts: false, remark: { text: FLAWS[flaw].cracks, key: `flaw-${flaw}`, everyS: 20 } };
   }

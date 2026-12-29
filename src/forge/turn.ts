@@ -45,6 +45,8 @@ const EDGE_RADIUS_M = 0.007;
 
 export interface Turned {
   hinges: Hinge[];
+  /** The station the blow loads most, whether the bar bent there or only sprang; -1 where nothing holds it. */
+  at: number;
   /** Blow energy it used (J). */
   bendJ: number;
   /** How far the struck station went down (m). */
@@ -72,7 +74,7 @@ export function turnBar(
   shape: BilletShape, state: BilletMaterialState, rest: Readonly<StrikeRest>, gaps: Float64Array, aim: number,
   nu: number, nv: number, energyJ: number, carbonPct: number,
 ): Turned {
-  const nothing: Turned = { hinges: [], bendJ: 0, downM: 0 };
+  const nothing: Turned = { hinges: [], at: -1, bendJ: 0, downM: 0 };
   const { held } = rest;
   const toFree = held === 'tip' ? -1 : 1;
   const restToward = (side: 1 | -1) => {
@@ -125,7 +127,7 @@ export function turnBar(
   const sprungJ = (mp * mp * arm) / (6 * stiffness);
   const workJ = STRIKE.bendEfficiency * energyJ * (back ? 1 : TURN.heldNm / (TURN.heldNm + mp)) - sprungJ;
   const angle = Math.min(TURN.mostRad, workJ / mp);
-  if (!(angle >= TURN.leastRad)) return { hinges: [], bendJ: energyJ, downM: 0 };
+  if (!(angle >= TURN.leastRad)) return { hinges: [], at: hinge, bendJ: energyJ, downM: 0 };
 
   const hinges: Hinge[] = [];
   let left = angle, downM = 0;
@@ -181,7 +183,7 @@ export function turnBar(
   }
   if (hinges.length === 0) return nothing;
   shape.bend = bend;
-  return { hinges, bendJ: Math.min(energyJ, energyJ * ((angle - left) / angle)), downM };
+  return { hinges, at: hinge, bendJ: Math.min(energyJ, energyJ * ((angle - left) / angle)), downM };
 }
 
 /**

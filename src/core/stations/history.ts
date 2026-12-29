@@ -13,7 +13,7 @@ import { forge } from '../../forge';
 import { fit } from '../../forge/patterns';
 import { sever } from '../../forge/sever';
 import type { CoreEffect } from './station';
-import type { BreakLook } from '../../game/breaking';
+import { scalesOver, type BreakLook } from '../../game/breaking';
 import { remapHoles } from '../../game/holes';
 import { remapEyes } from '../../game/pieceFacts';
 import { remapFinish } from '../workpiece';
@@ -196,8 +196,8 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
       if (!bar || !now) return;
       if (!broken) happen({ type: 'parted', item: bar.id });
       const off = endPiece(piece(), offcut.atM, offcut.end);
-      // A hot tear scales over as it opens, on this half as on the other (`breaks.ts`).
-      if (off && broken && broken !== 'flatCold') delete off.piece.shape[offcut.end === 'tip' ? 'trimmedTang' : 'trimmed'];
+      // This half as the other (`breaks.ts`).
+      if (off && broken && scalesOver(broken)) delete off.piece.shape[offcut.end === 'tip' ? 'trimmedTang' : 'trimmed'];
       broken = null;
       shortened = true;
       const made = offcut.lengthM * offcut.areaM2 * IRON_KG_M3;

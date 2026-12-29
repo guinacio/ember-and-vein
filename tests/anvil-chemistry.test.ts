@@ -56,11 +56,9 @@ it('bog iron stays usable: at 0.15 to 0.25 % phosphorus it takes light and mediu
   }
 });
 
-it('each fault has a look of its own, and a cut or sound iron worked too far has none', () => {
-  const looks = (['hotShort', 'coldShort', 'slag'] as const).map((cause) => breakLook(cause));
-  expect(looks).toEqual(['raggedHot', 'flatCold', 'alongTheBar']);
-  expect(breakLook('fracture', true)).toBe('burnt');
-  expect(breakLook('fracture')).toBeNull();
+it('each fault has a look of its own, so has sound iron worked too far, and a cut has none', () => {
+  const looks = (['hotShort', 'coldShort', 'slag', 'burnt', 'fracture'] as const).map((cause) => breakLook(cause));
+  expect(looks).toEqual(['raggedHot', 'flatCold', 'alongTheBar', 'burnt', 'overworked']);
   expect(breakLook('through')).toBeNull();
 });
 
