@@ -57,6 +57,7 @@ describe('an area', () => {
     rig = openJourney();
     const fire = () => smelting.host!.forge.fire();
     expect(fire()).toMatchObject({ lit: false });
+    rig.clearHearth();
     rig.use('hearth');
     rig.seconds(20);
     expect(rig.journey.live()).toBeNull();

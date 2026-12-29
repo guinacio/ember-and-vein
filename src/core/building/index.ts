@@ -26,7 +26,8 @@ import { createSites, HEARTH_BUILDS, YARD_THINGS } from './sites';
 import { createSupply } from './supply';
 import { createWorks } from './works';
 
-const FROM_THE_START: readonly InteractableId[] = ['hearth', 'bellows', 'anvil', 'tub', 'magnet'];
+/** The hearth is under the hood that fell on it, and is given by whoever clears it. */
+const FROM_THE_START: readonly InteractableId[] = ['bellows', 'anvil', 'tub', 'magnet'];
 const OLD_RACK: Holder = {
   id: 'rack', name: 'Rack', place: 'smithy', takes: ['bar', 'tool', 'blade'], maxKg: 60,
   slots: [0, 1, 2, 3].map((n) => ({ x: (RACK.minX + RACK.maxX) / 2, y: RACK.topY, z: RACK.minZ + 0.08 + n * 0.09, yaw: 0, roll: 0 })),
@@ -126,7 +127,6 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
       const lies = items.all().find((item) => item.kind === 'thing' && item.thing === thing);
       if (lies?.where.at === 'away') items.move(lies.id, { at: 'floor', place: 'smithy', pose });
     });
-    host.say('Under the stones: an iron plate, and the old smith\'s iron box with his oil pot and a compass.');
   };
   const sites = createSites(host, {
     world, supply, sites: state.sites, sound,
@@ -160,7 +160,7 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
   const fuelling: Fixture = {
     id: 'fuel', place: 'smithy', object: coals,
     prompt() {
-      const held = items.inHands();
+      const held = provided.stations.has('hearth') ? items.inHands() : null;
       return held?.kind === 'heap' && burnsAs(held.stuff) ? `E — put ${STUFF[held.stuff]!.name.toLowerCase()} on the hearth` : null;
     },
     use() {

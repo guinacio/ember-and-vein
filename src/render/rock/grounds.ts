@@ -45,7 +45,7 @@ const TABLE = {
   peat: { close: true,  ...plain(0x3d2f24, 0x211912, 0, 0.98), bands01: 0.6, bandsPerM: 22, ore: BOG_IRON },
   clay: { close: true,  ...plain(0x8b7a67, 0x5d5146, 0.05, 0.86), ore: BOG_IRON },
   sand: { close: true, ...plain(0xa8976f, 0x7d6f50, 0, 0.97) },
-  fieldstone: plain(0x77756d, 0x4d4b46, 0.6),
+  fieldstone: plain(0x625f56, 0x413f39, 0.6),
   rubble: { ...plain(0x827b6d, 0x524d44, 0.4), bands01: 0.3 },
   bogIron: { ...plain(0x8a5b28, 0x553617, 0.3), ore: BOG_IRON },
   hematite: { ...plain(0x66403a, 0x352626, 0.6, 0.6), bands01: 0.6, bandsPerM: 20, glint01: 0.25 },

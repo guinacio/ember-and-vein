@@ -1,11 +1,12 @@
 /**
  * The Journey's own things in the smithy and the yard (track J, docs/06): the cot, the block where handles are made, the
- * letter by the door, the box on the yard's gate, and the stand inside it where a piece is tried.
+ * letter on the hearth, the box on the yard's gate, and the stand inside it where a piece is tried.
  */
 import * as THREE from 'three';
 import type { FloorBox } from '../../contracts/world';
 import { timber } from '../architecture';
 import { alongSegment, bevelBox, StaticBatch, trs } from '../kit';
+import { HEARTH } from '../layout';
 import { TILES } from '../materials';
 import { mulberry32 } from '../rng';
 import { FRESH_STONE, NEW_LARCH, YARD_WOOD } from '../workshop/masonry';
@@ -49,8 +50,8 @@ export const COT = { minX: -1.38, maxX: 0.05, minZ: 1.68, maxZ: 2.36, topY: 0.42
 export const BLOCK = { x: -2.7, z: 0.02, radius: 0.2, topY: 0.55 } as const;
 /** What of it stands on the smithy's floor. */
 export const STANDING: readonly FloorBox[] = [COT, { minX: BLOCK.x - BLOCK.radius, maxX: BLOCK.x + BLOCK.radius, minZ: BLOCK.z - BLOCK.radius, maxZ: BLOCK.z + BLOCK.radius }];
-/** Beside the door, and the stretch of the wall it takes. */
-export const LETTER = { x: 0.36, y: 1.5, z: 2.375, wall: { minX: 0.24, maxX: 0.48, minZ: 2.2, maxZ: 2.5, minY: 1.35, maxY: 1.65 } } as const;
+/** On the hearth's right front post, which is in the middle of the first look into the room. */
+export const LETTER = { x: HEARTH.maxX - 0.06, y: 1.43, z: HEARTH.maxZ + 0.02 } as const;
 /** In the front wall over the cot, two for each of the old smith's tools, which hang from them head up. */
 export const NAILS = { x: [-1.2, -0.95, -0.68, -0.42, -0.2, 0], y: 1.8, z: 2.35 } as const;
 /** Inside the gate, before the wall: it stands on the ground that is kept clear there, as what is laid down does. */
@@ -63,6 +64,8 @@ const OAK = new THREE.MeshStandardMaterial({ color: 0x46341f, roughness: 0.92 })
 const IRON = new THREE.MeshStandardMaterial({ color: 0x3a3836, roughness: 0.6, metalness: 0.6 });
 const PAPER = new THREE.MeshStandardMaterial({ color: 0xdfd3ba, roughness: 1 });
 const CLOTH = new THREE.MeshStandardMaterial({ color: 0x6d6250, roughness: 1 });
+const OLD_PAPER = new THREE.MeshStandardMaterial({ color: 0xbfa97f, roughness: 1 });
+const INK = new THREE.MeshStandardMaterial({ color: 0x4a4238, roughness: 1 });
 
 type Part = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 function box(l: number, h: number, w: number, material: THREE.MeshStandardMaterial, x = 0, y = 0, z = 0): Part {
@@ -209,7 +212,8 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
   stick.visible = false;
   block.add(stick);
 
-  const letter = still([box(0.17, 0.23, 0.004, PAPER), box(0.014, 0.014, 0.02, IRON, 0, 0.09, -0.01)], false);
+  const lines = [0.13, 0.12, 0.135, 0.07, 0.13, 0.115, 0.09].map((wide, i) => box(wide, 0.004, 0.001, INK, (wide - 0.135) / 2, 0.065 - 0.021 * i, 0.002));
+  const letter = still([box(0.17, 0.23, 0.004, OLD_PAPER), box(0.014, 0.014, 0.02, IRON, 0, 0.095, 0.01), ...lines], false);
   letter.position.set(LETTER.x, LETTER.y, LETTER.z);
   letter.rotation.z = 0.04;
 

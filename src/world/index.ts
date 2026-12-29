@@ -225,7 +225,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
     patternTrim: createPatternTrim(mats.oak),
     bench: bench.props,
     update(dtS: number, s: WorldVisualState) {
-      const { color, power } = fire.update(dtS, s.timeS, s.fire01, s.bedK, s.airflow01);
+      const { color, power } = fire.update(dtS, s.timeS, s.fire01, s.bedK, s.airflow01, s.kindling01 ?? 0);
       forgeColor.copy(color).multiplyScalar(Math.sqrt(power) * .55);
       surface.uTimeS.value = s.timeS;
       surface.uForgeColor.value.copy(forgeColor);
@@ -235,7 +235,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
       coals.uniforms.uTime.value = s.timeS;
       bellows.update(s.bellows01);
       quench.update(dtS, s);
-      effects.update(dtS, s.timeS, s.fire01, s.bedK, s.airflow01, s.boil01);
+      effects.update(dtS, s.timeS, s.fire01, s.bedK, s.airflow01, s.boil01, s.kindling01 ?? 0);
       offcuts.update(dtS);
       const n = mats.water.normalMap;
       if (n) {

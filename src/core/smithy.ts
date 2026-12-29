@@ -20,6 +20,7 @@ import { discardPrompt, stepDiscard, type DiscardState } from '../game/discard';
 import { scaleOver } from '../game/finish';
 import { guideAwayRemark } from '../game/guidance';
 import { holdDip, savedDipM, savedFlat } from '../game/hands';
+import { kindling01 } from '../game/kindling';
 import { joined, WALK } from '../game/lessons';
 import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
 import { hardnessReading, resultRange } from '../game/quench';
@@ -135,6 +136,8 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
   let anvilSpan: { from01: number; to01: number } | null | undefined;
   let greeted = false;
   let magnetPull01 = 0;
+  /** When the flint was last struck. */
+  let kindledAtS = -Infinity;
   /** How fast the bar's hottest surface is rising, for the sparks warning (B1). */
   let heatRise: HeatRise | null = null;
   let discard: DiscardState = null;
@@ -154,7 +157,10 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     sim,
     timeS: host.timeS,
     remark: (text) => hud.remark(text),
-    flint: () => audio.flint(),
+    flint() {
+      kindledAtS = now.timeS;
+      audio.flint();
+    },
     landed(blow, energy01, result) {
       // A cracked bar rings dead: the crack at the struck station, from the latest snapshot (before this blow's damage).
       const crack01 = sim.latest()?.crack[billet.stationAt(blow.atM)] ?? 0;
@@ -333,6 +339,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
       magnetPull01,
       flare01: active ? (snapshot?.flare01 ?? 0) : 0,
       plateK: snapshot?.plateK ?? TEMP_K.ambient,
+      kindling01: kindling01(now.timeS - kindledAtS),
     });
     audio.setHearth({ fire01: snapshot?.fire01 ?? 0, airflow01: bellows.flow01 });
     audio.setQuench(active ? (snapshot?.boil01 ?? 0) : 0);

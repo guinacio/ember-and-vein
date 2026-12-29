@@ -81,7 +81,7 @@ describe('the first morning', () => {
     balanced();
   });
 
-  it('the letter by the door opens the book, once; Tab opens and shuts it after that, and the clock waits', () => {
+  it('the letter on the hearth opens the book, once; Tab opens and shuts it after that, and the clock waits', () => {
     open();
     rig.use('letter');
     expect(book()).toMatchObject({ section: 'letters', entry: 'first' });
@@ -107,6 +107,7 @@ describe('the first morning', () => {
     open();
     const bar = items().all().find((item) => item.kind === 'piece' && item.name === 'Bar')!;
     rig.use(`item:${bar.id}`);
+    rig.clearHearth();
     while (rig.state().location !== 'hearth') rig.use('hearth');
     rig.standAt('bellows');
     for (let i = 0; i < 6; i++) {
@@ -162,6 +163,7 @@ describe('the first morning', () => {
     const { id } = pick();
     rig.use(`item:${id}`);
     const kg = items().massKg(pick());
+    rig.clearHearth();
     rig.use('hearth');
     expect(items().get(id)!.where.at).toBe('live');
     expect(pick().handle).toBeUndefined();
@@ -419,6 +421,7 @@ describe('a set', () => {
   const OLD = { c: 0.12, s: 0.015, p: 0.05, slag: 2.2 };
   const first = (iron = OLD) => worked(RIGHT.alden({ iron }));
   const fire = () => {
+    rig.clearHearth();
     rig.use('hearth');
     rig.seconds(2);
   };
@@ -694,6 +697,7 @@ describe('a commission', () => {
     items().change(id, { piece: { ...piece, status: { ...piece.status, worked: true } } });
     rig.use(`item:${id}`);
     expect(() => rig.use('gate')).toThrow('Nowhere to use');
+    rig.clearHearth();
     rig.use('hearth');
     if (rig.state().live !== id) rig.use('hearth');
     expect(rig.state().live).toBe(id);

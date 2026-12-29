@@ -5,7 +5,8 @@ import type { RockCommand, RockEvent, Vec3 } from '../src/contracts/rock';
 import type { ToolEdge } from '../src/contracts/tool';
 import { mining } from '../src/game/mining';
 import { createRock } from '../src/rock/rockCore';
-import { EDGES } from './helpers/rockBench';
+import { blow as strike } from '../src/rock/work';
+import { EDGES, lookAt, openBench } from './helpers/rockBench';
 
 const FRAME_S = 1 / 60;
 const EDGE: Record<MiningTool, ToolEdge> = { pick: EDGES.salvagedPick, sledge: EDGES.sledge, hammer: EDGES.sledge, drill: EDGES.steelDrill, wedge: EDGES.steelWedge, bar: EDGES.bar };
@@ -102,6 +103,43 @@ describe('the hands', () => {
     wedge.hear({ tick: 1, type: 'wedged', hole: 1, load01: 0.4, noteHz: 300, wear: { dullM: 0, chipM: 0, bendRad: 0.01, mushroomM: 0 }, stuck: true });
     wedge.frame();
     expect(wedge.remarks).toEqual(['mining:stuck']);
+  });
+});
+
+describe('a pick that has lost its point', () => {
+  const blow = (radiusM: number, kg: Record<string, number>, on?: RockHit['on']) => {
+    const one = hands('pick', () => wall([5.5, 0, 12], on));
+    one.swing(1, { tool: { is: 'pick', edge: { ...EDGES.salvagedPick, radiusM } } });
+    one.hear({ tick: 1, type: 'chipped', at: [5.5, 0, 12], kg, wear: { dullM: 0, chipM: 0, bendRad: 0, mushroomM: 0 }, bounced: false, sparks01: 0 });
+    one.frame();
+    return one.remarks;
+  };
+  it('says what it wants when a blow brings nothing, and only then', () => {
+    expect(blow(0.0057, {})).toEqual(['mining:blunt']);
+    expect(blow(0.0057, { peat: 0.4 })).toEqual([]);
+    expect(blow(0.0034, {}), 'drawn out').toEqual([]);
+    expect(blow(0.0057, {}, { is: 'body', body: 3, massKg: 9 }), 'a round face breaks a loose block better').toEqual([]);
+  });
+
+  /** Forty blows about the edge of the bog. */
+  const dig = (radiusM: number) => {
+    const bench = openBench();
+    let kg = 0, nothing = 0;
+    for (let i = 0; i < 40; i++) {
+      const turn = (i % 8) * Math.PI / 4, dir: Vec3 = [0.12 * Math.cos(turn), -1, 0.45 + 0.12 * Math.sin(turn)];
+      strike(bench, { type: 'blow', at: lookAt(bench, [5.5, 1.62, 11], dir, 4)!.at, dir, energyJ: 90, edge: { ...EDGES.salvagedPick, radiusM } });
+      const won = bench.heard.reduce((sum, event) => (event.type === 'chipped' ? sum + Object.values(event.kg).reduce((a, b) => a + b, 0) : sum), 0);
+      kg += won;
+      nothing += Number(won === 0);
+      bench.heard.length = 0;
+    }
+    return { kg, nothing };
+  };
+  it('is worth drawing out for the bog: as it lies in the ruin, against what a first forging gives it', () => {
+    const found = dig(0.0057), drawn = dig(0.0034);
+    expect(found.nothing).toBeGreaterThan(8);
+    expect(drawn.nothing).toBeLessThan(3);
+    expect(drawn.kg).toBeGreaterThan(1.4 * found.kg);
   });
 });
 

@@ -50,6 +50,8 @@ export interface Build {
   rolls?: true;
   unit?: SmeltUnitKind;
   station?: InteractableId;
+  /** Said when it is finished, in place of its name. */
+  done?: string;
   holder?: Pick<Holder, 'takes' | 'maxKg'> & { name: string; slots: readonly { x: number; y: number; z: number; yaw: number; roll: number }[] };
 }
 
@@ -94,7 +96,8 @@ const HEARTH_AT = at(-1, -1.9, 0, 0.78);
 export const BUILDS: readonly Build[] = [
   // ---- the hearth
   {
-    id: 'clearHearth', name: 'Clear the hearth', stand: fixed(HEARTH_AT),
+    id: 'clearHearth', name: 'Clear the hearth', stand: fixed(HEARTH_AT), station: 'hearth',
+    done: 'The fire bed is clear, and dry. Under the stones lay an iron plate, an oil pot and a compass.',
     steps: times(3, () => ({ acts: ['lift the fallen stones', 'throw them clear'], sound: 'stone' as const, takes: [] })),
   },
   { id: 'firepot14', name: 'Firebrick pot', stand: fixed(HEARTH_AT), on: 'clearHearth', steps: times(4, () => bricks(6)) },

@@ -44,6 +44,53 @@ const lump = (batch: PartBatch, rng: Rng, size: number, at: [number, number, num
 const STACK = { x0: -1.35, x1: -0.65, z0: ROOM.minZ - 0.5, z1: ROOM.minZ + 0.52, topY: 4.8 } as const;
 const HOOD_COURSES = 3;
 
+const FALLEN_STONE = new Color(1.12, 1.05, 0.96);
+interface Heap {
+  x: readonly [number, number];
+  z: readonly [number, number];
+  y: number;
+  count: number;
+  size: readonly [number, number];
+}
+/**
+ * What lies on the hearth when a Journey begins, in the order it is lifted off: the top of the heap with a piece of the
+ * hood still in its mortar, the west side and the floor, and last what lies on the coals. No coal shows before that.
+ */
+const FALLEN: readonly { hood?: true; over: readonly Heap[] }[] = [
+  { hood: true, over: [
+    { x: [-1.3, -0.55], z: [-2.1, -1.85], y: 1.06, count: 5, size: [0.15, 0.2] },
+    { x: [-1.15, -0.75], z: [-2.1, -1.95], y: 1.17, count: 2, size: [0.13, 0.17] },
+    { x: [-0.95, -0.4], z: [-1.36, -1.22], y: 0, count: 4, size: [0.09, 0.17] },
+  ] },
+  { over: [
+    { x: [-1.62, -1.3], z: [-2.2, -1.9], y: 0.78, count: 3, size: [0.15, 0.21] },
+    { x: [-1.62, -1.3], z: [-1.85, -1.6], y: 0.78, count: 3, size: [0.14, 0.2] },
+    { x: [-1.5, -1.05], z: [-2.05, -1.65], y: 0.92, count: 4, size: [0.14, 0.2] },
+    { x: [-1.6, -1], z: [-1.36, -1.22], y: 0, count: 5, size: [0.09, 0.18] },
+  ] },
+  { over: [
+    { x: [-1.3, -0.65], z: [-2.15, -2.02], y: 0.82, count: 4, size: [0.17, 0.21] },
+    { x: [-1.32, -0.68], z: [-1.9, -1.8], y: 0.83, count: 4, size: [0.17, 0.21] },
+    { x: [-1.3, -0.65], z: [-1.68, -1.58], y: 0.82, count: 4, size: [0.16, 0.2] },
+    { x: [-0.62, -0.38], z: [-2.2, -1.95], y: 0.78, count: 2, size: [0.15, 0.2] },
+    { x: [-0.62, -0.38], z: [-1.8, -1.65], y: 0.78, count: 2, size: [0.14, 0.19] },
+  ] },
+];
+/** Two courses of it that came down whole, leaning back on the heap with their iron strap. */
+function fallenHood(batch: PartBatch, rng: Rng): void {
+  const lies = trs(-1.02, 1.02, -1.66, -0.62, 0.12, -0.1);
+  const add = (w: number, h: number, d: number, x: number, y: number, z: number, tint: Color | number, key = 'hearthStone') =>
+    batch.add(key, bevelBox(w - 0.008, h - 0.008, d, key === 'iron' ? 0.002 : 0.014, 1), lies.clone().multiply(trs(x, y, z)), { tint, vary: 0.16 });
+  for (const [y, from, widths] of [[-0.11, -0.38, [0.27, 0.22, 0.28]], [0.11, -0.3, [0.24, 0.3]]] as const) {
+    let x = from;
+    for (const w of widths) {
+      add(w, 0.22, 0.2 + range(rng, 0, 0.03), x + w / 2, y, 0, FALLEN_STONE);
+      x += w;
+    }
+  }
+  add(0.82, 0.045, 0.01, 0.02, -0.02, 0.122, 0x5a5450, 'iron');
+}
+
 function hearth(batch: PartBatch, rng: Rng): void {
   const { minX, maxX, minZ, maxZ, topY, hoodBottomY, hoodTopY, pot } = HEARTH;
   // The old flue's stump against the wall behind the coals.
@@ -53,14 +100,13 @@ function hearth(batch: PartBatch, rng: Rng): void {
   }
   // Two pegs in the beam over the fire, with nothing on them.
   for (const x of [-1.13, -0.87]) batch.add('timber', new CylinderGeometry(0.009, 0.011, 0.075, 8).rotateX(Math.PI / 2 - 0.15), trs(x, 1.69, -1.35), { tint: YARD_WOOD });
-  // Rubble from the fallen hood, on the shoulders and in front of the stump. The pot itself is open: the fire works.
-  for (let part = 0; part < 3; part++) batch.part(`clearHearth:${part}`, () => {
-    const [x0, x1, z0, z1] = [[minX + 0.05, pot.minX - 0.05, minZ + 0.15, maxZ - 0.1], [pot.maxX + 0.05, maxX - 0.05, minZ + 0.15, maxZ - 0.1], [minX + 0.1, maxX - 0.1, maxZ + 0.02, maxZ + 0.2]][part]!;
-    for (let i = 0; i < 9; i++) {
-      const size = range(rng, 0.09, 0.19), y = part === 2 ? 0 : topY;
-      lump(batch, rng, size, [range(rng, x0!, x1!), y + size * 0.3 + (i % 3) * 0.05, range(rng, z0!, z1!)], 0x9c938a);
+  FALLEN.forEach(({ hood, over }, part) => batch.part(`clearHearth:${part}`, () => {
+    if (hood) fallenHood(batch, rng);
+    for (const { x: [x0, x1], z: [z0, z1], y, count, size: [small, large] } of over) for (let i = 0; i < count; i++) {
+      const size = range(rng, small, large);
+      lump(batch, rng, size, [x0 + (x1 - x0) * ((i + range(rng, 0.2, 0.8)) / count), y + size * 0.36, range(rng, z0, z1)], FALLEN_STONE);
     }
-  });
+  }));
   // Hood and stack, one course at a time. The hood draws in as it rises; the stack goes through the roof.
   const box = (k: number) => {
     if (k >= HOOD_COURSES) return { ...STACK, y: hoodTopY + (k - HOOD_COURSES) * ((STACK.topY - hoodTopY) / 9), h: (STACK.topY - hoodTopY) / 9 };

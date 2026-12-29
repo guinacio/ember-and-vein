@@ -23,6 +23,8 @@ const NOTCH_RAD = Math.PI / 8;
 /** The drill stays in its hole while the eye wanders this far from it (m). */
 const SAME_HOLE_M = 0.05;
 const DUSTY = 0.6;
+/** Rounder than this (m), a point presses more than it tears: about one blow in three brings nothing out of the bog. */
+const ROUND_M = 0.0045;
 
 interface Drilling { hole: number; at: Vec3; depthM: number; dust01: number; jammed: boolean }
 interface State {
@@ -37,11 +39,13 @@ interface State {
   /** Time pushed that no command has gone out for yet, and whether the rock said no to this push. */
   pushedS: number;
   balked: boolean;
+  /** The last blow was struck at standing rock with a pick that has lost its point. */
+  blunt: boolean;
   /** Said by the next step. */
   remark: { text: string; key: string } | null;
 }
 
-const idle: State = { tool: null, heldS: 0, drilling: null, turnRad: 0, rollRad: 0, leaned: false, pushedS: 0, balked: false, remark: null };
+const idle: State = { tool: null, heldS: 0, drilling: null, turnRad: 0, rollRad: 0, leaned: false, pushedS: 0, balked: false, blunt: false, remark: null };
 const apart = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const into = ({ normal }: RockHit): Vec3 => [-normal[0], -normal[1], -normal[2]];
 
@@ -127,7 +131,8 @@ function step(was: State, intent: MiningIntent): MiningStep<State> {
   if (intent.workReleased) {
     const command = hit && was.tool === tool.is && was.heldS > 0 ? strike(state, intent, hit, tool.is, reach01, heldS < TAP_S) : null;
     if (command) commands.push(command);
-    state = { ...state, heldS: 0, ...(command?.type === 'drill' ? { turnRad: 0 } : {}) };
+    const blunt = command?.type === 'blow' && tool.is === 'pick' && hit!.on.is !== 'body' && tool.edge.radiusM > ROUND_M;
+    state = { ...state, heldS: 0, blunt, ...(command?.type === 'drill' ? { turnRad: 0 } : {}) };
   }
 
   // Leaning in draws the drill out of its hole, and the dust with it.
@@ -174,7 +179,9 @@ function heard(state: State, event: RockEvent): State {
       return { ...state, drilling: { hole, at, depthM, dust01, jammed }, remark: first ?? state.remark };
     }
     case 'chipped':
-      return event.bounced && event.sparks01 > 0.3 ? { ...state, remark: { text: 'It sparks and bounces. This rock is too hard for the pick as it is.', key: 'mining:bounce' } } : state;
+      if (event.bounced && event.sparks01 > 0.3) return { ...state, remark: { text: 'It sparks and bounces. This rock is too hard for the pick as it is.', key: 'mining:bounce' } };
+      return state.blunt && !Object.keys(event.kg).length
+        ? { ...state, remark: { text: 'The point is too round to bite. It wants the fire and the anvil.', key: 'mining:blunt' } } : state;
     case 'wedged':
       return event.stuck ? { ...state, remark: { text: 'It binds: this wedge is far ahead of the others. Bring them up level.', key: 'mining:stuck' } } : state;
     case 'split': case 'holesLost':

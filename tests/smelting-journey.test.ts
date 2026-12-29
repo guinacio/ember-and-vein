@@ -539,6 +539,7 @@ describe('welding heat', () => {
     return smelting().lumps[0]!.nowK;
   };
   const light = () => {
+    rig.clearHearth();
     rig.use('hearth');
     rig.seconds(2);
   };

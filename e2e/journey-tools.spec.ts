@@ -1,4 +1,4 @@
-/** The Journey in the browser: the letter, the old pick drawn sharp and put back on its handle, the bog, and one trial at the gate. */
+/** The Journey in the browser: its first ten minutes from the title card to the first ore, one trial at the gate, and the way between the two games. */
 import { expect, test, watchErrors, type Page } from './fixtures';
 
 interface Item { id: number; kind: string; name?: string; stuff?: string; handle?: { wood: string; loose01: number }; where: { at: string } }
@@ -11,6 +11,7 @@ interface State {
   notes: string[];
   ledger: { section: string; entry: string | null; text: string } | null;
   commissions: Record<string, { stage: string; tries: string[] }>;
+  workshop: { sites: { build: string; steps: number }[] };
 }
 interface Hook {
   state(): State;
@@ -66,10 +67,14 @@ async function stroke(page: Page, heldMs = 800) {
   await page.waitForTimeout(150);
 }
 
-test('from the letter to the first working pick', async ({ page }) => {
+test('the first ten minutes: the letter, the hearth cleared and lit, the pick drawn sharp, and the bog', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/?mode=journey');
+  await page.waitForFunction(() => '__ev' in window);
+  await expect(page.getByText('W A S D / Mouse').first(), 'the title card keeps its keys folded').toBeHidden();
   await enter(page);
+  await expect(page.getByText('W A S D — walk'), 'the first lesson').toBeVisible();
+  await shot(page, '0-first-look');
 
   await test.step('the letter opens the book, once', async () => {
     await expect.poll(() => ev(page, 'standAtFixture', 'letter')).toBe(true);
@@ -86,10 +91,23 @@ test('from the letter to the first working pick', async ({ page }) => {
     await press(page, 'd');
     await expect.poll(async () => (await state(page)).ledger?.section).toBe('plans');
     await page.waitForTimeout(1200);
-    await shot(page, '3-plans');
+    await shot(page, '2-plans');
     await press(page, 'Tab');
     await expect.poll(async () => (await state(page)).ledger).toBeNull();
     await expect(page.getByRole('document', { name: 'Ledger' })).toBeHidden();
+  });
+
+  await test.step('the fallen hood comes off the fire, in six strokes', async () => {
+    expect(await ev(page, 'standAt', 'hearth'), 'no fire under a heap of stones').toBe(false);
+    await use(page, 'site:clearHearth');
+    await expect.poll(async () => (await state(page)).work).toBe('build');
+    await page.waitForTimeout(800);
+    await shot(page, '3-fallen');
+    let strokes = 0;
+    for (; strokes < 12 && (await state(page)).work; strokes++) await stroke(page, 500);
+    expect(strokes).toBe(6);
+    await expect.poll(async () => (await state(page)).workshop.sites).toContainEqual({ build: 'clearHearth', steps: 3 });
+    await expect(page.getByText('Under the stones lay')).toBeVisible();
   });
 
   const { id } = await pick(page);
@@ -98,6 +116,8 @@ test('from the letter to the first working pick', async ({ page }) => {
     await station(page, 'hearth');
     await press(page, 'e');
     await expect.poll(async () => (await state(page)).lit).toBe(true);
+    await page.waitForTimeout(2500);
+    await shot(page, '4-kindling');
     await use(page, `item:${id}`);
     await expect.poll(async () => (await state(page)).hands?.id).toBe(id);
     await station(page, 'hearth');
@@ -127,7 +147,7 @@ test('from the letter to the first working pick', async ({ page }) => {
       await stroke(page, 700);
       if (i % 3 === 2) await press(page, 'q');
     }
-    await shot(page, '4-anvil');
+    await shot(page, '5-anvil');
     await press(page, 'e');
     await expect.poll(async () => (await state(page)).location).toBe('held');
     await station(page, 'tub');
@@ -153,7 +173,7 @@ test('from the letter to the first working pick', async ({ page }) => {
     await use(page, 'block');
     await expect.poll(async () => (await state(page)).work).toBe('handle');
     await page.waitForTimeout(1200);
-    await shot(page, '5-handle');
+    await shot(page, '6-handle');
     for (let i = 0; i < 6 && (await state(page)).work; i++) await stroke(page);
     await expect.poll(async () => (await pick(page)).handle).toMatchObject({ wood: 'ash', loose01: 0 });
     expect((await state(page)).notes).toContain('handled');
@@ -165,7 +185,7 @@ test('from the letter to the first working pick', async ({ page }) => {
     await page.waitForTimeout(1500);
     for (let i = 0; i < 40 && !(await loose()); i++) await stroke(page, 900);
     expect(await loose()).toBe(true);
-    await shot(page, '6-bog');
+    await shot(page, '7-bog');
   });
   expect(errors).toEqual([]);
 });

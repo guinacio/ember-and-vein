@@ -46,6 +46,8 @@ export interface WorldVisualState {
   flare01?: number;
   /** M5: temper plate temperature (K). */
   plateK?: number;
+  /** Base game: the flame of kindling just lit, 0..1, over whatever the coals do. */
+  kindling01?: number;
 }
 
 /** M6: the hand tools used at the vise. */

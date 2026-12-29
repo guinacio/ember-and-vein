@@ -20,6 +20,7 @@ afterEach(() => rig.close());
 
 const light = () => {
   rig.lookAt(1.4, 0, 1);
+  rig.clearHearth();
   rig.use('hearth');
   expect(rig.state().lit).toBe(true);
 };
@@ -36,7 +37,8 @@ describe('the ruin', () => {
   it('gives an orange fire, a draughty room, the stations that work and a place to break up a bloom', () => {
     open();
     expect(provides()).toMatchObject({ hearth: RUINED_HEARTH, draught: 1.2, barrow: false, chimneyM: 0.9 });
-    expect([...provides().stations].sort()).toEqual(['anvil', 'bellows', 'hearth', 'magnet', 'tub']);
+    // The hearth is under its own hood until that is lifted off.
+    expect([...provides().stations].sort()).toEqual(['anvil', 'bellows', 'magnet', 'tub']);
     expect(provides().units.map((unit) => unit.kind).sort()).toEqual(['dressingStone', 'stump']);
   });
 
@@ -117,6 +119,7 @@ describe('building by hand', () => {
     rig.use('site:chimney30');
     workOn();
     rig.lookAt(1.4, 0, 1);
+    rig.clearHearth();
     rig.use('hearth');
     expect(rig.state().lit).toBe(true);
     rig.standAt('bellows');
@@ -197,6 +200,7 @@ describe('building by hand', () => {
 describe('the hearth\'s fuel', () => {
   it('is burnt by the hour, dies to ash, and is fed from the hands, with every kilogram in the ledger', () => {
     open();
+    rig.clearHearth();
     rig.use('hearth');
     rig.seconds(4);
     nights(2);
@@ -212,6 +216,7 @@ describe('the hearth\'s fuel', () => {
 
   it('is banked while the player sleeps, however hot it was blown before', () => {
     open();
+    rig.clearHearth();
     items().split(heap('charcoal')[0]!.id, { massKg: 6 }, { at: 'hands' });
     rig.use('fuel');
     light();
@@ -247,6 +252,7 @@ describe('the hearth\'s fuel', () => {
 
   it('takes half-burnt brands too', () => {
     open();
+    rig.clearHearth();
     const [brands] = bring({ stuff: 'brands', kg: 5 }, 1.4, 1);
     items().move(brands!, { at: 'hands' });
     rig.standAt('fuel');

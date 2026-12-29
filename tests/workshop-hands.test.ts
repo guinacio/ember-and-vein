@@ -75,7 +75,7 @@ describe('the plans, and setting furniture down', () => {
   it('stays off what another part of the game has standing there, in the room and in the yard', () => {
     open();
     const walk = rig.journey.walk('smithy'), { blocked } = walk;
-    const tries = [['barRack', 0.6, 1.2, Math.PI], ['oreBin', 0.2, 0.9, 0], ['oreBin', 3.7, 4.85, 0]] as const;
+    const tries = [['barRack', 0.6, 1.2, Math.PI], ['oreBin', 0.75, 0.9, 0], ['oreBin', 3.7, 4.85, 0]] as const;
     const says = () => tries.map(([build, x, z, yaw]) => {
       Object.assign(rig.player, { x, z, yaw, pitch: -0.3 });
       rig.frame();
@@ -87,12 +87,12 @@ describe('the plans, and setting furniture down', () => {
     });
     expect(says(), 'by a free wall, and on open ground').toEqual(['E — set it here', 'E — set it here', 'E — set it here']);
     // A chest by the south wall, another by the anvil and one in the yard, as a body feels them.
-    const theirs: FloorBox[] = [{ minX: 0.3, maxX: 0.9, minZ: 2, maxZ: 2.36 }, { minX: 0, maxX: 0.4, minZ: -0.6, maxZ: -0.3 }, { minX: 3.5, maxX: 3.9, minZ: 3.3, maxZ: 3.6 }], r = PLAYER.radius;
+    const theirs: FloorBox[] = [{ minX: 0.3, maxX: 0.9, minZ: 2, maxZ: 2.36 }, { minX: 0.55, maxX: 0.95, minZ: -0.6, maxZ: -0.3 }, { minX: 3.5, maxX: 3.9, minZ: 3.3, maxZ: 3.6 }], r = PLAYER.radius;
     vi.spyOn(walk, 'blocked').mockImplementation((x, z, y, h) => blocked(x, z, y, h) || theirs.some((box) => x > box.minX - r && x < box.maxX + r && z > box.minZ - r && z < box.maxZ + r));
     expect(says()).toEqual(['Something stands there already.', 'Something stands there already.', 'Something stands there already.']);
   });
 
-  it('the cot and the block are neither built over nor walled in, and the wall\'s nails and the letter keep their places', () => {
+  it('the cot and the block are neither built over nor walled in, and the wall\'s nails keep their places', () => {
     open();
     const why = (build: string, x: number, z: number, yaw: number) => {
       carrying(build, x, z);
@@ -109,7 +109,7 @@ describe('the plans, and setting furniture down', () => {
     expect(why('oreBin', -0.5, -0.1, Math.PI / 2)).toBe('It would block the way to the block.');
     const nails = 'There is something on that wall already.';
     expect(why('toolRack', -0.6, 0.9, Math.PI), 'over the cot').toBe(nails);
-    expect(why('toolRack', 0.6, 0.9, Math.PI), 'over the letter').toBe(nails);
+    expect(why('toolRack', 0.6, 0.9, Math.PI), 'beside the door').toBe(nails);
     for (const thing of ['pryBar', 'woodSaw', 'axe', 'woodChisel', 'drawknife', 'waterFlask']) items().move(named(thing).id, { at: 'away', why: 'taken down' });
     expect(why('toolRack', -0.9, 0.9, Math.PI)).toBe('E — set it here');
   });

@@ -129,6 +129,8 @@ export interface JourneyRig {
   standAt(id: string): void;
   /** Stands there and presses `E`. */
   use(id: string): void;
+  /** Lifts the fallen hood off the fire bed, if it still lies there. No fire can be lit before that. */
+  clearHearth(): void;
   /** Leaves the world, waits for the save and gives it. */
   leaveAndSave(): Promise<JourneySave>;
   close(): void;
@@ -265,6 +267,12 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
     use(id) {
       rig.standAt(id);
       rig.press('KeyE');
+      frame(2);
+    },
+    clearHearth() {
+      if (journey.provides().stations.has('hearth')) return;
+      rig.use('site:clearHearth');
+      for (let i = 0; i < 6; i++) rig.swing(0.4);
       frame(2);
     },
     async leaveAndSave() {

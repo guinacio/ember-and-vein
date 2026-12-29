@@ -47,6 +47,8 @@ export interface LedgerBook {
 }
 
 const LISTED = 14;
+/** The writing on the right page, and how small it may get (px). */
+const WRITTEN_PX = 18, SMALLEST_PX = 12;
 
 export function createLedgerBook(root: HTMLElement): LedgerBook {
   const doc = root.ownerDocument;
@@ -91,6 +93,14 @@ export function createLedgerBook(root: HTMLElement): LedgerBook {
     }
   };
 
+  /** A long letter in a low window is written smaller: a page has no second side for what does not fit. */
+  const fit = () => {
+    for (let px = WRITTEN_PX; px >= SMALLEST_PX; px--) {
+      right.style.fontSize = `${px}px`;
+      if (!(right.scrollHeight > right.clientHeight)) return;
+    }
+  };
+
   return {
     show(view) {
       book.hidden = !view;
@@ -105,6 +115,7 @@ export function createLedgerBook(root: HTMLElement): LedgerBook {
       }));
       list(section, view.entry);
       page(entry, view.overleaf);
+      fit();
       keys.textContent = [
         'A / D — part of the book', section.entries.length > 1 ? 'W / S — page' : null, entry?.back?.length ? 'F — turn it over' : null,
         entry?.action ?? null, view.plain ? 'T — handwriting' : 'T — plain type', 'Tab — close',

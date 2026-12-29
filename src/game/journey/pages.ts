@@ -1,13 +1,14 @@
-/** What the old smith wrote: the letter by the door, and his pages on tools. Plain, and only what he knew (docs/06 §2, docs/05 §6.2). */
+/** What the old smith wrote: the letter on the hearth, and his pages on tools. Plain, and only what he knew (docs/06 §2, docs/05 §6.2). */
 import type { Drawing } from './known';
 
 export const FIRST_LETTER = {
-  title: 'Nailed by the door',
+  title: 'Nailed to the hearth',
   body: [
     'To whoever has the key now.',
-    'The hearth still draws a little. There is kindling in it and a flint on the stone. The pick has rolled its point. Knock the head off, heat it, draw it out thin again and drive it back on.',
-    'Dig where the stream runs rusty. The bog has always fed the furnace. The hill beyond it feeds it better, but the hill wants tools I had stopped making.',
-    'What is in this book is yours. I have left some pages.',
+    'The hood came down the winter I left, and I was past lifting it. The fire is laid under it, dry. Take the stones off. The flint is on the ledge.',
+    'Some of my things went down with it. What you find there is yours, and so is this book.',
+    'The pick has rolled its point. Heat it, draw it out thin again, and dig where the stream runs rusty. The hill beyond the bog has better ore, but it wants tools I had stopped making.',
+    'The bench split. The grindstone is sound and wants a frame.',
     'The pegs over the hearth were for something I never finished.',
   ],
 } as const;

@@ -13,7 +13,7 @@ import { covers, overlap, toWall, WAY_M, waysThrough, whyNot, type Spot, type St
 import { PLAYER } from '../../game/movement';
 import { act, gather, have, isBuilt, lacking, needName, needWords, newSite, next, notYet, stepsDone, stillNeeds, takenDown, takesOf, wanted, type Site } from '../../game/building/site';
 import { COLLIDERS } from '../../world';
-import { LETTER, STANDING } from '../../world/journey';
+import { STANDING } from '../../world/journey';
 import { DOOR, ROOM, WINDOW } from '../../world/layout';
 import type { WorkshopWorld } from '../../world/workshop';
 import type { Furniture } from '../../world/workshop/furniture';
@@ -26,6 +26,8 @@ import type { Supply } from './supply';
 
 /** Where the reticle finds a build in a fixed place: from and to. Clear of what the hearth itself is used by. */
 const PLACES: Readonly<Record<string, readonly [number, number, number, number, number, number]>> = {
+  // The whole heap, and so nothing of the hearth can be reached before it is gone.
+  clearHearth: [-1.72, 0.02, -2.38, -0.28, 1.2, -1.2],
   hearthFoot: [-1.72, 0.02, -1.38, -0.28, 0.5, -1.2],
   // High and set back: whoever stands close and looks at the coals looks under it.
   hood: [-1.75, 1.62, -2.4, -0.25, 2.6, -1.45],
@@ -38,7 +40,7 @@ const PLACES: Readonly<Record<string, readonly [number, number, number, number, 
   oilPot: [0.72, 0.02, -1.85, 1.12, 0.55, -1.38],
   barrow: [-0.6, 0.02, 9.1, 0.7, 0.6, 9.9],
 };
-const PLACE_OF: Readonly<Record<string, string>> = { clearHearth: 'hearthFoot', firepot14: 'hearthFoot', firepot18: 'hearthFoot', chimney30: 'hood', chimney45: 'hood' };
+const PLACE_OF: Readonly<Record<string, string>> = { firepot14: 'hearthFoot', firepot18: 'hearthFoot', chimney30: 'hood', chimney45: 'hood' };
 /** On the hearth itself: silent until it can be gone on with, so that it never hides the fire. */
 const ON_THE_HEARTH = new Set(['temperPlate', 'steelBox']);
 /** Masonry the hearth's fire is in. */
@@ -68,7 +70,6 @@ const ON_WALLS: Surroundings['onWalls'] = [
   { minX: -3.1, maxX: -2.6, minZ: -0.5, maxZ: WINDOW.maxZ + 0.1, minY: 0.9, maxY: 1.9 },
   { minX: 2.6, maxX: 3.1, minZ: -1.2, maxZ: 0.75, minY: 1, maxY: 2.2 },
   { minX: -1.8, maxX: -0.2, minZ: -2.5, maxZ: -1.3, minY: 0, maxY: 4 },
-  LETTER.wall,
 ];
 /** Ways across the yard that stay open, and ground that is somebody's. */
 export const YARD_WAYS: Surroundings['keepFree'] = [
@@ -229,7 +230,7 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
         if (stepOver && binder && (completed || what.is === 'repair' || build.unit === undefined)) {
           host.say(binder === 'mortar' ? 'The mortar wants a night. A full fire would blow the joints.'
             : HEARTH_BUILDS.has(build.id) ? 'The clay wants a night, or a small fire. A full one would crack it.' : 'The clay wants a night.', 'wet', 60);
-        } else if (completed) host.say(`${build.name}: done.`);
+        } else if (completed) host.say(build.done ?? `${build.name}: done.`);
         return next(now).is !== 'done' && !(stepOver && wants(now));
       },
     });

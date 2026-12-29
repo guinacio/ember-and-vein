@@ -32,7 +32,7 @@ const bar = (lengthM: number): OldPiece => ({ name: 'Bar', shape: shaped(lengthM
 
 export function startingItems(): { item: NewItem; from: MassSource }[] {
   const salvage: NewItem[] = [
-    { ...oldPiece(pick, DAY.startH, floor(0.35, 1.2, 0.6)), handle: { wood: 'ash', moisture01: 0.12, kind: 'eye', loose01: 0.2 } },
+    { ...oldPiece(pick, DAY.startH, floor(0.12, -0.2, 0.6)), handle: { wood: 'ash', moisture01: 0.12, kind: 'eye', loose01: 0.2 } },
     oldPiece(bar(0.3), DAY.startH, { at: 'holder', holder: 'rack', slot: 0 }),
     oldPiece(bar(0.26), DAY.startH, { at: 'holder', holder: 'rack', slot: 1 }),
     thing('sledge', floor(1, 0.55, 0.3)),

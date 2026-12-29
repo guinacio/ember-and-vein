@@ -197,7 +197,7 @@ describe('the props of the smithy', () => {
     expect(drawn(props.block)[0]!.material).toBe(mats.oak);
     expect(drawn(props.gate)[0]!.material).toBe(mats.timber);
     expect(drawn(props.cot)[0]!.material).toBe(drawn(props.letter)[0]!.material);
-    expect([props.cot, props.letter].map((prop) => colours(drawn(prop)[0]!).size)).toEqual([3, 2]);
+    expect([props.cot, props.letter].map((prop) => colours(drawn(prop)[0]!).size)).toEqual([3, 3]);
     // What comes and goes is a mesh of its own.
     props.parcel(true);
     expect(drawn(props.gate)).toHaveLength(2);
