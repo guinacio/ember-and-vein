@@ -56,6 +56,7 @@ export function createAir(world: World, burning: () => readonly { at: Vec3; heat
   let lengths: Length[] = [];
   let index = new Map<number, number>();
   let madeFor = -1;
+  let opening = true;
   /** Oxygen (%) and smoke (0..1) of each length, by key. */
   let gas = new Map<number, [number, number]>(saved?.gas.map(([key, o, s]) => [key, [o, s]]));
   let badS = saved?.badS ?? 0, lampTold = saved?.lampTold ?? false, faintTold = saved?.faintTold ?? false;
@@ -159,9 +160,11 @@ export function createAir(world: World, burning: () => readonly { at: Vec3; heat
     const was = gas;
     gas = new Map();
     for (const one of lengths) {
-      const beside = one.next.map(({ to }) => was.get(lengths[to]!.key)).find((g) => g);
+      // In a hill just opened from a save, what is not named there is fresh.
+      const beside = opening ? undefined : one.next.map(({ to }) => was.get(lengths[to]!.key)).find((g) => g);
       gas.set(one.key, was.get(one.key) ?? (beside ? [...beside] : [FRESH, 0]));
     }
+    opening = false;
   };
 
   /** Lets the air mix for some seconds, however many: each length settles against its neighbours. */
@@ -200,6 +203,13 @@ export function createAir(world: World, burning: () => readonly { at: Vec3; heat
         mine[0] = oxygen;
         mine[1] = smoke;
       }
+    }
+  };
+  /** Air as good as fresh is fresh: a save leaves it out, and the hill goes on from what the save says. */
+  const settle = () => {
+    for (const one of gas.values()) {
+      if (one[0] > FRESH - 1e-3) one[0] = FRESH;
+      if (one[1] < 1e-4) one[1] = 0;
     }
   };
   const lengthAt = (p: Vec3): number => {
@@ -247,6 +257,7 @@ export function createAir(world: World, burning: () => readonly { at: Vec3; heat
     second() {
       rebuild();
       if (lengths.length) mix(1, usesNow());
+      settle();
     },
     breathe() {
       const { oxygen, smoke01 } = air.at(head());
@@ -269,8 +280,12 @@ export function createAir(world: World, burning: () => readonly { at: Vec3; heat
       const seconds = hours * 360, steps = Math.min(40, Math.ceil(seconds / 10));
       const uses = new Map<number, [number, number]>();
       if (lengths.length) for (let n = 0; n < steps; n++) mix(seconds / steps, uses);
+      settle();
     },
-    save: () => ({ gas: [...gas].filter(([, [o, s]]) => o < FRESH - 1e-3 || s > 1e-4).map(([key, [o, s]]) => [key, o, s]), badS, lampTold, faintTold }),
+    save() {
+      rebuild();
+      return { gas: [...gas].filter(([, [o, s]]) => o < FRESH || s > 0).map(([key, [o, s]]) => [key, o, s]), badS, lampTold, faintTold };
+    },
   };
   return air;
 }
