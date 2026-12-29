@@ -27,6 +27,8 @@ export const PART_FIT = 0.5;
 const HEAT_STEP_K = 10;
 /** Tempering begins at the first straw (K). */
 const TEMPER_FROM_K = 450;
+/** Nothing more has cooled for this long: a second and a half of the worker's ticks. */
+const STILL_TICKS = 30;
 /** Steel this hot goes into a bath to be hardened, not rinsed (K). */
 const QUENCH_FROM_K = 1000;
 /** Cooled through: the bath has done what it will (K). */
@@ -103,8 +105,8 @@ export function atRest(snapshot: SimSnapshot, atH: number, source?: Uint8Array):
 }
 
 export function createHistory({ items, live, piece, location, snapshot, hoursNow, lit, floor, happen }: HistoryPorts): History {
-  /** A quench under way: hot metal went in and has not cooled through yet. */
-  let quench: { in: 'water' | 'oil'; crackedBefore: boolean } | null = null;
+  /** A quench under way: which stations went in hot, how many are cold, and since which tick no more of them are. */
+  let quench: { in: 'water' | 'oil'; crackedBefore: boolean; hot: number[]; cold: number; sinceTick: number } | null = null;
   /** Something fell off: the live item's own mass has to follow once the bar is shorter. */
   let shortened = false;
   /** It is about to fall off because the bar broke, not because it was cut. */
@@ -127,6 +129,22 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
     if (bar) items.change(bar.id, { record: { ...bar.record, ...change(bar.record) } });
   };
   const hottest = (now: SimSnapshot) => now.surfaceK.reduce((a, b) => Math.max(a, b), 0);
+  /** The quench has done what it will, or the bar came out of it: what it did goes into the record, if it cooled any of it. */
+  const ended = (now: SimSnapshot, bar: PieceItem, out: boolean): void => {
+    if (!quench) return;
+    const cold = quench.hot.filter((i) => now.surfaceK[i]! < QUENCHED_K).length;
+    if (cold !== quench.cold) Object.assign(quench, { cold, sinceTick: now.tick });
+    if (!out && (cold === 0 || now.tick - quench.sinceTick < STILL_TICKS)) return;
+    const { in: medium, crackedBefore, hot } = quench;
+    quench = null;
+    if (cold === 0) return;
+    told = false;
+    record(({ quenches }) => ({ quenches: [...quenches, medium], temperedK: undefined }));
+    const hard = hot.some((i) => now.hardnessHRC[i]! >= HARD_HRC);
+    happen({ type: 'quenched', item: bar.id, in: medium, cracked: !crackedBefore && cracked(now), hard });
+  };
+  /** The hottest of what is hard: the tong end may still glow while the edge tempers. */
+  const temperK = (now: SimSnapshot) => now.surfaceK.reduce((most, k, i) => (now.phases.martensite[i]! > 0.2 ? Math.max(most, k) : most), 0);
   const cracked = (now: SimSnapshot) => now.crack.some((c) => c >= 0.3);
 
   return {
@@ -154,8 +172,9 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
         case 'move':
           if (effect.to === 'hearth' && lit()) record(({ heats }) => ({ heats: heats + 1 }));
           if ((effect.to === 'tub' || effect.to === 'oil') && now && hottest(now) > QUENCH_FROM_K) {
-            quench = { in: effect.to === 'tub' ? 'water' : 'oil', crackedBefore: cracked(now) };
-          }
+            const hot = [...now.surfaceK.keys()].filter((i) => now.surfaceK[i]! > QUENCH_FROM_K);
+            quench = { in: effect.to === 'tub' ? 'water' : 'oil', crackedBefore: cracked(now), hot, cold: 0, sinceTick: now.tick };
+          } else if (now) ended(now, bar, true);
           if (effect.to === 'held' && now && bar.record.temperedK !== undefined && !told) {
             told = true;
             happen({ type: 'tempered', item: bar.id, peakK: bar.record.temperedK });
@@ -207,16 +226,10 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
       if (!bar || !now) return;
       const hotK = hottest(now);
       if (hotK >= bar.record.hottestK + HEAT_STEP_K) record(() => ({ hottestK: hotK }));
-      if (quench && hotK < QUENCHED_K) {
-        const { in: medium, crackedBefore } = quench;
-        quench = null;
-        told = false;
-        record(({ quenches }) => ({ quenches: [...quenches, medium], temperedK: undefined }));
-        const hard = now.hardnessHRC.reduce((a, b) => Math.max(a, b), 0) >= HARD_HRC;
-        happen({ type: 'quenched', item: bar.id, in: medium, cracked: !crackedBefore && cracked(now), hard });
-      } else if (!quench && bar.record.quenches.length > 0 && hotK >= Math.max(TEMPER_FROM_K, (bar.record.temperedK ?? 0) + HEAT_STEP_K)) {
-        record(() => ({ temperedK: hotK }));
-      }
+      ended(now, bar, false);
+      const atK = temperK(now);
+      const { quenches, temperedK = 0 } = item()!.record;
+      if (!quench && quenches.length > 0 && atK >= Math.max(TEMPER_FROM_K, temperedK + HEAT_STEP_K)) record(() => ({ temperedK: atK }));
     },
     reset() {
       quench = null;

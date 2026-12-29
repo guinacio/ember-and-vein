@@ -30,16 +30,16 @@ export const EYE = {
   endM: 0.01,
   /** From one side the punch goes this deep, then stands on metal squeezed against the anvil: it feels solid. */
   solid01: 0.62,
-  /** Work to sink the punch, over flow stress × the volume it displaces. */
-  sink: 2.2,
+  /** Work to sink the punch, over flow stress × the volume it displaces: the metal is hemmed in all round, and a hand tool bounces. */
+  sink: 6,
   /** Pressure on the drift's sides over the flow stress. */
-  wall: 1.1,
+  wall: 3,
   /** Two blows this near along the bar are at the same eye (m). */
   sameM: 0.013,
 } as const;
 
 /** Work to drive the hardy in, over flow stress × width × depth × the wedge it opens. */
-const HARDY = { work: 2.4, slope: 0.36, holdsM: 0.0012 } as const;
+const HARDY = { work: 9, slope: 0.36, holdsM: 0.0012 } as const;
 
 /** Distance of an eye's middle from the tang (m). */
 export function eyeAtM(shape: Readonly<BilletShape>, eye: Readonly<Eye>): number {
