@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SITE } from '../src/contracts/site';
 import { createSmithy } from '../src/world';
 import { NEAR_WOOD, PANORAMA } from '../src/world/architecture';
+import { STONE_TOP_M, stoneView } from '../src/world/smelting/units';
 import { open, rig } from './helpers/workshop';
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -57,5 +58,25 @@ describe('the yard', () => {
       sedge += Number(dug.distanceToPoint(at) < 0.5);
     }
     expect(sedge).toBeGreaterThan(60);
+  });
+});
+
+describe('the stone ore is broken on', () => {
+  const { group } = stoneView(), [stone] = group.children as Mesh[];
+  const from = new Vector3(), topAt = (x: number, z: number) => new Raycaster(from.set(x, 2, z), new Vector3(0, -1, 0)).intersectObject(stone!)[0]?.point.y ?? 0;
+  it('is a boulder and no table: nowhere narrower than its top', () => {
+    const at = stone!.geometry.getAttribute('position'), wide = (low: number, high: number) => {
+      let most = 0;
+      for (let i = 0; i < at.count; i++) if (at.getY(i) >= low && at.getY(i) < high) most = Math.max(most, Math.abs(at.getX(i)));
+      return most;
+    };
+    expect(wide(0, 0.2)).toBeGreaterThan(wide(0.5, 0.6));
+  });
+  it('is flat wherever ore is laid on it', () => {
+    for (let id = 0; id < 40; id++) {
+      const out = 0.13 + 0.2 * ((id * 0.618) % 1), x = Math.sin(id * 2.4) * out * 1.3, z = Math.cos(id * 2.4) * out * 0.75;
+      expect(topAt(x, z), `${x}, ${z}`).toBeGreaterThan(STONE_TOP_M - 0.03);
+      expect(topAt(x, z)).toBeLessThanOrEqual(STONE_TOP_M + 1e-4);
+    }
   });
 });
