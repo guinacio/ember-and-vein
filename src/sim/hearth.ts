@@ -28,7 +28,8 @@ export function bedTargetK(flow01: number): number {
 export function stepHearth(h: HearthState, dt: number): void {
   if (h.lit) h.fire01 = Math.min(1, h.fire01 + dt / HEARTH.fireGrowS);
   const target = TEMP_K.ambient + h.fire01 * (bedTargetK(h.flow01) - TEMP_K.ambient);
-  const tau = target > h.bedK ? HEARTH.riseTauS : HEARTH.fallTauS;
+  // Left alone the bed keeps its heat. A cold blast drives through it and chills it as fast as a good one heats it.
+  const tau = target > h.bedK || h.flow01 > HEARTH.peakFlow ? HEARTH.riseTauS : HEARTH.fallTauS;
   h.bedK = target + (h.bedK - target) * Math.exp(-dt / tau);
 }
 

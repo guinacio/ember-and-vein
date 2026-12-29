@@ -55,7 +55,12 @@ export interface StationStep {
   /** Walking speed this frame (m/s): air past a carried bar. */
   walkSpeed: number;
   /** Camera framing for this frame. */
-  camera: { anvilFocus: boolean; watchHearth: boolean };
+  camera: {
+    anvilFocus: boolean;
+    watchHearth: boolean;
+    /** Round 6 F3: leaning over the temper plate to read the colours. Only `roam` sets it. */
+    overPlate?: boolean;
+  };
 }
 
 /** The HUD a station describes, after the camera moved and narration ran. */

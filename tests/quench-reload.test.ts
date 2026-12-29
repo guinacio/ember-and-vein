@@ -25,6 +25,7 @@ function roamAfterLoad(restoredAt?: PieceLocation) {
     billet: { place() {} },
     hands: createHands(),
     findTarget: () => null,
+    plunge: () => 'edge',
     ...(restoredAt ? { restoredAt } : {}),
   });
   const frame = (piece: Workpiece, sim: SimEngine | null, location: PieceLocation, active = true): StationFrame => ({
