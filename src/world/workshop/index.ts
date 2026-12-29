@@ -13,7 +13,7 @@ import { PartBatch } from './parts';
 import { createTimberPiles } from './piles';
 import { roomOf, showInRoom, type RoomPart } from './room';
 import { createJointSteam } from './steam';
-import { drawnOnce, noShape } from './warm';
+import { drawnFirst, noShape } from './warm';
 
 const ROOM_PARTS: readonly RoomPart[] = ['hood', 'door', 'stock', 'spare', 'bench', 'grindstone', 'oil', 'plate'];
 
@@ -21,8 +21,10 @@ export function createWorkshopWorld(scenes: Readonly<Record<PlaceId, Scene>>, sp
   const scene = scenes.smithy, room = roomOf(scene);
   const group = new Group();
   group.name = 'workshop';
-  // Two batches: from indoors most of the yard is out of view, and few of its things need to throw a shadow.
-  const indoors = new PartBatch(mulberry32(77)), outdoors = new PartBatch(mulberry32(78));
+  // From indoors most of the yard is out of view, and few of its things need to throw a shadow. What is by the stream and
+  // beyond it is behind whoever looks at the smithy, and out of reach of the hearth's light.
+  const indoors = new PartBatch(mulberry32(77)), outdoors = new PartBatch(mulberry32(78)), far = new PartBatch(mulberry32(80));
+  const batches = [indoors, outdoors, far];
   // The floor's material has marks painted for the room: sand is plain.
   const sand = new MeshStandardMaterial({ vertexColors: true, roughness: 1, normalMap: room.textures.hessian.normalMap });
   for (const key of ['hearthStone', 'timber', 'oak', 'iron', 'clay', 'slate'] as const) indoors.define(key, room.mats[key], TILES[key]);
@@ -31,13 +33,15 @@ export function createWorkshopWorld(scenes: Readonly<Record<PlaceId, Scene>>, sp
     outdoors.define(key, room.mats[key], TILES[key], { cast: key === 'timber' || key === 'ground' || key === 'clay', receive: true });
   }
   outdoors.define('floor', sand, TILES.hessian, { cast: false, receive: true });
-  outdoors.define('leaf', new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide }), [1, 1]);
   outdoors.define('blob', createBlobMaterial(), [1, 1], { cast: false, receive: false });
-  const yard = createYard(room, outdoors, group);
+  far.define('hearthStone', room.mats.hearthStone, TILES.hearthStone, { cast: false, receive: true });
+  far.define('timber', room.mats.timber, TILES.timber);
+  far.define('leaf', new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide }), [1, 1]);
+  const yard = createYard(room, outdoors, far, group);
   buildFixedParts(indoors, outdoors, room.roofGap, spots);
-  for (const batch of [indoors, outdoors]) batch.build(group);
+  for (const batch of batches) batch.build(group);
   const faint = faintOf(room.mats);
-  const warm = drawnOnce(new Mesh(noShape(), faint.timber));
+  const warm = drawnFirst(new Mesh(noShape(), faint.timber));
   warm.receiveShadow = true;
   const steam = createJointSteam((label, at01) => indoors.parts.corner(label, at01), mulberry32(79));
   scene.add(group, warm, steam.mesh);
@@ -56,7 +60,7 @@ export function createWorkshopWorld(scenes: Readonly<Record<PlaceId, Scene>>, sp
     steam: steam.update,
     /** A part of a build in a fixed place, or of the ruin. */
     show(label: string, on: boolean) {
-      for (const batch of [indoors, outdoors]) batch.parts.show(label, on);
+      for (const batch of batches) batch.parts.show(label, on);
     },
     showInRoom: (part: RoomPart, on: boolean) => showInRoom(room, part, on),
   };

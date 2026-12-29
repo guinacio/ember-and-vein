@@ -2,11 +2,11 @@
  * Timber that lies about, on the ground, the trestles or a rack: in each scene one mesh for every form and wood, however
  * many pieces there are. In the hands or on the barrow a piece moves by itself, and has a look of its own (`looks.ts`).
  */
-import { Box3, Euler, InstancedMesh, Matrix4, Quaternion, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
+import { Box3, Euler, Group, InstancedMesh, Matrix4, Quaternion, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
 import type { TimberItem } from '../../contracts/item';
 import type { PlaceId } from '../../contracts/place';
 import { isRound, timberColour, timberShape } from './looks';
-import { drawnOnce } from './warm';
+import { drawnFirst } from './warm';
 
 export interface Resting {
   item: Readonly<TimberItem>;
@@ -39,7 +39,9 @@ export function createTimberPiles(scenes: Readonly<Record<PlaceId, Object3D>>, m
     return mesh;
   };
   const some: TimberItem = { id: 0, kind: 'timber', form: 'post', wood: 'larch', lengthM: 1, widthM: 0.1, thicknessM: 0.1, moisture01: 0, where: { at: 'hands' } };
-  for (const scene of Object.values(scenes)) scene.add(drawnOnce(meshOf(some, 1)));
+  // What comes later stands where the first one did: which shaders are needed also depends on what is drawn before and after.
+  const layers = { smithy: new Group(), mine: new Group() };
+  for (const place of ['smithy', 'mine'] as const) scenes[place].add(layers[place].add(drawnFirst(meshOf(some, 1))));
 
   const m = new Matrix4(), q = new Quaternion(), at = new Vector3(), size = new Vector3();
   return {
@@ -60,7 +62,7 @@ export function createTimberPiles(scenes: Readonly<Record<PlaceId, Object3D>>, m
           pile?.mesh.dispose();
           pile = { mesh, made: pile?.made ?? item };
           mesh.name = `timber:${key}`;
-          scenes[place].add(mesh);
+          layers[place].add(mesh);
           piles.set(key, pile);
         }
         const { mesh, made } = pile;

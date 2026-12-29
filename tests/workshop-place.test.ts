@@ -1,6 +1,6 @@
 /** The workshop in a Journey, played without a browser: building, hauling, storing, fuel, wet joints, light and the save. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DirectionalLight, Light } from 'three';
+import type { DirectionalLight, Light, Mesh } from 'three';
 import type { HeapItem, TimberItem } from '../src/contracts/item';
 import { FINISHED_HEARTH, RUINED_HEARTH } from '../src/contracts/building';
 import type { BuildingArea } from '../src/core/areas/area';
@@ -496,8 +496,11 @@ describe('timber and stone', () => {
     expect(() => rig.use('tree:larch')).not.toThrow();
     expect(rig.said.at(-1)).toContain('wants an axe');
     for (const thing of ['axe', 'woodSaw']) bring({ thing }, -1.6, 13.2);
+    const leaves = (rig.place().scene.getObjectByName('static:leaf') as Mesh).geometry.index!, seen = () => leaves.array.filter((corner) => corner > 0).length;
+    const before = seen();
     rig.use('tree:larch');
     workOn();
+    expect(seen(), 'one tree fewer').toBeLessThan(before);
     const logs = () => items().all().filter((item): item is TimberItem => item.kind === 'timber' && item.form === 'log');
     expect(logs()).toHaveLength(6);
     expect(items().ledger().in.wood).toBeCloseTo(288, 0);

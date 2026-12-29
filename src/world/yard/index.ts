@@ -182,28 +182,33 @@ const leaves = (count: number, y: number, tint: Color, rng: () => number) => {
   }, tint, rng);
 };
 
-/** The wood behind the first trees, down in the valley beyond the fence, and on the hill: one shape, drawn many times. */
-function conifers(rng: () => number): InstancedMesh {
+/**
+ * The wood behind the first trees, on the hill, and down in the valley beyond the fence: one shape, drawn many times. Each
+ * stand is a mesh of its own, so that what is out of view is not drawn.
+ */
+function conifers(rng: () => number): InstancedMesh[] {
   const trunk = tinted(new CylinderGeometry(0.03, 0.14, 6.4, 6).translate(0, 3.2, 0), new Color(0.05, 0.037, 0.028));
   const shape = mergeGeometries([trunk, needles(230, 7.2, 0.7, 1.35, new Color(0.026, 0.044, 0.022), rng)]);
-  const at: [number, number, number][] = [];
-  for (let i = 0; i < 58; i++) {
+  const wood = Array.from({ length: 58 }, () => {
     const x = range(rng, -7, 11), z = 16.9 + 7 * Math.sqrt(rng());
-    at.push([x, groundY(x, Math.min(z, 24)) - 0.1, z]);
-  }
-  for (let i = 0; i < 20; i++) at.push([range(rng, 12.6, 17), 8.1, range(rng, -5, 22)]);
-  // Their tops stand below the fence: one looks out over them.
-  for (let i = 0; i < 34; i++) at.push([range(rng, -17, -7.5), range(rng, -8.6, -7.1), range(rng, -7, 22)]);
-  const trees = new InstancedMesh(shape, new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide }), at.length);
-  const m = new Matrix4(), q = new Quaternion(), up = v3(0, 1, 0);
-  at.forEach(([x, y, z], i) => {
-    const s = range(rng, 0.85, 1.35);
-    trees.setMatrixAt(i, m.compose(v3(x, y, z), q.setFromAxisAngle(up, rng() * 6.3), v3(s, s * range(rng, 0.95, 1.2), s)));
-    trees.setColorAt(i, new Color().setRGB(range(rng, 0.75, 1.2), range(rng, 0.8, 1.1), range(rng, 0.7, 1)));
+    return v3(x, groundY(x, Math.min(z, 24)) - 0.1, z);
   });
-  trees.name = 'yard:wood';
-  trees.computeBoundingSphere();
-  return trees;
+  const onHill = Array.from({ length: 20 }, () => v3(range(rng, 12.6, 17), 8.1, range(rng, -5, 22)));
+  // Their tops stand below the fence: one looks out over them.
+  const valley = Array.from({ length: 34 }, () => v3(range(rng, -17, -7.5), range(rng, -8.6, -7.1), range(rng, -7, 22)));
+  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide });
+  const m = new Matrix4(), q = new Quaternion(), up = v3(0, 1, 0);
+  return Object.entries({ wood, hill: onHill, valley }).map(([name, stand]) => {
+    const trees = new InstancedMesh(shape, material, stand.length);
+    stand.forEach((at, i) => {
+      const s = range(rng, 0.85, 1.35);
+      trees.setMatrixAt(i, m.compose(at, q.setFromAxisAngle(up, rng() * 6.3), v3(s, s * range(rng, 0.95, 1.2), s)));
+      trees.setColorAt(i, new Color().setRGB(range(rng, 0.75, 1.2), range(rng, 0.8, 1.1), range(rng, 0.7, 1)));
+    });
+    trees.name = `yard:${name}`;
+    trees.computeBoundingSphere();
+    return trees;
+  });
 }
 
 /** Tufts of grass and nettles where nobody walks. */
@@ -239,11 +244,11 @@ function tufts(rng: () => number): InstancedMesh {
   return mesh;
 }
 
-/** Stones, timbers and the trees that can be felled: into the workshop's batch. */
-function inBatch(batch: PartBatch): void {
+/** Stones, timbers and the trees that can be felled: into the workshop's batches, `far` for all that is by the stream and beyond it. */
+function inBatches(batch: PartBatch, far: PartBatch): void {
   const rng = mulberry32(8080);
   const stone = (x: number, y: number, z: number, size: number, tint: Color | number = new Color(1.25, 1.22, 1.15)) =>
-    batch.add('hearthStone', bevelBox(size * 1.4, size * 0.75, size, size * 0.2, 1), trs(x, y, z, range(rng, -0.2, 0.2), rng() * 3, range(rng, -0.2, 0.2)), { tint, vary: 0.2 });
+    far.add('hearthStone', bevelBox(size * 1.4, size * 0.75, size, size * 0.2, 1), trs(x, y, z, range(rng, -0.2, 0.2), rng() * 3, range(rng, -0.2, 0.2)), { tint, vary: 0.2 });
   // A low dry wall along the north side, with the gate in it.
   for (let r = 0; r < 4; r++) for (let x = 3.62 + 0.1 * (r % 2); x < 8.9; x += 0.3) {
     if (x > GATE.x0 - 0.16 && x < GATE.x1 + 0.16) continue;
@@ -277,19 +282,19 @@ function inBatch(batch: PartBatch): void {
     const y = groundY(x, z), r = wood === 'larch' ? 0.13 : 0.15;
     const trunk = (from: number, to: number, r0: number, r1: number, lean = 0) => {
       const a = v3(x, y + from, z), b = v3(x + lean, y + to, z);
-      batch.add('timber', new CylinderGeometry(r0, r1, to - from, 9).rotateZ(Math.PI / 2), alongSegment(a, b), { tint: bark[wood], vary: 0.1 });
+      far.add('timber', new CylinderGeometry(r0, r1, to - from, 9).rotateZ(Math.PI / 2), alongSegment(a, b), { tint: bark[wood], vary: 0.1 });
     };
     trunk(-0.15, 0.32, r * 1.45, r * 1.12);
-    batch.part(`tree:${wood}:${n}`, () => {
+    far.part(`tree:${wood}:${n}`, () => {
       trunk(0.32, wood === 'larch' ? 6.5 : 3.2, r * 1.1, wood === 'larch' ? 0.03 : r * 0.75, range(rng, -0.12, 0.12));
       if (wood !== 'larch') for (let i = 0; i < 6; i++) {
         const a = i * 1.05 + n;
-        timber(batch, 'timber', v3(x, y + 2.5, z), v3(x + Math.cos(a) * 0.95, y + 3.7, z + Math.sin(a) * 0.95), 0.06, 0.06, { tint: bark[wood] });
+        timber(far, 'timber', v3(x, y + 2.5, z), v3(x + Math.cos(a) * 0.95, y + 3.7, z + Math.sin(a) * 0.95), 0.06, 0.06, { tint: bark[wood] });
       }
       // The batch gives a piece one colour, so dark, middle and light leaves are three pieces.
       for (const shade of [0.55, 1, 1.6]) {
         const crown = wood === 'larch' ? needles(230, 7, 1.7, 1.25, LEAF.larch, rng) : leaves(260, 4, LEAF[wood], rng);
-        batch.add('leaf', crown, trs(x, y, z), { tint: LEAF[wood].clone().multiplyScalar(shade), vary: 0.1 });
+        far.add('leaf', crown, trs(x, y, z), { tint: LEAF[wood].clone().multiplyScalar(shade), vary: 0.1 });
       }
     });
   });
@@ -300,9 +305,9 @@ export interface Yard {
   update(dtS: number): void;
 }
 
-export function createYard(room: Room, batch: PartBatch, into: Group): Yard {
+export function createYard(room: Room, near: PartBatch, far: PartBatch, into: Group): Yard {
   const rng = mulberry32(4242);
-  inBatch(batch);
+  inBatches(near, far);
   const floor = new Mesh(ground(), room.mats.ground);
   floor.name = 'yard:ground';
   floor.receiveShadow = true;
@@ -320,7 +325,7 @@ export function createYard(room: Room, batch: PartBatch, into: Group): Yard {
   );
   water.position.set(2.5, -0.045, (stream.minZ + stream.maxZ) / 2 + 0.03);
   water.name = 'yard:stream';
-  into.add(floor, face, water, conifers(rng), tufts(rng), buildAdit());
+  into.add(floor, face, water, ...conifers(rng), tufts(rng), buildAdit());
   return {
     update(dtS) {
       ripples.offset.x = (ripples.offset.x + dtS * 0.22) % 1;
