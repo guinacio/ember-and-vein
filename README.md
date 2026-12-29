@@ -155,7 +155,13 @@ The rest belongs to the Journey. The prompt names the keys for whatever you are 
 | A / D | Go along the seam as you weld it |
 | E | Step back, or lift the bloom |
 
-Settings are on the title (pause) screen: **Heating pace** (Workshop, the default, heats the coals 3.5× faster; Realistic uses true forge times) and **Real damage** (off by default in Free forge, on in a Journey; burnt steel crumbles, cracks grow in the quench, and a crack worked to its end snaps the bar).
+Settings are on the title (pause) screen, and each game shows its own:
+
+- **Pace**, in both: Workshop, the default, heats the coals 3.5× faster and in a Journey also drills 8× faster. Realistic uses true times.
+- **Real damage**, in Free forge, off by default: burnt steel crumbles, cracks grow in the quench, and a crack worked to its end snaps the bar.
+- **Tools really break**, in a Journey, on by default: the same rule for all your iron. Off, a break is only announced.
+- **Captions**, in a Journey, on by default: words for the sounds that matter, such as the knock of hollow rock.
+- **Steady view**, in a Journey, off by default: the view does not shake when rock comes down.
 
 ### Editing the shape
 

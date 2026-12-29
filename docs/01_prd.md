@@ -92,7 +92,7 @@ Priority: **P0** must ship in the base game. **P1** should, and can move if a tr
 | --- | --- | --- | --- |
 | SYS-1 | Saves | P0 | Everything the player changed is there after a reload, including the mine. A save that cannot be read is never overwritten or deleted |
 | SYS-2 | Sound carries information | P0 | Each sound the player must act on also has a visible sign or a caption |
-| SYS-3 | Captions and colour help | P1 | Captions for working sounds are on by default. A setting adds words to heat and temper colours |
+| SYS-3 | Captions | P1 | Captions for working sounds are on by default. Heat and temper colours are always named in words where they matter |
 | SYS-4 | Speed | P0 | The budgets in [docs/07](./07_system_architecture_and_tech_spec.md) hold in the smithy, the yard and the mine |
 | SYS-5 | Moving a save between machines | P1 | A Journey can be written to a file and read back |
 

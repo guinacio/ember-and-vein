@@ -196,8 +196,8 @@ The browser tests check draw calls and triangles, because those are the same on 
 | | Draw calls | Triangles |
 | --- | --- | --- |
 | Free forge | 81 to 93 | 552 to 598 k |
-| Journey, everything built and in use: from the adit's mouth | 148 to 175 | up to 587 k |
-| the same, from the anvil to the door | up to 222, and 11 fewer since the adit's timbers are one mesh | up to 796 k |
+| Journey, everything built and in use: from the adit's mouth | 163 to 172 | up to 587 k |
+| the same, from the anvil to the door | 212 to 217 | up to 796 k |
 | the same, from the anvil to the hearth | 160 | 734 k |
 
 The first budget said 380 k triangles for the smithy. Nobody had measured it, and Free forge alone was over it. Two thirds of the finished room is the room Free forge has too, so a smaller number would mean a plainer room in both games. What the budget rests on: what is not built is not drawn, what is behind the player is not drawn, and while the player is in the yard the fire's shadows stay as last drawn.

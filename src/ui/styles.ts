@@ -176,6 +176,7 @@ ${ADVICE_CSS}
 }
 .ev-hud .ev-settings h2 { color: ${BRASS}; font-weight: 400; font-style: italic; font-size: 15px; }
 .ev-hud .ev-setting { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; font-size: 13.5px; }
+.ev-hud .ev-setting[hidden] { display: none; }
 .ev-hud .ev-label { color: ${BRASS}; }
 .ev-hud .ev-hint { opacity: 0.7; font-style: italic; font-size: 12.5px; }
 .ev-hud .ev-segments { display: inline-flex; }

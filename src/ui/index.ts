@@ -478,6 +478,7 @@ export const createHud: CreateHud = (root) => {
       mode = current;
       modes.set(current, onChoose);
       title.show(current);
+      settings.show(current);
     },
 
     setTitleVisible: onChange<boolean>((visible) => {

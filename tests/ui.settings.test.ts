@@ -127,14 +127,19 @@ describe('HUD settings panel', () => {
     ]);
   });
 
-  it('has a switch of its own for a Journey and for captions, and none is named like a game', () => {
+  it('shows each game the switches that do something in it, and none is named like a game', () => {
     const { root, hud, click, bySetting } = setup();
     const calls: GameSettings[] = [];
     hud.setSettings(start, (s) => calls.push(s));
-    click(bySetting('journeyDamage'));
-    click(bySetting('captions'));
-    expect(calls.at(-1)).toEqual({ ...DEFAULT_SETTINGS, journeyDamage: false, captions: false });
     const panel = root.find((n) => n.className === 'ev-settings')!;
+    const shown = () => panel.children.filter((row) => row.className === 'ev-setting' && !row.hidden).map((row) => row.dataset.setting ?? row.children[0]!.dataset.setting);
+    expect(shown()).toEqual(['heatingPace', 'realDamage']);
+    expect(panel.find((n) => /drilling/.test(n.textContent))).toBeUndefined();
+    hud.setModes('journey', () => {});
+    expect(shown()).toEqual(['heatingPace', 'journeyDamage', 'captions', 'steadyView']);
+    expect(panel.find((n) => /drilling/.test(n.textContent))).toBeDefined();
+    for (const setting of ['journeyDamage', 'captions', 'steadyView']) click(bySetting(setting));
+    expect(calls.at(-1)).toEqual({ ...DEFAULT_SETTINGS, journeyDamage: false, captions: false, steadyView: true });
     // A button that says "Journey" is the choice of game, for a screen reader and for the browser tests alike.
     expect(panel.find((n) => n.tag === 'button' && /journey|free forge/i.test(n.textContent))).toBeUndefined();
   });

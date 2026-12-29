@@ -5,7 +5,7 @@ import { parseSettings, serializeSettings, simSettings } from '../src/game/setti
 describe('parseSettings', () => {
   it('reads a stored value, as a string or an object', () => {
     const value = {
-      heatingPace: 'realistic', realDamage: true, journeyDamage: false, captions: false, colourWords: true, steadyView: true,
+      heatingPace: 'realistic', realDamage: true, journeyDamage: false, captions: false, steadyView: true,
     };
     expect(parseSettings(value)).toEqual(value);
     expect(parseSettings(JSON.stringify(value))).toEqual(value);

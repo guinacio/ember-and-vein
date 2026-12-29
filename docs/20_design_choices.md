@@ -274,6 +274,9 @@ The user asked for a reason to explore the workshop, one attainable repair, a vi
 | 222 | Thin iron, such as nails and hooks, throws no shadow | Every piece does | Under a hanging lamp the shadow is thinner than a dot of the picture | Low |
 | 223 | A test holds the yard to 165 things drawn at once | No limit in the tests; the 220 of the finished room | It costs less than the room, and should stay so | Low |
 | 224 | The rock's tests dig with the pick as it really lies in the ruin, and with one kept sharp | Only a sharp one | The ruin's pick is what a player has | Low |
+| 225 | Each game's title card shows only the settings that do something in it | All of them, with the game's name beside each | Half of the rows did nothing in the game you were in | Low |
+| 226 | No setting for colour words | Write it: "cherry" and "straw" beside the temperature | The furnace, the stump and the temper plate name their colours already, and the forge gives degrees | Low |
+| 227 | Prompts say "left mouse" and "right mouse" in full | `LMB` and `RMB`; "hold and let go" | Not everyone knows the letters, and "hold" did not say what | Low |
 
 ## Chosen by the track agents
 

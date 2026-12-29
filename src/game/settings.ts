@@ -23,7 +23,6 @@ export function parseSettings(raw: unknown): GameSettings {
     realDamage: flag('realDamage'),
     journeyDamage: flag('journeyDamage'),
     captions: flag('captions'),
-    colourWords: flag('colourWords'),
     steadyView: flag('steadyView'),
   };
 }

@@ -16,14 +16,12 @@ export interface GameSettings {
   journeyDamage: boolean;
   /** Base game: words for sounds the player must act on: "Hollow behind". */
   captions: boolean;
-  /** Base game: name the heat and temper colours. */
-  colourWords: boolean;
-  /** Base game: no camera shake or head movement. */
+  /** Base game: no shaking of the view when rock comes down. */
   steadyView: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
-  heatingPace: 'workshop', realDamage: false, journeyDamage: true, captions: true, colourWords: false, steadyView: false,
+  heatingPace: 'workshop', realDamage: false, journeyDamage: true, captions: true, steadyView: false,
 };
 
 /** Heating gain sent to the worker for each pace. */

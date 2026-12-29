@@ -143,10 +143,11 @@ Every failure can be recovered from, and costs material and time, never the Jour
 | **Pace** | Workshop (default) or Realistic: heating and drilling rates |
 | **Real damage** | As today, off by default in Free forge. **On in a Journey**, because the commissions rest on it. It can be turned off, and then a break is only announced |
 | **Captions** | On. Words for the sounds that matter: "Hollow behind" |
-| **Colour words** | Off. Adds "cherry", "straw" and so on beside the heat |
-| **Steady view** | Turns off camera shake and head movement |
+| **Steady view** | Off. Turned on, the view does not shake when rock comes down |
 
-Prompts say what a key does and what the player could notice. They do not give the answer. They get shorter once a thing has been done a few times.
+The title card shows each game the settings that do something in it. Captions and Steady view belong to the Journey.
+
+Prompts say what a key does and what the player could notice. They do not give the answer. Section 2.1 says how they teach.
 
 ## 8. Sounding like itself
 
