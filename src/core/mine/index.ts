@@ -26,6 +26,7 @@ import { createLoads } from './loads';
 import { createMishaps } from './mishaps';
 import { createNoise } from './noise';
 import { freshState, readState, saveState } from './state';
+import { createStrewn } from './strewn';
 
 /** The rock hears of the player again after they moved this far (m). */
 const PLAYER_STEP_M = 0.05;
@@ -65,6 +66,7 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
     smithy: { covers: (x, z) => x > bog.minX && x < bog.maxX && z > bog.minZ && z < bog.maxZ, walk },
     mine: { covers: () => true, walk },
   };
+  const strewn = createStrewn(host, aim, kit, { floorAt: walk.floorAt, covers: ({ place, pose }) => grounds[place].covers(pose.x, pose.z) });
 
   // ---- what the rock says: seen, heard and felt in the same frame
   const UP: Vec3 = [0, 1, 0], DOWN: Vec3 = [0, -1, 0];
@@ -165,6 +167,7 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
         hands.changed(snapshot);
         fittings.setProps(snapshot.props);
         posts = snapshot.props.flatMap((prop) => feetOf(prop).map((foot) => ({ ...foot, y0: prop.at[1], y1: prop.at[1] + prop.heightM, r: prop.thicknessM / 2 })));
+        strewn.changed(snapshot);
         fittings.setHoles(snapshot.holes);
         // A fire is told by the face it works on; its wood stands on the floor before it.
         const fires = snapshot.fires.map(({ at, heat01 }) => ({ at: standsBefore(at), heat01 }));
