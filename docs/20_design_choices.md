@@ -180,6 +180,42 @@ Numbers follow the order in which things were decided. Anything here can be reve
 | 140 | A first wedge that is thinner than a set's own makes a weaker set | Count only whether it drives | A first that bends should make a set that bends | Low |
 | 141 | Two bars are "not the same iron" when carbon, sulphur, phosphorus or slag differ by what a smith would notice | Any difference; or never said | No two blooms are quite alike | Low |
 
+## Settled while the reviews were being fixed
+
+| # | Chosen | Other options considered | Why this one | Cost to change |
+| --- | --- | --- | --- | --- |
+| 142 | The charcoal bunker takes 10 planks, so one larch gives the boards for both bins | More planks from a log; more logs from a tree; fewer planks than are drawn | A larch gives what a larch gives, and the first day stays short | Low |
+| 143 | The barrow is built behind the furnace and rolls out between the stone and the stump | In front of the trestles; beside the smithy | The first crowds the furnace, the second is too far from the planks | Low |
+| 144 | Each cut of timber has its own pile, new planks go on top, and all firewood goes to one woodpile | Everything beside the trestles | You find what you sawed, and the way to the furnace stays free | Low |
+| 145 | The hiss of a wet joint and its caption come again every second and a half, only while you are in the smithy | One long hiss; or once for each fire | It is a warning, and must still be there when you look up | Low |
+| 146 | While you are in the yard, the shadows the fire throws stay as they were when you left the room | Draw them always, or near the door only; or simpler stone in the room, which would change Free forge too | They were a quarter of the picture's cost, and from the yard nobody can see them move | Low |
+| 147 | A Journey's picture may cost about as much as Free forge's in the yard, and a third more in the finished room | Hold it to the 380,000 triangles first written down | That number had never been measured. Free forge alone draws 600,000 | Low |
+| 148 | Looking at the steeling box counts as half a metre nearer than looking at the hearth it stands on | A larger target for the box | The larger target took the hearth away from most spots | Low |
+| 149 | Only heaps wider than 80 cm throw a shadow | All of them; or none | Small ones cost as much to draw as large ones, and nobody misses their shadow | Low |
+| 150 | Any dip that is not whole is spoken of as "at the tip" | Only the 3 cm one; or a share of the length | One word for one idea | Low |
+| 151 | On a bent bar the advice line looks first where the bar is furthest off the guide | Try only the spot you aim at | It would say "done" while there is work elsewhere | Low |
+| 152 | A bar counts as bent, for the advice line, from about 6 degrees on | Any bend at all | A blow beside the middle always curls a bar a little | Low |
+| 153 | While a bar is bent, the line's last word is to strike it straight to go on, or to cut and grind at the bench | Keep "as near the guide as the hammer gets it" | That was untrue: straight again, the hammer could do more | Low |
+| 154 | The line may ask for a blow that takes out a little of a bend the guide wants | Never | The guides teach the outline first and the bend after | Low |
+| 155 | A bar lies as bent as its largest bend | The sum of its bends | The two bends of a crank cancelled each other | Low |
+| 156 | `B` also gets you out when nothing lies under the bar across the horn, and the line says so | Say only that nothing is there | No dead ends | Low |
+| 157 | You are told what a temper came to a second and a half after the bar has stopped getting warmer out of the heat | At once, when it is lifted | Heat still runs from the thick part to the edge in your hand | Low |
+| 158 | A bar lifted early out of the water counts as quenched once a fifth of it has turned hard | Wait until it is nearly cold | The screen already says that it goes on hardening in the air | Low |
+| 159 | A tool heated to red again has no temper any more | Keep the old figure in the ledger | The old temper is gone | Low |
+| 160 | A reload while a bar is in the bath does not count a second quench | Count it | One quench would be told twice. A true second quench, reloaded within those seconds, is missed | Low |
+| 161 | A blow that turns a bend can crack the iron there only with the part of its energy that went into the bend. The blow that parts a bar on the hardy cracks nothing | The whole blow, every time | The rest of the energy goes elsewhere, and iron on the hardy is being cut | Low |
+| 162 | Iron worked too far keeps today's words and bright, torn end | New words and a look of its own | The ledger called it by a wrong name, the picture was right | Low |
+| 163 | A cut within a millimetre behind a wedge, nail, pin or feather counts as behind it | Exactly behind it | Nobody aims better than that with a chisel | Low |
+| 164 | A cut begun on the hardy is lost when you take up another bar | Keep it with each bar | Rare, and a few blows make it again | Low |
+| 165 | A found hammer throws two shadows, other tools one | One each | One shadow showed a hammer without its head | Low |
+| 166 | When a fall shuts you in, rock you have never touched counts as a possible way out | Limit the search to what is known | You are never told that you are shut in while you are not | Low |
+| 167 | When you are shut in, `Space` lets you sit down and wait | It still tries to climb | No false hope of a climb that leads nowhere | Low |
+| 168 | If a fall and bad air both knock you out, only the fall is told | Tell both | One night, one reason | Low |
+| 169 | A pick swung beside a wedge strikes the rock | It drives the wedge | A pick is no hammer | Low |
+| 170 | A lamp hung in the mine can light a fire within two metres | Only the lamp in your hand | You need both hands for the wood | Low |
+| 171 | A lamp you drop keeps burning, and nothing is said | It goes out | No punishment out of sight | Low |
+| 172 | How far a drill has gone is written into its history when it leaves your hand, and a hole does not remember its drill | Save both at every turn | Only the drill's own record can lose by it | Medium |
+
 ## Chosen by the track agents
 
 Each track's agent kept its own list, copied here from its pull request. Where a review changed one later, the note under the table says so.
