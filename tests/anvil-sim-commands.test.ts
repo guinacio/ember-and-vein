@@ -46,7 +46,17 @@ describe('the masonry sets the fire', () => {
   });
 });
 
-// A red bar loses most of its heat by its glow, which no draught changes.
+it.each([[1250, 1050], [900, 780]])('the ruin cools a bar a fifth faster, from %i to %i K', (from, to) => {
+  /** Seconds in the room's air for the hottest of a bar to fall that far. */
+  const seconds = (gain: number) => {
+    const sim = core(hotBar(from), { type: 'draught', gain });
+    let t = 0;
+    for (; Math.max(...sim.snapshot().surfaceK) > to; t += 5 * SIM.dt) for (let k = 0; k < 5; k++) sim.step();
+    return t;
+  };
+  expect(seconds(1) / seconds(1.2)).toBeCloseTo(1.2, 1);
+});
+
 it('a draughty room cools a bar faster, and no gain is no change', () => {
   const after = (gain?: number) => Math.max(...run(core(hotBar(1200), ...(gain === undefined ? [] : [{ type: 'draught', gain } as const])), 20).surfaceK);
   expect(after(1)).toBe(after());
