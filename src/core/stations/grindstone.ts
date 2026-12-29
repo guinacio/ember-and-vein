@@ -9,8 +9,9 @@ import { stationAt, stationsIn, toolNormal } from '../../forge/bench';
 import { GRIND, grindRoll, idleGrind, isWet, newGrind, releaseGrind, stepGrind, type GrindIntents, type GrindState } from '../../game/stations/grindstone';
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
+import { createNotchCounter } from '../wheel';
 import {
-  benchReadout, biteOf, biteWords, contactText, createNotchCounter, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn,
+  benchReadout, biteOf, biteWords, contactText, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn,
   highSpotText, passEffects, turnedOver, turnedOverRemark, type BarPose, type Bite,
 } from './bench';
 import type { StationController, StationFrame } from './station';

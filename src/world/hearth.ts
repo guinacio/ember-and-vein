@@ -104,9 +104,11 @@ export function buildHearthMasonry(batch: StaticBatch, rng: Rng): void {
   slab(pot.maxX, maxX + lip, pot.minZ, pot.maxZ, rng);
   // Ash floor of the pot and its walls (soot-dark).
   batch.add('ash', bevelBox(pot.maxX - pot.minX, 0.04, pot.maxZ - pot.minZ, 0.005), trs((pot.minX + pot.maxX) / 2, pot.floorY + 0.02, (pot.minZ + pot.maxZ) / 2));
+}
 
-
-  // Timber posts and bressummer carrying the hood.
+/** Timber posts and bressummer carrying the hood. */
+export function buildHoodFrame(batch: StaticBatch): void {
+  const { minX, maxX, maxZ, topY } = HEARTH;
   const beamY = HEARTH.hoodBottomY - 0.09;
   for (const x of [minX + 0.06, maxX - 0.06]) timber(batch, 'oak', v3(x, topY, maxZ - 0.04), v3(x, beamY - 0.09, maxZ - 0.04), 0.11, 0.11, { tint: 0xa39689 });
   timber(batch, 'oak', v3(minX - 0.06, beamY, maxZ - 0.04), v3(maxX + 0.06, beamY, maxZ - 0.04), 0.15, 0.18, { tint: 0xab9d90 });

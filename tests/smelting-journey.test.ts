@@ -15,8 +15,8 @@ import type { SmeltState } from '../src/smelt/types';
 import { ROOM } from '../src/world/layout';
 import { STUMP_TOP_M } from '../src/world/smelting/units';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
-import { sceneDraws } from './helpers/sceneDraws';
 import { DRESSED, PLACES } from './helpers/smeltingYard';
+import { createStubRenderer } from './helpers/stubRenderer';
 
 vi.setConfig({ testTimeout: 120_000 });
 const workshop = vi.hoisted(() => ({ finished: false, broken: false, busy: false }));
@@ -36,6 +36,8 @@ vi.mock('../src/core/smelting/client', async (load) => {
   } };
 });
 const sounds = vi.hoisted(() => [] as [string, unknown][]);
+// The stage these tests give is an empty one, and only the smelter's sounds are listened to.
+vi.mock('../src/audio/workshop', async (load) => ({ ...(await load<typeof import('../src/audio/workshop')>()), createWorkshopSound: () => ({ play() {}, around() {} }) }));
 vi.mock('../src/audio/smelting', () => ({ createSmeltSound: () => new Proxy({}, { get: (_, key: string) => (value: unknown) => void sounds.push([key, value]) }) }));
 vi.mock('../src/core/building', async (load) => {
   const { withUnits } = await import('./helpers/smeltingYard');
@@ -261,7 +263,7 @@ describe('dressing ore', () => {
     expect(kg('rubble')).toBeCloseTo(12 - sorted.massKg, 6);
 
     rig.use(`item:${sorted.id}`);
-    for (const [wx, wz] of [[4.6, 4.4], [0.9, 5.4], [0.9, 9], [1.4, 12], [2.4, 13.2]] as const) expect(rig.walkTo(wx, wz), `to ${wx}, ${wz}`).toBe(true);
+    for (const [wx, wz] of [[1.4, 7.2], [1.4, 13.2], [2.4, 13.2]] as const) expect(rig.walkTo(wx, wz), `to ${wx}, ${wz}`).toBe(true);
     rig.lookAt(2.4, 0, 14.3);
     expect(prompt()).toContain('wash the magnetite');
     rig.press('KeyE');
@@ -280,7 +282,7 @@ describe('dressing ore', () => {
     const wood = heaps('cordwood')[0]!;
     rig.use(`item:${wood.id}`);
     for (let i = 0; i < 3; i++) rig.use('smelt:roastPit');
-    rig.walkTo(1.4, 5.6);
+    for (const wz of [8.8, 5.6]) expect(rig.walkTo(1.4, wz)).toBe(true);
     Object.assign(rig.player, { yaw: 0.6, pitch: -0.4 });
     rig.frame();
     rig.press('KeyE');
@@ -417,8 +419,8 @@ describe('from ore to a bar on the anvil', () => {
     expect(kg('slag')).toBeGreaterThan(5);
     expect(rig.said.join(' ')).toContain('Slag gurgles');
 
-    // Carried in through the door while it is hot.
-    for (const [wx, wz] of [[1.4, 5], [1.4, 3.6], [1.4, 1.9]] as const) expect(rig.walkTo(wx, wz)).toBe(true);
+    // Carried round to the stump while it is hot.
+    for (const [wx, wz] of [[1.4, 11.8], [1.4, 9.6]] as const) expect(rig.walkTo(wx, wz)).toBe(true);
     rig.use('smelt:stump');
     expect(rig.state().work).toBe('stump');
     expect(smelting().lumps[0]!.nowK).toBeGreaterThan(1380);
@@ -908,7 +910,7 @@ describe('lime, brick and steel', () => {
 });
 
 describe('what the yard costs to draw (docs/07 §11)', () => {
-  it('with every work in use and nine heaps about, under 190 draws from the adit mouth and from the stream', async () => {
+  it('with every work in use and nine heaps about, under 145 draws from the adit mouth and from the stream', async () => {
     const pack = <T,>(count: number, one: (i: number) => T) => Array.from({ length: count }, (_, i) => one(i));
     await openWith({
       clamps: { clamp: { ...newClamp(), phase: 'burning', waterKg: 0, woodKg: 0, charKg: 58, litH: 40, doneH: CLAMP.blueH + 3, cracks: pack(4, (i) => ({ angleRad: 1.5 * i, up01: 0.5, open: true, ageH: 3 })) } },
@@ -922,12 +924,15 @@ describe('what the yard costs to draw (docs/07 §11)', () => {
     rig.press('KeyF');
     rig.press('KeyE');
     expect(kg('slag')).toBeGreaterThan(1);
+    const card = createStubRenderer();
     for (const [from, x, z, yaw] of [['the adit mouth', 8.5, 6, Math.PI / 2], ['the stream', 0.5, 13, 0]] as const) {
       Object.assign(rig.player, { x, y: 0, z, yaw, pitch: -0.08 });
       // The eye glides back from the furnace.
       rig.seconds(1);
-      const { all, seen, shadows } = sceneDraws(rig.place().scene, rig.host.cameraRig.camera);
-      expect(all, `from ${from}: ${seen} seen and ${shadows} for shadows`).toBeLessThan(190);
+      // The fire's shadows are drawn once for the yard and then stay.
+      card.draw(rig.place().scene, rig.host.cameraRig.camera);
+      const { calls, seen } = card.draw(rig.place().scene, rig.host.cameraRig.camera);
+      expect(calls, `from ${from}: ${seen.length} seen and ${calls - seen.length} for shadows`).toBeLessThan(145);
     }
   });
 });
