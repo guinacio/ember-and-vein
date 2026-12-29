@@ -38,6 +38,7 @@ export function toolLine({ tool, cold, kerf01, fallsM, eye }: AnvilToolFacts): s
   if (cold) return 'Too cold here: back to the fire, to a bright orange.';
   if (tool === 'hardy') {
     return kerf01 > 0 ? `${Math.round(kerf01 * 100)} % through. Keep striking.`
+      : fallsM < 0.01 ? 'Nothing lies past the hardy. Hold D to slide the bar over it.'
       : `${Math.round(fallsM * 100)} cm would fall. A / D moves the cut, then strike.`;
   }
   const mm = (m: number) => (m * 1000).toFixed(0);
