@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { Item } from '../../contracts/item';
+import type { SavedPart } from '../../contracts/journey';
 import type { RockEvent, Vec3 } from '../../contracts/rock';
 import { BODY, type PlaceId, type WalkSpace } from '../../contracts/place';
 import { SITE } from '../../contracts/site';
@@ -24,13 +25,15 @@ import { createLamp } from './lamp';
 import { createLoads } from './loads';
 import { createMishaps } from './mishaps';
 import { createNoise } from './noise';
+import { freshState, readState, saveState } from './state';
 
 /** The rock hears of the player again after they moved this far (m). */
 const PLAYER_STEP_M = 0.05;
 /** Stuff that lies in a heap of stones, drawn as the rock it came from. Fuel and iron are other tracks'. */
 const STONY = new Set(['ore', 'rock', 'earth']);
 
-export function createMine(host: AreaHost): Area {
+export function createMine(host: AreaHost, saved?: SavedPart): Area {
+  const state = saved ? readState(saved) : freshState();
   const { rock, scenes, player } = host;
   const view = createRockView();
   const fittings = createFittings(), air = createMineAir();
@@ -40,7 +43,7 @@ export function createMine(host: AreaHost): Area {
 
   const kit = createKit(host), aim = createAim(host, view), eye = createEye(host);
   const hands = createHands(host, aim, kit), loads = createLoads(host, view, aim, kit), fire = createFireSetting(host, aim, kit);
-  const lamp = createLamp(host, lights, aim, kit), mishaps = createMishaps(host, kit, eye, veil, (at) => tellRock(at, BODY.standingM));
+  const lamp = createLamp(host, state, lights, aim, kit), mishaps = createMishaps(host, state, kit, eye, veil, (at) => tellRock(at, BODY.standingM));
   const noise = createNoise(host), drillLog = createDrillLog(host.items);
 
   // ---- the ground
@@ -245,6 +248,7 @@ export function createMine(host: AreaHost): Area {
       compass();
       noise.update(frame, { missed01: hands.missed(), fires: feet.fires, gutter01: flame.gutter01 });
     },
+    save: () => saveState(state),
     debugState: () => ({
       rockNear: { chunks: rock.near().chunks.size, bodies: rock.near().bodies.length }, digging: hands.digging(),
       lamp: { carried: lamp.carried(), lit: lamp.lit() }, air: rock.near().air, holes: rock.near().holes, black: mishaps.black(),

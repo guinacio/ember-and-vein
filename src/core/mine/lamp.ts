@@ -12,6 +12,7 @@ import type { AreaFrame, AreaHost } from '../areas/area';
 import type { Aim } from './aim';
 import { AIR, flameIn } from './breath';
 import { LAMP_CARRIED, type Kit } from './kit';
+import type { MineState } from './state';
 
 /** Before the camera: at the player's side, and held out toward the rock. */
 const SIDE = new THREE.Vector3(-0.36, -0.4, -0.52), OUT = new THREE.Vector3(-0.62, -0.3, -1.02);
@@ -31,11 +32,10 @@ export function darkness(place: PlaceId, x: number, hour: number): number {
   return Math.max(night, Math.min(1, Math.max(0, (x - SITE.adit.line[0][0]) / 1.2)));
 }
 
-export function createLamp(host: AreaHost, lights: MineLights, aim: Aim, kit: Kit) {
+export function createLamp(host: AreaHost, state: MineState, lights: MineLights, aim: Aim, kit: Kit) {
   const { items, rock, camera, input } = host;
   const models = new Map<number, LampModel>();
-  /** Put out by the air, until it is lit again. */
-  let out = false;
+
   /** Since `L` went down with the lamp in the hand (s). Null: it is up, or its press has done something already. */
   let heldS: number | null = null;
   let out01 = 0;
@@ -80,9 +80,9 @@ export function createLamp(host: AreaHost, lights: MineLights, aim: Aim, kit: Ki
 
   /** `L` let go quickly, with the lamp in the hand: a dead one is lit, a burning one hung. */
   const tapped = () => {
-    if (!out) return hang();
+    if (!state.lampOut) return hang();
     if (rock.near().air.oxygen < AIR.relight) return host.say('It will not light. There is no air for it here.', 'relight', 3);
-    out = false;
+    state.lampOut = false;
     host.say('The lamp burns again.');
   };
   /** `L` with the lamp not in the hand. */
@@ -98,7 +98,7 @@ export function createLamp(host: AreaHost, lights: MineLights, aim: Aim, kit: Ki
 
   return {
     /** Something wants the flame before the lamp is hung: wood stacked against the face. */
-    lit: () => !out && (carried() || hung() !== null),
+    lit: () => !state.lampOut && (carried() || hung() !== null),
     carried,
     look(item: Readonly<Item>): THREE.Object3D | null {
       if (item.kind !== 'thing' || item.thing !== 'lamp') return null;
@@ -110,7 +110,7 @@ export function createLamp(host: AreaHost, lights: MineLights, aim: Aim, kit: Ki
     /** The rock says there is no air for a flame here. */
     goOut() {
       if (!carried()) return;
-      out = true;
+      state.lampOut = true;
       host.say('The lamp goes out. Get back to where there is air.');
     },
     /** While the player walks. `lightsWood`: the key did something else. */
@@ -147,7 +147,7 @@ export function createLamp(host: AreaHost, lights: MineLights, aim: Aim, kit: Ki
       const stands = hung();
       const dark = darkness(place, host.player.x, host.clock.hour);
       const inHand = carried() && dark > 0.02;
-      const burns = !out && (inHand || (stands !== null && stands.place === place));
+      const burns = !state.lampOut && (inHand || (stands !== null && stands.place === place));
       const height = burns ? flame.height01 : 0;
 
       const model = lamp && models.get(lamp.id);

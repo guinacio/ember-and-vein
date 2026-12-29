@@ -181,6 +181,63 @@ describe('bad air', () => {
   });
 });
 
+describe('a Journey saved in the black', () => {
+  /** Saved half a second into it, and opened again. */
+  const again = async (change: (saved: JourneySave) => void = () => {}) => {
+    rig.seconds(0.5);
+    expect(rig.state().black).toBe(true);
+    const saved = await rig.leaveAndSave();
+    rig.close();
+    change(saved);
+    open(saved);
+  };
+  it('goes on with it: what was carried is still under the rock in the morning', async () => {
+    open();
+    const hammer = give({ kind: 'thing', thing: 'hammer', where: { at: 'belt', slot: 0 } });
+    toFace();
+    says(FALL);
+    await again();
+    expect(rig.state()).toMatchObject({ place: 'mine', black: true, work: 'lying' });
+    rig.seconds(6);
+    expect(rig.state()).toMatchObject({ place: 'smithy', black: false, work: null });
+    expect(rig.journey.hoursNow()).toBeCloseTo(30, 1);
+    expect(items().get(hammer)!.where).toMatchObject({ at: 'floor', place: 'mine' });
+    expect(rig.said.join(' ')).toContain('under the rock');
+    expect((await rig.leaveAndSave()).parts.mine, 'and is over then').toMatchObject({ data: { black: null } });
+  });
+
+  it('keeps the lamp dead that the air put out, and who fainted wakes at the mouth', async () => {
+    open();
+    rig.use(`item:${thing('lamp').id}`);
+    toFace();
+    says({ type: 'air', what: 'lampOut' });
+    says({ type: 'air', what: 'fainted' });
+    await again();
+    expect(rig.state().lamp).toEqual({ carried: true, lit: false });
+    rig.seconds(6);
+    expect(rig.state()).toMatchObject({ place: 'smithy', black: false });
+    expect(rig.said.join(' ')).toContain('Morning, at the mouth');
+  });
+
+  it('opens as it always did when it was saved before the mine kept anything', async () => {
+    open();
+    toFace();
+    says(FALL);
+    await again((saved) => void delete saved.parts.mine);
+    rig.seconds(4);
+    expect(rig.state()).toMatchObject({ place: 'mine', black: false, saves: true });
+  });
+
+  it('is left alone when its part cannot be read', async () => {
+    open();
+    toFace();
+    says(FALL);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await again((saved) => void (saved.parts.mine = { version: 1, data: { black: { why: 3, under: null }, lampOut: false } }));
+    expect(rig.state()).toMatchObject({ black: false, saves: false });
+  });
+});
+
 describe('the way out', () => {
   const BAD = /No way out|too high to climb/;
   it.each(['with nothing but the lamp', 'with the pick in hand'])('is behind who pushes against the untouched face, %s: no advice, and Space passes no day', (how) => {
