@@ -214,7 +214,7 @@ Two posts and a notched cap, tightened with wedges against the roof. Built with 
 | Larch | 1.0 | **Talks**: bends and creaks for half a minute or more |
 | Oak | 1.8 | Quiet, then breaks suddenly |
 
-Green timber is fine for props. A single prop is quicker than a set and holds one spot.
+Green timber is fine for props. A single prop is quicker than a set and holds one spot. What the hammer or the sledge knocks out is timber again, and lies where it stood.
 
 ## 6. Air
 
