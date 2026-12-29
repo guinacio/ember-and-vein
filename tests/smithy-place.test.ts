@@ -13,6 +13,8 @@ import { createSettings } from '../src/core/settings';
 import { createSmithyPlace } from '../src/core/smithy';
 import { createSimCore } from '../src/sim/simCore';
 import { createSmithy } from '../src/world';
+import { PLATE } from '../src/world/layout';
+import { PLATE_VIEW } from '../src/world/quench';
 
 let world: SmithyWorld;
 beforeAll(() => {
@@ -131,5 +133,68 @@ describe('the smithy as a place', () => {
       expect(place.state().location).toBe('held');
       expect(hud.remark).toBe(loopSpeaks ? 'Graphics · High' : '');
     }
+  });
+});
+
+describe('leaning over the temper plate (round 6 F3)', () => {
+  /** A smithy opened on a save with the bar at `location`. */
+  async function openWith(location: SaveGame['location']) {
+    const { place, saves } = open();
+    reply();
+    place.presence(true);
+    place.presence(false);
+    return open({ ...(await saves.load())!, location });
+  }
+
+  /** Standing at (x, z), looking at the middle of the plate. */
+  const facing = (x: number, z: number): Stance => {
+    const dx = (PLATE.minX + PLATE.maxX) / 2 - x, dy = PLATE.baseY + PLATE.thickness - WORLD.eyeHeightM, dz = (PLATE.minZ + PLATE.maxZ) / 2 - z;
+    return { x, y: 0, z, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
+  };
+
+  // The lean needed the plate under the reticle, which is cast from the eye it moves: from these spots the view swung up
+  // to 20 cm on every frame, the prompt came and went, and most presses of E did nothing.
+  it.each([[-1.9, 0], [-1.45, -0.1], [-1.2, -0.2], [-2.1, -0.7]])('from (%f, %f) the eye goes to the plate and stays, and E takes the bar', async (x, z) => {
+    const { place, host, hud, pressed, frame } = await openWith('plate');
+    reply();
+    place.presence(true);
+    const eye = host.cameraRig.camera.position;
+    place.enter(facing(x, z));
+    for (let n = 0; n < 120; n++) frame();
+    expect(eye.distanceTo(PLATE_VIEW.position)).toBeLessThan(0.02);
+    const prompt = hud.setPrompt;
+    expect(prompt).toMatch(/^E — /);
+    for (let n = 0; n < 60; n++) {
+      const was = eye.clone();
+      frame();
+      expect(eye.distanceTo(was)).toBeLessThan(0.002);
+      expect(hud.setPrompt).toBe(prompt);
+    }
+    pressed.add('KeyE');
+    frame();
+    pressed.clear();
+    expect(place.state().location).toBe('held');
+    // The bar taken, the smith stands up again.
+    for (let n = 0; n < 120; n++) frame();
+    expect(eye.distanceTo(PLATE_VIEW.position)).toBeGreaterThan(0.5);
+  });
+
+  it('turned to the bellows the smith stands up, and leans again only when they look at the plate', async () => {
+    const { place, host, frame } = await openWith('plate');
+    reply();
+    place.presence(true);
+    const eye = host.cameraRig.camera.position;
+    const at = facing(-1.45, -0.1);
+    const look = (turn: number) => {
+      Object.assign(host.player, { yaw: at.yaw + turn });
+      for (let n = 0; n < 120; n++) frame();
+      return eye.distanceTo(PLATE_VIEW.position);
+    };
+    place.enter(at);
+    expect(look(0)).toBeLessThan(0.02);
+    expect(look(0.7)).toBeGreaterThan(0.5);
+    // Inside the angle of the lean, but not at the plate.
+    expect(look(0.45)).toBeGreaterThan(0.5);
+    expect(look(0)).toBeLessThan(0.02);
   });
 });

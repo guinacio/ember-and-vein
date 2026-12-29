@@ -92,6 +92,11 @@ export interface RoamDeps {
 export function createRoam({ world, player, billet, hands, findTarget, restoredAt, journey }: RoamDeps): StationController {
   let pumping = false;
   /**
+   * F3: the smith leans over the plate. Looking at it starts the lean, and from then on it goes by the smith alone: the
+   * reticle is cast from the eye the lean moves, so a lean that needed the plate under it let go halfway and began again.
+   */
+  let leaning = false;
+  /**
    * docs/18 Q2: the bath a loaded save left the piece in, until the first active frame with a snapshot. A watch opened
    * on that frame reads a quench part way through, not the piece going in (`quenchEntry`'s `restored`).
    */
@@ -281,14 +286,14 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
       if (from !== 'inspect' && quench?.at === null) quench = null;
     },
     exit() {
-      pumping = false;
+      pumping = leaning = false;
     },
     release() {
       pumping = false;
     },
     step(frame) {
       if (!frame.active) {
-        pumping = false;
+        pumping = leaning = false;
         return { effects: [], pumping, walkSpeed: 0, camera: { anvilFocus: false, watchHearth: false } };
       }
       const { input } = frame;
@@ -341,8 +346,8 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
       pumping = out.state.pumping;
       // F3: with the bar on the plate, looking at it leans the smith over it, where the colours can be read.
       const at = world.billetAnchors?.plate.position;
-      const overPlate = !move && frame.location === 'plate' && frame.target === 'plate' && !!at && leansTo(player, at.x, at.z);
-      return { effects, pumping, walkSpeed: out.walkSpeed, camera: { ...out.camera, overPlate } };
+      leaning = !move && frame.location === 'plate' && (leaning || frame.target === 'plate') && !!at && leansTo(player, at.x, at.z);
+      return { effects, pumping, walkSpeed: out.walkSpeed, camera: { ...out.camera, overPlate: leaning } };
     },
     pose(frame) {
       const { status, shape, grip } = frame.piece;
@@ -384,6 +389,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     // Fresh stock leaves the hand on the bellows lever, as it always has; a quench in progress, or watched in hand, is forgotten.
     reset() {
       quench = null;
+      leaning = false;
       flatIn = false;
     },
     debugState: () => ({}),
