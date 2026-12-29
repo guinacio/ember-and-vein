@@ -412,6 +412,7 @@ A cloud agent gave the rock relief (M21 to M25, pull request #24) while the lead
 | 334 | The drawn groove round every block is gone. A tight joint is a hair, lost here and there | Keep the groove beside the new cracks | Two marks for one thing, and the groove was the part that looked laid by hand | Low |
 | 335 | Relief begins 20 cm past the end of the old lining | Right at the bend, where the simulation's rock starts | The rock is cut off at the lining's edge, and an edge that stood out there could be looked behind | Low |
 | 336 | The sharp edge of a block crumbles only where no other block touches it | Let every edge crumble, and close what opens with more triangles | Through a few such corners one looked out of the hill | Low |
+| 337 | The old pick marks are short, slightly bowed strokes that lie in the wall, in patches | The cloud agent's pattern in space, which a wall cuts aslant into rings and blobs; no marks | They tell at a glance that people cut this drift, and which way they swung | Low |
 
 ## Chosen by the track agents
 

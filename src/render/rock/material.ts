@@ -61,6 +61,18 @@ ${noiseGlsl}${bumpGlsl}
 struct Rock { vec3 colour; float rough; float metal; float glint; float height; vec3 slope; vec3 grain; };
 /** Slope and tone of the chips. */
 vec4 chipsAt(vec3 p) { vec4 c = texture(uChips, p); return vec4((c.rgb * 2. - 1.) * ${STEEPEST.toFixed(2)}, c.a); }
+/** Where a pick has been, a hundred years ago: short furrows side by side, slanting down. They lie in the wall, whichever way it faces. */
+float furrowAt(vec3 p) {
+  vec3 facing = abs(cross(dFdx(p), dFdy(p)));
+  vec2 q = facing.x > max(facing.y, facing.z) ? p.zy : facing.z > facing.y ? p.xy : p.xz;
+  const float laneM = .038, everyM = .23;
+  vec2 at = vec2(dot(q, vec2(.42, .91)) / everyM, dot(q, vec2(.91, -.42)) / laneM);
+  float lane = floor(at.y), along = at.x + fract(sin(lane * 12.99) * 437.58);
+  float own = fract(sin(lane * 27.1 + floor(along) * 61.7) * 437.58), way = fract(along);
+  // Each a little bowed, as a pick swings.
+  float asideM = abs(fract(at.y) - .5 + (own - .75) * .5 + .7 * (way - .4) * (way - .4)) * laneM;
+  return step(.5, own) * smoothstep(0., .2, way) * (1. - smoothstep(.2 + .4 * own, .4 + .5 * own, way)) * (1. - smoothstep(.0008, .006, asideM));
+}
 Rock rockAt(vec3 p) {
   vec4 surf = uSurf[vRow], oreSurf = uOreSurf[vRow];
   const vec3 up = vec3(${BED_UP.toArray().map((v) => v.toFixed(6)).join(', ')});
@@ -71,6 +83,7 @@ Rock rockAt(vec3 p) {
   vec4 fine = texture(uNoise, p * 8.3);
   // Earth has no chips. Rock has large ones and small ones, whose edges the clouds bend.
   bool earth = uDark[vRow].w > .5;
+  float pixelM = max(length(dFdx(p)), length(dFdy(p)));
   vec4 large = vec4(0., 0., 0., .5), small = large;
   float chip = .5;
   if (!earth) {
@@ -79,7 +92,7 @@ Rock rockAt(vec3 p) {
     small = chipsAt(bent.zxy * 4.3).yzxw;
     chip = small.a;
     // Held close these are larger than life, and blurred. There the stone is all grit, and what is large lies flatter.
-    float pixelM = max(length(dFdx(p)), length(dFdy(p))), close = 1. - smoothstep(.0006, .0024, pixelM);
+    float close = 1. - smoothstep(.0006, .0024, pixelM);
     if (close > 0.) {
       vec4 grit = textureLod(uChips, bent.yzx * 21., max(0., log2(pixelM * ${(21 * 64).toFixed(1)})));
       large.xyz *= 1. - .5 * close;
@@ -123,11 +136,9 @@ Rock rockAt(vec3 p) {
     rock.slope = (large.xyz * .32 + small.xyz * (.12 + .26 * smoothstep(.4, .62, broad.r))) * rugged;
     rock.height = (fine.r - .5) * .003 + vein * .004 + band * surf.y * (bed ? 0. : .0012);
     if (cut) {
-      // Where a pick has been, a hundred years ago: short furrows, slanting down, in patches.
-      vec3 stroke = vec3(dot(p, vec3(.62, .52, .59)), dot(p, vec3(-.35, .85, -.39)), dot(p, vec3(.7, -.03, -.71)));
-      float furrow = smoothstep(.66, .8, ev_vnoise(stroke * vec3(38., 5.5, 38.))) * smoothstep(.42, .6, mid.r);
-      rock.height -= furrow * .006;
-      rock.colour *= 1. + .16 * furrow;
+      float furrow = furrowAt(p) * smoothstep(.46, .56, broad.b) * (1. - smoothstep(.002, .006, pixelM));
+      rock.height -= furrow * .0035;
+      rock.colour *= 1. + .12 * furrow;
     }
   }
 
@@ -176,7 +187,7 @@ Rock rockAt(vec3 p) {
     float off = vEdge.x + (chip - .5) * .006 + (fine.g - .5) * .005;
     float gapes = vEdge.y * (.7 + .3 * smoothstep(.36, .68, texture(uNoise, p * .57 + .3).g));
     float hair = .36 * smoothstep(.4, .62, mid.r) * (1. - smoothstep(.0004, .003, off));
-    float crack = max(hair, .92 * smoothstep(0., .2, gapes) * (1. - smoothstep(0., .0022, off - .0012 - .009 * gapes)));
+    float crack = max(hair, .85 * gapes * (1. - smoothstep(.0004, .003 + .011 * gapes, off)));
     rock.colour *= 1. - crack;
     rock.rough = mix(rock.rough, 1., crack);
     rock.height -= .004 * crack;
