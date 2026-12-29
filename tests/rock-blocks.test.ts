@@ -352,6 +352,43 @@ describe('claim 11: bog iron at 0.25 % phosphorus', () => {
     expect(breaks(EDGES.bogWedge, 35)).toBe(0);
     expect(breaks({ ...EDGES.bogWedge, hardnessHV: 110, toughness01: 0.95 }, 60)).toBe(0);
   });
+  it('a wedge of clean iron never snaps, however hard and often it is struck: it bends, and holds less for it', () => {
+    /** Sixty wedges, five blows on each or until the rock parts. */
+    const struck = (edge: ToolEdge, energyJ: number) => {
+      const bench = openBench(), said = { blows: 0, broke: 0, bentRad: 0 };
+      const { at } = lookAt(bench, IN_LIMESTONE, [1, 0, 0])!;
+      for (let i = 0; i < 60; i++) {
+        drill(bench, { type: 'drill', hole: null, at, dir: [1, 0, 0], energyJ: 45, turnRad: 0.7, edge: EDGES.steelDrill, wet: true });
+        const hole = [...bench.holes.values()].at(-1);
+        if (!hole) break;
+        hole.depthM = 0.1;
+        setWedge(bench, { type: 'setWedge', hole: hole.id, edge });
+        for (let blow = 0; blow < 5 && hole.wedge && bench.holes.has(hole.id); blow++) {
+          bench.heard.length = 0;
+          // In turn with others that hold as much, so that none is ahead.
+          hole.wedge.forceN = 10_000;
+          tapWedge(bench, { type: 'tapWedge', hole: hole.id, energyJ });
+          for (const event of bench.heard) if (event.type === 'wedged') {
+            said.blows++;
+            said.broke += Number(event.wear.broke !== undefined);
+            said.bentRad += event.wear.bendRad;
+          }
+        }
+        bench.holes.clear();
+      }
+      return said;
+    };
+    const clean = { ...EDGES.bogWedge, hardnessHV: 110, toughness01: 0.95 };
+    // The sledge on a wedge gives 110 J; twice that is more than anybody can.
+    for (const energyJ of [110, 220]) {
+      const { blows, broke, bentRad } = struck(clean, energyJ);
+      expect(broke, `${energyJ} J`).toBe(0);
+      expect(blows).toBeGreaterThan(250);
+      expect(bentRad / blows, `${energyJ} J: a bend to be seen after ten blows`).toBeGreaterThan(0.005);
+    }
+    expect(struck(clean, 60).bentRad, 'and what it can bear leaves it straight').toBe(0);
+    expect(struck(EDGES.bogWedge, 110).broke, 'bog iron snaps as it did').toBeGreaterThan(30);
+  });
 });
 
 describe('the wedge trial', () => {

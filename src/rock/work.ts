@@ -1,7 +1,7 @@
 /** Tools on rock (docs/03 §4): the pick and the sledge, the drill, the wedges and the bar. */
 import type { PlaneKind, RockCommand, Vec3 } from '../contracts/rock';
 import { kgOfBody, type Body } from './bodies';
-import { biteOf, breakingJ, keen, NO_WEAR, wearOf } from './edge';
+import { biteOf, breakingJ, givesRad, keen, NO_WEAR, pastJ, wearOf } from './edge';
 import { heated, wayOut, comes } from './hold';
 import { kgOf, massOf, type Block } from './mass';
 import { MAX_FACES, planeTaking, reach, sectionArea, middleOf, type Plane } from './solid';
@@ -300,13 +300,11 @@ export function tapWedge(world: World, { hole: id, energyJ }: Command<'tapWedge'
   const others = before.holes.filter((one) => one !== hole).map((one) => one.wedge!.forceN);
   const ahead = others.length > 0 && wedge.forceN > 25_000 && wedge.forceN > 2.2 * (others.reduce((a, b) => a + b) / others.length) + 8000;
   const lot = world.lot();
-  let wear = { ...wearOf(edge, energyJ * 0.3, rockOf(world, hole)!.block.cell.layer, 0.1, 1, true) };
-  if (ahead) {
-    // It carries the line alone, and bends or binds.
-    const bend = 0.05 * (energyJ / 45) * clamp01((420 - edge.hardnessHV) / 300);
-    wedge.bentRad += bend;
-    wear = { ...wear, bendRad: bend };
-  } else {
+  // One far ahead carries the line alone, and bends or binds. One struck too hard gives, or breaks.
+  const bendRad = givesRad(edge, ahead ? energyJ : pastJ(edge, energyJ));
+  const wear = { ...wearOf(edge, energyJ * 0.3, rockOf(world, hole)!.block.cell.layer, 0.1, 1, true), bendRad };
+  wedge.bentRad += bendRad;
+  if (!ahead) {
     const most = 80_000 + 500_000 * hole.depthM;
     wedge.forceN += TIGHTENS_N * Math.sqrt(energyJ) * Math.max(0, 1 - wedge.forceN / most) * (1 - Math.min(0.8, wedge.bentRad * 2));
   }
