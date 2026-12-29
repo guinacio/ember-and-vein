@@ -26,7 +26,7 @@ afterEach(() => rig.close());
 
 const items = () => rig.journey.items;
 const pick = () => items().all().find((item) => item.kind === 'piece' && item.name === 'Pick') as PieceItem;
-const poles = () => items().all().filter((item) => item.kind === 'timber' && item.form === 'pole');
+const handles = () => items().all().filter((item) => item.kind === 'timber' && item.form === 'handle');
 interface Shown { section: string; entry: string | null; text: string }
 const book = () => rig.state().ledger as Shown | null;
 const commission = (id: string) => (rig.state().commissions as Record<string, { stage: string; tries: string[] }>)[id]!;
@@ -145,18 +145,15 @@ describe('the first morning', () => {
     expect(book()).toBeNull();
   });
 
-  it('the letter stays on its nail while the hands are too full to open it', () => {
+  it('the letter can be read with a bar in the tongs, and it is still there after', () => {
     open();
     const { id } = items().all().find((item) => item.kind === 'piece' && item.name === 'Bar')!;
     expect(other.host!.forge.take(id).ok).toBe(true);
     rig.frame(2);
     rig.use('letter');
-    expect(rig.said.at(-1)).toContain('Your hands are full');
-    expect(book()).toBeNull();
-    other.host!.forge.putAway({ at: 'holder', holder: 'rack', slot: 0 });
-    rig.frame(2);
-    rig.use('letter');
     expect(book()).toMatchObject({ section: 'letters', entry: 'first' });
+    rig.press('Tab');
+    expect(rig.journey.live()).toMatchObject({ id, location: 'held' });
   });
 
   it('the pick\'s head slips off for the fire, and goes back on at the block', () => {
@@ -168,7 +165,7 @@ describe('the first morning', () => {
     rig.use('hearth');
     expect(items().get(id)!.where.at).toBe('live');
     expect(pick().handle).toBeUndefined();
-    expect(poles()).toHaveLength(1);
+    expect(handles()).toHaveLength(1);
     expect(rig.said.join(' ')).toContain('slips off');
     balanced();
     rig.use('holder:rack');
@@ -178,7 +175,7 @@ describe('the first morning', () => {
     expect(rig.state().work).toBe('handle');
     for (let i = 0; i < 5 && rig.state().work; i++) rig.swing(0.7);
     expect(pick().handle).toMatchObject({ wood: 'ash', kind: 'eye', loose01: 0 });
-    expect(poles()).toHaveLength(0);
+    expect(handles()).toHaveLength(0);
     expect(items().massKg(pick())).toBeCloseTo(kg, 3);
     balanced();
   });
@@ -402,7 +399,7 @@ describe('a tool in use', () => {
     expect(rig.said).toContain('The head rattles on its handle.');
     expect(rig.said).toContain('The head comes off the handle.');
     expect(tools.miningTool(pick())).toBeNull();
-    expect(poles()).toHaveLength(1);
+    expect(handles()).toHaveLength(1);
     balanced();
   });
 

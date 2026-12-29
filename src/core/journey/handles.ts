@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { HeapItem, Item, PieceItem, TimberItem } from '../../contracts/item';
 import type { Handle } from '../../contracts/tool';
+import type { Workpiece } from '../../contracts/workpiece';
 import { cooled, hottestK } from '../../game/items/cooling';
 import { BLADES } from '../../game/tools/edge';
 import { feel, fitted, handleWood, isGreen, startFitting, stroke, tryOn, wedged, type Fitting, type Wood } from '../../game/tools/handle';
@@ -18,19 +19,72 @@ const NEAR_M = 3.5;
 const STICK = { kg: 1.2, wood: { wood: 'larch', moisture01: 0.2, shaped: false } satisfies Wood } as const;
 /** Hotter than this (K), a head chars its handle. */
 const TOO_HOT_K = 330;
+const CHARS = 'It would char the wood. Let it cool, or quench it.';
 /** A handle that has some play is worth a new wedge. */
 const PLAY = 0.15;
+
+/** Along the block's top: where a handle waits for its head, and lies while the head is driven on. */
+export const HANDLE_LIES = { x: BLOCK.x + 0.03, y: BLOCK.topY, z: BLOCK.z, yaw: Math.PI / 2 } as const;
+/** A bare head cold enough for its handle is carried about this long before a word is said, and so long until the next (s). */
+const TELL_AFTER_S = 4, TELL_EVERY_S = 45;
 
 /** The handle a piece wants; null for one that wants none. A hinge or a crank has an eye too, but it goes on a pin. */
 const handleKind = (item: Readonly<PieceItem>): Handle['kind'] | null =>
   isFirst(item) ? null : item.name === 'Pick' || item.piece.eyes?.some((eye) => eye.depth01 >= 1 && eye.lengthM >= 0.02) ? 'eye'
     : BLADES.includes(item.name ?? '') ? 'tang' : null;
 
-/** The handle an item had, as a stick of wood by itself. */
-export const asPole = ({ wood, moisture01 }: Handle): Omit<TimberItem, 'id' | 'where'> =>
-  ({ kind: 'timber', wood, form: 'pole', lengthM: 0.8, widthM: 0.032, thicknessM: 0.026, moisture01 });
+/** The handle an item had, by itself. */
+export const asTimber = ({ wood, moisture01 }: Handle): Omit<TimberItem, 'id' | 'where'> =>
+  ({ kind: 'timber', wood, form: 'handle', lengthM: 0.8, widthM: 0.032, thicknessM: 0.026, moisture01 });
 
-export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools): Fixture {
+/** The piece the player has with them, as it is now: in the hands, or in the tongs. */
+interface Carried {
+  piece: Readonly<PieceItem>;
+  inTongs: boolean;
+  hot: boolean;
+}
+function carriedBy({ items, forge, clock }: AreaHost): Carried | null {
+  const inHands = items.inHands();
+  if (inHands) return inHands.kind === 'piece' ? { piece: inHands, inTongs: false, hot: hottestK(cooled(inHands.rest, clock.atH)) > TOO_HOT_K } : null;
+  const live = forge.live(), item = live?.location === 'held' ? items.get(live.id) : null;
+  return item?.kind === 'piece' ? { piece: { ...item, piece: live!.piece as Workpiece }, inTongs: true, hot: live!.hottestK > TOO_HOT_K } : null;
+}
+
+/** A pick's head carried about: it is no tool, and whoever has it hears where it gets its handle. */
+export function bareHead(host: AreaHost): { with(): Activity | null } {
+  const { items } = host;
+  let waitS = TELL_AFTER_S, told: number | null = null;
+  const carried = () => {
+    const now = carriedBy(host);
+    return now?.piece.name === 'Pick' && !now.piece.handle ? now : null;
+  };
+  const tell = () => {
+    const waits = items.all().some(({ where }) => where.at === 'floor' && where.pose.x === HANDLE_LIES.x && where.pose.y === HANDLE_LIES.y);
+    host.say(waits ? 'It wants its handle again, which lies on the chopping block, under the smithy\'s window.'
+      : 'It is no tool without a handle. Handles are made at the chopping block, under the smithy\'s window.');
+    waitS = TELL_EVERY_S;
+  };
+  const activity: Activity = {
+    id: 'bareHead', view: null,
+    rooted: () => false,
+    begin() {},
+    end() {},
+    release() {},
+    step({ dtS }) {
+      const now = carried();
+      if (!now || now.hot) return;
+      if (told !== now.piece.id) [told, waitS] = [now.piece.id, TELL_AFTER_S];
+      // Swung as if it were whole.
+      if ((waitS -= dtS) <= 0 || (!now.inTongs && host.input.leftPressed())) tell();
+    },
+    pose() {},
+    hud: () => ({ prompt: null, reticle: 'idle', charge01: null }),
+  };
+  return { with: () => (carried() ? activity : null) };
+}
+
+/** `named`: a piece that has just left the forge gets its name. */
+export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools, named: () => void): Fixture {
   const { items } = host;
   const sets = createSets(host);
   /** On the floor, or on a rack or in a bin that stands there. */
@@ -56,6 +110,9 @@ export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools): 
     return item?.kind === 'piece' ? item : null;
   };
 
+  /** The head, by what it is called. */
+  const the = ({ name = 'Bar' }: Readonly<PieceItem>) => (name === 'Bar' ? 'head' : name.toLowerCase());
+
   const fit = (kind: Handle['kind'], first: Wood): Activity => {
     let state: Fitting = startFitting(kind, first);
     const say = (text: string) => host.say(text);
@@ -75,14 +132,14 @@ export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools): 
     return strokeActivity(host, {
       id: 'handle', view: props.blockCamera,
       prompt: () => ({
-        split: 'Hold left mouse, let go — split it along the grain',
+        split: 'Hold left mouse, then let go — split it along the grain',
         shave: {
-          tight: 'It is too tight   ·   hold left mouse, let go — shave   ·   E — leave it',
-          right: 'It is right   ·   hold left mouse, let go — shave   ·   E — drive the head on',
-          loose: 'It is loose   ·   hold left mouse, let go — shave   ·   E — drive the head on',
+          tight: 'It is too tight   ·   hold left mouse, then let go — shave   ·   E — leave it',
+          right: 'It is right   ·   hold left mouse, then let go — shave   ·   E — drive the head on',
+          loose: 'It is loose   ·   hold left mouse, then let go — shave   ·   E — drive the head on',
         }[feel(state)],
-        warm: 'Hold left mouse, let go — lay the warm tang in the hole',
-        drive: kind === 'eye' ? 'Hold left mouse, let go — drive the head on and wedge it' : 'Hold left mouse, let go — drive the tang home',
+        warm: 'Hold left mouse, then let go — lay the warm tang in the hole',
+        drive: kind === 'eye' ? 'Hold left mouse, then let go — drive the head on and wedge it' : 'Hold left mouse, then let go — drive the tang home',
         done: '',
       }[state.step] + (state.step === 'shave' ? '' : '   ·   E — leave it')),
       stroke(power01) {
@@ -99,7 +156,8 @@ export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools): 
         state = tryOn(state);
       },
       pose(look, windup01) {
-        props.stick(state.size);
+        // An old handle lies there itself.
+        props.stick(first.shaped ? null : state.size);
         if (!look) return;
         const { x, y, z } = props.blockTop;
         const scene = host.scenes.smithy;
@@ -115,14 +173,27 @@ export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools): 
   return {
     id: 'block', place: 'smithy', object: props.block,
     prompt() {
-      const piece = held();
-      if (!piece) return null;
-      if (piece.handle) return piece.handle.loose01 >= PLAY ? 'E — wedge the head tight' : null;
-      return handleKind(piece) ? (findWood() ? 'E — fit a handle' : 'It wants a handle   ·   lay ash or a stick of firewood by the block') : sets.prompt(piece);
+      const now = carriedBy(host);
+      if (!now) return null;
+      const { piece, inTongs } = now;
+      if (piece.handle) return piece.handle.loose01 >= PLAY && !inTongs ? 'E — wedge the head tight' : null;
+      if (!handleKind(piece)) return inTongs ? null : sets.prompt(piece);
+      if (now.hot) return CHARS;
+      const found = findWood();
+      return !found ? 'It wants a handle   ·   lay ash or a stick of firewood by the block'
+        : found.wood.shaped ? `E — put the ${the(piece)} on its handle` : `E — make a handle for the ${the(piece)}`;
     },
     use() {
-      const piece = held();
-      if (!piece) return;
+      const now = carriedBy(host);
+      if (!now) return;
+      if (now.hot && !now.piece.handle && handleKind(now.piece)) return host.say(CHARS);
+      if (now.inTongs) {
+        // This is work for the hands.
+        const put = host.forge.putAway({ at: 'hands' });
+        if (!put.ok) return host.say(put.why);
+        named();
+      }
+      const piece = held()!;
       if (piece.handle) {
         const handle = wedged(piece.handle);
         items.change(piece.id, { handle });
@@ -135,9 +206,9 @@ export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools): 
         tools.settle(piece.id);
         return sets.make(held()!);
       }
-      if (hottestK(cooled(piece.rest, host.clock.atH)) > TOO_HOT_K) return host.say('It would char the wood. Let it cool.');
       const found = findWood();
       if (!found) return host.say('There is no wood by the block to make a handle of.');
+      if (found.wood.shaped) items.move(found.item.id, { at: 'floor', place: 'smithy', pose: HANDLE_LIES });
       host.begin(fit(kind, found.wood));
     },
   };

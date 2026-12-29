@@ -288,8 +288,9 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
       quarter: input.pressed('KeyQ'),
       turn: input.wheel(),
       level: input.pressed('KeyX'),
-      finish: input.pressed('KeyF'),
-      decorate: input.pressed('KeyH'),
+      // In a Journey nothing is ever finished, and a handle is made at the block.
+      finish: !tools && input.pressed('KeyF'),
+      decorate: !tools && input.pressed('KeyH'),
       guide: input.pressed('KeyP'),
       tool: input.pressed('KeyT'),
       across: input.pressed('KeyB'),

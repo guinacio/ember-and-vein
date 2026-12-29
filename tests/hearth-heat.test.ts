@@ -18,8 +18,9 @@ import { buryInHearth, HEARTH_HELD_M, hearthStandOffM, JAW_CLEAR_M, lengthInFire
 import { BELLOWS_NOTE } from '../src/game/bellows';
 import { alongLength, drawRemark, FORGING_HEAT_K, hearthHints, heatLabel, heatName, type HearthHold } from '../src/game/heat';
 import {
-  stationSpan, COOLED_REMARK, LEAVE_IN_REMARK, LIFTED_GLOWING_REMARK, LIFTED_HARDENING_REMARK, STILL_HARDENING_REMARK,
+  stationSpan, COOLED_REMARK, LIFTED_GLOWING_REMARK, LIFTED_HARDENING_REMARK, STILL_HARDENING_REMARK,
 } from '../src/game/quench';
+import { NOTHING_LEARNT, told } from '../src/game/lessons';
 import { placementFor } from '../src/game/session';
 import { magnetRemark } from '../src/game/stations/roam';
 import { SimEngine } from '../src/sim/simCore';
@@ -274,9 +275,9 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     const step = roam.step(frame({ location: 'oil', target: 'oil', sim }));
     expect(step.effects).toContainEqual({ type: 'remark', key: 'quenchLeaveIn', everyS: 8, text: expect.stringMatching(/still too hot to be hard/) });
     // docs/18 Q1: a full dip of stock puts 21 cm under; the wheel can only lift it.
-    expect(roam.hud(frame({ location: 'oil', target: 'oil', sim })).prompt)
-      .toBe('E — take the bar in the tongs   ·   Wheel down — lift it   ·   Q — only the tip (3 cm)   ·   21 cm under   ·   hottest 830 °C');
-    expect(roam.hud(frame({ location: 'held', target: 'tub', sim })).prompt).toContain('·   hottest 830 °C');
+    expect(told(roam.hud(frame({ location: 'oil', target: 'oil', sim })).prompt, NOTHING_LEARNT))
+      .toBe('E — take the bar in the tongs   ·   hottest 830 °C   ·   Q — only the tip (3 cm)   ·   K — every key');
+    expect(told(roam.hud(frame({ location: 'held', target: 'tub', sim })).prompt, NOTHING_LEARNT)).toContain('·   hottest 830 °C');
   });
 
   it('a blade that sat below critical heat before it went in is told why once it turns soft, once a quench', () => {
@@ -333,7 +334,6 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     sim.tick += 20;
     const finished = { ...piece, status: { worked: true, finished: true, decorativeGrip: false } };
     expect(roam.step(frame({ location: 'oil', target: 'oil', piece: finished, sim })).effects).toEqual([]);
-    expect(LEAVE_IN_REMARK).toMatch(/leave it in/);
   });
 
   it('on the frame the piece is taken out, no "leave it in" follows it, only what lifting it means (C9, round 3)', () => {

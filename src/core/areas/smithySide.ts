@@ -63,7 +63,7 @@ export function createSmithySide({ items, hoursNow, store, sim, live: first, col
       live() {
         if (live === null) return null;
         const surfaceK = latest()?.surfaceK;
-        return { id: live, location: store.location(), hottestK: surfaceK ? Math.max(...surfaceK) : TEMP_K.ambient };
+        return { id: live, location: store.location(), piece: store.piece(), hottestK: surfaceK ? Math.max(...surfaceK) : TEMP_K.ambient };
       },
       fire() {
         latest();

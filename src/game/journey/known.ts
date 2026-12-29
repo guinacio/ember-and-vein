@@ -135,7 +135,6 @@ function written(what: Happening, known: Known, origin: Origin | undefined): Wri
     case 'handled':
       return { key: what.green ? 'handledGreen' : 'handled', drawing: 'handle', text: what.green ? 'A handle of green wood. It went on easily.' : `A handle of dry ${what.wood}. It rings when knocked.` };
     case 'built':
-    case 'finished':
     case 'parted':
     case 'tempered':
     case 'hung': return null;

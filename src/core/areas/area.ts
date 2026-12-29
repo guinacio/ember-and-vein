@@ -25,7 +25,7 @@ import type { AudioStage, Prompt } from '../../contracts/presentation';
 import type { GameSettings } from '../../contracts/settings';
 import type { ToolEdge, ToolWear } from '../../contracts/tool';
 import type { FloorBox } from '../../contracts/world';
-import type { PieceLocation } from '../../contracts/workpiece';
+import type { PieceLocation, Workpiece } from '../../contracts/workpiece';
 import type { FocusView } from '../cameraRig';
 import type { Input } from '../input';
 import type { RockClient } from '../rockClient';
@@ -43,7 +43,7 @@ export interface Fixture {
   readonly place: PlaceId;
   /** What the reticle must rest on. An invisible mesh does, as the smithy's proxies do. */
   readonly object: THREE.Object3D;
-  /** How near the eye must be (m). 2 when left out. */
+  /** How near the player must be, measured over the floor (m). 2 when left out. */
   readonly reachM?: number;
   /** What `E` does here now: "E — stack the clamp". Null: nothing to do here, and no prompt. */
   prompt(): string | null;
@@ -65,6 +65,8 @@ export interface Activity {
   readonly posesHands?: boolean;
   /** Where the eye goes for it; null: the player's own head, which then looks round with the mouse. */
   readonly view: FocusView | null;
+  /** One hand does for it: the tongs may keep hold of the bar meanwhile. */
+  readonly oneHanded?: boolean;
   /** The player may not walk. Read every frame, so a bar set in a crack can plant the feet. Always true with a `view`. */
   rooted(): boolean;
   begin(): void;
@@ -147,8 +149,8 @@ export type CreateArea<A extends Area = Area> = (host: AreaHost, saved?: SavedPa
 
 /** The bar in the forge, for everyone who hands one over or takes one away. Only one is live at a time (docs/07 §4). */
 export interface ForgePort {
-  /** Null: the forge is empty. */
-  live(): { id: ItemId; location: PieceLocation; hottestK: number } | null;
+  /** Null: the forge is empty. `piece`: as it is now, which its item hears of only when it is put away. */
+  live(): { id: ItemId; location: PieceLocation; hottestK: number; piece: Readonly<Workpiece> } | null;
   /** The hearth's fire as it is, wherever the player is. The bed is hotter than its embers alone while it is blown. */
   fire(): { lit: boolean; fire01: number; bedK: number };
   /** A piece at rest goes into the tongs, as hot as the clock has left it. Needs free hands and an empty forge. */

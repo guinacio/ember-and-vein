@@ -271,7 +271,7 @@ describe('cutting timber, and standing it in the mine', () => {
     Object.assign(rig.player, { x: 1.4, z: 1.2 });
     expect(wants()).toContain('It wants a handle');
     items().move(billets[0]!.id, floor(-1.8, 0.6));
-    expect(wants()).toContain('fit a handle');
+    expect(wants()).toContain('make a handle for the pick');
     items().move(billets[0]!.id, { at: 'away', why: 'elsewhere' });
     expect(wants()).toContain('It wants a handle');
     // The drying rack, across the room before the anvil.
@@ -408,7 +408,7 @@ describe('cutting timber, and standing it in the mine', () => {
     expect(prompt()).toContain('saw the post to the height of the roof');
     const before = items().massKg(post());
     rig.swing(0.4);
-    expect(rig.said.at(-1)).toBe('The post is longer than the roof is high. You need the wood saw to cut it.');
+    expect(rig.said.at(-1)).toBe('The post is longer than the roof is high. You need the wood saw to cut it. One hangs in the smithy.');
     bring({ thing: 'woodSaw' }, 18, 5.2);
     items().move(named('woodSaw').id, { at: 'floor', place: 'mine', pose: { x: 18, y: 0, z: 5.2, yaw: 0 } });
     const had = kgOf('cordwood');

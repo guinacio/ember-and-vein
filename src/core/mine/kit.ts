@@ -136,8 +136,8 @@ export function createKit(host: AreaHost, aim: Aim) {
         const others = held && wants.includes(held) ? wants.filter((one) => one !== held) : wants;
         if (find(others)) this.take(others);
         else if (!(held && wants.includes(held))) {
-          const rest = list();
-          host.say(`You have no ${name} with you.${rest ? ` At hand: ${rest}.` : ''}`);
+          const rest = list(), bare = name === 'pick' && [hands, ...now().belt].some((item) => item?.kind === 'piece' && item.name === 'Pick');
+          host.say(`${bare ? 'The pick is no use without its handle.' : `You have no ${name} with you.`}${rest ? ` At hand: ${rest}.` : ''}`);
         }
         return;
       }

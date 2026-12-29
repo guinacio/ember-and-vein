@@ -107,7 +107,7 @@ export function ledgerActivity(host: AreaHost, state: () => JourneyState, book: 
     book?.show({ sections: all, section, entry, overleaf, plain: state().plain });
   };
   return {
-    id: 'ledger',
+    id: 'ledger', oneHanded: true,
     get view() { return view; },
     rooted: () => true,
     begin() {

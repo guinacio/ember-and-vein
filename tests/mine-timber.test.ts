@@ -95,7 +95,7 @@ it('a set is knocked out with the hammer, lies where it stood, and stands again'
   items().move(pick.id, { at: 'floor', place: 'mine', pose: { x: 16, y: 0, z: 5.2, yaw: 0 } });
   const hammer = give({ kind: 'thing', thing: 'hammer', where: { at: 'hands' } });
   aim();
-  expect(rig.hud.setPrompt).toContain('Hold left mouse, let go — knock the prop out');
+  expect(rig.hud.setPrompt).toContain('Hold left mouse, then let go — knock the prop out');
   rig.swing(0.1);
   rig.seconds(0.5);
   expect(sets(), 'nor does a tap to listen').toHaveLength(3);

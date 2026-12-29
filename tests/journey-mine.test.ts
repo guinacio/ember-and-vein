@@ -58,7 +58,7 @@ describe('in the mine', () => {
     expect(notes()).toEqual(expect.arrayContaining(['dulled', 'cameLoose']));
     expect(pointM(now())).toBeGreaterThan(was + 1e-5);
     expect(now().handle).toBeUndefined();
-    expect(items().all().find((item) => item.kind === 'timber' && item.wood === 'larch'), 'the stick lies where it fell').toMatchObject({ form: 'pole', where: { at: 'floor', place: 'mine' } });
+    expect(items().all().find((item) => item.kind === 'timber' && item.wood === 'larch'), 'the stick lies where it fell').toMatchObject({ form: 'handle', where: { at: 'floor', place: 'mine' } });
 
     const send = vi.spyOn(rig.rock, 'send');
     rig.swing();

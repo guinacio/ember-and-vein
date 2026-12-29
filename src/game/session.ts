@@ -82,8 +82,7 @@ export function promptFor(state: SessionState, target: InteractableId | null): s
   if (action.type === 'ignite') return 'E — strike flint into the kindling';
   if (action.type === 'magnet') return 'E — touch the magnet to the steel';
   if (action.type === 'take') return 'E — take the bar in the tongs';
-  const place = PLACE_PROMPT[action.at as Station];
-  return QUENCHES.includes(action.at) ? `${place}   ·   Shift+E — lay it in flat` : place;
+  return PLACE_PROMPT[action.at as Station];
 }
 
 /**

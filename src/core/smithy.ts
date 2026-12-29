@@ -21,7 +21,8 @@ import { scaleOver } from '../game/finish';
 import { guideAwayRemark } from '../game/guidance';
 import { holdDip, savedDipM, savedFlat } from '../game/hands';
 import { kindling01 } from '../game/kindling';
-import { joined, WALK } from '../game/lessons';
+import { itemName } from '../game/items/store';
+import { byName, joined, WALK } from '../game/lessons';
 import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
 import { hardnessReading, resultRange } from '../game/quench';
 import { toSave } from '../game/save';
@@ -152,11 +153,16 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
       return { ...(journey.walk('smithy').blocked(at.x, at.z, 0, 0.1) ? { x, z } : at), y: 0, yaw };
     },
   });
+  /** A Journey's piece, by its name. The stations know it as the bar, which it is in Free forge. */
+  const pieceName = (): string | null => {
+    const live = journey?.live(), item = live && journey!.items.get(live.id);
+    return item ? itemName(item) : null;
+  };
   const effects: Effects = createEffects({
     store,
     sim,
     timeS: host.timeS,
-    remark: (text) => hud.remark(text),
+    remark: (text) => hud.remark(byName(text, pieceName())),
     flint() {
       kindledS = 0;
       audio.flint();
@@ -366,7 +372,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     // A scrap is asked for: the prompt says only what the second Backspace does, not the station's hints.
     const { prompt, reticle, charge01 } = (active && journey && roaming() ? withJourney(journey, view, stationActs(journey), target, effects.lit()) : null) ?? view;
     const idle = roaming() && !journey?.runner.work();
-    host.prompt(active ? discardPrompt(discard, timeS) ?? prompt ?? (idle ? WALK : null) : prompt);
+    host.prompt(byName(active ? discardPrompt(discard, timeS) ?? prompt ?? (idle ? WALK : null) : prompt, pieceName()));
     hud.setReticle(reticle);
     hud.setCharge(charge01);
   };

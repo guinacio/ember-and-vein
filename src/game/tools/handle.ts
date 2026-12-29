@@ -16,7 +16,7 @@ export interface Wood {
 
 /** Whether a timber would make a handle, and how. */
 export const handleWood = ({ wood, form, moisture01, lengthM }: Readonly<TimberItem>): Wood | null =>
-  (form === 'billet' || form === 'pole') && lengthM >= 0.25 ? { wood, moisture01, shaped: form === 'pole' } : null;
+  (form === 'billet' || form === 'handle') && lengthM >= 0.25 ? { wood, moisture01, shaped: form === 'handle' } : null;
 
 export interface Fitting {
   kind: Handle['kind'];

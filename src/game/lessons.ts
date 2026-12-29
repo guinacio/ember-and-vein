@@ -9,7 +9,7 @@ export const SEP = '   ·   ';
 export const TURN_S = 25;
 export const ALL_KEYS: Hint = { words: 'K — every key' };
 
-const teach = (id: string, by: readonly Press[], words: string, times?: number): Hint =>
+export const teach = (id: string, by: readonly Press[], words: string, times?: number): Hint =>
   ({ words, teaches: { id, by, ...(times ? { times } : {}) } });
 
 /** On the first steps in. */
@@ -19,7 +19,7 @@ export const PUMP: Hint = teach('pump', ['left'], 'Left mouse, in a slow rhythm 
 
 /** At the anvil. `tools`: the hardy, the eye punch and the drift of a Journey, where Free forge has a drawn line. */
 export const anvilHints = (tools: boolean, finished: boolean): readonly Hint[] => [
-  teach('strike', ['left'], `Mouse — aim${SEP}Hold left mouse, let go — strike`, 3),
+  teach('strike', ['left'], `Mouse — aim${SEP}Hold left mouse, then let go — strike`, 3),
   teach('slide', ['KeyA', 'KeyD'], 'A / D — slide the bar along the anvil'),
   teach('quarter', ['KeyQ'], 'Q — a quarter turn, to strike it square', 2),
   teach('power', ['Digit1', 'Digit2', 'Digit3'], '1 / 2 / 3 — light, medium or full blows'),
@@ -68,7 +68,7 @@ export const furnaceHints = (signs: string, now: { lit: boolean; limestone: bool
 /** At the stump with a bloom. `state`: its heat and its looks. */
 export const stumpHints = (state: string, now: 'sponge' | 'block' | 'flat' | 'folded'): readonly Hint[] => [
   { words: state },
-  teach('bloomStrike', ['left'], 'Hold left mouse, let go — strike', 3),
+  teach('bloomStrike', ['left'], 'Hold left mouse, then let go — strike', 3),
   ...(now === 'folded'
     ? [teach('sand', ['KeyR'], 'R — sand on the seam'), teach('along', ['KeyA', 'KeyD'], 'A / D — along the seam')]
     : [teach('bloomTurn', ['right'], 'Right mouse — turn it', 2)]),
@@ -80,7 +80,7 @@ export const stumpHints = (state: string, now: 'sponge' | 'block' | 'flat' | 'fo
 /** At the dressing stone. `aimed`: what the piece under the hammer is. */
 export const stoneHints = (aimed: string | undefined, sorted: boolean): readonly Hint[] => [
   ...(aimed ? [{ words: aimed }] : []),
-  teach('breakOre', ['left'], 'Hold left mouse, let go — break a lump', 3),
+  teach('breakOre', ['left'], 'Hold left mouse, then let go — break a lump', 3),
   teach('throwOut', ['right'], 'Right mouse — throw a piece out', 2),
   ...(sorted ? [{ words: 'F — sweep up and lay out more' }] : []),
   { words: 'E — leave it' },
@@ -110,7 +110,8 @@ export function told(prompt: Prompt, learnt: Learnt): string | null {
   if (!prompt || typeof prompt === 'string') return prompt || null;
   const lesson = lessonOf(prompt, learnt);
   const said = prompt.filter((hint) => !hint.teaches || hint === lesson);
-  if (prompt.some((hint) => hint.teaches)) said.push(ALL_KEYS);
+  // Not by itself: whoever walks about and knows how is left with the view.
+  if (said.length && prompt.some((hint) => hint.teaches)) said.push(ALL_KEYS);
   return said.map((hint) => hint.words).join(SEP) || null;
 }
 
@@ -127,6 +128,19 @@ export function practised(prompt: Prompt, learnt: Learnt, used: (press: Press) =
   for (const { teaches } of pressed) uses[teaches!.id] = (uses[teaches!.id] ?? 0) + 1;
   if (lesson) shownS[lesson.teaches!.id] = (shownS[lesson.teaches!.id] ?? 0) + dtS;
   return { uses: pressed.length ? uses : learnt.uses, shownS };
+}
+
+/**
+ * What the forge says of "the bar", said of the piece by its name: in a Journey it is a pick or a hinge. `name`: as
+ * `itemName` gives it, or null for a bar that has none. Of somebody's hook only "the hook" is said.
+ */
+export function byName(said: string, name: string | null): string;
+export function byName(said: Prompt, name: string | null): Prompt;
+export function byName(said: Prompt, name: string | null): Prompt {
+  if (!said || name === null) return said;
+  const word = name.replace(/^.*'s /, '').toLowerCase();
+  const put = (text: string) => text.replace(/\b([Tt]he) bar\b/g, `$1 ${word}`);
+  return typeof said === 'string' ? put(said) : said.map((hint) => ({ ...hint, words: put(hint.words) }));
 }
 
 /** Several prompts as one. */

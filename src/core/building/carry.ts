@@ -14,16 +14,30 @@ import type { BinSize } from '../../game/building/builds';
 import { woodWord } from '../../game/building/timber';
 import { timberBox, type Resting, type TimberPiles } from '../../world/workshop/piles';
 import type { AreaFrame, AreaHost, Fixture } from '../areas/area';
-import type { Pose } from './floor';
+import { covers, overlap, type Covers, type Pose } from './floor';
 import { volumeOf, type Supply } from './supply';
 
 /** Hotter than this (K), a bar is for the tongs. */
 const HANDS_BEAR_K = 330;
-const SET_DOWN_AHEAD_M = 0.7;
+/**
+ * Where a thing goes down, ahead of the feet and to the right of them (m): a step ahead where that is free, else beside
+ * what lies there, the nearest first.
+ */
+const SET_DOWN: readonly (readonly [aheadM: number, rightM: number])[] = [
+  [0.7, 0], [0.7, 0.3], [0.7, -0.3], [1, 0], [0.45, 0], [1, 0.4], [1, -0.4], [0.7, 0.6], [0.7, -0.6], [1.3, 0], [0.45, 0.6], [0.45, -0.6], [1, 0.8], [1, -0.8],
+];
+/** What the tongs hold covers about this much floor. */
+const IN_TONGS = new THREE.Box3(new THREE.Vector3(-0.15, 0, -0.03), new THREE.Vector3(0.15, 0.03, 0.03));
+const NO_ROOM = 'There is no room to lay it down here.';
 /** How far a found tool's upper end stands over the pegs it hangs by (m): the head of a sledge or an axe rests on them. */
 const OVER_PEGS_M = 0.075;
 /** The reticle finds a thing this far outside it (m): a bar on the ground is two fingers thick. */
 const EASY_M = 0.04;
+/**
+ * A thing on the ground that is no longer than this (m) is found as one whole, from this far outside it: a compass or a lamp
+ * is a hand wide. On a rack the next bar is nearer than that.
+ */
+const SMALL_M = 0.35, EASY_SMALL_M = 0.07;
 /** The floor of the barrow's tray. */
 export const TRAY_Y = 0.44;
 /** A cone at the slope that loose stuff rests at. */
@@ -38,15 +52,26 @@ export function fitBox(mesh: THREE.Mesh, box: THREE.Box3): THREE.Mesh {
 }
 /** A box that nobody sees and the reticle rests on. They all share one shape and one material, so none is ever freed. */
 export const unseenBox = (box: THREE.Box3): THREE.Mesh => fitBox(new THREE.Mesh(CUBE, UNSEEN), box);
-/** A box round each part of a look, a little larger than it: one round all of it would hide what lies beside a long handle. */
-function easyTarget(look: THREE.Object3D): THREE.Object3D {
-  const target = new THREE.Group();
+/** The box of each part of a look, as large as it is and wherever it is now. */
+function partBoxes(look: THREE.Object3D): THREE.Box3[] {
+  const boxes: THREE.Box3[] = [];
   look.updateWorldMatrix(true, true);
+  // A heap in a bin is drawn as a level, by its scale.
+  const back = look.matrixWorld.clone().invert().premultiply(new THREE.Matrix4().makeScale(...look.scale.toArray())), at = new THREE.Matrix4();
   look.traverse((part) => {
     if (!(part instanceof THREE.Mesh)) return;
     part.geometry.computeBoundingBox();
-    target.add(unseenBox(part.geometry.boundingBox!.clone().applyMatrix4(part.matrixWorld).expandByScalar(EASY_M)));
+    boxes.push(part.geometry.boundingBox!.clone().applyMatrix4(at.multiplyMatrices(back, part.matrixWorld)));
   });
+  return boxes;
+}
+const boxOf = (look: THREE.Object3D): THREE.Box3 => partBoxes(look).reduce((all, box) => all.union(box), new THREE.Box3());
+/** What the reticle rests on, a little larger than the look. Round each part of a long thing: one box would hide what lies beside a handle. */
+function easyTarget(look: THREE.Object3D, lies: boolean): THREE.Object3D {
+  const parts = partBoxes(look), whole = parts.reduce((all, box) => all.union(box), new THREE.Box3());
+  const size = whole.getSize(new THREE.Vector3()), small = lies && Math.max(size.x, size.y, size.z) < SMALL_M;
+  const target = new THREE.Group();
+  for (const box of small ? [whole] : parts) target.add(unseenBox(box.clone().expandByScalar(small ? EASY_SMALL_M : EASY_M)));
   return target;
 }
 
@@ -92,8 +117,8 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
   const layers = { smithy: new THREE.Group(), mine: new THREE.Group() };
   for (const place of ['smithy', 'mine'] as const) host.scenes[place].add(layers[place]);
   let fixtures: Fixture[] = [];
-  /** The ground under each heap: what is set down there could not be found again. */
-  let heaps: { place: PlaceId; ground: THREE.Box3 }[] = [];
+  /** The floor that is taken: what is set down there would lie in a heap, or through another thing. */
+  let lying: { place: PlaceId; covers: Covers }[] = [];
   let stale = true;
   let shown: Provides | null = null;
   /** The side of the bend the barrow was on when its load was last laid out. */
@@ -215,7 +240,7 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
     const { holders } = provides();
     // Things before holders: of two under the reticle the nearer is used, and these lie inside the holder's box.
     fixtures = [];
-    heaps = [];
+    lying = [];
     const load = inside('barrow'), resting: Resting[] = [];
     const found = (item: Readonly<Item>, at: Seen, easy: THREE.Object3D) => {
       set(easy, at);
@@ -226,6 +251,7 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
       if (!at) continue;
       if (item.kind === 'timber' && item.where.at !== 'barrow') {
         resting.push({ item, ...at });
+        if (item.where.at === 'floor') lying.push({ place: at.place, covers: covers(timberBox(item), at) });
         found(item, at, new THREE.Group().add(unseenBox(timberBox(item).expandByScalar(EASY_M))));
         continue;
       }
@@ -242,12 +268,13 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
         // Heaped a little in the middle, from board to board.
         look.scale.set(bin.w / size.x, (1.4 * level + 0.03) / size.y, bin.d / size.z);
       }
-      const easy = easyTarget(look);
+      // What hangs on a nail leaves the floor under it free.
+      const lies = item.where.at === 'floor' && at.roll === 0, easy = easyTarget(look, lies);
+      if (lies) lying.push({ place: at.place, covers: covers(boxOf(look), at) });
       // A forged head has its handle square to it, and hangs head up as it is.
       if (item.kind === 'thing' && at.roll !== 0) at.hangsByM = new THREE.Box3().setFromObject(look).max.x;
       set(look, at);
       found(item, at, easy);
-      if (item.kind === 'heap' && item.where.at === 'floor') heaps.push({ place: at.place, ground: new THREE.Box3().setFromObject(look) });
     }
     timber.show(resting);
     fixtures.push(...holders.map(holderFixture));
@@ -269,8 +296,8 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
     const worn = items.all().find((item) => item.where.at === 'back');
     if (!worn) return host.say('You have no basket on.');
     if (shift()) {
-      const at = ahead();
-      return at ? tell(items.move(worn.id, { at: 'floor', place: host.place(), pose: at })) : host.say('There is no room for it there.');
+      const at = ahead(worn);
+      return at ? tell(items.move(worn.id, { at: 'floor', place: host.place(), pose: at })) : host.say(NO_ROOM);
     }
     const held = items.inHands(), load = inside('basket');
     if (held) return tell(supply.stow(held, { at: 'basket' }, load, CARRY.basketKg - weigh(load)));
@@ -278,15 +305,30 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
     return last ? tell(items.move(last.id, { at: 'hands' })) : host.say('The basket is empty.');
   };
 
-  /** A clear spot on the ground a step ahead, or null. */
-  const ahead = (item: Readonly<Item> | null = null): Pose | null => {
+  /** A clear spot on the ground a step ahead, or beside it, for what the hands or the tongs (null) hold. Null: there is none. */
+  const ahead = (item: Readonly<Item> | null): Pose | null => {
     const { x, y, z, yaw } = host.player;
-    const place = host.place();
-    let at = { x: x - Math.sin(yaw) * SET_DOWN_AHEAD_M, z: z - Math.cos(yaw) * SET_DOWN_AHEAD_M };
-    // Past the bend is the other scene, where it would be out of sight: it goes down at the feet.
-    if (place === 'smithy' ? at.x > SITE.bendX : at.x < SITE.bendX) at = { x, z };
-    const under = heaps.some(({ place: there, ground }) => there === place && at.x > ground.min.x && at.x < ground.max.x && at.z > ground.min.z && at.z < ground.max.z);
-    return under ? null : supply.floor.lie(item?.kind === 'timber' ? item.lengthM : 0, { ...at, yaw }, y);
+    const place = host.place(), taken = lying.filter((one) => one.place === place);
+    const box = !item ? IN_TONGS : item.kind === 'timber' ? timberBox(item) : boxOf(host.look(item));
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    const spots = SET_DOWN.map(([ahead, right]) => ({ x: x - s * ahead + c * right, z: z - c * ahead - s * right }));
+    // Past the bend is the other scene, where it would be out of sight: then it goes down at the feet.
+    const past = (spot: { x: number }) => (place === 'smithy' ? spot.x > SITE.bendX : spot.x < SITE.bendX);
+    if (past(spots[0]!)) spots.unshift({ x, z });
+    for (const spot of spots) {
+      if (past(spot) && (spot.x !== x || spot.z !== z)) continue;
+      const pose = supply.floor.lie(item?.kind === 'timber' ? item.lengthM : 0, { ...spot, yaw }, y);
+      if (pose && !taken.some((one) => overlap(one.covers, covers(box, pose)))) return pose;
+    }
+    return null;
+  };
+  /** The same, asked every frame: as it was while the player stands still and nothing was moved. */
+  let asked = { for: '', of: lying, pose: null as Pose | null };
+  const room = (): Pose | null => {
+    const held = items.inHands(), { x, z, yaw } = host.player;
+    const now = [host.place(), held?.id, ...[x, z, yaw].map((n) => n.toFixed(2))].join();
+    if (asked.for !== now || asked.of !== lying) asked = { for: now, of: lying, pose: ahead(held) };
+    return asked.pose;
   };
   const hint = (held: Readonly<Item>): string => {
     const small = (held.kind === 'part' || held.kind === 'thing' || held.kind === 'piece') && items.massKg(held) <= CARRY.smallKg;
@@ -299,12 +341,13 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
     elsewhere: {
       prompt() {
         const held = items.inHands();
-        if (held) return `E — set down the ${the(held)}${hint(held)}`;
-        return host.forge.live()?.location === 'held' ? 'E — lay the bar down' : null;
+        if (!held && host.forge.live()?.location !== 'held') return null;
+        if (!room()) return NO_ROOM;
+        return held ? `E — set down the ${the(held)}${hint(held)}` : 'E — lay the bar down';
       },
       use() {
-        const at = ahead(items.inHands());
-        if (!at) return host.say('There is no room for it there.');
+        const at = room();
+        if (!at) return host.say(NO_ROOM);
         tell(put({ at: 'floor', place: host.place(), pose: at }));
       },
     },

@@ -163,7 +163,7 @@ describe('the lamp', () => {
   it('is missed at the mouth by one who left it behind, once', () => {
     open();
     toFace();
-    expect(rig.said.filter((text) => text.includes('The lamp is not with you'))).toHaveLength(1);
+    expect(rig.said.filter((text) => text.includes('The lamp is not with you'))).toEqual(['It is black in there. The lamp is not with you: it lies in the smithy.']);
   });
 });
 
@@ -201,6 +201,17 @@ describe('the digits', () => {
     rig.press('Digit3');
     expect(rig.said.at(-1)).toBe('You have no drill with you. At hand: 1 pick, 2 hammer.');
     expect(items().inHands()?.id, 'and leave the hands as they are').toBe(pick().id);
+  });
+
+  it('say that a pick without its handle is no pick, whoever carries its head', () => {
+    open();
+    items().change(pick().id, { handle: undefined }, 'lost');
+    rig.use(`item:${pick().id}`);
+    // In the yard, with no sledge at hand that would do for a pick.
+    Object.assign(rig.player, { x: 1.4, z: 6 });
+    rig.frame(2);
+    rig.press('Digit1');
+    expect(rig.said.at(-1)).toMatch(/^The pick is no use without its handle\./);
   });
 
   it('do not reach through rock', () => {

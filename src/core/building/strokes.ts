@@ -50,7 +50,7 @@ export function strokes(host: AreaHost, work: Strokes): Activity {
       if (held) host.look(held).visible = false;
     },
     hud: () => ({
-      prompt: [`Hold left mouse, let go — ${work.act()}`, work.more?.(), 'E — leave it'].filter(Boolean).join('   ·   '),
+      prompt: [`Hold left mouse, then let go — ${work.act()}`, work.more?.(), 'E — leave it'].filter(Boolean).join('   ·   '),
       reticle: 'active', charge01: drawnS > 0 ? Math.min(1, drawnS / READY_S) : null,
     }),
   };

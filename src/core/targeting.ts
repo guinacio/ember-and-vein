@@ -4,6 +4,13 @@ import type { InteractableId, SmithyWorld } from '../contracts/world';
 import type { PieceLocation } from '../contracts/workpiece';
 
 export const REACH_M = 2.0;
+/** As far as an arm goes with a stoop, straight down from the eye (m). */
+const LONGEST_M = 2.65;
+
+/** How far along the line of sight a reach over the floor goes (m): what lies low is stooped for, not out of reach. */
+export function alongSight(direction: Readonly<THREE.Vector3>, reachM = REACH_M): number {
+  return Math.min(reachM + LONGEST_M - REACH_M, reachM / Math.max(1e-3, Math.hypot(direction.x, direction.z)));
+}
 
 /** Base game: what a Journey changes. Absent in Free forge. */
 export interface TargetingLimits {
@@ -19,7 +26,7 @@ export function createTargeting(world: Pick<SmithyWorld, 'interactables'>, bille
 
   return function target(camera: THREE.Camera, location: PieceLocation): InteractableId | null {
     raycaster.setFromCamera(centre, camera);
-    raycaster.far = Math.min(REACH_M, limits?.withinM() ?? Infinity);
+    raycaster.far = limits ? Math.min(alongSight(raycaster.ray.direction), limits.withinM()) : REACH_M;
     let best: { id: InteractableId; distance: number } | null = null;
     const consider = (id: InteractableId, object: THREE.Object3D) => {
       if (limits && !limits.usable(id)) return;

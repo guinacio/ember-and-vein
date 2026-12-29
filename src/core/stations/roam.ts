@@ -15,7 +15,7 @@ import {
 import { alongLength, drawRemark, hearthHints, heatLabel, type HearthHold } from '../../game/heat';
 import { SEP } from '../../game/lessons';
 import {
-  dipHint, dipRemark, liftRemark, newQuenchWatch, quenchEntry, quenchHeatTail, quenchNow, stationSpan, stepQuench,
+  bathHints, dipRemark, liftRemark, newQuenchWatch, quenchEntry, quenchHeatTail, quenchNow, stationSpan, stepQuench,
   type QuenchEntry, type QuenchedStations, type QuenchWatch, type StationSpan, type SteelPoints,
 } from '../../game/quench';
 import { placementFor, promptFor, QUENCHES } from '../../game/session';
@@ -64,6 +64,7 @@ const mergeEntries = (was: QuenchEntry, now: QuenchEntry): QuenchEntry => ({
   hardening: was.hardening || now.hardening,
   late: was.late.map((l, i) => l | now.late[i]!),
   thickEnd: was.thickEnd || now.thickEnd,
+  hotEnough: was.hotEnough || now.hotEnough,
 });
 
 /** Wheel toward you (down) draws the bar back out of the coals; away from you (up) pushes it deeper. */
@@ -243,7 +244,7 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
     const now = { ...quenchNow(quenchedStations(snapshot, carbonOf(piece), location), piece.shape.ds, q.span, q.watch.entry, steel), tipOnly: q.tipOnly };
     let maxSurfaceK = -Infinity;
     for (const k of snapshot.surfaceK) maxSurfaceK = Math.max(maxSurfaceK, k);
-    const out = stepQuench(q.watch, now, { maxSurfaceK, status: piece.status, inHand: !inBath }, steel);
+    const out = stepQuench(q.watch, now, { maxSurfaceK, status: piece.status, inHand: !inBath, journey: !!journey }, steel);
     q.watch = out.watch;
     return out.effects;
   };
@@ -355,7 +356,8 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
     hud(frame) {
       const { location, target, active } = frame;
       const { finished } = frame.piece.status;
-      let prompt = active ? promptFor({ location, lit: frame.lit }, target) : null;
+      const act = active ? promptFor({ location, lit: frame.lit }, target) : null;
+      let prompt = act;
       // In the coals the bar is worked where it lies, and there is more to learn than what `E` does.
       const inCoals = active && location === 'hearth' && target === 'hearth';
       if (active && location === 'held') {
@@ -363,9 +365,6 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
       } else if (active && finished && location === target && (target === 'rack' || target === 'tub' || target === 'oil')) {
         prompt = 'E — pick up finished piece';
       }
-      // Q1: a tip-first dip names the wheel, Q and how much is under, before the bar goes in as well.
-      const dip = active && prompt && !(finished && location === target) && (location === 'held' || location === target) ? dipOf(frame) : null;
-      if (dip) prompt = `${prompt}   ·   ${dipHint(dip.underM, dip.canDeeper, dip.canLift, dip.inBath)}`;
       if (active && canSwapStock({ location, target, worked: frame.piece.status.worked })) {
         const other = frame.piece.steel === 'mild' ? 'highCarbon' : 'mild';
         prompt = `${prompt ?? ''}   ·   Q — ${STEEL_NAMES[other]} instead`;
@@ -373,10 +372,11 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
       // On the plate: the colour of the strip and the plate's heat, once there is a bare strip to show one.
       const plate = active && target === 'plate' ? plateOf(frame) : undefined;
       if (prompt && plate && plate.bright01 >= SCALED_BELOW01) prompt = `${prompt}   ·   ${plateTail(plate)}`;
-      const tail = active && prompt ? quenchTail(frame) : null;
-      if (tail) prompt = `${prompt}   ·   ${tail}`;
+      // Q1: at the tub and the oil pot, how deep it goes and how hot it is, before the bar goes in as well.
+      const atBath = act !== null && (target === 'tub' || target === 'oil');
+      const done = finished && location === target;
       return {
-        prompt: inCoals ? hearthHints(hold(frame)) : prompt,
+        prompt: inCoals ? hearthHints(hold(frame)) : atBath ? bathHints(done ? prompt! : act, done ? null : dipOf(frame), quenchTail(frame)) : prompt,
         reticle: !active ? 'hidden' : target && (prompt || inCoals) ? 'active' : 'idle',
         charge01: null,
         anvil: null,

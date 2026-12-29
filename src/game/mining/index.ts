@@ -58,8 +58,8 @@ function lies({ plane, normal, on }: RockHit): string {
 
 /** Over a prop only a hammer or a sledge does anything. */
 const AT_PROP: Readonly<Record<MiningTool, string>> = {
-  hammer: 'Hold left mouse, let go — knock the prop out', sledge: 'Hold left mouse, let go — knock the prop out',
-  pick: 'A prop   ·   a hammer or a sledge knocks it out', bar: 'A prop   ·   the bar slips on it, a hammer knocks it out',
+  hammer: 'Hold left mouse, then let go — knock the prop out', sledge: 'Hold left mouse, then let go — knock the prop out',
+  pick: 'A prop   ·   a hammer or a sledge knocks it out', bar: 'A prop   ·   the pry bar slips on it, a hammer knocks it out',
   drill: 'A prop   ·   the drill is for rock', wedge: 'A prop   ·   a wedge needs a hole in rock',
 };
 const knocksProps = (tool: MiningTool) => tool === 'hammer' || tool === 'sledge';
@@ -67,23 +67,23 @@ const knocksProps = (tool: MiningTool) => tool === 'hammer' || tool === 'sledge'
 function promptFor(state: State, tool: MiningTool, hit: RockHit): string {
   const { on } = hit;
   if (on.is === 'prop') return AT_PROP[tool];
-  const swing = 'Hold left mouse, let go — swing   ·   quick tap — listen';
+  const swing = 'Hold left mouse, then let go — swing   ·   quick tap — listen';
   switch (tool) {
     case 'pick': case 'sledge': case 'hammer':
-      if (on.is === 'hole' && on.wedged && tool !== 'pick') return 'Hold left mouse, let go — drive the wedge';
-      if (on.is === 'body') return tool === 'hammer' ? 'Quick tap — listen' : 'Hold left mouse, let go — break it';
-      return tool === 'hammer' ? 'Quick tap — listen   ·   hold left mouse, let go — strike' : swing;
+      if (on.is === 'hole' && on.wedged && tool !== 'pick') return 'Hold left mouse, then let go — drive the wedge';
+      if (on.is === 'body') return tool === 'hammer' ? 'Quick tap — listen' : 'Hold left mouse, then let go — break it';
+      return tool === 'hammer' ? 'Quick tap — listen   ·   hold left mouse, then let go — strike' : swing;
     case 'drill': {
       if (on.is === 'hole' && on.wedged) return 'There is a wedge in this hole';
       const hole = holeAt(state, hit), known = state.drilling?.hole === hole ? state.drilling : null;
-      if (hole === null) return `Hold left mouse, let go — start a hole, ${lies(hit)}`;
+      if (hole === null) return `Hold left mouse, then let go — start a hole, ${lies(hit)}`;
       if (known?.jammed) return 'It sticks   ·   wheel — turn it';
       if (known && known.dust01 > DUSTY) return 'Dust packs the hole   ·   right mouse — draw the drill out';
-      return 'Hold left mouse, let go — strike   ·   wheel — turn it a little';
+      return 'Hold left mouse, then let go — strike   ·   wheel — turn it a little';
     }
     case 'wedge':
       if (on.is !== 'hole') return 'A wedge needs a hole';
-      return on.wedged ? 'Hold left mouse, let go — drive it   ·   each in turn' : 'Click — set feathers and a wedge';
+      return on.wedged ? 'Hold left mouse, then let go — drive it   ·   each in turn' : 'Click — set feathers and a wedge';
     case 'bar':
       if (on.is === 'hole' && on.wedged) return 'Click — draw the wedge';
       return on.is === 'body' ? 'Hold right mouse — lever it over' : 'Hold right mouse at a crack — push   ·   quick tap — listen';

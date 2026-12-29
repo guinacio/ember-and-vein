@@ -1,4 +1,4 @@
-/** What a Journey says of a finished bar, and keeps of what comes off it. What heat did to it: `anvil-heat-record.test.ts`. */
+/** What a Journey keeps of a bar, and of what comes off it. What heat did to it: `anvil-heat-record.test.ts`. */
 import { describe, expect, it } from 'vitest';
 import type { PieceItem, PieceRecord } from '../src/contracts/item';
 import type { Happening } from '../src/contracts/journey';
@@ -8,7 +8,7 @@ import { forge } from '../src/forge';
 import { createItemStore } from '../src/game/items/store';
 import { createSimCore } from '../src/sim/simCore';
 
-it('finishing says it is finished, and does not call untouched stock a drill', () => {
+it('a guide chosen for it does not make a drill of untouched stock', () => {
   const items = createItemStore({ volumeM3: forge.volumeM3 });
   const piece = { ...newPiece('highCarbon'), guide: 'Drill' as const };
   const record: PieceRecord = { blows: 0, heats: 0, hottestK: 293, quenches: [], dressings: 0, uses: {} };
@@ -20,10 +20,9 @@ it('finishing says it is finished, and does not call untouched stock a drill', (
     floor: () => ({ x: 0, y: 0, z: 0, yaw: 0 }), happen: (what) => void heard.push(what),
   });
   history.reset();
-  piece.status.finished = true;
-  history.did({ type: 'status', patch: { finished: true } });
+  history.did({ type: 'status', patch: { worked: true } });
   expect((items.get(added.id) as PieceItem).name).toBe('Bar');
-  expect(heard).toEqual([{ type: 'finished', item: 1 }]);
+  expect(heard).toEqual([]);
 });
 
 describe('an end that comes off', () => {

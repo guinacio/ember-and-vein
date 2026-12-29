@@ -108,9 +108,9 @@ describe('oil pot, temper plate and magnet', () => {
   it('places and takes the piece at the oil and the plate, with their prompts', () => {
     expect(use({ location: 'held', lit: true }, 'oil').state.location).toBe('oil');
     expect(use({ location: 'plate', lit: true }, 'plate')).toMatchObject({ state: { location: 'held' } });
-    expect(promptFor({ location: 'held', lit: true }, 'oil')).toBe('E — quench it in the oil   ·   Shift+E — lay it in flat');
+    expect(promptFor({ location: 'held', lit: true }, 'oil')).toBe('E — quench it in the oil');
     expect(promptFor({ location: 'held', lit: true }, 'plate')).toBe('E — lay it on the temper plate');
-    expect(promptFor({ location: 'held', lit: true }, 'tub')).toBe('E — plunge it in the tub   ·   Shift+E — lay it in flat');
+    expect(promptFor({ location: 'held', lit: true }, 'tub')).toBe('E — plunge it in the tub');
     expect(placementFor('oil', 0)).toMatchObject({ medium: 'oil', to01: 1 });
     expect(placementFor('plate', 0)).toMatchObject({ medium: 'plate', from01: 0.2, to01: 1 });
   });
@@ -189,7 +189,7 @@ describe('oil pot, temper plate and magnet', () => {
   it('a worked piece quenched cold in the oil counts as finished, as in the tub', () => {
     const status = { worked: true, finished: false, decorativeGrip: true };
     // The oil pot's watch finishes it as the tub's does (review C8 moved the finish there from the narration).
-    const watch = newQuenchWatch({ hardening: false, late: new Uint8Array(1), thickEnd: false });
+    const watch = newQuenchWatch({ hardening: false, late: new Uint8Array(1), thickEnd: false, hotEnough: false });
     const step = stepQuench(watch, { hottestK: 340, hardestHRC: 10, settledHRC: 10, lateSoftM: 0, settled: true },
       { maxSurfaceK: 340, status, inHand: false }, { ac1K: 1000, msK: 496, noseK: 820 });
     expect(step.effects).toContainEqual({ type: 'status', patch: { finished: true, decorativeGrip: false } });

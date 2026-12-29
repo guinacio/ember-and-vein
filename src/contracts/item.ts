@@ -121,7 +121,7 @@ export interface PieceRecord {
   marked?: boolean;
 }
 
-export type TimberForm = 'log' | 'post' | 'beam' | 'plank' | 'billet' | 'pole';
+export type TimberForm = 'log' | 'post' | 'beam' | 'plank' | 'billet' | 'handle';
 
 export interface TimberItem extends ItemBase {
   kind: 'timber';

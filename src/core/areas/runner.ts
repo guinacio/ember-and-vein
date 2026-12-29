@@ -7,9 +7,9 @@ import type { Item, ItemId } from '../../contracts/item';
 import type { PlaceId } from '../../contracts/place';
 import { joined } from '../../game/lessons';
 import type { Input } from '../input';
+import { alongSight } from '../targeting';
 import type { Activity, ActivityHud, Area, AreaFrame, Fixture } from './area';
 
-const REACH_M = 2;
 /** Where an item is held before the camera, and how it is turned. */
 const HELD_AT = new THREE.Vector3(0.22, -0.28, -0.55);
 const HELD_TURN = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, 0.5, 0));
@@ -90,7 +90,7 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
     aimed = null;
     for (const area of areas) for (const fixture of area.fixtures()) {
       if (fixture.place !== place) continue;
-      raycaster.far = Math.min(fixture.reachM ?? REACH_M, aimed?.distanceM ?? Infinity);
+      raycaster.far = Math.min(alongSight(raycaster.ray.direction, fixture.reachM), aimed?.distanceM ?? Infinity);
       fixture.object.updateWorldMatrix(true, true);
       const hit = raycaster.intersectObject(fixture.object, true)[0];
       if (hit && fixture.prompt() !== null) aimed = { fixture, distanceM: hit.distance };
@@ -128,7 +128,7 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
     work: () => work,
     rooted: () => (work ? work.view !== null || work.rooted() : tool?.rooted() ?? false),
     begin(activity) {
-      const why = work ? 'You are in the middle of something.' : tongsFull() ? 'Put the bar down first.' : null;
+      const why = work ? 'You are in the middle of something.' : tongsFull() && !activity.oneHanded ? 'Put the bar down first.' : null;
       if (why) {
         say(why);
         return false;

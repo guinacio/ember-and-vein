@@ -201,14 +201,14 @@ describe('a reload with the bar in hand (round 6 F1)', () => {
     before.pressed.add('KeyQ');
     before.frame();
     before.pressed.clear();
-    const prompt = before.hud.setPrompt;
-    expect(prompt).toMatch(/ 3 cm under when it goes in/);
+    expect(before.hud.setPrompt).toMatch(/ 3 cm under when it goes in/);
     const after = open(await savedBy(before));
     after.place.enter(after.place.start);
     after.place.presence(true);
     after.frame();
     after.frame();
-    expect(after.hud.setPrompt).toBe(prompt);
+    // Whoever pressed Q has learnt it, and is on to the wheel. The depth is what must come back.
+    expect(after.hud.setPrompt).toMatch(/ 3 cm under when it goes in/);
   });
 });
 

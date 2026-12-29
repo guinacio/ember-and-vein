@@ -98,7 +98,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       ['G', 'take the other end · hold to slide the tongs'],
       ['R / Hold V', 'face, peen across (draws), along (spreads) / sight down the bar'],
       ['P', 'cycle outlines or hide the guide'],
-      ['F / H', 'mark finished or reopen / show or hide the grip'],
+      ['F / H', 'mark finished or reopen / show or hide the grip', 'forge'],
       ['C', 'cut preview: 1 bevel, 2 slope, 3 trim; click applies, right cancels', 'forge'],
       ['T / B', 'hardy, eye punch, drift / lay the bar across the horn', 'journey'],
       ['E', 'lift the bar off'],

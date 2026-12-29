@@ -157,7 +157,7 @@ describe('the hands', () => {
     expect(items().get(pick.id)!.where).toMatchObject({ at: 'floor', place: 'smithy' });
   });
 
-  it('set nothing down inside a heap, where it could not be found again', () => {
+  it('set nothing down inside a heap or through another thing, but beside it, where it can be picked up again', () => {
     open();
     const pick = named('Pick');
     rig.use(`item:${pick.id}`);
@@ -167,8 +167,66 @@ describe('the hands', () => {
     Object.assign(rig.player, { x: -2.2, z: 6.75, yaw: 0, pitch: 0.4 });
     rig.frame();
     rig.press('KeyE');
-    expect(rig.said.at(-1)).toBe('There is no room for it there.');
-    expect(items().inHands()?.id).toBe(pick.id);
+    const lies = (id: number) => {
+      const { where } = items().get(id)!;
+      if (where.at !== 'floor') throw new Error(`${id} is ${where.at}`);
+      return where.pose;
+    };
+    const cordwood = items().all().find((item) => item.kind === 'heap' && item.stuff === 'cordwood')!;
+    expect(Math.hypot(lies(pick.id).x - lies(cordwood.id).x, lies(pick.id).z - lies(cordwood.id).z)).toBeGreaterThan(0.6);
+    // Three bars at one spot, without a step between them.
+    Object.assign(rig.player, { x: 1.4, z: 1.2, yaw: 0, pitch: 0.4 });
+    const bars = [named('Bar').id, ...[1, 2].map(() => {
+      const { id: _, ...bar } = named('Bar') as PieceItem;
+      const added = items().add({ ...bar, where: { at: 'away', why: 'elsewhere' } }, 'gift');
+      if (!added.ok) throw new Error(added.why);
+      return added.id;
+    })];
+    for (const id of bars) {
+      expect(items().move(id, { at: 'hands' }).ok).toBe(true);
+      rig.frame();
+      expect(rig.hud.setPrompt).toContain('E — set down the bar');
+      rig.press('KeyE');
+      rig.frame();
+    }
+    // As long as they are, side by side or end to end.
+    for (const [a, b] of [[0, 1], [0, 2], [1, 2]] as const) {
+      const [p, q] = [lies(bars[a]!), lies(bars[b]!)];
+      expect(Math.abs(p.x - q.x) > 0.27 || Math.abs(p.z - q.z) > 0.03, `${a} and ${b}`).toBe(true);
+    }
+  });
+
+  it('say that there is no room before E is pressed for nothing', () => {
+    open();
+    const { id } = named('Bar');
+    Object.assign(rig.player, { x: 1.4, z: 1.2, yaw: 0, pitch: 0.4 });
+    for (const [dx, dz] of [[0, 0], [0, -0.9], [0.9, 0], [-0.9, 0], [0.9, -0.9], [-0.9, -0.9]] as const) {
+      items().add({ kind: 'heap', stuff: 'sand', massKg: 700, where: { at: 'floor', place: 'smithy', pose: { x: 1.4 + dx, y: 0, z: 1.2 + dz, yaw: 0 } } }, 'gift');
+    }
+    items().move(id, { at: 'hands' });
+    rig.frame(2);
+    expect(rig.hud.setPrompt).toBe('There is no room to lay it down here.');
+    rig.press('KeyE');
+    expect(items().inHands()?.id).toBe(id);
+  });
+
+  it('take a small thing off the floor from as far as a stoop goes, and not from across the room', () => {
+    open();
+    const lamp = items().all().find((item) => item.kind === 'thing' && item.thing === 'lamp')!;
+    const at = lamp.where.at === 'floor' ? lamp.where.pose : null;
+    const from = (backM: number, besideM = 0) => {
+      Object.assign(rig.player, { x: at!.x - backM, z: at!.z });
+      // The eye follows the feet in a few frames.
+      rig.frame(3);
+      rig.lookAt(at!.x, 0.1, at!.z + besideM);
+      rig.frame(2);
+      return String(rig.hud.setPrompt);
+    };
+    // From the eye that is 2.4 m: the reach was measured along the line of sight, and ended a step before the feet.
+    expect(from(1.8)).toContain('E — pick up the lamp');
+    // A little off it is still on it.
+    expect(from(1.4, 0.1)).toContain('E — pick up the lamp');
+    expect(from(2.6)).not.toContain('pick up the lamp');
   });
 
   it('reach a bar that is racked beside the long handle of a pick', () => {

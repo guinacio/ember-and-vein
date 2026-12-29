@@ -329,7 +329,7 @@ describe('a handle', () => {
   it('comes from a billet or an old handle, not from a post', () => {
     const timber = { id: 1, kind: 'timber' as const, wood: 'ash', lengthM: 0.9, widthM: 0.06, thicknessM: 0.06, moisture01: 0.1, where: { at: 'hands' as const } };
     expect(handleWood({ ...timber, form: 'billet' })).toMatchObject({ shaped: false });
-    expect(handleWood({ ...timber, form: 'pole' })).toMatchObject({ shaped: true });
+    expect(handleWood({ ...timber, form: 'handle' })).toMatchObject({ shaped: true });
     expect(handleWood({ ...timber, form: 'post' })).toBeNull();
   });
 });
