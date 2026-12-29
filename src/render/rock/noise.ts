@@ -2,7 +2,7 @@
  * One small block of noise that every rock and timber shader reads (docs/02 §6.1): a tiling 3D texture, so that a face is
  * drawn in the rock's own space at any angle, for a few texture reads and without shimmer in the distance.
  */
-import { Data3DTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat } from 'three';
+import { Data3DTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, UnsignedByteType, type TextureDataType } from 'three';
 
 const N = 64;
 
@@ -63,14 +63,68 @@ export function rockNoise(): Data3DTexture {
     data[i * 4 + 2] = half(1 - Math.min(1, Math.abs(b[i]! - 0.5) * 4));
     data[i * 4 + 3] = half(random());
   }
-  made = new Data3DTexture(data, N, N, N);
-  made.format = RGBAFormat;
-  made.type = HalfFloatType;
-  made.wrapS = made.wrapT = made.wrapR = RepeatWrapping;
-  made.magFilter = LinearFilter;
-  made.minFilter = LinearMipmapLinearFilter;
-  made.generateMipmaps = true;
-  made.name = 'rock.noise';
-  made.needsUpdate = true;
-  return made;
+  return (made = tiling(data, HalfFloatType, 'rock.noise'));
+}
+
+function tiling(data: Uint16Array | Uint8Array, type: TextureDataType, name: string): Data3DTexture {
+  const texture = new Data3DTexture(data as Uint16Array<ArrayBuffer>, N, N, N);
+  texture.format = RGBAFormat;
+  texture.type = type;
+  texture.wrapS = texture.wrapT = texture.wrapR = RepeatWrapping;
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.name = name;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** The steepest slope that is kept. */
+export const STEEPEST = 1.6;
+
+/** Adds chips, `cells` along each side of the block: flat, each tilted its own way and of its own tone. */
+function chips(height: Float32Array, tone: Float32Array, cells: number, gain: number, random: () => number) {
+  const sites = Float32Array.from({ length: cells ** 3 * 5 }, random);
+  const wrap = (i: number) => ((i % cells) + cells) % cells;
+  for (let z = 0, o = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, o++) {
+    const px = (x / N) * cells, py = (y / N) * cells, pz = (z / N) * cells;
+    const cx = Math.floor(px), cy = Math.floor(py), cz = Math.floor(pz);
+    let near = 9, one = 0, h = 0;
+    for (let k = cz - 1; k <= cz + 1; k++) for (let j = cy - 1; j <= cy + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) {
+      const s = ((wrap(k) * cells + wrap(j)) * cells + wrap(i)) * 5;
+      const dx = px - i - sites[s]!, dy = py - j - sites[s + 1]!, dz = pz - k - sites[s + 2]!, far = dx * dx + dy * dy + dz * dz;
+      if (far >= near) continue;
+      [near, one] = [far, s];
+      // Its tilt is taken from where it lies, so that neighbours lean apart.
+      h = dx * (sites[s + 3]! - 0.5) + dy * (sites[s + 4]! - 0.5) + dz * (sites[s]! - 0.5);
+    }
+    height[o]! += (gain * h * 1.5) / cells;
+    tone[o]! += gain * sites[one + 3]!;
+  }
+}
+
+let chipped: Data3DTexture | null = null;
+/**
+ * The relief of broken stone: large chips, small ones over them, and grit. RGB: how much it rises along x, y and z, from
+ * -`STEEPEST` to `STEEPEST`, so that no slope has to be worked out from heights. A: the chips' own tones. It tiles.
+ */
+export function rockChips(): Data3DTexture {
+  if (chipped) return chipped;
+  const random = hashes(733);
+  const height = new Float32Array(N ** 3), tone = new Float32Array(N ** 3);
+  chips(height, tone, 5, 0.6, random);
+  chips(height, tone, 12, 0.4, random);
+  octave(height, 9, 0.02, random);
+  octave(height, 21, 0.012, random);
+  const wrap = (i: number) => (i + N) % N;
+  const at = (x: number, y: number, z: number) => height[(wrap(z) * N + wrap(y)) * N + wrap(x)]!;
+  const data = new Uint8Array(N ** 3 * 4);
+  const kept = (rise: number) => Math.round((0.5 + 0.5 * Math.max(-1, Math.min(1, (rise * N) / 2 / STEEPEST))) * 255);
+  for (let z = 0, o = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, o += 4) {
+    data[o] = kept(at(x + 1, y, z) - at(x - 1, y, z));
+    data[o + 1] = kept(at(x, y + 1, z) - at(x, y - 1, z));
+    data[o + 2] = kept(at(x, y, z + 1) - at(x, y, z - 1));
+    data[o + 3] = Math.round(tone[o / 4]! * 255);
+  }
+  return (chipped = tiling(data, UnsignedByteType, 'rock.chips'));
 }

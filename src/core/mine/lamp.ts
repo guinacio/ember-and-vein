@@ -26,9 +26,11 @@ const LIGHTS_M = 2;
 /** Out of doors it stands on the ground of the bog or the hill, or hangs a little before their rock (m). */
 const BEFORE_ROCK_M = 0.3;
 const FRESH = 20.9;
-const LAMP_CD = 3.6;
+const LAMP_CD = 4.1;
 /** The flame and the hand that holds it stay this far off the rock (m). */
 const OFF_ROCK_M = 0.16;
+/** How fast the arm gives way to rock, and goes out again once there is room: quicker than anyone walks into a wall. */
+const GIVES_PER_S = 20;
 /** What rock in reach still shows with no lamp: enough to feel one's way. */
 const EYES_CD = 0.34;
 
@@ -48,6 +50,13 @@ export function createLamp(host: AreaHost, state: MineState, lights: MineLights,
   let out01 = 0;
   let sank = false;
   const [at, target, swung, flameAt] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Euler(0, 0, 0, 'YXZ'), new THREE.Vector3()];
+  /** From the eye to the lamp, and how far rock keeps it from where the arm would hold it. */
+  const way = new THREE.Vector3(), gives = new THREE.Vector3();
+  /** Rock on the way from the eye to a point, or a hand's breadth behind it. */
+  const before = (point: THREE.Vector3) => {
+    const farM = way.subVectors(point, camera.position).length();
+    return aim.along(camera.position, way.divideScalar(farM), farM + OFF_ROCK_M);
+  };
   let lastYaw = 0, swingX = 0, swingV = 0;
   let light01 = 0;
   /** As it burns, or last burned while the player stood by. */
@@ -188,11 +197,18 @@ export function createLamp(host: AreaHost, state: MineState, lights: MineLights,
         const turned = Math.max(-0.2, Math.min(0.2, host.player.yaw - lastYaw));
         swingV += (-60 * swingX - 5 * swingV) * Math.min(dtS, 0.05) + turned * 2.2;
         swingX += swingV * Math.min(dtS, 0.05);
-        // At arm's length, or as far as the rock lets the arm reach.
-        target.lerpVectors(SIDE, OUT, out01).applyMatrix4(camera.matrixWorld).sub(camera.position);
-        const reachM = target.length();
-        const wall = aim.along(camera.position, target.normalize(), reachM + OFF_ROCK_M);
-        object.position.copy(camera.position).addScaledVector(target, wall ? Math.max(0.12, wall.distance - OFF_ROCK_M) : reachM);
+        // At arm's length. Before rock the arm gives way: the lamp comes back off the face and stays low at the side, out of the eyes.
+        object.position.lerpVectors(SIDE, OUT, out01).applyMatrix4(camera.matrixWorld);
+        let wall = before(target.copy(object.position));
+        for (let i = 0; i < 2 && wall; i++) {
+          const { normal } = wall.face!;
+          target.addScaledVector(normal, OFF_ROCK_M - at.subVectors(target, wall.point).dot(normal));
+          wall = before(target);
+        }
+        // In a crawl there is rock on every side: as far along the arm as it lets it.
+        if (wall) target.copy(camera.position).addScaledVector(way, Math.max(0.12, wall.distance - OFF_ROCK_M));
+        // Eased, for the rims of the cracks it passes lean this way and that.
+        object.position.add(gives.lerp(target.sub(object.position), 1 - Math.exp(-dtS * GIVES_PER_S)));
         swung.set(0, host.player.yaw, Math.max(-0.6, Math.min(0.6, swingX)) + 0.02 * Math.sin(timeS * 2.1));
         object.rotation.copy(swung);
         // The hand holds the ring, not the foot.

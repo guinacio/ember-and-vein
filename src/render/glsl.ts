@@ -1,4 +1,5 @@
 /** Shared GLSL snippets for patched materials. */
+import { ShaderChunk, type Material } from 'three';
 
 /** Hashes, 3D value noise and 3D cellular (F1, F2) noise. */
 export const noiseGlsl = /* glsl */ `
@@ -50,16 +51,38 @@ vec3 ev_cells(vec3 p) {
 }
 `;
 
-/** Bump-map style normal perturbation from a scalar height using screen derivatives. */
+/** Bump-map style normal perturbation from a scalar height using screen derivatives, or from how much it rises to the next pixel each way. */
 export const bumpGlsl = /* glsl */ `
-vec3 ev_bump(vec3 surfPos, vec3 surfNorm, float h, float strength) {
+vec3 ev_tilt(vec3 surfPos, vec3 surfNorm, vec2 dh) {
   vec3 sx = dFdx(surfPos);
   vec3 sy = dFdy(surfPos);
   vec3 r1 = cross(sy, surfNorm);
   vec3 r2 = cross(surfNorm, sx);
   float det = dot(sx, r1);
-  vec2 dh = vec2(dFdx(h), dFdy(h)) * strength;
   vec3 grad = sign(det) * (dh.x * r1 + dh.y * r2);
   return normalize(abs(det) * surfNorm - grad);
 }
+vec3 ev_bump(vec3 surfPos, vec3 surfNorm, float h, float strength) {
+  return ev_tilt(surfPos, surfNorm, vec2(dFdx(h), dFdy(h)) * strength);
+}
 `;
+
+/** Nearer than about this a flame's light rises no further (m). */
+export const FLAME_R_M = 0.45;
+/**
+ * How much of a flame's light arrives this far from it, `decay` as in three. Carried a hand's breadth from a wall it would be
+ * thirty times as bright there as across the room, and the picture would go white where an eye still sees the stone.
+ */
+export const flameFalloff = (distanceM: number, decay: number): number => (distanceM ** 2 + FLAME_R_M ** 2) ** (-decay / 2);
+/** The same in a shader of three's. */
+export function nearFlame(fragmentShader: string): string {
+  const hard = '1.0 / max( pow( lightDistance, decayExponent ), 0.01 )', lights = ShaderChunk.lights_pars_begin;
+  if (!lights.includes(hard)) throw new Error('How three lets light fall off changed: update nearFlame');
+  return fragmentShader.replace('#include <lights_pars_begin>', lights.replace(hard, `pow( lightDistance * lightDistance + ${FLAME_R_M ** 2}, -.5 * decayExponent )`));
+}
+/** For a plain material that a flame comes near. */
+export function byFlame<M extends Material>(material: M): M {
+  material.onBeforeCompile = (shader) => void (shader.fragmentShader = nearFlame(shader.fragmentShader));
+  material.customProgramCacheKey = () => 'by flame';
+  return material;
+}

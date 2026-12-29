@@ -14,7 +14,7 @@ import { cooled, hottestK } from '../src/game/items/cooling';
 import { createClock, untilMorning } from '../src/game/journey/clock';
 import { SimEngine } from '../src/sim/simCore';
 import { createSmithy } from '../src/world';
-import { createJourneyProps, type TrialId } from '../src/world/journey';
+import { COT, createJourneyProps, type TrialId } from '../src/world/journey';
 import { roomOf } from '../src/world/workshop/room';
 import { place, run } from './helpers/heatTreat';
 import { asItem, drawnK, make } from './helpers/madePieces';
@@ -197,13 +197,35 @@ describe('the props of the smithy', () => {
     expect(drawn(props.block)[0]!.material).toBe(mats.oak);
     expect(drawn(props.gate)[0]!.material).toBe(mats.timber);
     expect(drawn(props.cot)[0]!.material).toBe(drawn(props.letter)[0]!.material);
-    expect([props.cot, props.letter].map((prop) => colours(drawn(prop)[0]!).size)).toEqual([3, 3]);
+    expect(colours(drawn(props.letter)[0]!).size).toBe(3);
+    // The cot is painted point by point: its wool, linen and straw show by their uneven tone.
+    expect(colours(drawn(props.cot)[0]!).size).toBeGreaterThan(300);
     // What comes and goes is a mesh of its own.
     props.parcel(true);
     expect(drawn(props.gate)).toHaveLength(2);
     expect(drawn(props.gate).some(({ material }) => material === mats.hessian), 'the parcel is sewn up in sacking').toBe(true);
     props.stick(1.2);
     expect(drawn(props.block)).toHaveLength(2);
+  });
+
+  it('have a cot that fills the place kept for it, with a blanket that hangs down its side toward the room', () => {
+    const { props } = built(), [mesh] = drawn(props.cot);
+    props.cot.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(props.cot);
+    expect(box.min.y).toBeCloseTo(0, 6);
+    expect(box.max.y - COT.topY).toBeLessThan(0.1);
+    for (const [low, high, from, to] of [[box.min.x, box.max.x, COT.minX, COT.maxX], [box.min.z, box.max.z, COT.minZ, COT.maxZ]] as const) {
+      expect(low).toBeGreaterThan(from - 0.06);
+      expect(high).toBeLessThan(to + 0.02);
+      expect(high - low).toBeGreaterThan(to - from - 0.05);
+    }
+    // Beyond the frame there is only cloth, and it comes down past the rail.
+    const at = mesh!.geometry.getAttribute('position'), p = new THREE.Vector3();
+    let hem = 1;
+    for (let i = 0; i < at.count; i++) if (p.fromBufferAttribute(at, i).applyMatrix4(mesh!.matrixWorld).z < COT.minZ - 0.01) hem = Math.min(hem, p.y);
+    expect(hem).toBeLessThan(0.25);
+    expect(hem).toBeGreaterThan(0.1);
+    expect(mesh!.geometry.index!.count / 3).toBeLessThan(12_000);
   });
 
   it('try a piece on a stand of the room\'s own wood, stone and iron, in three draws at the most', () => {

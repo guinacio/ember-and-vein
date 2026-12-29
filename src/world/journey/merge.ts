@@ -10,10 +10,10 @@ export function painted(geometry: THREE.BufferGeometry, colour: THREE.Color): TH
 }
 
 const STILL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
-/** One draw for all of a thing that never moves: its parts keep their colours, and nothing else of their materials. */
+/** One draw for all of a thing that never moves: its parts keep their colours, their points' own if they have any, and nothing else of their materials. */
 export function still(parts: readonly THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[], casts = true): THREE.Group {
   return merged(parts.map((part) => {
-    painted(part.geometry, part.material.color);
+    if (!part.geometry.hasAttribute('color')) painted(part.geometry, part.material.color);
     return Object.assign(part, { material: STILL });
   }), casts);
 }

@@ -237,13 +237,31 @@ export function stumpView(): UnitView<null> {
 }
 
 export const STONE_TOP_M = 0.56;
+/** The stone ore is broken on: one boulder, wide at its foot and half sunk in the ground, its top struck flat and brown with ore. */
 export function stoneView(): UnitView<null> {
   const rng = mulberry32(89), group = new THREE.Group();
-  const slab = lump(0.5, rng, 3, 0.05).scale(1.05, 0.24, 0.75);
-  const position = slab.getAttribute('position');
-  for (let i = 0; i < position.count; i++) position.setY(i, Math.min(0.06, position.getY(i)));
-  slab.computeVertexNormals();
-  group.add(mesh([slab.translate(0, STONE_TOP_M - 0.06, 0), placed(lump(0.2, rng, 1), -0.27, 0.2, 0.02, 0, 1.2), placed(lump(0.21, rng, 1), 0.26, 0.2, 0, 1, 1.15)], matt(0x7a7468), rng, 0.2));
+  const boulder = lump(1, rng, 3, 0.07), at = boulder.getAttribute('position'), n = new THREE.Vector3();
+  const rock = matt(0x6b665b), stains = new Float32Array(at.count * 3), c = new THREE.Color(), bare = new THREE.Color(1, 1, 1);
+  const rust = new THREE.Color(0x4f3622), moss = new THREE.Color(0x3a4022);
+  for (const one of [rust, moss]) one.setRGB(one.r / rock.color.r, one.g / rock.color.g, one.b / rock.color.b);
+  for (let i = 0; i < at.count; i++) {
+    n.fromBufferAttribute(at, i);
+    const a = Math.atan2(n.z, n.x), up = Math.max(0, n.y), uneven = 0.05 * Math.sin(a * 3 + 1) + 0.035 * Math.sin(a * 7 + n.y * 5) + 0.02 * Math.sin(a * 13 + n.y * 11);
+    // Its sides lean in toward the top, which many years of hammering have left a little hollow.
+    const out = Math.min(1, Math.hypot(n.x, n.z) * 1.35) * (1.2 - 0.42 * up + uneven * (1.8 - up)), hollow = 0.014 * Math.max(0, 1 - (out / 0.6) ** 2);
+    at.setXYZ(i, Math.cos(a) * out * 0.53, Math.min(STONE_TOP_M - hollow, n.y * 0.86), Math.sin(a) * out * 0.41);
+    const top = THREE.MathUtils.smoothstep(at.getY(i), STONE_TOP_M - 0.05, STONE_TOP_M - 0.015), patch = 0.5 + 0.3 * Math.sin(n.x * 9 + 2) * Math.sin(n.z * 11) + 0.2 * Math.sin(n.x * 23 + n.z * 19);
+    c.copy(bare).multiplyScalar(0.72 + 0.28 * up).lerp(moss, (1 - THREE.MathUtils.smoothstep(at.getY(i), 0.02, 0.26)) * 0.75).lerp(rust, 0.8 * top * Math.min(1, 1.5 * patch * (1.15 - out)));
+    c.toArray(stains, i * 3);
+  }
+  boulder.setAttribute('color', new THREE.BufferAttribute(stains, 3)).computeVertexNormals();
+  // Two lesser ones lean on it, and what flew off lies round its foot.
+  const others = [[0.52, 0.06, 0.3, 0.2], [-0.42, 0.04, 0.44, 0.15]].map(([x, y, z, r]) => tint(placed(lump(r!, rng, 2, 0.12), x!, y!, z!, r! * 20, 0.8), 0x4e4b42, rock));
+  const chips = Array.from({ length: 14 }, (_, i) => {
+    const a = i * 2.4 + rng(), far = 1.25 + 0.35 * rng();
+    return tint(placed(lump(0.018 + 0.022 * rng(), rng, 0, 0.3), Math.cos(a) * far * 0.55, 0.012, Math.sin(a) * far * 0.43, rng() * 6, 0.7), i % 3 ? 0x5a3d26 : 0x5f5a50, rock);
+  });
+  group.add(mesh([boulder, ...others, ...chips], rock, rng, 0.16));
   const box = target(1, 0.2, 0.7, STONE_TOP_M - 0.1);
   group.add(box);
   return { group, target: box, halfM: 0.42, update() {} };

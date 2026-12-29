@@ -391,6 +391,11 @@ export const DUSK_SKY = {
 } as const;
 export type SkyColours = Record<keyof typeof DUSK_SKY, readonly [number, number, number]>;
 
+/** Where the picture of the valley lies on the sky: the height in it of the horizon, and how much of it goes to a look upward by 1. */
+export const PANORAMA = { horizon: 0.672, perH: 3.8 } as const;
+/** How far below the horizon the wood under the yard begins: well before the picture ends. */
+export const NEAR_WOOD = -0.1;
+
 const skyFrag = /* glsl */ `
 uniform vec3 uSunDir;
 uniform vec3 uZenith, uHigh, uHorizon, uSunward, uGlow, uCloud, uCloudLit, uHills, uStars;
@@ -455,8 +460,31 @@ void main() {
     vec3 trees = texture2D(uValley,vec2(.245+.178*a,.265+.46*(elevation+.167))).rgb;
     hills = mix(hills,trees*vec3(.99,1.13,1.26)+vec3(.004,.008,.016),smoothstep(-.007,.012,slope));
   } else {
-    vec2 uv = vec2(atan(d.z, -d.x) * (2.0/3.14159265) + .74, .672 + h*3.8);
+    vec2 uv = vec2(atan(d.z, -d.x) * (2.0/3.14159265) + .74, ${PANORAMA.horizon} + h*${PANORAMA.perH});
     hills = texture2D(uValley,uv).rgb;
+    #ifdef YARD
+    // The picture ends a little below the horizon. From the yard one looks
+    // farther down, on row after row of the wood that climbs toward it, each
+    // nearer and larger than the last and dark at its foot.
+    float around = atan(d.z, -d.x), size = .016, crest = ${NEAR_WOOD.toFixed(3)};
+    for (int row = 0; row < 9; row++) {
+      if (h > crest + 2.*size) break;
+      float k = float(row), tree = around / size + k*17.3, id = floor(tree), across = fract(tree)*2. - 1.;
+      float tall = h21(vec2(id, k)), fir = step(.55, h21(vec2(id, k + 9.)));
+      float crown = mix(.8*sqrt(max(0., 1. - across*across)), 1.5*(1. - abs(across)), fir) * (.6 + .8*tall);
+      float under = crest + size*crown + .5*size*(n21(vec2(tree*7., h/size*5.)) - .5)
+        + (.02 + .3*size)*(n21(vec2(around*3.1 + k*5., k)) - .5) - h;
+      if (under > 0.) {
+        vec2 leaf = vec2(tree*.013 + k*.21, (h - crest)/size*.03);
+        vec3 wood = texture2D(uValley, vec2(.03 + .3*abs(fract(leaf.x)*2. - 1.), .04 + .15*abs(fract(leaf.y)*2. - 1.))).rgb;
+        wood *= (.7 + .6*tall) * mix(1.05, .3, smoothstep(0., 1.9*size, under)) * mix(vec3(1., .95, .7), vec3(.55, .72, .45), fir);
+        // Air lies between the rows.
+        hills = mix(hills, mix(vec3(.020,.034,.034), wood, min(1., .5 + .1*k)), smoothstep(0., .0015, under));
+      }
+      crest *= 1.28;
+      size *= 1.34;
+    }
+    #endif
   }
   col = mix(hills * uHills, col, smoothstep(.04,.16,h));
   #else
