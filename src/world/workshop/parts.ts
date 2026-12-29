@@ -22,9 +22,6 @@ export class Parts {
     list.push({ mesh, start, index: (mesh.geometry.index!.array as Uint32Array).slice(start, start + count) });
     this.ranges.set(label, list);
   }
-  has(label: string): boolean {
-    return this.ranges.has(label);
-  }
   show(label: string, on: boolean): void {
     if (this.hidden.has(label) !== on) return;
     if (on) this.hidden.delete(label);

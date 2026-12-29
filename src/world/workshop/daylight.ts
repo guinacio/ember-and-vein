@@ -30,14 +30,14 @@ const DUSK: Light = {
   colours: DUSK_SKY,
 };
 const MORNING: Light = {
-  sky: hex(0xb4bfca), ground: hex(0x94887c), fill: 2.9, sun: hex(0xffc4a0), sunPower: 2.6, spill: hex(0xb8cce0), spillPower: 1.15, fog: hex(0x69737d), shine: 1.1,
+  sky: hex(0xb4bfca), ground: hex(0x94887c), fill: 3.7, sun: hex(0xffc4a0), sunPower: 2.8, spill: hex(0xb8cce0), spillPower: 1.2, fog: hex(0x69737d), shine: 1.1,
   colours: {
     zenith: [.13, .2, .33], high: [.24, .33, .46], horizon: [.55, .6, .65], sunward: [.7, .5, .4], glow: [.2, .11, .07], cloud: [.35, .37, .42], cloudLit: [.68, .52, .46],
     hills: [1.25, 1.25, 1.25], stars: [0, 0, 0],
   },
 };
 const NOON: Light = {
-  sky: hex(0xc3d0de), ground: hex(0x9a9082), fill: 3.5, sun: hex(0xfff1dc), sunPower: 4.2, spill: hex(0xcfdcea), spillPower: 1.5, fog: hex(0x8493a1), shine: 1.35,
+  sky: hex(0xc3d0de), ground: hex(0x9a9082), fill: 4.3, sun: hex(0xfff1dc), sunPower: 4.2, spill: hex(0xcfdcea), spillPower: 1.4, fog: hex(0x8493a1), shine: 1.35,
   colours: {
     zenith: [.09, .2, .42], high: [.2, .35, .58], horizon: [.55, .66, .75], sunward: [.62, .68, .72], glow: [.05, .05, .04], cloud: [.5, .54, .6], cloudLit: [.72, .73, .74],
     hills: [1.6, 1.6, 1.55], stars: [0, 0, 0],
@@ -97,6 +97,8 @@ export function createDaylight(room: Room, scene: Scene) {
   const dir = new Vector3();
   const target = sun.target.position;
   return {
+    /** For tooling. */
+    sun: () => ({ power: sun.intensity, colour: sun.color.getHexString() }),
     /** Every frame, after the smithy set its own reflections. */
     update(hour: number, player: { x: number; z: number }) {
       if (!(Math.abs(hour - shownH) < STEP_H)) {

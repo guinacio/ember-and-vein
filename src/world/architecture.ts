@@ -83,7 +83,7 @@ function hewnBeam(length: number, height: number, width: number, bevel: number, 
 }
 
 /** A bevelled timber of cross-section w (local Z) x h (local Y) from a to b. */
-export function timber(batch: StaticBatch, key: string, a: Vector3, b: Vector3, w: number, h: number, opts: { tint?: number; r?: number; roll?: number } = {}): void {
+export function timber(batch: StaticBatch, key: string, a: Vector3, b: Vector3, w: number, h: number, opts: { tint?: Color | number; r?: number; roll?: number } = {}): void {
   const len = a.distanceTo(b);
   const bevel = opts.r ?? .012;
   const beam = len > .58 && w >= .075 && h >= .075

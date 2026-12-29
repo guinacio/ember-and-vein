@@ -29,6 +29,11 @@ const OLD_RACK: Holder = {
   id: 'rack', name: 'Rack', place: 'smithy', takes: ['bar', 'tool', 'blade'], maxKg: 60,
   slots: [0, 1, 2, 3].map((n) => ({ x: (RACK.minX + RACK.maxX) / 2, y: RACK.topY, z: RACK.minZ + 0.08 + n * 0.09, yaw: 0, roll: 0 })),
 };
+/** Left empty by the old smith: a blade of the player's own steel closes the Journey (docs/06). */
+const PEGS: Holder = {
+  id: 'pegs', name: 'Pegs over the hearth', place: 'smithy', takes: ['blade'], maxKg: 5,
+  slots: [{ x: -1, y: 1.705, z: -1.35, yaw: 0, roll: 0 }],
+};
 /** Masonry the hearth's fire is in. */
 const HEARTH_BUILDS = new Set(['firepot14', 'firepot18', 'chimney30', 'chimney45', 'steelBox']);
 /** What lay under the fallen hood (docs/05 §1.1): what of it there are items for. */
@@ -95,7 +100,7 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
         const { unit } = buildOf(site.build);
         return unit ? [{ id: site.id, kind: unit, place: 'smithy', pose: site.at, spent: spent(site.id) }] : [];
       })],
-      holders: [OLD_RACK, ...state.sites.flatMap((site) => holderOf(site) ?? [])],
+      holders: [OLD_RACK, PEGS, ...state.sites.flatMap((site) => holderOf(site) ?? [])],
       barrow: barrow !== null,
       chimneyM: height,
     };
@@ -276,7 +281,7 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
     },
     save: () => saveWorkshop(state),
     debugState: () => ({
-      workshop: { sites: state.sites.map(({ id, build, steps, acts }) => ({ id, build, steps: steps.length, acts })), fuel: state.fuel, barrow: state.barrow, chimneyM: provided.chimneyM },
+      workshop: { sites: state.sites.map(({ id, build, steps, acts }) => ({ id, build, steps: steps.length, acts })), fuel: state.fuel, barrow: state.barrow, chimneyM: provided.chimneyM, sun: world.daylight.sun() },
     }),
   };
 }

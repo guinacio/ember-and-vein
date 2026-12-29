@@ -4,7 +4,7 @@
  * along x and the handle toward +z, so that it lies on a floor and hangs on pegs alike.
  */
 import {
-  BoxGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, TorusGeometry, Vector2, type BufferGeometry, type Object3D,
+  BoxGeometry, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, TorusGeometry, Vector2, type BufferGeometry, type Object3D,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { HeapItem, Item, TimberItem } from '../../contracts/item';
@@ -24,9 +24,9 @@ interface Heap {
 const HEAPS: Readonly<Record<string, Heap>> = {
   fieldstone: { colour: 0xb9b2a6, surface: 'block', lumpM: 0.17 }, buildingStone: { colour: 0xf0e8d8, surface: 'block', lumpM: 0.24, square: true },
   limestone: { colour: 0xe6dcc8, surface: 'block', lumpM: 0.2 }, rubble: { colour: 0xa39c92, surface: 'block', lumpM: 0.09 },
-  clay: { colour: 0xa08468, surface: 'leather', lumpM: 0.13 }, sand: { colour: 0xd8c190, surface: 'hessian', lumpM: 0 },
-  oldBrick: { colour: 0xb4684c, surface: 'leather', lumpM: 0.17, square: true }, firebrick: { colour: 0xe8c89c, surface: 'leather', lumpM: 0.19, square: true },
-  rawBrick: { colour: 0x8f765e, surface: 'leather', lumpM: 0.19, square: true }, quicklime: { colour: 0xf4f1ea, surface: 'block', lumpM: 0.08 },
+  clay: { colour: 0xa08468, surface: 'hessian', lumpM: 0.13 }, sand: { colour: 0xd8c190, surface: 'hessian', lumpM: 0 },
+  oldBrick: { colour: 0xb4684c, surface: 'hessian', lumpM: 0.17, square: true }, firebrick: { colour: 0xe8c89c, surface: 'hessian', lumpM: 0.19, square: true },
+  rawBrick: { colour: 0x8f765e, surface: 'hessian', lumpM: 0.19, square: true }, quicklime: { colour: 0xf4f1ea, surface: 'block', lumpM: 0.08 },
   mortar: { colour: 0xddd8cc, surface: 'hessian', lumpM: 0 }, slate: { colour: 0x4e5a68, surface: 'block', lumpM: 0.26, square: true },
   charcoal: { colour: 0x24211f, surface: 'iron', lumpM: 0.07 },
 };
@@ -34,9 +34,11 @@ const WOOD: Readonly<Record<string, number>> = { larch: 0xe8c79a, oak: 0xc9ab84,
 const BARK = 0x8a7460, HANDLE = 0xd8bd94, IRON = 0x8b8682;
 
 export function createItemLooks(textures: SmithyTextures) {
+  /** The textures are smoked and dark, so what is clean or new is brighter than white. */
+  const LIFT: Readonly<Record<Surface, number>> = { timber: 2, block: 1.5, iron: 1, leather: 2.1, hessian: 1.7 };
   const material = (surface: Surface, colour: number): MeshStandardMaterial => {
     const { map, normalMap, roughnessMap } = textures[surface];
-    return new MeshStandardMaterial({ color: colour, map, normalMap, roughnessMap, metalness: surface === 'iron' && colour !== HEAPS.charcoal!.colour ? 0.7 : 0 });
+    return new MeshStandardMaterial({ color: new Color(colour).multiplyScalar(colour === HEAPS.charcoal!.colour ? 1 : LIFT[surface]), map, normalMap, roughnessMap, metalness: surface === 'iron' && colour !== HEAPS.charcoal!.colour ? 0.7 : 0 });
   };
   /** Merges the pieces that share a surface: one draw call. */
   const piece = (group: Group, surface: Surface, colour: number, parts: { g: BufferGeometry; m?: Matrix4 }[]) => {
@@ -60,7 +62,8 @@ export function createItemLooks(textures: SmithyTextures) {
     for (let row = 0; row < rows; row++) for (let i = 0; i < count; i++) {
       const layer = Math.floor(i / wide);
       const x = ((i % wide) - (wide - 1) / 2) * r * 2 + (layer % 2 ? r * 0.5 : 0);
-      parts.push({ g: new CylinderGeometry(r * range(rng, 0.8, 1.05), r, long, 6), m: trs(x, r + layer * r * 1.75, (row - (rows - 1) / 2) * 0.6 + range(rng, -0.02, 0.02), Math.PI / 2, 0, rng() * 3) });
+      const split = new CylinderGeometry(r * range(rng, 0.8, 1.05), r, long, 6).rotateX(Math.PI / 2).rotateZ(rng() * 3);
+      parts.push({ g: split, m: trs(x, r + layer * r * 1.75, (row - (rows - 1) / 2) * 0.6 + range(rng, -0.025, 0.025), 0, range(rng, -0.06, 0.06)) });
     }
     piece(group, 'timber', BARK, parts);
   };
@@ -92,7 +95,7 @@ export function createItemLooks(textures: SmithyTextures) {
     const g = round ? new CylinderGeometry(thicknessM * 0.54, thicknessM * 0.6, lengthM, 11).rotateZ(Math.PI / 2) : bevelBox(lengthM, thicknessM, widthM, Math.min(0.006, thicknessM / 5), 1);
     piece(group, 'timber', round ? BARK : WOOD[wood] ?? WOOD.larch!, [{ g, m: trs(0, thicknessM * (round ? 0.58 : 0.5), 0) }]);
     // Green wood is darker with its water.
-    (group.children[0] as Mesh<BufferGeometry, MeshStandardMaterial>).material.color.multiplyScalar(1 - 0.22 * Math.min(1, moisture01));
+    (group.children[0] as Mesh<BufferGeometry, MeshStandardMaterial>).material.color.multiplyScalar(1 - 0.3 * Math.min(1, moisture01));
     return group;
   };
   const handle = (length: number, r: number, from = 0.02) => ({ g: new CylinderGeometry(r, r * 1.12, length, 9).rotateX(Math.PI / 2), m: trs(0, 0.035, from + length / 2) });

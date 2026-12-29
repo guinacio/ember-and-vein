@@ -1,17 +1,18 @@
 /** Things that stand where the player puts them, each a small batch of its own. Origin: middle of the foot, back toward -z. */
-import { BoxGeometry, CylinderGeometry, Group, Vector3, type Mesh } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Vector3, type Color, type Mesh } from 'three';
 import { alongSegment, bevelBox, trs } from '../kit';
 import { TILES, type SmithyMaterials } from '../materials';
 import { mulberry32 } from '../rng';
+import { NEW_LARCH, NEW_OAK } from './masonry';
 import { PartBatch } from './parts';
 
-const LARCH = 0xf0d3a4, OAK = 0xe0c8a6, IRON = 0x6f6a66;
+const LARCH = NEW_LARCH, OAK = NEW_OAK, IRON = 0x6f6a66;
 const v3 = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
 type Draw = (batch: PartBatch) => void;
-const plank = (batch: PartBatch, w: number, h: number, d: number, x: number, y: number, z: number, tint = LARCH, rx = 0, ry = 0, rz = 0) =>
+const plank = (batch: PartBatch, w: number, h: number, d: number, x: number, y: number, z: number, tint: Color = LARCH, rx = 0, ry = 0, rz = 0) =>
   batch.add('timber', bevelBox(w, h, d, Math.min(0.006, Math.min(w, h, d) / 4), 1), trs(x, y, z, rx, ry, rz), { tint, vary: 0.12 });
-const rod = (batch: PartBatch, key: 'iron' | 'timber', a: Vector3, b: Vector3, r: number, tint: number) =>
+const rod = (batch: PartBatch, key: 'iron' | 'timber', a: Vector3, b: Vector3, r: number, tint: Color | number) =>
   batch.add(key, new CylinderGeometry(r, r, a.distanceTo(b), 7).rotateZ(Math.PI / 2), alongSegment(a, b), { tint });
 
 const bin = (w: number, d: number, h: number): Draw => (batch) => {
@@ -70,7 +71,7 @@ const PIECES: Readonly<Record<string, readonly Draw[]>> = {
     (b) => {
       for (const s of [-1, 1]) {
         b.add('timber', bevelBox(1.55, 0.05, 0.045, 0.006, 1), alongSegment(v3(s * 0.1, 0.24, -0.8), v3(s * 0.29, 0.52, 0.7)), { tint: LARCH });
-        plank(b, 0.045, 0.36, 0.05, s * 0.25, 0.18, 0.18, LARCH, 0.12);
+        plank(b, 0.045, 0.46, 0.05, s * 0.23, 0.22, 0.2, LARCH, 0.12);
         plank(b, 0.022, 0.24, 0.72, s * 0.3, 0.52, -0.12, LARCH, -0.12, 0, -s * 0.28);
       }
       plank(b, 0.5, 0.022, 0.74, 0, 0.4, -0.12, LARCH, -0.16);

@@ -230,7 +230,7 @@ describe('storing', () => {
     rig.hold('ShiftLeft');
     rig.use(`holder:${id}`);
     rig.hold();
-    expect(provides().holders.map((one) => one.id)).toEqual(['rack']);
+    expect(provides().holders.map((one) => one.id)).toEqual(['rack', 'pegs']);
     expect(items().all().filter((item) => item.kind === 'timber')).toHaveLength(2);
     expect(items().all().find((item) => item.kind === 'part')).toMatchObject({ part: 'bracket', count: 2 });
     expect(balance().held).toBeCloseTo(balance().owed, 5);

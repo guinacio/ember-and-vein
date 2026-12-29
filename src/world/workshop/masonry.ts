@@ -2,7 +2,7 @@
  * The ruin, and everything that is built in one fixed place, as parts of one merged mesh for each material. A part is named
  * after its site and step (`chimney30:4`), and shows once that step's piece is in place.
  */
-import { CircleGeometry, CylinderGeometry, LatheGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
+import { CircleGeometry, Color, CylinderGeometry, LatheGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
 import { timber, ROOF, type RoofPanel } from '../architecture';
 import { GRINDSTONE } from '../bench';
 import { alongSegment, bevelBox, jitterGeometry, trs } from '../kit';
@@ -18,22 +18,24 @@ export interface Spot {
   yaw: number;
 }
 const v3 = (x: number, y: number, z: number) => new Vector3(x, y, z);
-const NEW_OAK = 0xe6cfae, NEW_LARCH = 0xf0d3a4, OLD_WOOD = 0x8b8078, CLAY = 0xb59a80, FRESH_STONE = 0xf1ebdf;
+/** The room's textures are smoked and old. What is new is brighter than they are: paler stone, yellower wood (docs/02 §1). Clay takes the red out of the leather it is drawn with. */
+export const NEW_OAK = new Color(1.75, 1.42, 1.02), NEW_LARCH = new Color(2.15, 1.7, 1.15), YARD_WOOD = new Color(1.5, 1.45, 1.36);
+const OLD_WOOD = 0x8b8078, CLAY = new Color(1.9, 3.5, 5.4), BRICK = new Color(2.6, 3.9, 4.6), FRESH_STONE = new Color(1.6, 1.46, 1.24), BARK = new Color(1.25, 1.12, 0.98);
 
 /** A stone of a wall that was laid today: cleaner than the old ones, and cheap to draw. */
-const stone = (batch: PartBatch, rng: Rng, w: number, h: number, d: number, at: [number, number, number], yaw = 0, tint = FRESH_STONE) =>
+const stone = (batch: PartBatch, rng: Rng, w: number, h: number, d: number, at: [number, number, number], yaw = 0, tint: Color | number = FRESH_STONE) =>
   batch.add('hearthStone', bevelBox(w - 0.008, h - 0.008, d, 0.014, 1), trs(at[0], at[1], at[2], range(rng, -0.012, 0.012), yaw + range(rng, -0.02, 0.02), range(rng, -0.012, 0.012)), { tint, vary: 0.16 });
 /** A row of them from (x0, z0) to (x1, z1). */
-const row = (batch: PartBatch, rng: Rng, from: [number, number], to: [number, number], y: number, h: number, depth: number) => {
+const row = (batch: PartBatch, rng: Rng, from: [number, number], to: [number, number], y: number, h: number, depth: number, tint?: Color | number) => {
   const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
   const count = Math.max(1, Math.round(length / 0.29));
   const yaw = -Math.atan2(to[1] - from[1], to[0] - from[0]);
   for (let i = 0; i < count; i++) {
     const t = (i + 0.5) / count;
-    stone(batch, rng, length / count, h, depth, [from[0] + (to[0] - from[0]) * t, y + h / 2, from[1] + (to[1] - from[1]) * t], yaw);
+    stone(batch, rng, length / count, h, depth, [from[0] + (to[0] - from[0]) * t, y + h / 2, from[1] + (to[1] - from[1]) * t], yaw, tint);
   }
 };
-const lump = (batch: PartBatch, rng: Rng, size: number, at: [number, number, number], tint = 0xc8c0b4) =>
+const lump = (batch: PartBatch, rng: Rng, size: number, at: [number, number, number], tint: Color | number = 0xc8c0b4) =>
   batch.add('hearthStone', bevelBox(size * 1.4, size * 0.75, size, size * 0.18, 1), trs(at[0], at[1], at[2], range(rng, -0.35, 0.35), rng() * 3, range(rng, -0.35, 0.35)), { tint, vary: 0.2 });
 
 // ---------------------------------------------------------------- hearth
@@ -46,8 +48,10 @@ function hearth(batch: PartBatch, rng: Rng): void {
   // The old flue's stump against the wall behind the coals.
   for (let i = 0; i < 4; i++) {
     const w = 0.7 - 0.05 * i, y = topY + i * 0.225;
-    row(batch, rng, [-1 - w / 2, minZ + 0.07], [-1 + w / 2, minZ + 0.07], y, 0.225, 0.14);
+    row(batch, rng, [-1 - w / 2, minZ + 0.07], [-1 + w / 2, minZ + 0.07], y, 0.225, 0.14, 0xb8b0a6);
   }
+  // Two pegs in the beam over the fire, with nothing on them.
+  for (const x of [-1.13, -0.87]) batch.add('timber', new CylinderGeometry(0.009, 0.011, 0.075, 8).rotateX(Math.PI / 2 - 0.15), trs(x, 1.69, -1.35), { tint: YARD_WOOD });
   // Rubble from the fallen hood, on the shoulders and in front of the stump. The pot itself is open: the fire works.
   for (let part = 0; part < 3; part++) batch.part(`clearHearth:${part}`, () => {
     const [x0, x1, z0, z1] = [[minX + 0.05, pot.minX - 0.05, minZ + 0.15, maxZ - 0.1], [pot.maxX + 0.05, maxX - 0.05, minZ + 0.15, maxZ - 0.1], [minX + 0.1, maxX - 0.1, maxZ + 0.02, maxZ + 0.2]][part]!;
@@ -83,7 +87,7 @@ function hearth(batch: PartBatch, rng: Rng): void {
     const yaw = -Math.atan2(to[1] - from[1], to[0] - from[0]);
     for (let i = 0; i < count; i++) {
       const t = (i + 0.5) / count;
-      batch.add('clay', bevelBox(length / count - 0.004, 0.055, 0.04, 0.005, 1), trs(from[0] + (to[0] - from[0]) * t, y, from[1] + (to[1] - from[1]) * t, 0, yaw + range(rng, -0.02, 0.02)), { tint: 0xf4d9b4, vary: 0.14 });
+      batch.add('clay', bevelBox(length / count - 0.004, 0.055, 0.04, 0.005, 1), trs(from[0] + (to[0] - from[0]) * t, y, from[1] + (to[1] - from[1]) * t, 0, yaw + range(rng, -0.02, 0.02)), { tint: BRICK, vary: 0.16 });
     }
   };
   const e = 0.012, { minX: px0, maxX: px1, minZ: pz0, maxZ: pz1 } = pot;
@@ -167,19 +171,19 @@ function clamp(batch: PartBatch, rng: Rng, id: string, { x, z }: Spot): void {
       const a = ((part + (i + range(rng, 0.3, 0.7)) / count) / 6) * Math.PI * 2;
       const foot = v3(x + Math.cos(a) * r, 0, z + Math.sin(a) * r), top = v3(x + Math.cos(a) * lean, 0.78 + 0.08 * ring, z + Math.sin(a) * lean);
       const thick = range(rng, 0.05, 0.075);
-      batch.add('timber', new CylinderGeometry(thick, thick * 1.1, foot.distanceTo(top), 7).rotateZ(-Math.PI / 2), alongSegment(foot, top), { tint: 0xa08a70, vary: 0.25 });
+      batch.add('timber', new CylinderGeometry(thick, thick * 1.1, foot.distanceTo(top), 7).rotateZ(-Math.PI / 2), alongSegment(foot, top), { tint: BARK, vary: 0.25 });
     }
   });
   batch.part(`${id}:6`, () => {
     const dome = jitterGeometry(new SphereGeometry(1, 26, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0.05, rng).scale(0.98, 0.98, 0.98);
-    batch.add('ground', dome, trs(x, -0.03, z), { tint: 0xa3876a, vary: 0 });
+    batch.add('ground', dome, trs(x, -0.03, z), { tint: new Color(2, 1.16, 1), vary: 0 });
   });
 }
 
 function yardUnits(batch: PartBatch, rng: Rng, spots: { clamps: readonly Spot[]; roastPit: Spot; bloomery: Spot }): void {
   spots.clamps.forEach((spot, i) => clamp(batch, rng, `clamp${i + 1}`, spot));
   const ring = (at: Spot, r: number, from: number, to: number, size: number, y = 0) => {
-    for (let a = from; a < to - 1e-6; a += size / r) lump(batch, rng, size * 0.72, [at.x + Math.cos(a) * r, y + size * 0.24, at.z + Math.sin(a) * r], 0xbdb6aa);
+    for (let a = from; a < to - 1e-6; a += size / r) lump(batch, rng, size * 0.72, [at.x + Math.cos(a) * r, y + size * 0.24, at.z + Math.sin(a) * r], new Color(1.25, 1.22, 1.15));
   };
   const { roastPit, bloomery } = spots;
   for (let part = 0; part < 3; part++) batch.part(`roastPit:${part}`, () => {
@@ -191,7 +195,7 @@ function yardUnits(batch: PartBatch, rng: Rng, spots: { clamps: readonly Spot[];
   batch.part('bloomery:0', () => {
     ring(bloomery, 0.42, 0, Math.PI * 2, 0.25);
     // The tuyere points at the shaft's middle from the bellows' side.
-    batch.add('clay', new CylinderGeometry(0.035, 0.055, 0.42, 10).rotateZ(-Math.PI / 2), trs(bloomery.x - 0.4, 0.3, bloomery.z, 0, 0, -0.12), { tint: 0x9c7a62 });
+    batch.add('clay', new CylinderGeometry(0.035, 0.055, 0.42, 10).rotateZ(-Math.PI / 2), trs(bloomery.x - 0.4, 0.3, bloomery.z, 0, 0, -0.12), { tint: CLAY });
   });
   for (let part = 0; part < 4; part++) batch.part(`bloomery:${part + 1}`, () => {
     const r = (y: number) => 0.33 - 0.07 * y, y0 = 0.1 + part * 0.3, y1 = y0 + 0.3;
@@ -203,36 +207,37 @@ function yardUnits(batch: PartBatch, rng: Rng, spots: { clamps: readonly Spot[];
 /** What stands in the yard from the first day: the stump, the flat stone, the trestles, the trough, the small bellows. */
 function yardThings(batch: PartBatch, rng: Rng, spots: { stump: Spot; dressingStone: Spot; trestles: Spot; trough: Spot; bloomery: Spot }): void {
   const { stump, dressingStone, trestles, trough, bloomery } = spots;
-  batch.add('oak', jitterGeometry(new CylinderGeometry(0.27, 0.31, 0.62, 18, 3).rotateZ(-Math.PI / 2), 0.012, rng), trs(stump.x, 0.31, stump.z, 0, 0, Math.PI / 2), { tint: 0xb39c84 });
+  batch.add('oak', jitterGeometry(new CylinderGeometry(0.27, 0.31, 0.62, 18, 3).rotateZ(-Math.PI / 2), 0.012, rng), trs(stump.x, 0.31, stump.z, 0, 0, Math.PI / 2), { tint: YARD_WOOD });
   const band = new TorusGeometry(0.292, 0.008, 5, 24).rotateX(Math.PI / 2);
   batch.add('iron', band, trs(stump.x, 0.5, stump.z), { tint: 0x6a5648 });
-  batch.add('hearthStone', bevelBox(0.72, 0.34, 0.58, 0.05), trs(dressingStone.x, 0.15, dressingStone.z, 0, 0.3), { tint: 0xc9c4ba });
+  batch.add('hearthStone', bevelBox(0.72, 0.34, 0.58, 0.05), trs(dressingStone.x, 0.15, dressingStone.z, 0, 0.3), { tint: new Color(1.3, 1.27, 1.2) });
   for (const s of [-1, 1]) {
     const x = trestles.x + s * 0.62;
-    timber(batch, 'timber', v3(x, 0.6, trestles.z - 0.36), v3(x, 0.6, trestles.z + 0.36), 0.1, 0.1, { tint: 0xb8a690 });
-    for (const zz of [-0.26, 0.26]) for (const t of [-0.17, 0.17]) timber(batch, 'timber', v3(x + t, 0, trestles.z + zz), v3(x + t * 0.2, 0.58, trestles.z + zz), 0.06, 0.05, { tint: 0xa3937f });
+    timber(batch, 'timber', v3(x, 0.6, trestles.z - 0.36), v3(x, 0.6, trestles.z + 0.36), 0.1, 0.1, { tint: YARD_WOOD });
+    for (const zz of [-0.26, 0.26]) for (const t of [-0.17, 0.17]) timber(batch, 'timber', v3(x + t, 0, trestles.z + zz), v3(x + t * 0.2, 0.58, trestles.z + zz), 0.06, 0.05, { tint: YARD_WOOD });
   }
   for (const [w, d, dx, dz] of [[0.9, 0.03, 0, -0.23], [0.9, 0.03, 0, 0.23], [0.03, 0.46, -0.44, 0], [0.03, 0.46, 0.44, 0], [0.88, 0.44, 0, 0]] as const) {
     const flat = w > 0.5 && d > 0.4;
-    batch.add('timber', bevelBox(w, flat ? 0.03 : 0.24, d, 0.005, 1), trs(trough.x + dx, flat ? 0.05 : 0.14, trough.z + dz), { tint: 0xa3937f });
+    batch.add('timber', bevelBox(w, flat ? 0.03 : 0.24, d, 0.005, 1), trs(trough.x + dx, flat ? 0.05 : 0.14, trough.z + dz), { tint: YARD_WOOD });
   }
   // The lean-to with the small bellows, on the tuyere's side of the bloomery.
   const lx = bloomery.x - 1.02, lz = bloomery.z;
   for (const s of [-1, 1]) {
-    timber(batch, 'timber', v3(lx - 0.45, 0, lz + s * 0.42), v3(lx - 0.45, 1.05, lz + s * 0.42), 0.07, 0.07, { tint: OLD_WOOD });
-    timber(batch, 'timber', v3(lx + 0.3, 0, lz + s * 0.42), v3(lx + 0.3, 1.4, lz + s * 0.42), 0.07, 0.07, { tint: OLD_WOOD });
+    timber(batch, 'timber', v3(lx - 0.45, 0, lz + s * 0.42), v3(lx - 0.45, 1.05, lz + s * 0.42), 0.07, 0.07, { tint: YARD_WOOD });
+    timber(batch, 'timber', v3(lx + 0.3, 0, lz + s * 0.42), v3(lx + 0.3, 1.4, lz + s * 0.42), 0.07, 0.07, { tint: YARD_WOOD });
   }
-  batch.add('timber', bevelBox(1, 0.03, 1.05, 0.004, 1), trs(lx - 0.08, 1.27, lz, 0, 0, 0.44), { tint: 0x7f756c });
-  for (const [y, tilt] of [[0.26, 0], [0.4, 0.16]] as const) batch.add('timber', bevelBox(0.62, 0.025, 0.36, 0.01, 1), trs(lx, y, lz, 0, 0, tilt), { tint: 0xa48f78 });
+  batch.add('timber', bevelBox(1, 0.03, 1.05, 0.004, 1), trs(lx - 0.08, 1.27, lz, 0, 0, 0.44), { tint: new Color(1.1, 1.08, 1.04) });
+  for (const [y, tilt] of [[0.26, 0], [0.4, 0.16]] as const) batch.add('timber', bevelBox(0.62, 0.025, 0.36, 0.01, 1), trs(lx, y, lz, 0, 0, tilt), { tint: YARD_WOOD });
   batch.add('leather', bevelBox(0.5, 0.12, 0.32, 0.05, 2), trs(lx + 0.02, 0.33, lz, 0, 0, 0.08), {});
   batch.add('iron', new CylinderGeometry(0.018, 0.03, 0.3, 8).rotateZ(-Math.PI / 2), trs(lx + 0.44, 0.28, lz), { tint: 0x6a5648 });
   for (const { x, z } of [stump, dressingStone, trestles, trough, bloomery]) addBlob(batch, x, z, 1.05, 1.05);
 }
 
-export function buildFixedParts(batch: PartBatch, gap: readonly RoofPanel[], spots: Parameters<typeof yardUnits>[2] & Parameters<typeof yardThings>[2]): void {
+/** Into the smithy's own batch, and into the yard's. */
+export function buildFixedParts(indoors: PartBatch, outdoors: PartBatch, gap: readonly RoofPanel[], spots: Parameters<typeof yardUnits>[2] & Parameters<typeof yardThings>[2]): void {
   const rng = mulberry32(5150);
-  hearth(batch, rng);
-  room(batch, gap);
-  yardUnits(batch, rng, spots);
-  yardThings(batch, rng, spots);
+  hearth(indoors, rng);
+  room(indoors, gap);
+  yardUnits(outdoors, rng, spots);
+  yardThings(outdoors, rng, spots);
 }
