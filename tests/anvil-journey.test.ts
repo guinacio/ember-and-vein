@@ -110,6 +110,13 @@ it('an eye: aim, T for the punch, strike till solid, turn, strike through, T for
   rig.hold();
   for (let k = 0; k < 30 && !rig.said.some((s) => s.includes('solid')); k++) strike();
   expect(advice()).toMatch(/Q twice/);
+  // Back to the fire and here again: the punch finds the same eye.
+  rig.press('KeyE');
+  rig.frame(3);
+  rig.use('anvil');
+  expect(rig.state().tool).toBe('hammer');
+  pickTool('punch');
+  expect(advice()).toMatch(/Q twice/);
   rig.press('KeyQ');
   rig.press('KeyQ');
   rig.seconds(0.6);

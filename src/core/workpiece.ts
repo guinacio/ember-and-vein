@@ -10,6 +10,7 @@ import {
   FINISH, MAX_HOLES, type Eye, type Grip, type Hole, type PieceLocation, type PieceStatus, type SteelGrade, type Workpiece,
 } from '../contracts/workpiece';
 import { holesAfterStrike, isThrough, remapHoles, sortHoles } from '../game/holes';
+import { remapEyes } from '../game/pieceFacts';
 import { forge } from '../forge';
 import { crumble } from '../forge/crumble';
 import { maxBiteM, TANG_GRIP } from '../game/grip';
@@ -145,6 +146,7 @@ export function createWorkpieceStore(): WorkpieceStore {
     remove(shape, source, slots) {
       piece.surface = { finish: remapFinish(piece.surface.finish, source, slots) };
       if (piece.holes?.length) piece.holes = remapHoles(piece.holes, piece.shape, shape, source);
+      if (piece.eyes?.length) piece.eyes = remapEyes(piece.eyes, shape, source);
       // A sawn tang face stays bare while the tang slab survives (anvil cuts do not carry the flag).
       if (piece.shape.trimmedTang && source[0] === 0 && shape.trimmedTang === undefined) {
         const before = piece.shape.ds[0]!;

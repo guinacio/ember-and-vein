@@ -30,7 +30,7 @@ export interface AnvilToolFacts {
   kerf01: number;
   fallsM: number;
   /** The eye under the punch or the drift. */
-  eye: { depth01: number; widthM: number; cheekM: number; faceUp: 'first' | 'other' | 'side' } | null;
+  eye: { depth01: number; widthM: number; cheekM: number; full: boolean; faceUp: 'first' | 'other' | 'side' } | null;
 }
 
 /** The advice line while a tool is in use: one line, what to do next. */
@@ -41,8 +41,9 @@ export function toolLine({ tool, cold, kerf01, fallsM, eye }: AnvilToolFacts): s
       : `${Math.round(fallsM * 100)} cm would fall. A / D moves the cut, then strike.`;
   }
   const mm = (m: number) => (m * 1000).toFixed(0);
-  if (!eye) return tool === 'punch' ? 'A / D and W / S of the mouse set the place. Strike to start an eye.' : 'No eye here. Press T until the punch is in hand.';
+  if (!eye) return tool === 'punch' ? 'A / D and the mouse set the place. Strike to start an eye.' : 'No eye here. Press T until the punch is in hand.';
   if (eye.faceUp === 'side') return 'The eye runs the other way through the bar: turn it (Q).';
+  if (tool === 'drift' && eye.full) return `Eye ${mm(eye.widthM)} mm wide, cheeks ${mm(eye.cheekM)} mm: as wide as the drift opens it. T for the hammer.`;
   if (eye.depth01 >= 1) return tool === 'punch' ? 'The eye is through. T for the drift.' : `Eye ${mm(eye.widthM)} mm wide, cheeks ${mm(eye.cheekM)} mm. Strike to open it.`;
   if (tool === 'drift') return 'Not through yet. Punch it from the other side.';
   return eye.faceUp === 'first' && eye.depth01 >= 0.6 ? 'Solid from this side: Q twice, then punch the dark spot.' : `${Math.round(eye.depth01 * 100)} % through. Keep striking.`;

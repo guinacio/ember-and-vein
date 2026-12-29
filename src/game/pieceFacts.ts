@@ -1,4 +1,5 @@
 /** What a Journey's pieces carry beyond Free forge's, read from a save: what is malformed is dropped, not trusted. */
+import type { BilletShape } from '../contracts/billet';
 import { BILLET } from '../contracts/constants';
 import type { Eye, Workpiece } from '../contracts/workpiece';
 
@@ -16,4 +17,17 @@ export function soundPiece(piece: Workpiece): Workpiece {
   const iron = piece.composition;
   if (iron !== undefined && !(iron && [iron.c, iron.s, iron.p, iron.slag].every((x) => finite(x) && x >= 0))) delete piece.composition;
   return piece;
+}
+
+/** Eyes after a `remove`, on the slabs that hold their metal now. One whose slab was cut away is gone. */
+export function remapEyes(eyes: readonly Eye[], after: Readonly<BilletShape>, source: Uint8Array): Eye[] {
+  return eyes.flatMap((eye) => {
+    const slabs = [...source.keys()].filter((i) => source[i] === eye.station);
+    let left = eye.along01 * slabs.reduce((sum, i) => sum + after.ds[i]!, 0);
+    for (const i of slabs) {
+      if (left <= after.ds[i]! || i === slabs.at(-1)) return [{ ...eye, station: i, along01: Math.min(1, left / after.ds[i]!) }];
+      left -= after.ds[i]!;
+    }
+    return [];
+  });
 }

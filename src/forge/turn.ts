@@ -20,14 +20,14 @@ import { STRIKE, SUPPORT } from './tuning';
 
 export const TURN = {
   /** The bending moment the tongs and the bar's own weight stand against at half a blow's worth (N·m). */
-  heldNm: 350,
+  heldNm: 600,
   /** Young's modulus, cold and at a red heat (Pa): what the bar stores and gives back before anything stays bent. */
   coldE: 200e9,
   hotE: 100e9,
   /** Share of a blow that a part standing upright still takes. */
   fromSide: 0.4,
   /** Less than this is only sprung (rad). */
-  leastRad: 0.006,
+  leastRad: 0.012,
   /** One blow turns the bar no further than this (rad): then the hammer has slid off. */
   mostRad: 0.7,
   /**

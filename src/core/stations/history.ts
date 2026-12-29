@@ -15,13 +15,14 @@ import { sever } from '../../forge/sever';
 import type { CoreEffect } from './station';
 import type { BreakLook } from '../../game/breaking';
 import { remapHoles } from '../../game/holes';
+import { remapEyes } from '../../game/pieceFacts';
 import { remapFinish } from '../workpiece';
 
 type OffcutEffect = Extract<StationEffect, { type: 'offcut' }>;
 
 /** A piece this long is a bar like any other; shorter, a part or scrap (docs/04 §8.5). */
 export const BAR_LEAST_M = 0.1;
-/** A short end this near the guide it was forged to is the part the guide names. */
+/** A short end of a bar forged this near its guide is the part the guide names. */
 export const PART_FIT = 0.5;
 /** The record's hottest heat moves in steps of this (K), so a bar in the fire does not rewrite its item every frame. */
 const HEAT_STEP_K = 10;
@@ -77,17 +78,9 @@ export function endPiece(piece: Readonly<Workpiece>, atM: number, end: 'tang' | 
       grip: { end: 'tang', fromEndM: 0 },
       status: { ...piece.status, finished: false },
       ...(holes?.length ? { holes: remapHoles(holes, piece.shape, shape, source) } : {}),
-      ...(eyes?.length ? { eyes: structuredClone(remapEyes(eyes, source)) } : {}),
+      ...(eyes?.length ? { eyes: remapEyes(eyes, shape, source) } : {}),
     },
   };
-}
-
-/** Eyes whose station came along, at the first station that holds it. */
-export function remapEyes<E extends { station: number }>(eyes: readonly E[], source: Uint8Array): E[] {
-  return eyes.flatMap((eye) => {
-    const first = source.indexOf(eye.station), last = source.lastIndexOf(eye.station);
-    return first < 0 ? [] : [{ ...eye, station: Math.round((first + last) / 2) }];
-  });
 }
 
 /** Heat and structure of a bar, or of the stations `source` picks from it, as its item keeps them. */
@@ -208,7 +201,7 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
       const made = offcut.lengthM * offcut.areaM2 * IRON_KG_M3;
       const { composition, origin, guide } = piece();
       const where = { at: 'floor', place: 'smithy', pose: floor() } as const;
-      const name = offcut.lengthM >= BAR_LEAST_M ? 'Bar' : off && isTool(guide) && fit(off.piece.shape, guide) >= PART_FIT ? guide : null;
+      const name = offcut.lengthM >= BAR_LEAST_M ? 'Bar' : off && isTool(guide) && fit(piece().shape, guide) >= PART_FIT ? guide : null;
       const next: NewItem = off && name
         ? {
           kind: 'piece', name, piece: off.piece, rest: atRest(now, hoursNow(), off.source), where,

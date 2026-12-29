@@ -42,7 +42,7 @@ import type { createHammerRig } from '../hammerRig';
 import type { Input } from '../input';
 import { carbonOf, ironMaterial } from '../workpiece';
 import { HARDY_EDGE_M, type AnvilTools } from '../../world/anvilTools';
-import { cheekM, cutOnHardy, driftEye, eyeAtM, eyeNear, punchEye } from '../../forge/hotWork';
+import { cheekM, cutOnHardy, driftEye, EYE, eyeAtM, eyeNear, punchEye } from '../../forge/hotWork';
 import { sever } from '../../forge/sever';
 import { SUPPORT_KINDS } from '../../contracts/handling';
 import { eyeBlowRemark, hardyRemark, nextStep, toolLine } from '../../game/anvilTools';
@@ -498,7 +498,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
       if (kerf01 > 0) kerfShown = { at: hammer.aimM / length, depth01: Math.min(1, kerf01) };
       advice = toolLine({
         tool: state.tool, cold: tier === 'cold', kerf01, fallsM: length - fromHeld(piece.grip, length, hammer.aimM),
-        eye: eye ? { depth01: eye.depth01, widthM: eye.widthM, cheekM: cheekM(shape, eye), faceUp: Math.abs(facing) < 0.7 ? 'side' : facing > 0 ? 'first' : 'other' } : null,
+        eye: eye ? { depth01: eye.depth01, widthM: eye.widthM, cheekM: cheekM(shape, eye), full: eye.widthM >= EYE.drift.widthM - 1e-6, faceUp: Math.abs(facing) < 0.7 ? 'side' : facing > 0 ? 'first' : 'other' } : null,
       });
     } else if (!cut && !finished && tools && aimSupport === 'air' && lastRestToHand(contact, piece.grip, i) >= 0) {
       advice = tier === 'cold' ? 'Too cold to bend: it only springs. Back to the fire.' : `Hanging past the ${state.pose.across ? 'horn' : 'edge'}: a blow bends it there.`;
@@ -568,7 +568,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
     id: 'anvil',
     enter() {
       // The bar is laid down where the anvil anchor always put it; the roll is the hand's and carries over.
-      state = { ...state, pose: newAnvil(state.hammer, hands.state).pose };
+      state = { ...state, pose: newAnvil(state.hammer, hands.state).pose, tool: 'hammer' };
       // Work elsewhere moved the fit with no blow: the first look back starts afresh.
       fitSeen = fitChange = tierSeen = null;
       struck = false;
@@ -652,6 +652,8 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
         prompt = control + '   ·   LMB apply   ·   RMB cancel';
       } else if (active) {
         prompt = promptFor({ location: frame.location, lit: frame.lit }, frame.target, frame.piece.status.finished);
+        // A Journey has tools where Free forge has a drawn line.
+        if (tools) prompt = prompt?.replace('C cut', 'T hardy, punch, drift   ·   B across the horn') ?? null;
       }
       return {
         prompt,
