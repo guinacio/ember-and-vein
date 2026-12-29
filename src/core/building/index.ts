@@ -311,12 +311,13 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
         }
       }
       carry.update(frame, free);
-      const { x, z } = host.player, outside = host.place() === 'smithy';
-      if (outside) {
+      const { z } = host.player, here = host.place() === 'smithy', indoors = z < SITE.yard.minZ;
+      if (here) {
+        world.fireShadows(indoors);
         world.daylight.update(host.clock.hour, host.player, !state.sites.some((site) => site.build === 'roof' && isBuilt(site)));
         world.yard.update(frame.active ? frame.dtS : 0);
       }
-      speaker?.around(outside ? streamGain(SITE.stream.minZ + 0.7 - z, z < ROOM.maxZ && Math.abs(x) < ROOM.maxX) : 0, barrow?.rolling01() ?? 0);
+      speaker?.around(here ? streamGain(SITE.stream.minZ + 0.7 - z, indoors) : 0, barrow?.rolling01() ?? 0);
     },
     /** Nobody blows the fire while they sleep or fell a tree. */
     advance(hours) {

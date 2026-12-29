@@ -209,7 +209,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
 
   const forgeColor = new Color();
   scene.updateMatrixWorld(true);
-  keepRoom(scene, { parts: batch.parts, mats, textures, roofGap, lights, sky, showStation: bench.showStation });
+  keepRoom(scene, { parts: batch.parts, mats, textures, roofGap, lights, mouth: fire.mouth, sky, showStation: bench.showStation });
 
   return {
     scene,

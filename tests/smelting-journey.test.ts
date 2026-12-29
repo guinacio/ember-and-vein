@@ -15,8 +15,8 @@ import type { SmeltState } from '../src/smelt/types';
 import { ROOM } from '../src/world/layout';
 import { STUMP_TOP_M } from '../src/world/smelting/units';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
-import { sceneDraws } from './helpers/sceneDraws';
 import { DRESSED, PLACES } from './helpers/smeltingYard';
+import { createStubRenderer } from './helpers/stubRenderer';
 
 vi.setConfig({ testTimeout: 120_000 });
 const workshop = vi.hoisted(() => ({ finished: false, broken: false, busy: false }));
@@ -910,7 +910,7 @@ describe('lime, brick and steel', () => {
 });
 
 describe('what the yard costs to draw (docs/07 §11)', () => {
-  it('with every work in use and nine heaps about, under 190 draws from the adit mouth and from the stream', async () => {
+  it('with every work in use and nine heaps about, under 145 draws from the adit mouth and from the stream', async () => {
     const pack = <T,>(count: number, one: (i: number) => T) => Array.from({ length: count }, (_, i) => one(i));
     await openWith({
       clamps: { clamp: { ...newClamp(), phase: 'burning', waterKg: 0, woodKg: 0, charKg: 58, litH: 40, doneH: CLAMP.blueH + 3, cracks: pack(4, (i) => ({ angleRad: 1.5 * i, up01: 0.5, open: true, ageH: 3 })) } },
@@ -924,12 +924,15 @@ describe('what the yard costs to draw (docs/07 §11)', () => {
     rig.press('KeyF');
     rig.press('KeyE');
     expect(kg('slag')).toBeGreaterThan(1);
+    const card = createStubRenderer();
     for (const [from, x, z, yaw] of [['the adit mouth', 8.5, 6, Math.PI / 2], ['the stream', 0.5, 13, 0]] as const) {
       Object.assign(rig.player, { x, y: 0, z, yaw, pitch: -0.08 });
       // The eye glides back from the furnace.
       rig.seconds(1);
-      const { all, seen, shadows } = sceneDraws(rig.place().scene, rig.host.cameraRig.camera);
-      expect(all, `from ${from}: ${seen} seen and ${shadows} for shadows`).toBeLessThan(190);
+      // The fire's shadows are drawn once for the yard and then stay.
+      card.draw(rig.place().scene, rig.host.cameraRig.camera);
+      const { calls, seen } = card.draw(rig.place().scene, rig.host.cameraRig.camera);
+      expect(calls, `from ${from}: ${seen.length} seen and ${calls - seen.length} for shadows`).toBeLessThan(145);
     }
   });
 });

@@ -46,6 +46,10 @@ export function createWorkshopWorld(scenes: Readonly<Record<PlaceId, Scene>>, sp
   for (const one of warm) one.receiveShadow = true;
   const steam = createJointSteam((label, at01) => indoors.parts.corner(label, at01), mulberry32(79));
   scene.add(group, ...warm, steam.mesh);
+  // The fire's shadows. Whoever comes into the world in the yard has to have them drawn once.
+  const fireShadows = room.mouth.shadow;
+  const drawOnce = () => void (fireShadows.needsUpdate = true);
+  drawOnce();
   // The room as the old smith left it. What stands in it now is shown by whoever knows what is built.
   for (const part of ROOM_PARTS) showInRoom(room, part, false);
   return {
@@ -62,8 +66,17 @@ export function createWorkshopWorld(scenes: Readonly<Record<PlaceId, Scene>>, sp
     /** A part of a build in a fixed place, or of the ruin. */
     show(label: string, on: boolean) {
       for (const batch of batches) batch.parts.show(label, on);
+      drawOnce();
     },
-    showInRoom: (part: RoomPart, on: boolean) => showInRoom(room, part, on),
+    showInRoom(part: RoomPart, on: boolean) {
+      showInRoom(room, part, on);
+      drawOnce();
+    },
+    /**
+     * Every frame. From the yard nobody can tell whether the fire's shadows move, so out there they stay as they were last
+     * drawn: they cost a quarter of the frame.
+     */
+    fireShadows: (indoors: boolean) => void (fireShadows.autoUpdate = indoors),
   };
 }
 export type WorkshopWorld = ReturnType<typeof createWorkshopWorld>;

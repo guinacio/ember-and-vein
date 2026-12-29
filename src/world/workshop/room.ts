@@ -5,6 +5,7 @@
 import type { Mesh, Object3D, Scene, ShaderMaterial } from 'three';
 import type { RoofPanel } from '../architecture';
 import type { BenchBuild } from '../bench';
+import type { FireLights } from '../hearth';
 import type { DuskLights } from '../lighting';
 import type { SmithyMaterials } from '../materials';
 import type { SmithyTextures } from '../textures';
@@ -18,6 +19,8 @@ export interface Room {
   /** Where the roof has fallen in. */
   roofGap: readonly RoofPanel[];
   lights: DuskLights;
+  /** What the fire throws out of the hearth, and the shadows it makes. */
+  mouth: FireLights['mouth'];
   sky: Mesh<Mesh['geometry'], ShaderMaterial>;
   showStation: BenchBuild['showStation'];
   /** The light painted into its surfaces, once a Journey has taken it over. */

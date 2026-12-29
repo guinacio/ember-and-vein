@@ -14,6 +14,8 @@ export interface Drawn {
   compiled: number;
   /** What the player saw drawn, and not what only threw a shadow. */
   seen: Mesh[];
+  /** Draws for the shadows of each light, by its shadow's camera. A light whose shadows stay as they are has none. */
+  shadows: Map<Camera, number>;
 }
 
 export function createStubRenderer() {
@@ -50,7 +52,7 @@ export function createStubRenderer() {
     draw(scene: Scene, camera: Camera): Drawn {
       renderer.info.reset();
       count.sentB = count.compiled = 0;
-      const seen: Mesh[] = [], was = new Map<Mesh, Mesh['onBeforeRender']>();
+      const seen: Mesh[] = [], shadows: Drawn['shadows'] = new Map(), was = new Map<Mesh, Mesh['onBeforeRender']>();
       scene.traverse((one) => {
         if (!(one instanceof Mesh)) return;
         was.set(one, one.onBeforeRender);
@@ -58,10 +60,11 @@ export function createStubRenderer() {
           seen.push(one);
           was.get(one)!.apply(one, given);
         };
+        one.onBeforeShadow = (_renderer, _object, _camera, light) => void shadows.set(light, (shadows.get(light) ?? 0) + 1);
       });
       renderer.render(scene, camera);
-      for (const [mesh, own] of was) mesh.onBeforeRender = own;
-      return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, ...count, seen };
+      for (const [mesh, own] of was) Object.assign(mesh, { onBeforeRender: own, onBeforeShadow() {} });
+      return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, ...count, seen, shadows };
     },
   };
 }
