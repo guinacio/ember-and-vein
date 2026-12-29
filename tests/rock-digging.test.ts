@@ -120,10 +120,10 @@ describe('the hands', () => {
 });
 
 describe('a pick that has lost its point', () => {
-  const blow = (radiusM: number, kg: Record<string, number>, on?: RockHit['on']) => {
+  const blow = (radiusM: number, kg: Record<string, number>, on?: RockHit['on'], bounced = false) => {
     const one = hands('pick', () => wall([5.5, 0, 12], on));
     one.swing(1, { tool: { is: 'pick', edge: { ...EDGES.salvagedPick, radiusM } } });
-    one.hear({ tick: 1, type: 'chipped', at: [5.5, 0, 12], kg, wear: { dullM: 0, chipM: 0, bendRad: 0, mushroomM: 0 }, bounced: false, sparks01: 0 });
+    one.hear({ tick: 1, type: 'chipped', at: [5.5, 0, 12], kg, wear: { dullM: 0, chipM: 0, bendRad: 0, mushroomM: 0 }, bounced, sparks01: 0 });
     one.frame();
     return one.remarks;
   };
@@ -132,6 +132,11 @@ describe('a pick that has lost its point', () => {
     expect(blow(0.0057, { peat: 0.4 })).toEqual([]);
     expect(blow(0.0034, {}), 'drawn out').toEqual([]);
     expect(blow(0.0057, {}, { is: 'body', body: 3, massKg: 9 }), 'a round face breaks a loose block better').toEqual([]);
+  });
+  it('is sent on to the wheel when it was only drawn out and bounces off the rock', () => {
+    expect(blow(0.0034, {}, undefined, true)).toEqual(['mining:unground']);
+    expect(blow(0.0057, {}, undefined, true), 'the anvil comes first').toEqual(['mining:blunt']);
+    expect(blow(0.0007, {}, undefined, true), 'ground: it struck away from the cracks').toEqual([]);
   });
 
   /** Forty blows about the edge of the bog. */

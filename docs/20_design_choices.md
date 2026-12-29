@@ -401,6 +401,7 @@ The user asked for a reason to explore the workshop, one attainable repair, a vi
 | 330 | A handful of charcoal on the hearth is said to be too little, and a fold in the coals of a hearth without charcoal is not sent for a taller chimney | Say how many kilograms lie there; say nothing until it is ash | A scripted player fed the last crumbs of a heap, had no other warning, and was told to rebuild the chimney | Low |
 | 331 | While the pick cools in the tub you are told to look about you | Shorten the wait of nearly a minute; let the rest go in while it glows | The steel would harden all through and snap. The minute is the best moment to see the workshop | Low |
 | 332 | The daylight inside the door fades with the distance, not with its square, and stands 20 cm lower. In both games | Leave it; a wider, weaker lamp out in the yard | It burnt a white spot into the lintel and the jambs. The rest of the room keeps its light | Low |
+| 338 | A pick that was drawn out and not ground says, when it bounces off the limestone, that the wheel would thin it | Nothing, as before; let the anvil alone make it fine enough | Its point has to be under 1.6 mm round to start a joint there. Drawn only, 140 blows opened nothing and nobody said why; ground, 24 blows and the bar brought out a 34 kg block | Low |
 
 ## Chosen by the track agents
 

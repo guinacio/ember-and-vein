@@ -90,11 +90,11 @@ export async function begin(page: Page): Promise<Item> {
   await expect.poll(async () => (await state(page)).aimed).toBe(`item:${bar.id}`);
   await press(page, 'e');
   await expect.poll(async () => (await state(page)).hands?.id).toBe(bar.id);
-  await use(page, 'hearth');
-  await expect.poll(async () => (await state(page)).live).toBe(bar.id);
-  // Flint first, if the kindling is cold.
+  // Flint first: at a cold hearth the bar waits in the hand.
   if (!(await state(page)).lit) await use(page, 'hearth');
   await expect.poll(async () => (await state(page)).lit).toBe(true);
+  await use(page, 'hearth');
+  await expect.poll(async () => (await state(page)).live).toBe(bar.id);
   await heat(page, HOT_K);
   return bar;
 }

@@ -27,6 +27,8 @@ const SAME_HOLE_M = 0.05;
 const DUSTY = 0.6;
 /** Rounder than this (m), a point presses more than it tears: about one blow in three brings nothing out of the bog. */
 const ROUND_M = 0.0045;
+/** Thicker than this (m), a point starts no crack between beds of limestone, however often it strikes. The anvil alone leaves it so. */
+const OPENS_M = 0.0016;
 /** The end of a drill rounder than this (m) crushes the rock and hardly cuts it: twice the blows, and more. */
 const THICK_M = 0.002;
 
@@ -43,13 +45,13 @@ interface State {
   /** Time pushed that no command has gone out for yet, and whether the rock said no to this push. */
   pushedS: number;
   balked: boolean;
-  /** The last blow was struck at standing rock with a pick that has lost its point, or with a drill that has no edge. */
-  blunt: boolean;
+  /** What was wrong with the edge at the last blow: a pick at standing rock that has lost its point, or a point or an edge that the wheel would thin. */
+  dull: 'round' | 'thick' | null;
   /** Said by the next step. */
   remark: { text: string; key: string } | null;
 }
 
-const idle: State = { tool: null, heldS: 0, drilling: null, turnRad: 0, rollRad: 0, leaned: false, pushedS: 0, balked: false, blunt: false, remark: null };
+const idle: State = { tool: null, heldS: 0, drilling: null, turnRad: 0, rollRad: 0, leaned: false, pushedS: 0, balked: false, dull: null, remark: null };
 const apart = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const into = ({ normal }: RockHit): Vec3 => [-normal[0], -normal[1], -normal[2]];
 
@@ -100,6 +102,13 @@ function promptFor(state: State, tool: MiningTool, hit: RockHit): Prompt {
 const holeAt = ({ drilling }: State, { on, at }: RockHit): number | null =>
   on.is === 'hole' ? on.hole : drilling && apart(at, drilling.at) < SAME_HOLE_M ? drilling.hole : null;
 
+/** What keeps this edge from doing its work in this blow. */
+function dullness(command: RockCommand, { is, edge }: NonNullable<MiningIntent['tool']>, { on }: RockHit): State['dull'] {
+  if (command.type === 'drill') return edge.radiusM > THICK_M ? 'thick' : null;
+  if (command.type !== 'blow' || is !== 'pick' || on.is === 'body') return null;
+  return edge.radiusM > ROUND_M ? 'round' : edge.radiusM > OPENS_M ? 'thick' : null;
+}
+
 /** What letting go of the button does. */
 function strike(state: State, intent: MiningIntent, hit: RockHit, tool: MiningTool, charge01: number, tapped: boolean): RockCommand | null {
   const { at, dir, on } = hit, { edge } = intent.tool!;
@@ -137,9 +146,7 @@ function step(was: State, intent: MiningIntent): MiningStep<State> {
   if (intent.workReleased) {
     const command = hit && was.tool === tool.is && was.heldS > 0 ? strike(state, intent, hit, tool.is, reach01, heldS < TAP_S) : null;
     if (command) commands.push(command);
-    const blunt = command?.type === 'drill' ? tool.edge.radiusM > THICK_M
-      : command?.type === 'blow' && tool.is === 'pick' && hit!.on.is !== 'body' && tool.edge.radiusM > ROUND_M;
-    state = { ...state, heldS: 0, blunt, ...(command?.type === 'drill' ? { turnRad: 0 } : {}) };
+    state = { ...state, heldS: 0, dull: command ? dullness(command, tool, hit!) : null, ...(command?.type === 'drill' ? { turnRad: 0 } : {}) };
   }
 
   // Leaning in draws the drill out of its hole, and the dust with it.
@@ -183,13 +190,14 @@ function heard(state: State, event: RockEvent): State {
     case 'drilled': {
       const { hole, at, depthM, dust01, jammed } = event;
       const first = event.jammed && !state.drilling?.jammed ? { text: 'The bit has fallen back into its own slot. Turn it a little after each blow.', key: 'mining:jam' } : null;
-      const thick = state.blunt && !jammed ? { text: 'It goes in by a hair at each blow: the edge of the drill is too thick. The wheel would thin it.', key: 'mining:thick' } : null;
+      const thick = state.dull && !jammed ? { text: 'It goes in by a hair at each blow: the edge of the drill is too thick. The wheel would thin it.', key: 'mining:thick' } : null;
       return { ...state, drilling: { hole, at, depthM, dust01, jammed }, remark: first ?? thick ?? state.remark };
     }
     case 'chipped':
       if (event.bounced && event.sparks01 > 0.3) return { ...state, remark: { text: 'It sparks and bounces. This rock is too hard for the pick as it is.', key: 'mining:bounce' } };
-      return state.blunt && !Object.keys(event.kg).length
-        ? { ...state, remark: { text: 'The point is too round to bite. It wants the fire and the anvil.', key: 'mining:blunt' } } : state;
+      if (state.dull === 'round' && !Object.keys(event.kg).length) return { ...state, remark: { text: 'The point is too round to bite. It wants the fire and the anvil.', key: 'mining:blunt' } };
+      return state.dull === 'thick' && event.bounced
+        ? { ...state, remark: { text: 'It bounces off: the point is still too thick for rock like this. The wheel would thin it.', key: 'mining:unground' } } : state;
     case 'wedged':
       return event.stuck ? { ...state, remark: { text: 'It binds: this wedge is far ahead of the others. Bring them up level.', key: 'mining:stuck' } } : state;
     case 'split': case 'holesLost':
