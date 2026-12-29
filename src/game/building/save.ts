@@ -14,6 +14,8 @@ export interface WorkshopState {
   /** Trees felled, by wood, and props stood in the mine. */
   felled: { larch: number; oak: number; ash: number };
   props: number;
+  /** The timber they are of, by the prop's number. */
+  stood: { id: number; parts: NewItem[] }[];
   barrow: { place: PlaceId; x: number; y: number; z: number; yaw: number } | null;
   /** The hour that wet joints and the fire have lived up to, and the hour that timber has. */
   atH: number;
@@ -36,9 +38,12 @@ const isSite = (x: unknown): boolean => {
 };
 
 /** Throws when it cannot be read. */
-export function readWorkshop({ version, data }: SavedPart): WorkshopState {
+export function readWorkshop({ version, data: saved }: SavedPart): WorkshopState {
   if (version !== VERSION) throw new Error(`The workshop was saved as version ${version}; this game reads ${VERSION}`);
+  // The first saves do not say what timber stands in the mine.
+  const data = isObj(saved) ? { stood: [], ...saved } : saved;
   const good = isObj(data) && Array.isArray(data.sites) && data.sites.every(isSite) && hasNumbers(data, ['nextId', 'props', 'atH', 'driedAtH'])
+    && Array.isArray(data.stood) && data.stood.every((one) => isObj(one) && isNum(one.id) && Array.isArray(one.parts) && one.parts.every(isObj))
     && hasNumbers(data.fuel, ['charcoal', 'cordwood']) && hasNumbers(data.felled, ['larch', 'oak', 'ash'])
     && (data.barrow === null || (hasNumbers(data.barrow, POSE) && ['smithy', 'mine'].includes((data.barrow as { place: string }).place)));
   if (!good) throw new Error('The saved workshop has the wrong form');

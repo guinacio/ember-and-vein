@@ -1,6 +1,6 @@
 /**
- * What every rock core promises, whatever it is made of (`contracts/rock.ts`). The stand-in and R's real one run the
- * same rules, so that the mine built on the first works on the second. R adds the rock's own physics beside this file.
+ * What a rock core promises whoever uses it (`contracts/rock.ts`), whatever it is made of. The rock's own physics is in
+ * `tests/rock-*.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
 import { BODY } from '../../src/contracts/place';
@@ -15,10 +15,11 @@ const { bog, adit } = SITE;
 const MID_BOG: Vec3 = [(bog.minX + bog.maxX) / 2, 0, (bog.minZ + bog.maxZ) / 2];
 
 /** Everything near the player so far, as the client keeps it. */
-function chunksOf(core: RockCore, into = new Map<number, RockChunk>()) {
-  const { chunks, dropped } = core.snapshot();
+export function chunksOf(core: RockCore, into = new Map<number, RockChunk>()): Map<number, RockChunk> {
+  const { chunks, opens, dropped } = core.snapshot();
   for (const key of dropped) into.delete(chunkId(...key));
   for (const chunk of chunks) into.set(chunkId(...chunk.key), chunk);
+  for (const { key, open } of opens) into.set(chunkId(...key), { ...into.get(chunkId(...key))!, open });
   return into;
 }
 const player = (at: Vec3): RockCommand => ({ type: 'player', at, heightM: BODY.standingM, lampLit: true });

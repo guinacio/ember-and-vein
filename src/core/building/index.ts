@@ -56,7 +56,7 @@ function frontWall(): THREE.Object3D {
 export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea {
   const { items } = host;
   const state: WorkshopState = saved ? readWorkshop(saved) : {
-    sites: [], nextId: 1, fuel: { ...FUEL.atStart }, felled: { larch: 0, oak: 0, ash: 0 }, props: 0, barrow: null, atH: host.clock.atH, driedAtH: host.clock.atH,
+    sites: [], nextId: 1, fuel: { ...FUEL.atStart }, felled: { larch: 0, oak: 0, ash: 0 }, props: 0, stood: [], barrow: null, atH: host.clock.atH, driedAtH: host.clock.atH,
   };
   const world = createWorkshopWorld(host.scenes, YARD_SPOTS);
   const wall = frontWall();

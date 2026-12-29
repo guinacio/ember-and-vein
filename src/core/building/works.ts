@@ -8,7 +8,7 @@ import type { PropSpec } from '../../contracts/rock';
 import { STUFF, WOODS } from '../../contracts/stuff';
 import { YARD_SPOTS, type ActSound, type Need } from '../../game/building/builds';
 import { gather, lacking, needWords } from '../../game/building/site';
-import { log, LOGS_PER_TREE, saw, type SawnInto } from '../../game/building/timber';
+import { log, LOGS_PER_TREE, saw, timberOf, type SawnInto } from '../../game/building/timber';
 import { DIGS, TREES, type DigStuff, type TreeWood } from '../../world/yard';
 import type { Activity, AreaHost, Fixture } from '../areas/area';
 import { createNotchCounter } from '../wheel';
@@ -23,6 +23,8 @@ export interface WorksState {
   felled: Felled;
   /** Props set so far: each has a number of its own. */
   props: number;
+  /** The timber that stands in the mine, by the number of its prop. */
+  stood: { id: number; parts: NewItem[] }[];
 }
 export interface WorksPorts {
   supply: Supply;
@@ -58,6 +60,8 @@ const WEDGE_M = 0.05;
 const MORTAR: readonly Need[] = [{ stuff: 'quicklime', kg: 5 }, { stuff: 'sand', kg: 15 }];
 /** Two of water to five of burnt lime stay in it. */
 const MORTAR_KG = 22;
+/** The rock tells only of props near the player. One that is gone from this near (m) was knocked out; the others were left behind. */
+const AT_HAND_M = 3;
 const firewood = (massKg: number): NewItem => ({ kind: 'heap', stuff: 'cordwood', massKg, where: { at: 'hands' } });
 
 export function createWorks(host: AreaHost, { supply, state, barrow, sound, changed }: WorksPorts) {
@@ -248,26 +252,41 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
     }
   };
   /** Stood and wedged, until the rock has answered: the timber that comes back when it will not hold there. */
-  const asked = new Map<number, NewItem[]>();
-  let hears = false;
-  const hearRock = () => {
-    if (hears) return;
-    hears = true;
-    host.rock.subscribe({
-      event(event) {
-        const parts = event.type === 'refused' && event.seq !== undefined ? asked.get(event.seq) : undefined;
-        if (!parts) return;
-        asked.delete(event.seq!);
-        supply.layDown(parts, host.player, 'build');
-      },
-      changed({ handled }) {
-        for (const seq of asked.keys()) if (seq <= handled) {
-          asked.delete(seq);
-          host.caption('The timber rings tight.');
-        }
-      },
-    });
+  const asked = new Map<number, { id: number; parts: NewItem[] }>();
+  /** The props near the player, as the rock last told of them. */
+  let near: readonly PropSpec[] = [];
+  /** Takes the timber of a prop out of the books. */
+  const fallen = (id: number): NewItem[] | null => {
+    const i = state.stood.findIndex((one) => one.id === id);
+    return i < 0 ? null : state.stood.splice(i, 1)[0]!.parts;
   };
+  /** It lies where it stood. What the first miners set up was nobody's until now. */
+  const knockedOut = (prop: PropSpec) => {
+    const parts = fallen(prop.id), { at: [x, , z], yaw } = prop;
+    supply.layDown(parts ?? timberOf(prop).map((one): NewItem => ({ kind: 'timber', ...one, where: { at: 'hands' } })), { x, z, yaw }, parts ? 'build' : 'salvage');
+  };
+  host.rock.subscribe({
+    event(event) {
+      if (event.type === 'propBroke') {
+        fallen(event.id);
+        near = near.filter(({ id }) => id !== event.id);
+      }
+      const post = event.type === 'refused' && event.seq !== undefined ? asked.get(event.seq) : undefined;
+      if (!post) return;
+      asked.delete(event.seq!);
+      supply.layDown(post.parts, host.player, 'build');
+    },
+    changed({ handled, props }) {
+      for (const [seq, post] of asked) if (seq <= handled) {
+        asked.delete(seq);
+        state.stood.push(post);
+        host.caption('The timber rings tight.');
+      }
+      const gone = near.filter(({ id }) => !props.some((one) => one.id === id));
+      near = props;
+      for (const prop of gone) if (Math.hypot(prop.at[0] - host.player.x, prop.at[2] - host.player.z) < AT_HAND_M) knockedOut(prop);
+    },
+  });
   let holding: TimberItem | null = null;
   const prop: Activity = {
     id: 'prop', view: null, rooted: () => blows > 0,
@@ -295,9 +314,8 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
         id: ++state.props, at: [spot.x, spot.y, spot.z], yaw: host.player.yaw, kind: whole ? 'set' : 'prop', heightM: spot.heightM, widthM: whole ? 1.4 : 0,
         thicknessM: post.thicknessM, wood: post.wood, moisture01: post.moisture01, tight01: 1,
       };
-      hearRock();
       const used = supply.take(parts.map(({ id }) => ({ id, amount: null })));
-      asked.set(host.rock.send({ type: 'setProp', prop: spec }), used);
+      asked.set(host.rock.send({ type: 'setProp', prop: spec }), { id: spec.id, parts: used });
       blows = 0;
     },
     pose() {},

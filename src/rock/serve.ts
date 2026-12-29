@@ -30,7 +30,7 @@ export function serveRock(create: CreateRockCore, send: (reply: RockReply, trans
 
   const publish = () => {
     const snapshot = core!.snapshot();
-    const buffers = snapshot.chunks.flatMap((c) => [c.positions, c.normals, c.ground, c.planes, c.blocks, c.open]);
+    const buffers = [...snapshot.chunks.flatMap((c) => [c.positions, c.normals, c.ground, c.planes, c.blocks, c.open]), ...snapshot.opens.map(({ open }) => open)];
     for (const { mesh } of snapshot.bodies) if (mesh) buffers.push(mesh.positions, mesh.normals, mesh.ground, mesh.planes);
     send({ type: 'tick', snapshot, events: core!.events() }, [...new Set(buffers.map((b) => b.buffer as ArrayBuffer))]);
   };
