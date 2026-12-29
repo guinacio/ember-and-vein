@@ -52,8 +52,9 @@ export function createStonePieces(parent: THREE.Object3D, topM: number) {
         // Small bits are drawn larger than they are, or nobody could pick them out.
         const r = Math.max(is === 'dust' ? 0.05 : 0.026, Math.cbrt((3 * massKg) / (4 * Math.PI * 3600)));
         piece.scale.set(r, is === 'dust' ? r * 0.2 : r * 0.8, r);
-        const a = id * 2.4, out = is === 'lump' ? 0.2 : 0.13 + 0.2 * ((id * 0.618) % 1);
-        piece.position.set(Math.sin(is === 'lump' ? id * 2.1 : a) * out * 1.3, topM + piece.scale.y * 0.7, Math.cos(is === 'lump' ? id * 2.1 : a) * out * 0.75);
+        // The lumps lie in the middle and what they broke into round them, so that a bit never hides a lump.
+        const a = id * 2.4, at = is === 'lump' ? id * 2.1 : a, out = is === 'lump' ? 0.1 : 0.24 + 0.1 * ((id * 0.618) % 1);
+        piece.position.set(Math.sin(at) * out * 1.3, topM + piece.scale.y * 0.7, Math.cos(at) * out * 0.75);
         piece.rotation.y = a;
         piece.castShadow = piece.receiveShadow = true;
         piece.userData = { piece: id };
