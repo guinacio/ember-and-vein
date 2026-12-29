@@ -6,7 +6,7 @@ import { THE_HILL } from '../src/rock/hill';
 import { comes, wayOut } from '../src/rock/hold';
 import { kgOf, massOf, sumKg, type Block } from '../src/rock/mass';
 import { createRock } from '../src/rock/rockCore';
-import { reach } from '../src/rock/solid';
+import { areaOf, reach } from '../src/rock/solid';
 import { add, dot, scale, unit } from '../src/rock/vec';
 import { blow, drill, lineOf, setWedge, tapWedge } from '../src/rock/work';
 import { free } from '../src/rock/world';
@@ -485,5 +485,25 @@ describe('ore', () => {
     expect(whole.hematite! / beaten.hematite!).toBeCloseTo(3, 0);
     expect(beaten.limestone).toBeCloseTo(whole.limestone!, 6);
     expect(sumKg(beaten)).toBeCloseTo(sumKg(whole), 6);
+  });
+});
+
+describe('the walls of the old drift', () => {
+  it('are seen whole, where a joint leans out over one of them too', () => {
+    const { mass } = openBench(), [{ min, max }] = THE_HILL.openings as [(typeof THE_HILL.openings)[number]];
+    let walls = 0;
+    for (const block of mass.near([min[0] + 1.1, min[1] - 0.01, min[2] - 0.01], [max[0] + 0.01, max[1] + 0.01, max[2] + 0.01])) {
+      const { seen, bare } = mass.touch(block);
+      block.solid.faces.forEach(({ n, loop }, i) => {
+        // A wall looks into the drift from one of its sides.
+        const axis = n.findIndex((v) => Math.abs(v) > 1 - 1e-9), side = axis < 0 ? 0 : n[axis]! < 0 ? max[axis]! : min[axis]!;
+        const into = axis >= 0 && loop.every((p) => Math.abs(p[axis]! - side) < 1e-6 && [0, 1, 2].every((k) => k === axis || (p[k]! > min[k]! - 1e-6 && p[k]! < max[k]! + 1e-6)));
+        if (!into) return;
+        walls++;
+        expect(seen[i]! / areaOf(loop, n), `block ${block.id} at ${loop[0]!.map((v) => v.toFixed(2)).join(', ')}`).toBeGreaterThan(0.99);
+        expect(seen[i]).toBeGreaterThanOrEqual(bare[i]!);
+      });
+    }
+    expect(walls).toBeGreaterThan(100);
   });
 });

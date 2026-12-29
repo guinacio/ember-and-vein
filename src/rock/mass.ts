@@ -41,6 +41,8 @@ export interface Touch {
   contacts: readonly Contact[];
   /** By index in `solid.faces` (m²). */
   bare: readonly number[];
+  /** How much of it is seen: what is bare, and of an old wall also what the joint beside it leans over. That one holds there, but hides nothing. */
+  seen: readonly number[];
 }
 
 /** A block in a save: the cell, the piece, the cuts and what else changed. */
@@ -246,15 +248,15 @@ export function createMass(hill: Hill, saved?: { blocks: [number, SavedBlock[]][
       if (touch) return touch;
       const { solid } = block;
       const around = mass.near(add(solid.min, [1, 1, 1], -TOUCH_M), add(solid.max, [1, 1, 1], TOUCH_M)).filter((one) => one !== block);
-      const contacts: Contact[] = [];
-      const bare = solid.faces.map((face) => {
+      const contacts: Contact[] = [], seen: number[] = [];
+      const bare = solid.faces.map((face, i) => {
         const area = areaOf(face.loop, face.n), plane = block.planes[face.plane]!;
         if (plane.outside) {
           contacts.push({ face, other: null, plane: -1, area, at: middleOf(face.loop), bond: Infinity });
-          return 0;
+          return (seen[i] = 0);
         }
         const d = dot(face.n, face.loop[0]!);
-        let left = area;
+        let left = area, leaning = 0;
         for (const other of around) {
           // It must have a face against this one: a neighbour beside it does not touch it here.
           let against = -1, best = -0.9;
@@ -272,11 +274,13 @@ export function createMass(hill: Hill, saved?: { blocks: [number, SavedBlock[]][
           const shared = areaOf(loop, face.n);
           if (shared < 1e-5) continue;
           left -= shared;
+          if (plane.kind === 'cut' && best > -0.999) leaning += shared;
           contacts.push({ face, other, plane: against, area: shared, at: middleOf(loop), bond: Math.min(plane.bond, other.planes[against]!.bond) });
         }
+        seen[i] = Math.max(0, left + leaning);
         return Math.max(0, left);
       });
-      touches.set(block.id, (touch = { contacts, bare }));
+      touches.set(block.id, (touch = { contacts, bare, seen }));
       return touch;
     },
     opened: (block, { face, other, plane }) => (other ? Math.max(block.open[face.plane]!, plane < 0 ? 0 : other.open[plane]!) : 0),
