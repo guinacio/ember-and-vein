@@ -363,7 +363,8 @@ describe('storing', () => {
 
   it('the belt takes three small things and the basket 25 kg, by B and V', () => {
     open();
-    const { id } = named('lamp');
+    // Not the lamp: that goes to the other hand.
+    const id = bring({ thing: 'graver' }, 1.4, 1)[0]!;
     rig.use(`item:${id}`);
     rig.press('KeyB');
     expect(items().get(id)!.where).toEqual({ at: 'belt', slot: 0 });
