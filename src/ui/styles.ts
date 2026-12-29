@@ -102,6 +102,14 @@ ${ADVICE_CSS}
 }
 .ev-hud .ev-remark.ev-show { opacity: 0.92; transition: opacity 0.35s ease-out; }
 
+.ev-hud .ev-caption {
+  position: absolute; left: 50%; bottom: 3.5%; transform: translateX(-50%);
+  width: max-content; max-width: 86%; text-align: center; font-size: 14px; letter-spacing: 0.04em;
+  color: ${BRASS}; text-shadow: ${CHALK_SHADOW};
+  opacity: 0; transition: opacity 0.8s ease-in;
+}
+.ev-hud .ev-caption.ev-show { opacity: 0.95; transition: opacity 0.12s ease-out; }
+
 .ev-hud .ev-debug {
   position: absolute; left: 12px; top: 12px; z-index: 2;
   padding: 8px 10px; max-height: calc(100% - 24px); overflow: hidden;
@@ -127,6 +135,10 @@ ${ADVICE_CSS}
   font-weight: 400; font-size: clamp(36px, 7vw, 68px); letter-spacing: 0.05em;
   text-shadow: 0 0 24px rgba(232, 93, 26, 0.35), 0 2px 4px ${INK};
 }
+.ev-hud .ev-modes {
+  pointer-events: auto; user-select: none; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 17px;
+}
+.ev-hud .ev-modes[hidden] { display: none; }
 .ev-hud .ev-mood { font-style: italic; font-size: 17px; opacity: 0.82; }
 .ev-hud .ev-enter {
   color: ${EMBER}; font-size: 20px; letter-spacing: 0.14em;

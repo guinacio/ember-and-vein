@@ -3,7 +3,19 @@ import type { HammerKind } from './billet';
 import type { SupportKind } from './handling';
 import type { GameSettings } from './settings';
 
+/** What a sound source plays through: the shared context, the limited master bus, and ready noise. */
+export interface AudioStage {
+  ctx: BaseAudioContext;
+  /** Input of the master bus; connect voices here, never to the destination. */
+  out: AudioNode;
+  white: AudioBuffer;
+  brown: AudioBuffer;
+  random: () => number;
+}
+
 export interface AudioApi {
+  /** Base game: for sounds an area makes itself (`src/audio/<area>/`). Null before `unlock`, or without audio. */
+  stage(): AudioStage | null;
   /** Must be called from a user gesture; every other method is a safe no-op before it. */
   unlock(): void;
   /** Flint on steel. */
@@ -153,6 +165,8 @@ export interface Hud {
   setCharge(charge01: number | null): void;
   /** A brief diegetic remark that fades on its own. */
   remark(text: string): void;
+  /** Base game: words for a sound the player should act on. Fades on its own. The caller checks the setting. */
+  caption(text: string): void;
   /** Developer readout (F3); null hides it. */
   setDebug(text: string | null): void;
   /** Title card with controls, shown until the player clicks in. */
@@ -162,7 +176,12 @@ export interface Hud {
    * whole new value. Clicking the panel never starts play. Call again to replace the shown value and callback.
    */
   setSettings(current: GameSettings, onChange: (next: GameSettings) => void): void;
+  /** Base game: the title offers both ways to play and marks `current`. Choosing the other one calls `onChoose`. */
+  setModes(current: GameMode, onChoose: (mode: GameMode) => void): void;
 }
+
+/** Base game (docs/19 decision 6). */
+export type GameMode = 'journey' | 'forge';
 
 export type CreateAudio = () => AudioApi;
 export type CreateHud = (root: HTMLElement) => Hud;

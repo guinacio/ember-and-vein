@@ -13,14 +13,22 @@ export function parseSettings(raw: unknown): GameSettings {
   }
   const record = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
   const pace = record.heatingPace;
+  const flag = (key: Exclude<keyof GameSettings, 'heatingPace'>): boolean => {
+    const stored = record[key];
+    return typeof stored === 'boolean' ? stored : DEFAULT_SETTINGS[key];
+  };
   return {
     heatingPace: pace === 'workshop' || pace === 'realistic' ? pace : DEFAULT_SETTINGS.heatingPace,
-    realDamage: typeof record.realDamage === 'boolean' ? record.realDamage : DEFAULT_SETTINGS.realDamage,
+    realDamage: flag('realDamage'),
+    journeyDamage: flag('journeyDamage'),
+    captions: flag('captions'),
+    colourWords: flag('colourWords'),
+    steadyView: flag('steadyView'),
   };
 }
 
 export function serializeSettings(settings: GameSettings): string {
-  return JSON.stringify({ heatingPace: settings.heatingPace, realDamage: settings.realDamage });
+  return JSON.stringify(settings);
 }
 
 /** What the worker needs to know about the settings. */

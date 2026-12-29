@@ -1,16 +1,10 @@
 /** Web Audio plumbing: master bus, noise, continuous layers and disposable one-shot voices. */
+import type { AudioStage } from '../contracts/presentation';
 
 export type AudioContextLike = BaseAudioContext & { resume(): Promise<void>; suspend(): Promise<void> };
 
 /** Everything a sound source needs in order to play. */
-export interface Stage {
-  ctx: BaseAudioContext;
-  /** Input of the master bus; connect voices here. */
-  out: AudioNode;
-  white: AudioBuffer;
-  brown: AudioBuffer;
-  random: () => number;
-}
+export type Stage = AudioStage;
 
 /* ---------------------------------------------------------------- master -- */
 

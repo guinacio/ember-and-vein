@@ -34,7 +34,7 @@ export function chargeArc(doc: Document): { svg: SVGSVGElement; fill: SVGPathEle
   return { svg, fill: path('ev-fill') };
 }
 
-export function titleCard(doc: Document, settings: HTMLElement): HTMLElement {
+export function titleCard(doc: Document, modes: HTMLElement, settings: HTMLElement): HTMLElement {
   const card = element(doc, 'div', 'ev-title');
   const controls = element(doc, 'div', 'ev-controls');
   for (const group of CONTROL_GROUPS) {
@@ -49,6 +49,7 @@ export function titleCard(doc: Document, settings: HTMLElement): HTMLElement {
     element(doc, 'h1', '', TITLE.name),
     element(doc, 'p', 'ev-mood', TITLE.mood),
     element(doc, 'p', 'ev-first', TITLE.first),
+    modes,
     element(doc, 'p', 'ev-enter', TITLE.enter),
     controls,
     settings,

@@ -1,6 +1,6 @@
 /** The settings panel on the title card. Vitest runs in node here, so a minimal fake DOM stands in. */
 import { describe, expect, it } from 'vitest';
-import type { GameSettings } from '../src/contracts/settings';
+import { DEFAULT_SETTINGS, type GameSettings } from '../src/contracts/settings';
 import { createHud } from '../src/ui';
 
 type Listener = (event: FakeEvent) => void;
@@ -90,12 +90,12 @@ function setup() {
   return { doc, root, hud, click, byText, bySetting };
 }
 
-const start: GameSettings = { heatingPace: 'workshop', realDamage: false };
+const start: GameSettings = { ...DEFAULT_SETTINGS, heatingPace: 'workshop', realDamage: false };
 
 describe('HUD settings panel', () => {
   it('renders the current values with aria-pressed', () => {
     const { root, hud, byText, bySetting } = setup();
-    hud.setSettings({ heatingPace: 'realistic', realDamage: true }, () => {});
+    hud.setSettings({ ...DEFAULT_SETTINGS, heatingPace: 'realistic', realDamage: true }, () => {});
     expect(root.find((n) => n.className === 'ev-settings')).toBeDefined();
     expect(root.find(byText('Workshop'))!.attrs['aria-pressed']).toBe('false');
     expect(root.find(byText('Realistic'))!.attrs['aria-pressed']).toBe('true');
@@ -105,9 +105,9 @@ describe('HUD settings panel', () => {
   it('Realistic reports the pace and keeps real damage', () => {
     const { hud, click, byText } = setup();
     const calls: GameSettings[] = [];
-    hud.setSettings({ heatingPace: 'workshop', realDamage: true }, (s) => calls.push(s));
+    hud.setSettings({ ...DEFAULT_SETTINGS, heatingPace: 'workshop', realDamage: true }, (s) => calls.push(s));
     click(byText('Realistic'));
-    expect(calls).toEqual([{ heatingPace: 'realistic', realDamage: true }]);
+    expect(calls).toEqual([{ ...DEFAULT_SETTINGS, heatingPace: 'realistic', realDamage: true }]);
   });
 
   it('toggles real damage on and off', () => {
@@ -118,8 +118,8 @@ describe('HUD settings panel', () => {
     expect(root.find(bySetting('realDamage'))!.attrs['aria-pressed']).toBe('true');
     click(bySetting('realDamage'));
     expect(calls).toEqual([
-      { heatingPace: 'workshop', realDamage: true },
-      { heatingPace: 'workshop', realDamage: false },
+      { ...DEFAULT_SETTINGS, heatingPace: 'workshop', realDamage: true },
+      { ...DEFAULT_SETTINGS, heatingPace: 'workshop', realDamage: false },
     ]);
   });
 
@@ -140,9 +140,33 @@ describe('HUD settings panel', () => {
     const first: GameSettings[] = [];
     const second: GameSettings[] = [];
     hud.setSettings(start, (s) => first.push(s));
-    hud.setSettings({ heatingPace: 'realistic', realDamage: false }, (s) => second.push(s));
+    hud.setSettings({ ...DEFAULT_SETTINGS, heatingPace: 'realistic', realDamage: false }, (s) => second.push(s));
     click(byText('Workshop'));
     expect(first).toEqual([]);
-    expect(second).toEqual([{ heatingPace: 'workshop', realDamage: false }]);
+    expect(second).toEqual([{ ...DEFAULT_SETTINGS, heatingPace: 'workshop', realDamage: false }]);
+  });
+});
+
+describe('HUD choice of game', () => {
+  const byMode = (mode: string) => (n: FakeNode) => n.tag === 'button' && n.dataset.mode === mode;
+
+  it('is hidden until the game offers it', () => {
+    const { root, hud } = setup();
+    const panel = root.find((n) => n.className === 'ev-modes')!;
+    expect(panel.hidden).toBe(true);
+    hud.setModes('forge', () => {});
+    expect(panel.hidden).toBe(false);
+  });
+
+  it('marks the current one and reports only the other', () => {
+    const { root, hud, click } = setup();
+    const chosen: string[] = [];
+    hud.setModes('forge', (mode) => chosen.push(mode));
+    expect(root.find(byMode('forge'))!.attrs['aria-pressed']).toBe('true');
+    expect(root.find(byMode('journey'))!.attrs['aria-pressed']).toBe('false');
+    click(byMode('forge'));
+    expect(chosen).toEqual([]);
+    click(byMode('journey'));
+    expect(chosen).toEqual(['journey']);
   });
 });

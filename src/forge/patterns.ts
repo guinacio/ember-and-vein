@@ -1,14 +1,14 @@
-import type { BilletShape, Pattern } from '../contracts/billet';
+import { FORGE_PATTERNS, type BilletShape, type ForgePattern, type Pattern, type ToolPattern } from '../contracts/billet';
 import { STOCK } from '../contracts/constants';
 import { at, N, R, sectionArea } from './shape';
 import { STRIKE } from './tuning';
 
-export const patterns: Pattern[] = ['Spatula', 'Paddle', 'Knife', 'Short sword'];
+export const patterns: readonly Pattern[] = FORGE_PATTERNS;
 
 // Stylised game silhouettes in material coordinates. The third value is
 // usually stretch. The Knife outline specifies both spans directly.
 type Knot = [position: number, width: number, stretchOrHeight: number];
-const outlines: Record<Pattern, Knot[]> = {
+const outlines: Record<ForgePattern, Knot[]> & Partial<Record<ToolPattern, Knot[]>> = {
   Spatula: [[0, 1, 1], [.35, .75, 1.45], [.62, 2.3, 1.35], [1, 2.65, 1.4]],
   Paddle: [[0, 1, 1], [.25, .85, 1.25], [.55, 1.6, 1.25], [.84, 1.8, 1.3], [1, 1.1, 1.5]],
   Knife: [[0, 1, 1], [.04, 1.12, .68], [.08, 1.98, .52], [.32, 2.06, .45],
@@ -16,11 +16,14 @@ const outlines: Record<Pattern, Knot[]> = {
   'Short sword': [[0, 1, 1], [.1, 1.95, 1.3], [.19, 1.25, 2.2], [.8, 1.05, 2.45], [1, .28, 3.7]],
 };
 
+/** Stands in for a tool guide nobody has drawn yet: a plain taper. */
+const UNDRAWN: Knot[] = [[0, 1, 1], [1, .6, 1.4]];
+
 const start = Math.ceil(N * .42);
 
 export function profile(pattern: Pattern, i: number) {
   const t = Math.max(0, (i - start) / (N - 1 - start));
-  const knots = outlines[pattern];
+  const knots = outlines[pattern] ?? UNDRAWN;
   let j = 1;
   while (knots[j]![0] < t) j++;
   const [x, w, l] = knots[j - 1]!;

@@ -180,6 +180,9 @@ export function createEffects(
       case 'holes':
         store.setHoles(effect.holes);
         return null;
+      case 'eyes':
+        store.setEyes(effect.eyes);
+        return null;
       case 'offcut':
         ports.offcut?.(effect);
         return null;

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { BILLET, IMMERSION_FROM, OIL_REACH_M, PLATE_CONTACT_M, STOCK } from '../src/contracts/constants';
 import type { Hud } from '../src/contracts/presentation';
-import type { GameSettings } from '../src/contracts/settings';
+import { DEFAULT_SETTINGS, type GameSettings } from '../src/contracts/settings';
 import type { SimCommand, SimSnapshot } from '../src/contracts/sim';
 import type { StationEffect, StationId } from '../src/contracts/station';
 import { createSettings } from '../src/core/settings';
@@ -303,11 +303,11 @@ describe('settings', () => {
       },
     };
     const settings = createSettings(hud, { send: (c) => void sent.push(c) });
-    expect(shown).toEqual({ heatingPace: 'workshop', realDamage: false });
+    expect(shown).toEqual({ ...DEFAULT_SETTINGS, heatingPace: 'workshop', realDamage: false });
     expect(sent).toEqual([{ type: 'settings', heatGain: 3.5, realDamage: false }]);
-    change!({ heatingPace: 'realistic', realDamage: true });
-    expect(settings.current()).toEqual({ heatingPace: 'realistic', realDamage: true });
+    change!({ ...DEFAULT_SETTINGS, heatingPace: 'realistic', realDamage: true });
+    expect(settings.current()).toEqual({ ...DEFAULT_SETTINGS, heatingPace: 'realistic', realDamage: true });
     expect(sent.at(-1)).toEqual({ type: 'settings', heatGain: 1, realDamage: true });
-    expect(shown).toEqual({ heatingPace: 'realistic', realDamage: true });
+    expect(shown).toEqual({ ...DEFAULT_SETTINGS, heatingPace: 'realistic', realDamage: true });
   });
 });

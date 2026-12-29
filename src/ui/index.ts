@@ -8,6 +8,7 @@ import {
   supportCaption,
   sliceX, sliceY, splitRuns, stripEnds,
 } from './anvilDraw';
+import { modesPanel } from './modes';
 import { settingsPanel } from './settings';
 import { onChange, quantiseCharge, remarkDurationMs } from './logic';
 import { HUD_CSS } from './styles';
@@ -27,9 +28,12 @@ export const createHud: CreateHud = (root) => {
   });
   const remarkLine = element(doc, 'div', 'ev-remark');
   remarkLine.setAttribute('aria-live', 'polite');
+  const captionLine = element(doc, 'div', 'ev-caption');
+  captionLine.setAttribute('aria-live', 'polite');
   const debug = element(doc, 'pre', 'ev-debug');
   debug.hidden = true;
 
+  const modes = modesPanel(doc);
   const settings = settingsPanel(doc);
   const panel = element(doc, 'div', 'ev-anvil');
   const result = element(doc, 'div', 'ev-result');
@@ -82,13 +86,23 @@ export const createHud: CreateHud = (root) => {
     charge.svg,
     prompt,
     remarkLine,
-    titleCard(doc, settings.node),
+    captionLine,
+    titleCard(doc, modes.node, settings.node),
     debug,
   );
   root.append(hud);
 
-  let remarkTimer: ReturnType<typeof setTimeout> | undefined;
-  let remarkText = '';
+  /** A line of words that shows, stays long enough to read, and fades on its own. */
+  const passingLine = (line: HTMLElement) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return (text: string) => {
+      clearTimeout(timer);
+      // Keep the last words while the line fades out.
+      if (text && text !== line.textContent) line.textContent = text;
+      line.classList.toggle('ev-show', Boolean(text));
+      if (text) timer = setTimeout(() => line.classList.remove('ev-show'), remarkDurationMs(text));
+    };
+  };
 
   const setCharge = onChange<number | null>((value) => {
     charge.svg.classList.toggle('ev-show', value !== null);
@@ -440,15 +454,8 @@ export const createHud: CreateHud = (root) => {
 
     setCharge: (charge01) => setCharge(quantiseCharge(charge01)),
 
-    remark(text) {
-      clearTimeout(remarkTimer);
-      if (text && text !== remarkText) {
-        remarkText = text;
-        remarkLine.textContent = text;
-      }
-      remarkLine.classList.toggle('ev-show', Boolean(text));
-      if (text) remarkTimer = setTimeout(() => remarkLine.classList.remove('ev-show'), remarkDurationMs(text));
-    },
+    remark: passingLine(remarkLine),
+    caption: passingLine(captionLine),
 
     setDebug: onChange<string | null>((text) => {
       debug.hidden = text === null;
@@ -456,6 +463,7 @@ export const createHud: CreateHud = (root) => {
     }, null),
 
     setSettings: (current, callback) => settings.set(current, callback),
+    setModes: (current, onChoose) => modes.set(current, onChoose),
 
     setTitleVisible: onChange<boolean>((visible) => {
       hud.classList.toggle('ev-title-open', visible);

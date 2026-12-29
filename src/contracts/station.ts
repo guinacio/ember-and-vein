@@ -17,7 +17,7 @@
  * session. Nothing here is renamed or removed while a track depends on it.
  */
 import type { BilletShape, Pattern, StrikeInput } from './billet';
-import type { Grip, Hole, PieceLocation, PieceStatus, SteelGrade } from './workpiece';
+import type { Eye, Grip, Hole, PieceLocation, PieceStatus, SteelGrade, Workpiece } from './workpiece';
 
 export type StationId = 'roam' | 'anvil' | 'inspect' | 'vise' | 'grindstone';
 
@@ -80,4 +80,8 @@ export type StationEffect =
    * tang of the bar before the cut; `end` is the end that fell; `areaM2` its mean section; `tempK` its mean surface
    * heat. Applied before the `remove` that shortens the bar, so the scene still shows the whole bar.
    */
-  | { type: 'offcut'; atM: number; end: 'tang' | 'tip'; lengthM: number; areaM2: number; tempK: number };
+  | { type: 'offcut'; atM: number; end: 'tang' | 'tip'; lengthM: number; areaM2: number; tempK: number;
+      /** Base game: what fell off as a piece of its own. In a Journey it becomes an item; Free forge leaves it out. */
+      piece?: Workpiece }
+  /** Base game: replace the piece's eyes (one punched deeper or drifted wider). */
+  | { type: 'eyes'; eyes: Eye[] };

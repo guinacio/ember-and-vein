@@ -3,7 +3,7 @@
  * save that migrates cleanly (docs/13 §3, docs/17 §7.3). Pure rules. A save comes back through structured clone (IndexedDB), so typed
  * arrays must still be typed arrays.
  */
-import type { BilletGeometrySummary, BilletShape, Pattern } from '../contracts/billet';
+import { FORGE_PATTERNS, TOOL_PATTERNS, type BilletGeometrySummary, type BilletShape } from '../contracts/billet';
 import { BILLET, STEELS, TEMP_K } from '../contracts/constants';
 import { CRACK_RESCALE_V3, SAVE_VERSION, type SaveGame, type SavedSim } from '../contracts/save';
 import type { SimRestore, SimSnapshot, SteelPhases } from '../contracts/sim';
@@ -65,8 +65,7 @@ const PHASES: Record<keyof SteelPhases, true> = {
   peakAustenite: true, grain: true, normalized: true, warp: true,
 };
 
-// Type-checked against `Pattern`: adding a guide without listing it here fails to compile.
-const GUIDES: Record<Pattern, true> = { Spatula: true, Paddle: true, Knife: true, 'Short sword': true };
+const GUIDES: readonly unknown[] = [...FORGE_PATTERNS, ...TOOL_PATTERNS];
 const LOCATIONS: Record<PieceLocation, true> = {
   rack: true, held: true, hearth: true, anvil: true, tub: true, oil: true, plate: true, vise: true, grindstone: true,
 };
@@ -101,7 +100,7 @@ function validPiece(p: unknown): p is Workpiece {
   if (!isObj(surface) || !bytes(surface.finish, N * R, MAX_FINISH)) return false;
   if (!isObj(status) || !['worked', 'finished', 'decorativeGrip'].every((k) => typeof status[k] === 'boolean')) return false;
   if (!parseHoles(p)) return false;
-  return p.guide === null || has(GUIDES, p.guide);
+  return p.guide === null || GUIDES.includes(p.guide);
 }
 
 /** The version 1 part of a sim restore: geometry, bar and hearth. */

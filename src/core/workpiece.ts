@@ -7,7 +7,7 @@ import { BILLET, STEELS, STOCK } from '../contracts/constants';
 import type { SteelPhases } from '../contracts/sim';
 import { FRESH_FACET } from '../contracts/station';
 import {
-  FINISH, MAX_HOLES, type Grip, type Hole, type PieceLocation, type PieceStatus, type SteelGrade, type Workpiece,
+  FINISH, MAX_HOLES, type Eye, type Grip, type Hole, type PieceLocation, type PieceStatus, type SteelGrade, type Workpiece,
 } from '../contracts/workpiece';
 import { holesAfterStrike, isThrough, remapHoles, sortHoles } from '../game/holes';
 import { forge } from '../forge';
@@ -92,6 +92,8 @@ export interface WorkpieceStore {
   setFinish(finish: Uint8Array): void;
   /** M6: replace the holes; more than `MAX_HOLES` are ignored. */
   setHoles(holes: readonly Hole[]): void;
+  /** Base game: replace the eyes; more than two are ignored. */
+  setEyes(eyes: readonly Eye[]): void;
   /** M5: `plunge` says how it went into a quench; it lasts until the next move. */
   move(to: PieceLocation, plunge?: 'edge' | 'flat'): void;
   /** M5: how the piece went into the quench it is in (`edge` anywhere else). Not saved. */
@@ -172,6 +174,10 @@ export function createWorkpieceStore(): WorkpieceStore {
     },
     setHoles(holes) {
       piece.holes = sortHoles(holes.slice(0, MAX_HOLES).map((hole) => ({ ...hole })));
+      changed('holes');
+    },
+    setEyes(eyes) {
+      piece.eyes = eyes.slice(0, 2).map((eye) => ({ ...eye }));
       changed('holes');
     },
     move(to, how = 'edge') {

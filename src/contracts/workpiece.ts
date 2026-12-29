@@ -6,6 +6,7 @@
  * change reports it rather than editing this file.
  */
 import type { BilletShape, Pattern } from './billet';
+import type { Composition, Origin } from './item';
 
 /**
  * Where the piece is. `anvil`, `vise` and `grindstone` also mean the smith is in station focus. `oil` and `plate`
@@ -69,7 +70,32 @@ export interface Hole {
   depthM: number;
 }
 
+/**
+ * Base game (docs/04 §8.4): an oval hole for a handle, punched and drifted hot, so no metal is lost. It lives beside the
+ * shape, as a drilled `Hole` does. Its axis runs across the bar.
+ */
+export interface Eye {
+  station: number;
+  along01: number;
+  /** As `Hole.axisRad` and `Hole.acrossM`. */
+  axisRad: number;
+  acrossM: number;
+  /** Opening along the bar and across it (m), at mid depth. */
+  lengthM: number;
+  widthM: number;
+  /** 0 a dent from the punch, 1 through. */
+  depth01: number;
+}
+
 export interface Workpiece {
+  /**
+   * Base game: what the metal is made of. `c` then replaces the grade's carbon everywhere. Absent (Free forge): the
+   * grade's carbon and nothing else.
+   */
+  composition?: Composition;
+  origin?: Origin;
+  /** At most two. */
+  eyes?: Eye[];
   /** M6: holes, at most `MAX_HOLES`. Optional, so saves from before M6 still load. */
   holes?: Hole[];
   shape: BilletShape;
