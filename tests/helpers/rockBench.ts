@@ -27,6 +27,9 @@ export const EDGES = {
 /** What wear makes of an edge: rounder, and a flake leaves it rounder still. */
 export const worn = (tool: ToolEdge, wear: ToolWear): ToolEdge => ({ ...tool, radiusM: tool.radiusM + wear.dullM + wear.chipM * 0.6 + wear.bendRad * 0.004 });
 
+/** The hill with a chamber in the hard ground, and one before the ironstone, so that both can be stood in front of. */
+export const OPENED: Hill = { ...THE_HILL, openings: [...THE_HILL.openings, { min: [28.6, -0.6, 4], max: [30.2, 1.4, 6] }, { min: [21.4, 0, 3.8], max: [22.8, 2, 5.4] }] };
+
 export interface Bench extends World {
   heard: RockEvent[];
 }

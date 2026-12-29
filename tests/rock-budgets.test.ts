@@ -22,7 +22,9 @@ describe('the budgets of docs/07 §5', () => {
     core.snapshot();
     const blows: number[] = [], taps: number[] = [], pushes: number[] = [], chunks: number[] = [], ticks: number[] = [];
     for (let i = 0; i < 240; i++) {
-      blows.push(time(() => core.handle(swing(place(i)))));
+      // Harder than anybody strikes, so that the rock changes often: a change is what costs.
+      const blow = { ...swing(place(i)), energyJ: 450 };
+      blows.push(time(() => core.handle(blow)));
       taps.push(time(() => core.handle({ type: 'tap', at: place(i), dir: [1, 0, 0] })));
       for (let p = 0; p < 10; p++) pushes.push(time(() => core.handle(push(place(i)))));
       ticks.push(time(() => core.step()));
