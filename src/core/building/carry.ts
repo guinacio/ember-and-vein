@@ -73,9 +73,9 @@ function easyTarget(look: THREE.Object3D, lies: boolean): THREE.Object3D {
   return target;
 }
 
-/** What a person sees at a glance: "green oak post", "7 nails". */
+/** What a person sees at a glance: "green oak post", "7 nails". Of Mara's hook only "hook", after an article. */
 const the = (item: Readonly<Item>): string => {
-  const name = itemName(item).toLowerCase();
+  const name = itemName(item).replace(/^.*'s /, '').toLowerCase();
   return item.kind === 'timber' ? `${woodWord(item.moisture01)} ${name}` : item.kind === 'part' && item.count > 1 ? `${item.count} ${name}` : name;
 };
 

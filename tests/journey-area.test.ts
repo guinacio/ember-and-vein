@@ -603,6 +603,8 @@ describe('a commission', () => {
     close();
     const broken = items().all().find((item) => item.kind === 'piece' && item.name === "Alden's wedge") as PieceItem;
     expect(broken.piece.composition!.p).toBeGreaterThan(0.25);
+    rig.standAt(`item:${broken.id}`);
+    expect(rig.hud.setPrompt).toContain('pick up the wedge');
     rig.use(`item:${broken.id}`);
     expect(rig.said.at(-1)).toContain('flat and bright');
     // The broken one is not tried again.
