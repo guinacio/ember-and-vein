@@ -303,7 +303,7 @@ test('pattern selection and repeatable light blow', async ({ page }, info) => {
   const panel = page.locator('.ev-anvil');
   await expect(panel).toContainText('Spatula');
   // F1: the fit has a decimal, the guide band sits on its own row of the strip, and the aim has a line of advice.
-  await expect(panel).toContainText(/Spatula · \d+\.\d% fit/);
+  await expect(panel).toContainText(/Spatula, \d+\.\d% fit/);
   await expect(page.locator('.ev-legend')).toBeVisible();
   await expect(page.locator('.ev-advice')).toBeVisible();
   await expect(page.locator('.ev-advice')).toContainText(/too (thick|wide)|Too cold|Cooling/);
@@ -313,10 +313,10 @@ test('pattern selection and repeatable light blow', async ({ page }, info) => {
   });
   expect(band[3]).toBeGreaterThan(0);
   await page.mouse.down();
-  await expect(panel).toContainText('30 / 30 J');
+  await expect(panel).toContainText('30 of 30 J');
   await page.mouse.up();
   await expect.poll(async () => (await state(page)).swing).toBe('ready');
-  await expect(panel).toContainText('30 / 30 J');
+  await expect(panel).toContainText('30 of 30 J');
   await expect(panel).toContainText('Too cold');
   await page.screenshot({ path: info.outputPath('pattern.png') });
   await page.keyboard.press('F3');

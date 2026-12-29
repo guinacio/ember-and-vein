@@ -160,7 +160,7 @@ test('the first ten minutes: the letter, the hearth cleared and lit, the pick dr
     await expect.poll(async () => (await state(page)).location).toBe('held');
     // The end by the tongs stays hot for a while: it is laid on the floor, and is cold in the morning.
     await ev(page, 'put', { x: 1.4, z: 0.6, yaw: Math.PI, pitch: 0.4 });
-    await expect(page.getByText('lay the bar down')).toBeVisible();
+    await expect(page.getByText('lay the pick down')).toBeVisible();
     await press(page, 'e');
     await expect.poll(async () => (await state(page)).live).toBeNull();
     expect(await pointM(page), 'the point is thinner than it was').toBeLessThan(bluntM - 0.001);

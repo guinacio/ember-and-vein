@@ -2,7 +2,7 @@
 import { expect, test, type Page } from './fixtures';
 
 export interface State {
-  location: string; station: string; live: number | null; lit: boolean; hands: { id: number } | null; aimed: string | null; target: string | null;
+  location: string; station: string; live: number | null; lit: boolean; work: string | null; hands: { id: number } | null; aimed: string | null; target: string | null;
   aimM: number; tool: string; across: boolean; kerfM: number; rockReady: boolean; happened: string[]; maxK: number;
 }
 interface Piece { shape: { bend?: Record<string, number>; ds: Record<string, number> }; eyes?: { depth01: number; widthM: number; lengthM: number }[] }
@@ -73,12 +73,18 @@ export async function slideTo(page: Page, atM: number) {
 /** What the player sees now: a small picture, unless there is a GPU. */
 export const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 
-/** Into a new Journey, and a bar from its rack from there to a lit hearth and hot onto the anvil. */
+/** Into a new Journey: the fallen hood off the hearth, and a bar from its rack from there to a lit fire and hot onto the anvil. */
 export async function begin(page: Page): Promise<Item> {
   await page.goto('/?mode=journey');
   await page.waitForFunction(() => '__ev' in window);
   await call(page, 'enter');
   await expect.poll(async () => (await state(page)).rockReady).toBe(true);
+  await expect.poll(() => call<boolean>(page, 'standAtFixture', 'site:clearHearth')).toBe(true);
+  await expect.poll(async () => (await state(page)).aimed).toBe('site:clearHearth');
+  await press(page, 'e');
+  await expect.poll(async () => (await state(page)).work).toBe('build');
+  for (let k = 0; k < 12 && (await state(page)).work; k++) await strike(page);
+  expect((await state(page)).work).toBeNull();
   const bar = (await items(page)).find((item) => item.name === 'Bar')!;
   await expect.poll(() => call<boolean>(page, 'standAtFixture', `item:${bar.id}`)).toBe(true);
   await expect.poll(async () => (await state(page)).aimed).toBe(`item:${bar.id}`);
