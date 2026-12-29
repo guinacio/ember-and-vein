@@ -1,4 +1,5 @@
 /** What lies or hangs about in the mine when the rock under or behind it goes: it goes down with it, and nothing else moves. */
+import * as THREE from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Item, Where } from '../src/contracts/item';
 import type { PropSpec, Vec3 } from '../src/contracts/rock';
@@ -80,9 +81,33 @@ it('a lamp hangs on while its wall stands, and drops to the floor when the block
     clear();
   }
   rig.seconds(1);
-  expect(poseOf(id)).toMatchObject({ x: hung.x, z: hung.z });
-  expect(poseOf(id).y).toBeLessThan(0.5);
+  const { x, y, z } = poseOf(id);
+  expect(y).toBeLessThan(0.5);
+  // Down, and off what still stands out below: not into it.
+  expect(Math.hypot(x - hung.x, z - hung.z)).toBeLessThan(0.23);
+  const bulges = new THREE.Raycaster(new THREE.Vector3(x, hung.y, z), new THREE.Vector3(0, -1, 0)).intersectObject(rig.scenes.mine, true)
+    .find(({ object }) => object.userData.chunk);
+  expect(bulges!.point.y).toBeLessThan(y + 0.06);
   expect(rig.state().lamp).toEqual({ carried: false, lit: true });
+});
+
+it('a lamp hangs on wherever the rough wall takes it', () => {
+  rig = openJourney();
+  const hang = hangLamp(20.2, 1.5, 5.2);
+  hang();
+  for (const [x, y, z] of [[20.2, 1.2, 4.9], [20.2, 1.6, 5.6], [19, 1.4, 4.4], [18.7, 1.7, 4.4], [19.4, 1.3, 6], [18.9, 1.6, 6], [19.7, 1.5, 6]] as const) {
+    rig.press('KeyL');
+    rig.frame(2);
+    expect(rig.state().lamp).toMatchObject({ carried: true });
+    rig.lookAt(x, y, z);
+    rig.press('KeyL');
+    rig.frame(2);
+    const { y: hungY } = poseOf(thing('lamp').id);
+    // A blow elsewhere makes the rock look over what hangs on it.
+    strike([20.2, 0.2, 4.6], [1, 0, 0], 2500);
+    rig.seconds(0.5);
+    expect(poseOf(thing('lamp').id).y, `at ${x}, ${y}, ${z}`).toBe(hungY);
+  }
 });
 
 it('a lamp on a prop drops when the prop is knocked away', () => {

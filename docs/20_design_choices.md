@@ -362,8 +362,13 @@ Each track's agent kept its own list, copied here from its pull request. Where a
 | M18 | Wedges drop at the foot of the split as one set | Back into the hand | They really fall, and one press picks them up | Low |
 | M19 | The hill's old sets and any props block the way | Walk through them | They are solid. Beside a prop there is still room to pass | Low |
 | M20 | The view jolts with blows, landings and the roof. *Steady view* turns this off, but keeps the smooth rise over steps | No movement at all | Weight is felt, and steps without smoothing are harsher | Low |
+| M21 | Relief is drawn on top of the flat blocks. The rock core does not know of it | Rough blocks in the core; or only a rougher texture | Fracture, weight and falls stay as they were tested. A texture alone cannot break an outline | Medium |
+| M22 | Drawn rock stands out of its true face, up to 45 cm at the very most, and never behind it | Around the true face, in and out | There are no gaps between blocks. The price is that a drift looks a little narrower than it walks | Medium |
+| M23 | A crack gapes only as far as the core says it is open | Some gape and some do not, for the look | You see what your blows have done | Low |
+| M24 | The old lined adit, the bog and the earth keep their plain shapes | Relief everywhere | Fieldstone and boards hide the rock there, and earth has no blocks | Low |
+| M25 | A lamp whose rock goes slides off what bulges below it as it falls | Straight down | It would end up inside the rock | Low |
 
-*Changed later:* M3, `L` takes a hanging lamp back at once. M14, who is shut in is told so only when there is no way out (166, 167). M18, a wedge lies where its rock went (177, 197). See also 115, 116, 129, 165 to 172 and 197 to 200.
+*Changed later:* M7, a crack now gapes by how far it is open (M23). M3, `L` takes a hanging lamp back at once. M14, who is shut in is told so only when there is no way out (166, 167). M18, a wedge lies where its rock went (177, 197). See also 115, 116, 129, 165 to 172 and 197 to 200.
 
 ### The anvil, first part: the round 6 fixes (#22)
 

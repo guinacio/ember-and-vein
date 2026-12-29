@@ -12,8 +12,14 @@ import type { Kit } from './kit';
 
 /** Ground that goes down by less than this leaves a thing where it lies (m). */
 const SETTLES_M = 0.02;
-/** The lamp stands on what is no farther under its foot, and hangs on what is no farther from its hook (m). */
+/** The lamp stands on what is no farther under its foot, and hangs on timber no farther from its hook (m). */
 const STANDS_M = 0.15, HANGS_M = 0.22;
+/** It was hung 7 cm off its rock, on whatever slope: rock farther from its hook than this is only what lies behind (m). */
+const HOLDS_M = 0.14;
+/** Steeper rock than this holds nothing up (the upward part of its normal). */
+const LEVEL = 0.6;
+/** Rock seen higher than this over the floor stands in the lamp's way (m). */
+const IN_WAY_M = 0.05;
 /** Eight ways round, level. */
 const ROUND = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)] as const);
 
@@ -29,13 +35,24 @@ export function createStrewn(host: AreaHost, aim: Aim, kit: Kit, ground: Ground)
   const lower = (item: Readonly<Item>, where: OnFloor, y: number | null) => {
     if (y !== null && y < where.pose.y - SETTLES_M) items.move(item.id, { ...where, pose: { ...where.pose, y } });
   };
-  /** The floor under a lamp that hung close to the rock: the ground's grid is coarse, and may count it into the wall. */
-  const floorBelow = ({ pose: { x, y, z } }: OnFloor): number | null => {
-    for (const [dx, dz] of [[0, 0], ...ROUND] as const) {
-      const floor = ground.floorAt(x + dx * HANGS_M, z + dz * HANGS_M, y);
-      if (floor !== null) return floor;
+  /**
+   * The lamp comes down. Rock left below may stand out under it, so it slides off to the nearest floor that is clear. Close
+   * to the rock the ground's grid is coarse, and may count the floor into the wall.
+   */
+  const drop = (item: Readonly<Item>, where: OnFloor) => {
+    const { x, y, z } = where.pose;
+    let under: number | null = null;
+    for (const outM of [0, HANGS_M / 2, HANGS_M]) for (const [dx, dz] of outM ? ROUND : [ROUND[0]!]) {
+      const [toX, toZ] = [x + dx * outM, z + dz * outM];
+      const floor = ground.floorAt(toX, toZ, y);
+      if (floor === null) continue;
+      under ??= floor;
+      if (floor > y - SETTLES_M || aim.along(hook.set(x, y + HOOK_Y, z), dir.set(dx, 0, dz), outM)) continue;
+      const below = aim.along(hook.set(toX, y + HOOK_Y, toZ), dir.set(0, -1, 0), y + HOOK_Y - floor);
+      if (below && below.point.y > floor + IN_WAY_M) continue;
+      return items.move(item.id, { ...where, pose: { ...where.pose, x: toX, y: floor, z: toZ } });
     }
-    return null;
+    lower(item, where, under);
   };
   const holds = ({ pose: { x, y, z } }: OnFloor): boolean => {
     const { chunks, props } = rock.near();
@@ -46,8 +63,9 @@ export function createStrewn(host: AreaHost, aim: Aim, kit: Kit, ground: Ground)
     }
     const floor = ground.floorAt(x, z, y);
     if (floor !== null && floor > y - STANDS_M) return true;
-    if (aim.along(hook, dir.set(0, -1, 0), HOOK_Y + STANDS_M) || aim.along(hook, dir.set(0, 1, 0), HANGS_M)) return true;
-    return ROUND.some(([dx, dz]) => aim.along(hook, dir.set(dx, 0, dz), HANGS_M) !== null
+    const below = aim.along(hook, dir.set(0, -1, 0), HOOK_Y + STANDS_M);
+    if ((below && below.face!.normal.y > LEVEL) || aim.along(hook, dir.set(0, 1, 0), HOLDS_M)) return true;
+    return ROUND.some(([dx, dz]) => aim.along(hook, dir.set(dx, 0, dz), HOLDS_M) !== null
       || !isKnown(chunks, { x: x + dx * HANGS_M, y: hook.y, z: z + dz * HANGS_M }));
   };
 
@@ -63,7 +81,7 @@ export function createStrewn(host: AreaHost, aim: Aim, kit: Kit, ground: Ground)
         const where = item.where as OnFloor;
         if (!ground.covers(where)) continue;
         if (item.id === lamp?.id) {
-          if (!holds(where)) lower(item, where, floorBelow(where));
+          if (!holds(where)) drop(item, where);
           continue;
         }
         const { x, y, z } = where.pose;

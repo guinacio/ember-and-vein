@@ -13,10 +13,13 @@ export type MiningTool = 'pick' | 'sledge' | 'hammer' | 'drill' | 'wedge' | 'bar
 
 /** What the reticle rests on, within reach. */
 export interface RockHit {
+  /** Where the core has it, on the true face of the block. */
   at: Vec3;
+  /** Where the eye sees it, on the rock as it is drawn (`RockChunk.rest`). Left out where that is the same. */
+  seen?: Vec3;
   /** Of the face, pointing out of the rock. */
   normal: Vec3;
-  /** From the eye to `at`. */
+  /** From the eye to where it is seen. */
   dir: Vec3;
   distanceM: number;
   /** A key of the layer table. */

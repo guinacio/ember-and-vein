@@ -3,15 +3,15 @@
  * metre boxes the first time a ray comes near, and a ray looks only into the boxes it passes through.
  */
 import * as THREE from 'three';
-import { ROCK } from '../../contracts/rock';
+import { ROCK, type RockChunk } from '../../contracts/rock';
 
 const PER_SIDE = 8;
-const BOX_M = ROCK.chunkM / PER_SIDE;
+/** A chunk's rock stands a little out of it. */
+const BOX_M = (ROCK.chunkM + 2 * ROCK.reliefM) / PER_SIDE;
 const boxOf = (v: number) => Math.min(PER_SIDE - 1, Math.max(0, Math.floor(v / BOX_M)));
 
 /** Triangles by box: those of box `b` are `list[start[b]]` up to `list[start[b + 1]]`. */
-function sort(p: Float32Array, [x0, y0, z0]: readonly number[]): { start: Uint32Array; list: Uint32Array } {
-  const count = p.length / 9;
+function sort(p: Float32Array, count: number, [x0, y0, z0]: readonly number[]): { start: Uint32Array; list: Uint32Array } {
   const start = new Uint32Array(PER_SIDE ** 3 + 1);
   const lo = new Uint8Array(count * 3), hi = new Uint8Array(count * 3);
   const from = [x0!, y0!, z0!];
@@ -36,15 +36,14 @@ const [a, b, c, point, normal] = [new THREE.Vector3(), new THREE.Vector3(), new 
 const box = new THREE.Box3(), entry = new THREE.Vector3();
 
 /** In place of a mesh's own `raycast`. The mesh lies at the origin, unturned, with three corners for each triangle. */
-export function chunkRaycast(positions: Float32Array, key: readonly [number, number, number]): THREE.Mesh['raycast'] {
-  const from = key.map((v) => v * ROCK.chunkM);
+export function chunkRaycast({ positions, seen, key }: Pick<RockChunk, 'positions' | 'seen' | 'key'>): THREE.Mesh['raycast'] {
+  const from = key.map((v) => v * ROCK.chunkM - ROCK.reliefM);
   let sorted: ReturnType<typeof sort> | null = null;
   return function (this: THREE.Mesh, { ray, near, far }, hits) {
     box.min.set(from[0]!, from[1]!, from[2]!);
-    box.max.copy(box.min).addScalar(ROCK.chunkM);
-    box.expandByScalar(0.02);
+    box.max.copy(box.min).addScalar(BOX_M * PER_SIDE);
     if (!box.containsPoint(ray.origin) && !(ray.intersectBox(box, entry) && entry.distanceTo(ray.origin) <= far)) return;
-    const { start, list } = (sorted ??= sort(positions, from));
+    const { start, list } = (sorted ??= sort(positions, seen, from));
     const { origin: o, direction: d } = ray;
     let t = box.containsPoint(ray.origin) ? 0 : entry.distanceTo(o);
     const cell = [boxOf(o.x + d.x * t - from[0]!), boxOf(o.y + d.y * t - from[1]!), boxOf(o.z + d.z * t - from[2]!)];

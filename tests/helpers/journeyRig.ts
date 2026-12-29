@@ -3,6 +3,7 @@
  * the HUD and the two threads replaced. Time passes only in `frame`, and both workers answer a frame later, as they do in
  * the game. A track tests its area with this before it opens a browser.
  */
+import type * as THREE from 'three';
 import { vi } from 'vitest';
 import type { JourneySave } from '../../src/contracts/journey';
 import type { PlaceId, Stance } from '../../src/contracts/place';
@@ -102,6 +103,7 @@ export interface JourneyRig {
   rock: Journey['rock'];
   host: Host;
   player: Stance;
+  scenes: Record<'smithy' | 'mine', THREE.Scene>;
   /** The last value the HUD was given, by method. */
   hud: Record<string, unknown>;
   /** Remarks and captions, in order. */
@@ -212,7 +214,7 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
   };
 
   const rig: JourneyRig = {
-    journey, rock: journey.rock, host, player, hud: hud.last, said: hud.said, saves, frame, lookAt,
+    journey, rock: journey.rock, host, player, scenes: { smithy: smithyWorld.scene, mine: mineScene }, hud: hud.last, said: hud.said, saves, frame, lookAt,
     place: () => current,
     state: () => ({ place: current.id, ...current.state() }),
     seconds: (s) => frame(Math.round(s / FRAME_S)),

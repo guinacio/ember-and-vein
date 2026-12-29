@@ -83,6 +83,8 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
     if (words) host.caption(words);
     noise.hear(event, stroke, stroke ? hands.power01(stroke.energyJ) : 0);
     const out = stroke?.hit.normal ?? UP;
+    /** Dust and chips fly from where the tool is seen to land. */
+    const bit = stroke?.hit.seen;
     switch (event.type) {
       case 'refused':
         host.say(event.why, 'rock', 3);
@@ -91,15 +93,15 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
         const power = stroke ? hands.power01(stroke.energyJ) : 0.5;
         eye.jolt((event.bounced ? 0.5 : 0.28) * power);
         const kg = Object.values(event.kg).reduce((a, b) => a + b, 0);
-        air.puff(event.at, out, event.bounced ? 0.02 : Math.min(0.5, 0.08 + 0.1 * power + kg * 0.05));
-        air.chips(event.at, out, event.bounced ? 2 : Math.round(4 + 8 * power));
-        air.sparks(event.at, out, Math.round(event.sparks01 * 12));
+        air.puff(bit ?? event.at, out, event.bounced ? 0.02 : Math.min(0.5, 0.08 + 0.1 * power + kg * 0.05));
+        air.chips(bit ?? event.at, out, event.bounced ? 2 : Math.round(4 + 8 * power));
+        air.sparks(bit ?? event.at, out, Math.round(event.sparks01 * 12));
         break;
       }
       case 'drilled':
         eye.jolt(event.jammed ? 0.3 : 0.12);
-        air.puff(event.at, out, 0.02 + 0.06 * event.dust01);
-        if (!event.jammed) air.chips(event.at, out, 2);
+        air.puff(bit ?? event.at, out, 0.02 + 0.06 * event.dust01);
+        if (!event.jammed) air.chips(bit ?? event.at, out, 2);
         if (stroke) drillLog.bored(event.hole, stroke.item, event.stepM);
         break;
       case 'wedged':
@@ -172,7 +174,8 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
         fittings.setProps(snapshot.props);
         posts = snapshot.props.flatMap((prop) => feetOf(prop).map((foot) => ({ ...foot, y0: prop.at[1], y1: prop.at[1] + prop.heightM, r: prop.thicknessM / 2 })));
         strewn.changed(snapshot);
-        fittings.setHoles(snapshot.holes);
+        view.group.updateMatrixWorld(true);
+        fittings.setHoles(aim.seat(snapshot.holes));
         // A fire is told by the face it works on; its wood stands on the floor before it.
         const fires = snapshot.fires.map(({ at, heat01 }) => ({ at: standsBefore(at), heat01 }));
         fittings.setFires(fires);

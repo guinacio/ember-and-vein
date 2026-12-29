@@ -23,6 +23,8 @@ export const ROCK = {
   /** Side of a cell of a chunk's open-space grid (m): `chunkM / openCellM` cells each way. */
   openCellM: 0.1,
   openCells: 40,
+  /** Farthest that drawn rock lies from its true place (m). */
+  reliefM: 0.45,
   /** Rise over run of a heap of loose rock, as it is walked on and drawn. */
   heapSlope: 0.5,
 } as const;
@@ -120,14 +122,24 @@ export type RockEvent = { tick: number; seq?: number } & (
 export interface RockChunk {
   /** Chunk indices; its corner is at `key * ROCK.chunkM`. */
   key: readonly [number, number, number];
+  /** As it is drawn: with relief, which lies up to `ROCK.reliefM` off the flat sides that the core reckons with. */
   positions: Float32Array;
   normals: Float32Array;
+  /** The same corners where they truly are, on the face of their block and in this chunk. What is sent to the core is told in these. */
+  rest: Float32Array;
+  /** Per vertex: how far it is to the outline of its block's face, where the crack is (m). */
+  outline: Float32Array;
+  /** Per vertex: how far the crack at that part of the outline gapes, 0..255. */
+  gapes: Uint8Array;
   /** Per vertex: layer index (into `RockHello.layers`), ore share 0..255, wetness 0..255, heat damage 0..255. */
   ground: Uint8Array;
   /** Per triangle: index into `PLANES`. */
   planes: Uint8Array;
   /** Per triangle: a number equal for all faces of one block, for prompts and highlights in development. */
   blocks: Uint32Array;
+  /** So many triangles, from the first on, are what is seen. Those from `castsFrom` to the end, some of them the same, throw the shadow. */
+  seen: number;
+  castsFrom: number;
   /**
    * One bit for each `openCellM` cell, set where there is no rock: x fastest, then z, then y. The air over the yard within
    * a metre of the bog cut counts too, so that a body can stand at its edge; the yard's own ground does not.
@@ -146,7 +158,7 @@ export interface RockBody {
   rotation: readonly [number, number, number, number];
   resting: boolean;
   /** Set when the shape is new or changed: triangles about `position`, laid out as in `RockChunk`. */
-  mesh?: Pick<RockChunk, 'positions' | 'normals' | 'ground' | 'planes'>;
+  mesh?: Pick<RockChunk, 'positions' | 'normals' | 'rest' | 'outline' | 'gapes' | 'ground' | 'planes'>;
 }
 
 export interface RockHole {

@@ -163,8 +163,8 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
     tool.position.sub(partAt.copy(part.position).applyQuaternion(tool.quaternion));
   };
   // What a swung tool comes down on. Each sets `toRock` and `into`, or says that it is not there.
-  const onFace = ({ at, dir }: RockHit): boolean => {
-    toRock.fromArray(at);
+  const onFace = ({ at, seen = at, dir }: RockHit): boolean => {
+    toRock.fromArray(seen);
     into.fromArray(dir);
     return true;
   };
@@ -178,7 +178,7 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
     const id = at?.on.is === 'hole' ? at.on.hole : null;
     const hole = rock.near().holes.find((one) => one.id === id);
     if (!hole?.wedge) return false;
-    toRock.fromArray(hole.at).addScaledVector(into.fromArray(hole.dir), -wedgeOutM(hole.wedge.load01));
+    toRock.fromArray(aim.mouth(hole)).addScaledVector(into.fromArray(hole.dir), -wedgeOutM(hole.wedge.load01));
     return true;
   };
   /** From rest to drawn back, and from there onto `toRock` if it lands. `rest` is set. */
@@ -198,6 +198,7 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
     drillStands = true;
     toRock.fromArray(at);
     const hole = rock.near().holes.find((one) => toRock.distanceToSquared(contact.position.fromArray(one.at)) < 1e-6);
+    toRock.fromArray(hole ? aim.mouth(hole) : hit?.seen ?? at);
     belowSight(into.fromArray(hole?.dir ?? dir), camera);
     toRock.addScaledVector(into, hole?.depthM ?? 0);
     onRock(contact, tip, toRock, into, eyeHands);
@@ -211,7 +212,7 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
   const drawBar = (tool: THREE.Object3D, tip: THREE.Vector3) => {
     const pushing = last?.rooted === true && hit;
     if (!pushing) return show(tool, blend(now, rest, inHands(back, tip, HOLDS.bar.back, camera), 0));
-    toRock.fromArray(hit!.at);
+    toRock.fromArray(hit!.seen ?? hit!.at);
     into.fromArray(hit!.dir);
     // The far end swings over as the block gives.
     into.applyAxisAngle(back.position.set(1, 0, 0).transformDirection(camera.matrixWorld), 0.3 - 0.75 * pried01);
@@ -223,7 +224,7 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
     const hole = rock.near().holes.find((one) => one.id === id);
     if (!hole) return show(tool, rest);
     // Offered to the hole.
-    toRock.fromArray(hole.at).addScaledVector(into.fromArray(hole.dir), -0.03);
+    toRock.fromArray(aim.mouth(hole)).addScaledVector(into.fromArray(hole.dir), -0.03);
     show(tool, onRock(contact, tip, toRock, into, eyeHands));
   };
 

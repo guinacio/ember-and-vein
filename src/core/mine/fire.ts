@@ -93,9 +93,10 @@ export function createFireSetting(host: AreaHost, aim: Aim, kit: Kit) {
         return true;
       }
       // The foot of the stack, close before the face.
-      from.subVectors(face.point, from).setY(0);
+      const point = aim.truly(face);
+      from.subVectors(point, from).setY(0);
       const back = from.length() > 0.01 ? from.normalize().multiplyScalar(0.15) : from.set(0, 0, 0);
-      const at: Vec3 = [face.point.x - back.x, pose.y, face.point.z - back.z];
+      const at: Vec3 = [point.x - back.x, pose.y, point.z - back.z];
       const { massKg, where } = stack;
       if (!items.move(stack.id, { at: 'away', why: 'burning' }).ok) return true;
       lighting = { seq: host.rock.send({ type: 'fire', at, woodKg: massKg }), wood: stack.id, where, massKg };

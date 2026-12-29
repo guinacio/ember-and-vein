@@ -83,7 +83,7 @@ describe('what is sent', () => {
   /** The other end of the line: it keeps what it was sent, and counts what it had already. */
   const receiver = (core: RockCore) => {
     const chunks = new Map<string, RockChunk>(), sums = { whole: 0, opens: 0, again: 0 };
-    const looks = (chunk: RockChunk) => [chunk.positions, chunk.normals, chunk.ground, chunk.planes, chunk.blocks].map((part) => Buffer.from(part.buffer).toString('latin1')).join('|');
+    const looks = (chunk: RockChunk) => [chunk.positions, chunk.normals, chunk.rest, chunk.outline, chunk.gapes, chunk.ground, chunk.planes, chunk.blocks].map((part) => Buffer.from(part.buffer).toString('latin1')).join('|');
     return {
       chunks, sums, looks,
       hear() {

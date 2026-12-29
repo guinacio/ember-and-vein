@@ -7,70 +7,22 @@ import { layerRow, stuffRow } from './grounds';
 import { EDGE_FAR_M } from './material';
 import { hashes } from './noise';
 
-export type Buffers = Pick<RockChunk, 'positions' | 'normals' | 'ground' | 'planes'> & Partial<Pick<RockChunk, 'blocks' | 'key'>> & {
-  /** Broken stones, which have no joints to show at their edges. */
-  loose?: boolean;
-};
-
-const SAME_M = 1e-4;
-/** A face with more triangles than this is not searched further back for a shared edge. */
-const FACE_TRIANGLES = 40;
-/** A face and its broken rim, which slopes back into the crack, are one face of the block. */
-const RIM_COS = 0.75;
+export type Buffers = Pick<RockChunk, 'positions' | 'normals' | 'ground' | 'planes'> & Partial<Pick<RockChunk, 'blocks' | 'rest' | 'outline' | 'gapes'>>;
 
 /**
- * For each vertex, how far it lies from each side of its triangle that is an outline of a block's face, as the shader
- * reads it; the fourth number is the kind of plane, and above it a tone of the block's own. Interpolated, that is the true distance to the outline everywhere on
- * the face. A side shared with another triangle of the same face is no outline, nor is one where a chunk ends. The core writes a face's triangles
- * one after another, so only near neighbours in the list are compared.
+ * What the shader reads of each corner beside its ground: how far it lies from the outline of its block's face and how far
+ * it stands out of the true face, both as shares of `EDGE_FAR_M`, then how far the
+ * crack there gapes, and the kind of plane with a tone of the block's own above it.
+ * Rock that names no outline has no joints to show.
  */
-export function outline({ positions: p, normals: n, planes, blocks, loose, key }: Buffers): Uint16Array {
-  const triangles = planes.length;
-  const out = new Uint16Array(triangles * 12);
-  const oneFace = (s: number, t: number) => planes[s] === planes[t] && (!blocks || blocks[s] === blocks[t])
-    && n[s * 9]! * n[t * 9]! + n[s * 9 + 1]! * n[t * 9 + 1]! + n[s * 9 + 2]! * n[t * 9 + 2]! > RIM_COS;
-  /** Bits of the sides of each triangle that lie inside a face. Side k is opposite corner k. */
-  const inner = new Uint8Array(triangles);
-  if (!loose) {
-    // A side by its middle, to a tenth of a millimetre: the same whichever way round it is written.
-    const sides = new Int32Array(triangles * 3);
-    for (let t = 0; t < triangles; t++) for (let k = 0; k < 3; k++) {
-      const a = (t * 3 + (k + 1) % 3) * 3, b = (t * 3 + (k + 2) % 3) * 3;
-      sides[t * 3 + k] = Math.imul(Math.round((p[a]! + p[b]!) * 1e4), 73856093) ^ Math.imul(Math.round((p[a + 1]! + p[b + 1]!) * 1e4), 19349663) ^ Math.imul(Math.round((p[a + 2]! + p[b + 2]!) * 1e4), 83492791);
-    }
-    for (let t = 1; t < triangles; t++) for (let s = t - 1; s >= 0 && s >= t - FACE_TRIANGLES && oneFace(s, t); s--) {
-      for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) if (sides[t * 3 + k] === sides[s * 3 + j]) {
-        inner[t]! |= 1 << k;
-        inner[s]! |= 1 << j;
-      }
-    }
-  }
-  if (key) for (let axis = 0; axis < 3; axis++) for (let end = 0; end < 2; end++) {
-    const wall = (key[axis]! + end) * ROCK.chunkM;
-    for (let t = 0; t < triangles; t++) {
-      const on = (Math.abs(p[t * 9 + axis]! - wall) < SAME_M ? 1 : 0) | (Math.abs(p[t * 9 + 3 + axis]! - wall) < SAME_M ? 2 : 0) | (Math.abs(p[t * 9 + 6 + axis]! - wall) < SAME_M ? 4 : 0);
-      if ((on & 6) === 6) inner[t]! |= 1;
-      if ((on & 5) === 5) inner[t]! |= 2;
-      if ((on & 3) === 3) inner[t]! |= 4;
-    }
-  }
-  const full = 65535;
-  const height = [0, 0, 0];
-  for (let t = 0; t < triangles; t++) {
-    const a = t * 9;
-    const tone = blocks ? (Math.imul(blocks[t]!, 0x9e3779b1) >>> 27) : 16;
-    const ux = p[a + 3]! - p[a]!, uy = p[a + 4]! - p[a + 1]!, uz = p[a + 5]! - p[a + 2]!;
-    const vx = p[a + 6]! - p[a]!, vy = p[a + 7]! - p[a + 1]!, vz = p[a + 8]! - p[a + 2]!;
-    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const twice = (Math.sqrt(nx * nx + ny * ny + nz * nz) / EDGE_FAR_M) * full;
-    height[0] = twice / Math.sqrt((vx - ux) ** 2 + (vy - uy) ** 2 + (vz - uz) ** 2 + 1e-18);
-    height[1] = twice / Math.sqrt(vx * vx + vy * vy + vz * vz + 1e-18);
-    height[2] = twice / Math.sqrt(ux * ux + uy * uy + uz * uz + 1e-18);
-    for (let corner = 0; corner < 3; corner++) {
-      const o = (t * 3 + corner) * 4;
-      for (let k = 0; k < 3; k++) out[o + k] = loose || inner[t]! >> k & 1 ? full : corner === k ? Math.min(full - 1, height[k]!) : 0;
-      out[o + 3] = planes[t]! + 8 * tone;
-    }
+export function edges({ positions: p, planes, blocks, rest, outline, gapes }: Buffers): Uint16Array {
+  const out = new Uint16Array(planes.length * 12), full = 65535 / EDGE_FAR_M;
+  for (let v = 0; v < planes.length * 3; v++) {
+    const t = Math.floor(v / 3), i = v * 3, o = v * 4;
+    out[o] = outline ? Math.min(65535, outline[v]! * full) : 65535;
+    if (rest) out[o + 1] = Math.min(65535, Math.hypot(p[i]! - rest[i]!, p[i + 1]! - rest[i + 1]!, p[i + 2]! - rest[i + 2]!) * full);
+    out[o + 2] = (gapes?.[v] ?? 0) * 257;
+    out[o + 3] = planes[t]! + 8 * (blocks ? Math.imul(blocks[t]!, 0x9e3779b1) >>> 27 : 16);
   }
   return out;
 }
@@ -81,12 +33,12 @@ export function rockGeometry(buffers: Buffers, rowOf: readonly number[], restAt?
   const made = new BufferGeometry();
   const position = new BufferAttribute(positions, 3);
   made.setAttribute('position', position);
-  made.setAttribute('normal', new BufferAttribute(buffers.loose ? buffers.normals : easeRims(buffers), 3));
+  made.setAttribute('normal', new BufferAttribute(buffers.normals, 3));
   const looks = new Uint8Array(ground);
   for (let i = 0; i < looks.length; i += 4) looks[i] = rowOf[looks[i]!] ?? layerRow('');
   made.setAttribute('ground', new BufferAttribute(looks, 4));
-  made.setAttribute('edge', new BufferAttribute(outline(buffers), 4, true));
-  // A wall's own place is its place in the hill, so both read the same buffer.
+  made.setAttribute('edge', new BufferAttribute(edges(buffers), 4, true));
+  // The pattern lies on the rock as it is drawn, so that no side is smeared. A wall reads the one buffer twice.
   made.setAttribute('rest', restAt ? new BufferAttribute(positions.map((v, i) => v + restAt[i % 3]!), 3) : position);
   return made;
 }
@@ -140,32 +92,7 @@ export function heapBuffers(kg: Readonly<Record<string, number>>, seed: number):
       for (let k = 0; k < 3; k++) side.subVectors(v[k]!, at).normalize().multiplyScalar(1.5).add(normal).normalize().toArray(normals, (o + k) * 3);
     }
   }
-  return { positions, normals, ground, planes: new Uint8Array(count * 20).fill(BROKEN), loose: true };
-}
-
-/**
- * The core breaks every rim back alike, as if all cracks gaped. Here each side of a face leans into its crack more or less,
- * so that some joints stand open and others are a line. The first triangle of a face is its flat middle.
- */
-function easeRims({ normals: n, planes, blocks }: Buffers): Float32Array {
-  const out = new Float32Array(n);
-  let first = 0;
-  const v = new Vector3();
-  for (let t = 1; t < planes.length; t++) {
-    const flat = first * 9, own = t * 9;
-    const together = planes[t] === planes[first] && (!blocks || blocks[t] === blocks[first]);
-    const cos = n[flat]! * n[own]! + n[flat + 1]! * n[own + 1]! + n[flat + 2]! * n[own + 2]!;
-    if (!together || cos < RIM_COS) {
-      first = t;
-      continue;
-    }
-    if (cos > 0.9999) continue;
-    // The two triangles of one side lean alike, since their slope is the same.
-    const lean = (Math.abs(Math.sin(n[own]! * 127.1 + n[own + 1]! * 311.7 + n[own + 2]! * 74.7 + (blocks?.[t] ?? 0) * 0.013) * 43758.5) % 1) ** 1.6;
-    v.set(n[flat]! + (n[own]! - n[flat]!) * lean, n[flat + 1]! + (n[own + 1]! - n[flat + 1]!) * lean, n[flat + 2]! + (n[own + 2]! - n[flat + 2]!) * lean).normalize();
-    for (let k = 0; k < 9; k += 3) v.toArray(out, own + k);
-  }
-  return out;
+  return { positions, normals, ground, planes: new Uint8Array(count * 20).fill(BROKEN) };
 }
 
 /** Rows of the look table as themselves, for what is not a layer of the core. */

@@ -36,7 +36,7 @@ const vertexBody = /* glsl */ `
 vRest = rest;
 vRow = int(ground.x + .5);
 vGround = ground.yzw / 255.;
-vEdge = edge.xyz * ${EDGE_FAR_M.toFixed(1)};
+vEdge = vec3(edge.xy * ${EDGE_FAR_M.toFixed(1)}, edge.z);
 int kind = int(edge.w * 65535. + .5);
 vPlane = kind & 7;
 vTone = float(kind >> 3) / 31.;`;
@@ -83,17 +83,35 @@ Rock rockAt(vec3 p) {
   rock.colour = mix(rock.colour, vec3(.37, .36, .33), vein);
   // An old face is dull with dust and lamp soot; a fresh break is paler and cleaner.
   rock.colour *= mix(.78 + .2 * broad.b, 1.15, fresh);
-  // No two blocks weathered quite alike.
-  rock.colour *= (.86 + .28 * vTone) * (.55 + .85 * smoothstep(.32, .68, bedTone));
+  // No two blocks weathered quite alike, though hardly to be told apart: a wall of clear tones looks laid by hand.
+  rock.colour *= (.94 + .12 * vTone) * (.55 + .85 * smoothstep(.32, .68, bedTone));
   rock.rough = surf.x + (fine.g - .5) * .2 - (bed ? .06 : 0.);
   rock.metal = 0.;
   rock.glint = max(surf.w * (.35 + .65 * fresh), vein * .8);
   // The relief is worked out rather than read from the texture, whose facets would show in the slope.
   float lumps = ev_vnoise(flatly * 6.), pits = ev_vnoise(p * 19.);
+  // Chipped stone: shallow scoops as wide as a hand, that meet in sharp ridges, here deep and there none; and grit on them.
+  vec3 stone = p + up * dot(p, up) * surf.y * .9;
+  float gravel = ev_vnoise(stone * 27.), grit = ev_vnoise(p * 58. + 5.), sand = ev_vnoise(p * 121.);
+  vec3 scoops = ev_cells(stone * 6.2 + (vec3(lumps, pits, gravel) - .5) * vec3(1.1, .9, .35));
+  float chips = scoops.x * scoops.x * (.25 + 1.1 * smoothstep(.3, .7, ev_vnoise(p * 2.7 + 21.))), flakes = gravel * .45 + grit * .35 + sand * .2;
+  float coarse = broken ? 1.25 : cut ? 1. : .65;
   rock.height = lumps * .009 + pits * .003 + (fine.r - .5) * .0016 + vein * .004 + band * surf.y * (bed ? 0. : .0035);
-  if (broken) rock.height += lumps * .016 + pits * .004;
-  // Walls that were dressed with a pick long ago are all hollows and ridges.
-  if (cut) rock.height += ev_vnoise(p * vec3(2.9, 3.7, 2.9)) * .05 + lumps * .012;
+  if (uDark[vRow].w < .5) {
+    rock.height += coarse * (chips * .013 + gravel * .0065 + grit * .0034 + sand * .0014);
+    // Dust and soot sit in the hollows; the ridges are rubbed clean, and no two chips broke through quite the same stone.
+    rock.colour *= mix(1., .8 + .36 * smoothstep(.05, .6, chips), .3 + .5 * coarse) * (1. + (scoops.z - .5) * .16 * coarse);
+    rock.colour *= .62 + .76 * flakes;
+    // Here the stone runs to grey, there to ochre.
+    rock.colour *= mix(vec3(.92, 1., 1.08), vec3(1.1, .99, .84), smoothstep(.34, .66, broad.g));
+  }
+  if (cut) {
+    // Where a pick has been, a hundred years ago: short furrows, slanting down, in patches.
+    vec3 stroke = vec3(dot(p, vec3(.62, .52, .59)), dot(p, vec3(-.35, .85, -.39)), dot(p, vec3(.7, -.03, -.71)));
+    float furrow = smoothstep(.66, .8, ev_vnoise(stroke * vec3(38., 5.5, 38.))) * smoothstep(.42, .6, mid.r);
+    rock.height -= furrow * .006;
+    rock.colour *= 1. + .16 * furrow;
+  }
 
   float share = vGround.x;
   if (share > .004) {
@@ -118,12 +136,12 @@ Rock rockAt(vec3 p) {
     }
   }
 
-  // The outline of the block: open cracks are dark, and their edges are worn round.
-  float off = min(vEdge.x, min(vEdge.y, vEdge.z)) + (mid.g - .5) * .008 + (fine.g - .5) * .004 + uDark[vRow].w;
-  // Some gape, some are a hair, and along one crack it changes.
-  float gapes = smoothstep(.34, .66, texture(uNoise, p * .57 + .3).g);
-  rock.height += .004 * gapes * smoothstep(0., .011, off);
-  rock.colour *= mix(1. - (.35 + .5 * gapes), 1., smoothstep(.0005, .0025 + .0075 * gapes, off));
+  // The outline of the block. A tight joint is a hair, lost here and there; one that the rock says is open is a dark gap.
+  float off = vEdge.x + (mid.g - .5) * .008 + (fine.g - .5) * .004 + uDark[vRow].w;
+  float gapes = vEdge.z * (.7 + .3 * smoothstep(.34, .66, texture(uNoise, p * .57 + .3).g));
+  float hair = .34 * smoothstep(.4, .62, texture(uNoise, p * .83 + .1).r);
+  rock.height += .005 * gapes * smoothstep(0., .013, off);
+  rock.colour *= mix(1. - max(hair, .85 * gapes), 1., smoothstep(.0004, .003 + .011 * gapes, off));
 
   float heat = vGround.z;
   if (heat > .01) {
@@ -172,7 +190,8 @@ export function createRockMaterial(): MeshStandardMaterial {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(rock.rough, .16, rock.glint);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = max(rock.metal, rock.glint * .6);')
       .replace('#include <normal_fragment_maps>', /* glsl */ `
-normal = ev_bump(-vViewPosition, normal, rock.height, 1.);
+// Seen along the face, slopes this small would only flicker.
+normal = ev_bump(-vViewPosition, normal, rock.height, mix(.3, 1., smoothstep(.05, .5, abs(dot(normal, normalize(vViewPosition))))));
 normal = normalize(normal + rock.glint * rock.grain * 1.6);`);
   };
   material.customProgramCacheKey = () => 'rock';
