@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NewItem, PieceItem } from '../src/contracts/item';
 import type { JourneySave } from '../src/contracts/journey';
+import { DEFAULT_SETTINGS } from '../src/contracts/settings';
 import type { AreaHost, CreateArea } from '../src/core/areas/area';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
 import { make, RIGHT, STEEL } from './helpers/madePieces';
@@ -177,6 +178,30 @@ describe('a tool in use', () => {
     balanced();
   });
 
+  it('with "Tools really break" off only says that it broke, and stays whole', () => {
+    open();
+    const { tools } = other.host!;
+    vi.spyOn(other.host!, 'settings').mockReturnValue({ ...DEFAULT_SETTINGS, journeyDamage: false });
+    const set = hold({ kind: 'part', part: 'wedge', count: 3, quality: { hardnessHV: 150, toughness01: 0.8, fit01: 0.9, c: 0.1, s: 0.01, p: 0.05, slag: 2 }, where: { at: 'hands' } });
+    tools.wear(set, { ...none, broke: 'body' });
+    expect(items().get(set)).toMatchObject({ count: 3 });
+    expect(rig.said).toContain('One of the wedges has broken.');
+    items().move(set, { at: 'floor', place: 'smithy', pose: { x: 1, y: 0, z: 6, yaw: 0 } });
+
+    const id = hold(drill());
+    const { shape } = get(id).piece;
+    const count = items().all().length;
+    for (const broke of ['body', 'edge', 'head'] as const) tools.wear(id, { ...none, broke });
+    expect(get(id).piece.shape).toBe(shape);
+    expect(items().all()).toHaveLength(count);
+    expect(rig.said).toContain('It has snapped.');
+    expect(rig.state().happened).toContain('toolFailed');
+    // It still dulls and bends.
+    tools.wear(id, { ...none, dullM: 1e-3, bendRad: 0.1, broke: 'body' });
+    expect(tools.edgeOf(get(id))!.radiusM).toBeGreaterThan(0.003);
+    balanced();
+  });
+
   it('on a handle works loose, comes off in the hands, and the head cannot be swung without it', () => {
     open();
     const { tools } = other.host!;
@@ -278,6 +303,20 @@ describe('a commission', () => {
     expect(items().ledger().out.commission).toBeGreaterThan(0.1);
     expect(items().all()).toContainEqual(expect.objectContaining({ kind: 'part', part: 'feather', count: 6 }));
     balanced();
+  });
+
+  it('that breaks a piece says so and leaves it whole when "Tools really break" is off', () => {
+    open();
+    vi.spyOn(other.host!, 'settings').mockReturnValue({ ...DEFAULT_SETTINGS, journeyDamage: false });
+    smelted();
+    parcel('alden');
+    close();
+    const id = hold(RIGHT.alden({ iron: { c: 0.06, s: 0.02, p: 0.28, slag: 2 } }));
+    const kg = items().massKg(items().get(id)!);
+    tryIt();
+    expect(commission('alden')).toEqual({ stage: 'open', tries: ['snapped'] });
+    expect(items().massKg(items().get(id)!)).toBeCloseTo(kg, 9);
+    expect((items().get(id) as PieceItem).rest.bar.crack.every((c) => c === 0)).toBe(true);
   });
 
   it('the broken tool is iron like any other once it has been forged again', () => {

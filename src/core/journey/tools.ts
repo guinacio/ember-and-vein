@@ -4,6 +4,7 @@ import type { MiningTool } from '../../contracts/mining';
 import { THINGS } from '../../contracts/stuff';
 import type { ToolEdge } from '../../contracts/tool';
 import type { Damage } from '../../game/journey/trials';
+import { damageIsReal } from '../../game/settings';
 import { edgeAt, MINING_PIECES, MINING_THINGS, otherEnd, partEdge, workingEnd } from '../../game/tools/edge';
 import { loosened, looseWords } from '../../game/tools/handle';
 import { endHalfM, wearWords, wornPart, wornShape } from '../../game/tools/wear';
@@ -28,6 +29,8 @@ export function createTools(host: AreaHost, headOff: (id: ItemId) => void): Tool
   // Not taken from the host's parts yet: the ports are there from the first update on.
   const items: ItemStore = host.items;
   const edges = new WeakMap<object, ToolEdge>();
+  /** Else a break is only said (docs/06 §7). Iron still dulls and bends. */
+  const breaks = () => damageIsReal(host.settings(), 'journey');
 
   /** A half that came off lies at the player's feet. */
   const drop = (half: Omit<PieceItem, 'id' | 'where'> | Omit<HeapItem, 'id' | 'where'>) => {
@@ -74,7 +77,7 @@ export function createTools(host: AreaHost, headOff: (id: ItemId) => void): Tool
       const item = items.get(id);
       if (item?.kind === 'part') {
         const quality = wornPart(item.quality, wear);
-        if (wear.broke) {
+        if (wear.broke && breaks()) {
           // One of the set is gone. Its iron is still iron.
           const each = items.massKg(item) / item.count;
           const { c, s, p, slag } = item.quality;
@@ -85,9 +88,10 @@ export function createTools(host: AreaHost, headOff: (id: ItemId) => void): Tool
         const read = reading(item);
         const end = workingEnd(read);
         const beforeM = read.endRadiusM[end];
-        if (wear.broke !== 'body' || !breakAt(item, Math.round(read.stations.length / 2))) {
-          const chipped = wear.broke ? { ...wear, chipM: CHIP_OFF_M } : wear;
-          patch(item, wornShape(item.piece.shape, wear.broke === 'head' ? otherEnd(end) : end, chipped));
+        const broke = breaks() ? wear.broke : undefined;
+        if (broke !== 'body' || !breakAt(item, Math.round(read.stations.length / 2))) {
+          const chipped = broke ? { ...wear, chipM: CHIP_OFF_M } : wear;
+          patch(item, wornShape(item.piece.shape, broke === 'head' ? otherEnd(end) : end, chipped));
         }
         const now = items.get(id) as PieceItem;
         const words = wearWords(beforeM, wear.broke ? beforeM : endHalfM(now.piece.shape, end), wear);
@@ -120,7 +124,7 @@ export function createTools(host: AreaHost, headOff: (id: ItemId) => void): Tool
         const bend = shape.bend?.slice() ?? new Float32Array(2 * shape.ds.length);
         bend[2 * what.station + 1]! += what.rad;
         patch(item, { ...shape, bend });
-      } else if (what.type === 'crack' || !breakAt(item, what.station)) crack(item, what.station);
+      } else if (breaks() && (what.type === 'crack' || !breakAt(item, what.station))) crack(item, what.station);
     },
   };
 }
