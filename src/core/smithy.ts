@@ -52,6 +52,7 @@ import { createHistory } from './stations/history';
 import { createHands } from './stations/hands';
 import { createInspect } from './stations/inspect';
 import { createRoam, quenchedStations, steelPoints } from './stations/roam';
+import { createRunBack } from './stations/runBack';
 import type { StationController, StationFrame, StationHud, StationStep } from './stations/station';
 import { createVise } from './stations/vise';
 import { createTargeting } from './targeting';
@@ -110,13 +111,14 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
 
   const anvil = createAnvil({ world, billet, hammerRig, hands, realDamage, ...(tools ? { tools, named: () => pieceName() } : {}) });
   const grindstone = createGrindstone({ world, billet, sound: (s) => audio.setBench(s) });
+  const back = journey && createRunBack(() => pieceName());
   const stations: Record<StationId, StationController> = {
     roam: createRoam({
       world, player, billet, hands, findTarget, plunge: store.plunge, restoredAt: saved?.location,
-      ...(journey ? { journey: { walk: journey.walk('smithy'), rooted: () => journey.runner.rooted(), handsFull: () => journey.runner.work() !== null || barAt(journey, store.location()) === null, named: () => pieceName() } } : {}),
+      ...(journey && back ? { journey: { walk: journey.walk('smithy'), rooted: () => journey.runner.rooted(), handsFull: () => journey.runner.work() !== null || barAt(journey, store.location()) === null, back } } : {}),
     }),
     anvil,
-    inspect: createInspect({ billet, hands }),
+    inspect: createInspect({ billet, hands, ...(back ? { back } : {}) }),
     vise: createVise({ world, billet, sound: (s) => audio.setBench(s), keepsEnds: !!journey }),
     grindstone,
   };

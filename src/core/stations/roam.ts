@@ -31,7 +31,7 @@ import type { createBilletRig } from '../billetRig';
 import type { createTargeting } from '../targeting';
 import { carbonOf } from '../workpiece';
 import type { Hands } from './hands';
-import { createRunBack } from './runBack';
+import type { RunBack } from './runBack';
 import type { StationController, StationFrame } from './station';
 
 /** The steel's critical points, as the quench watch reads them. */
@@ -96,8 +96,8 @@ export interface RoamDeps {
     rooted(): boolean;
     /** The hands hold something that is not the bar: they can neither use a station nor pump. */
     handsFull(): boolean;
-    /** What the piece in the tongs is called. */
-    named(): string | null;
+    /** The colours of an end hardened alone, read here and in the close view (I). */
+    back: RunBack;
   };
 }
 
@@ -120,7 +120,7 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
    */
   let quench: { at: PieceLocation | null; span: StationSpan; tipOnly: boolean; generation: number; watch: QuenchWatch } | null = null;
 
-  const back = journey && createRunBack(journey.named);
+  const back = journey?.back;
 
   /** The temper plate under the piece this frame, or undefined away from the plate or before a snapshot. */
   const plateOf = (frame: StationFrame): PlateReading | undefined => frame.location === 'plate' && frame.snapshot
@@ -248,7 +248,7 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
         if (quench && quench.at === null) quench = { ...quench, watch: { ...quench.watch, entry: mergeEntries(quench.watch.entry, entry) } };
         else {
           // In a Journey a bar whose end is hard goes in to stop what runs back into it, or to cool: no quench to judge.
-          const cools = restoredIn !== location && !!back?.read(frame)?.hard;
+          const cools = restoredIn !== location && !!back?.tempers(frame);
           quench = { at: location, span, tipOnly, generation: snapshot.generation, watch: { ...newQuenchWatch(entry), done: cools } };
           if (cools) said.push(...back!.into(frame, !tipOnly));
         }
@@ -264,15 +264,15 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
     // run back, and water would harden it too.
     const hot = !!journey && location === 'tub' && plunge() === 'edge' && maxSurfaceK > HANDS_BEAR_K;
     const end = q.tipOnly && inBath ? back?.read(frame) : null;
-    const restGoesIn = hot && !q.tipOnly;
+    const restGoesIn = hot && (!q.tipOnly || (!!end && !end.glows));
     const out = stepQuench(q.watch, now, {
       maxSurfaceK, status: piece.status, inHand: !inBath, journey: !!journey, restGoesIn, runsBack: !!end?.running && end.glows,
     }, steel);
     q.watch = out.watch;
-    const flat: StationEffect = { type: 'move', to: 'tub', plunge: 'flat' };
-    if (!q.watch.done) return [...said, ...out.effects];
-    if (hot && end && !end.glows) return [flat, ...(said.length > 0 ? said : [{ type: 'remark' as const, text: REST_GOES_IN_REMARK }])];
-    return [...(restGoesIn ? [flat] : []), ...said, ...out.effects];
+    said.push(...out.effects);
+    if (!q.watch.done || !restGoesIn) return said;
+    if (q.tipOnly && said.length === 0) said.push({ type: 'remark', text: REST_GOES_IN_REMARK });
+    return [{ type: 'move', to: 'tub', plunge: 'flat' }, ...said];
   };
 
   /** Round 3: what lifting the piece out of the bath before its verdict means, said on the way out. */
@@ -312,8 +312,8 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
     const { first, last } = location === target ? spanUnder(frame) : { first: 0, last: snapshot.surfaceK.length - 1 };
     const shows = location === 'held' ? back?.tail(frame) : null;
     if (shows) return shows;
-    // In a Journey the word comes before the water, not after it.
-    const tooCool = !!journey && location === 'held' && carbonOf(piece) >= HARDENS_FROM_C
+    // In a Journey the word comes before the water, not after it. An end that is hard goes in to stop its temper, or to cool.
+    const tooCool = !!journey && location === 'held' && carbonOf(piece) >= HARDENS_FROM_C && !back?.tempers(frame)
       && tooCoolToHarden(entering(frame, spanUnder(frame, target, 'edge')), piece.shape.ds);
     return quenchHeatTail(Math.max(...snapshot.surfaceK.subarray(first, last + 1)), tooCool);
   };

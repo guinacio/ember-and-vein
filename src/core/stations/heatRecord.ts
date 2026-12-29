@@ -67,8 +67,10 @@ export function createHeatRecord({ item, record, piece, location, snapshot, happ
   /** The ledger has heard of a temper since the last quench. */
   let told = false;
 
+  /** The outermost station of the end that works. */
+  const freeEnd = (): number => (piece().grip.end === 'tang' ? BILLET.stations - 1 : 0);
   /** The film on the very edge. */
-  const filmOn = (now: SimSnapshot): number => now.oxide01[piece().grip.end === 'tang' ? now.oxide01.length - 1 : 0]!;
+  const filmOn = (now: SimSnapshot): number => now.oxide01[freeEnd()]!;
 
   const tell = () => {
     if (!owed) return;
@@ -79,17 +81,16 @@ export function createHeatRecord({ item, record, piece, location, snapshot, happ
 
   /** The bar is seen in the bath for the first time: what still holds austenite is being quenched. */
   const opened = (now: SimSnapshot, bar: PieceItem, medium: 'water' | 'oil'): void => {
-    const { shape, grip } = piece();
-    const { austenite } = now.phases;
+    const { austenite, martensite } = now.phases, free = freeEnd();
     const hot = [...austenite.keys()].filter((i) => austenite[i]! >= LIVE_AUSTENITE01);
     if (hot.length === 0) return;
     // The end that works is hard already, and goes in to stop its temper: what glows behind it makes no new quench of it.
-    const end = workingEnd(shape.ds, grip.end === 'tang' ? 'tip' : 'tang');
-    if (!hot.some((i) => i >= end.first && i <= end.last) && now.phases.martensite[grip.end === 'tang' ? now.surfaceK.length - 1 : 0]! > HARD_FROM01) return;
+    // Taken up again in the bath, only a temper in the record says so: without one it is the quench itself, part way through.
+    const hard = martensite[free]! > HARD_FROM01 && austenite[free]! < LIVE_AUSTENITE01;
+    if (hard && (!unmoved || bar.record.temperedK !== undefined)) return;
     // Taken up again with its free end cold and this quench in the record: what still glows is the end over the bath.
-    const freeK = now.surfaceK[grip.end === 'tang' ? now.surfaceK.length - 1 : 0]!;
-    if (unmoved && bar.record.quenches.at(-1) === medium && freeK < QUENCHED_K) return;
-    const entry = quenchEntry({ surfaceK: now.surfaceK, ...now.phases }, forge.summarize(shape).area,
+    if (unmoved && bar.record.quenches.at(-1) === medium && now.surfaceK[free]! < QUENCHED_K) return;
+    const entry = quenchEntry({ surfaceK: now.surfaceK, ...now.phases }, forge.summarize(piece().shape).area,
       { first: hot[0]!, last: hot.at(-1)! }, steelPoints(carbonOf(piece())), unmoved);
     quench = { in: medium, crackedBefore: cracked(now), hot, entry, cold: 0, sinceTick: now.tick };
   };
@@ -123,8 +124,9 @@ export function createHeatRecord({ item, record, piece, location, snapshot, happ
     const { shape, grip } = piece(), { quenches, temperedK = 0 } = bar.record;
     if (quenches.length > 0 && !BATHS[location()]) {
       const { surfaceK, phases: { austenite, martensite, msLowK } } = now;
-      const end = workingEnd(shape.ds, grip.end === 'tang' ? 'tip' : 'tang');
-      if (heatedThrough(austenite, end)) {
+      const end = workingEnd(shape.ds, grip.end === 'tang' ? 'tip' : 'tang'), edge = freeEnd();
+      // By its very edge: after a shallow dip the glow behind the hard end comes nearer than the end is long.
+      if (heatedThrough(austenite, { first: edge, last: edge })) {
         owed = null;
         if (temperedK > 0) record(() => UNTEMPERED);
         return;

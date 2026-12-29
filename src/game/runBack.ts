@@ -66,23 +66,37 @@ const cap = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 /** For the prompt, while the heat runs. */
 export const endWords = ({ oxide01 }: EndReading): string => `its end: ${colourWords(oxide01)}`;
 /** Out of the water with a hard end and the rest still hot. */
-export const runsBackRemark = (to: TemperColour): string =>
-  `Its end is hard. Rubbed bright, it will show the heat behind running back into it: when ${to} comes, back into the water.`;
+export const runsBackRemark = ({ hard }: EndReading, to: TemperColour): string =>
+  `${hard ? 'Its end is hard. Rubbed bright, it' : 'Rubbed bright, its end'} will show the heat behind running back into it: when ${to} comes, back into the water.`;
 /** Out of the water again, after it was stopped once. */
 export const STILL_RUNS_REMARK = 'The heat behind it still runs into its end.';
 /** The film has come to the colour that is wanted. */
 export const reached = ({ oxide01 }: EndReading, to: TemperColour): boolean => oxide01 >= COLOUR_NAMES[order(to)]![0];
-export const reachedRemark = (to: TemperColour): string => `${cap(to)}. Into the water with it.`;
+/** Called as it comes, or when the smith first sees it again. Past them all, as in the fire on its way to be forged, it is not called. */
+export function reachedRemark({ oxide01 }: EndReading, to: TemperColour): string | null {
+  const name = colourName(oxide01);
+  if (!name) return null;
+  return name === to ? `${cap(to)}. Into the water with it.` : `${cap(name)} already, past ${to}. Into the water with it.`;
+}
 
-/** Back in the water: what the end came to. `whole`: all of it went in, and not the end alone. */
-export function stoppedRemark({ oxide01, glows }: EndReading, to: TemperColour, whole: boolean): string {
+/** What becomes of the rest, when an end is stopped: it went in too, it goes in by itself later (the tub), or it stays out (the oil). */
+export type TheRest = 'in' | 'follows' | 'stays';
+const STILL_GLOWS: Readonly<Record<TheRest, string>> = {
+  in: ' What still glowed behind it is hard now too.',
+  follows: ' Leave it there until the glow behind it is out, and the rest goes in by itself.',
+  stays: ' Leave it there until the glow behind it is out.',
+};
+
+/** Back in the water: what the end came to. */
+export function stoppedRemark({ oxide01, glows, hard }: EndReading, to: TemperColour, rest: TheRest): string {
   const name = colourName(oxide01), is = name ? order(name) - order(to) : 0;
-  const rest = !glows ? '' : whole ? ' What still glowed behind it is hard now too.' : ' Leave it there until the glow behind it is out, and the rest goes in by itself.';
+  const after = glows ? STILL_GLOWS[rest] : '';
   if (!name) {
-    return oxide01 > FILM_FROM ? `The colours had run past blue: its end has gone soft. It can be hardened again.${rest}`
-      : `Stopped before any colour came: its end is as brittle as it was.${rest}`;
+    return oxide01 > FILM_FROM ? `The colours had run past blue: its end has gone soft. It can be hardened again.${after}`
+      : `Stopped before any colour came: its end is as ${hard ? 'brittle as ' : ''}it was.${after}`;
   }
-  return `Stopped at ${name}: ${is < 0 ? 'very hard, and still a little brittle' : is > 0 ? 'tough, but it will blunt sooner' : 'hard, and no longer brittle'}.${rest}`;
+  if (!hard && is <= 0) return `Stopped at ${name}: tough, though a file still bites it.${after}`;
+  return `Stopped at ${name}: ${is < 0 ? 'very hard, and still a little brittle' : is > 0 ? 'tough, but it will blunt sooner' : 'hard, and no longer brittle'}.${after}`;
 }
 /** The end alone was under water. What was over it has lost its glow, and hardens no more. */
 export const REST_GOES_IN_REMARK = 'The glow behind it is out, and all of it goes in to cool.';
