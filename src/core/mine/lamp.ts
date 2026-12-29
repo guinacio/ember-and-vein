@@ -13,6 +13,7 @@ import type { AreaFrame, AreaHost } from '../areas/area';
 import type { Aim } from './aim';
 import { AIR, flameIn } from './breath';
 import type { Kit } from './kit';
+import { keepOffLining } from './lining';
 import type { MineState } from './state';
 
 /** Before the camera: at the player's side, and held out toward the rock. */
@@ -208,6 +209,7 @@ export function createLamp(host: AreaHost, state: MineState, lights: MineLights,
         }
         // In a crawl there is rock on every side: as far along the arm as it lets it.
         if (wall) target.copy(camera.position).addScaledVector(way, Math.max(0.12, wall.distance - OFF_ROCK_M));
+        if (host.player.x > SITE.hill.minX) keepOffLining(target, OFF_ROCK_M);
         // Eased, for the rims of the cracks it passes lean this way and that.
         object.position.add(gives.lerp(target.sub(object.position), 1 - Math.exp(-dtS * GIVES_PER_S)));
         swung.set(0, host.player.yaw, Math.max(-0.6, Math.min(0.6, swingX)) + 0.02 * Math.sin(timeS * 2.1));

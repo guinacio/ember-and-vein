@@ -136,8 +136,8 @@ export function partsOf(mass: RockMass, key: number): ChunkParts | null {
   for (const cell of mass.shown(key)) {
     const blocks = mass.blocks(cell);
     for (const block of blocks) {
-      const { bare } = mass.touch(block), shows = (face: number) => bare[face]! > SHOWS_M2;
-      const as = `${bare.map((_, i) => Number(shows(i))).join('')} ${Math.round(block.heat01 * 255)}`;
+      const { seen } = mass.touch(block), shows = (face: number) => seen[face]! > SHOWS_M2;
+      const as = `${seen.map((_, i) => Number(shows(i))).join('')} ${Math.round(block.heat01 * 255)}`;
       let parts = drawn.get(block);
       if (!parts) drawn.set(block, (parts = new Map()));
       let was = parts.get(key);

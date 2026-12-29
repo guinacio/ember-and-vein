@@ -7,7 +7,7 @@ import { layerRow } from './grounds';
 import { createRockMaterial } from './material';
 import { createLoose } from './loose';
 import { chunkRaycast } from './pick';
-import { heapBuffers, OWN_ROWS, rockGeometry } from './shapes';
+import { fromLining, heapBuffers, OWN_ROWS, rockGeometry } from './shapes';
 
 export { layerLook } from './grounds';
 export { BED_UP, createTimberMaterial } from './material';
@@ -24,8 +24,8 @@ export interface RockView {
   /** A heap as an item, in the same stone. Whoever has it frees it. */
   heap(stuff: string, massKg: number, seed: number): THREE.Mesh;
   /**
-   * From the yard only the bog's rock is seen, in the sun: round the bend it is dark. What is far from `near`, the flame in
-   * the mine and the player in the sun, throws no shadow, for that is most of what rock costs.
+   * From the yard only the bog's rock is seen, in the sun, and from within the adit the old drift too, round the bend. What is
+   * far from `near`, the flame in the mine and the player in the sun, throws no shadow, for that is most of what rock costs.
    */
   seenFrom(place: PlaceId, near: Readonly<THREE.Vector3>): void;
   /** A wall and a loose piece that show nothing, so that a scene has their shaders before rock is seen in it. */
@@ -34,6 +34,7 @@ export interface RockView {
 
 /** How far that is (m). */
 const SHADOWS_M = 7;
+const [DRIFT_ENDS_X] = SITE.adit.line[3];
 
 export function createRockView(): RockView {
   const group = new THREE.Group();
@@ -75,9 +76,9 @@ export function createRockView(): RockView {
           chunks.delete(id);
           continue;
         }
-        const mesh = solidMesh(rockGeometry(chunk, rowOf));
+        const { geometry, added } = fromLining(rockGeometry(chunk, rowOf)), mesh = solidMesh(geometry);
         mesh.userData.chunk = chunk;
-        mesh.raycast = chunkRaycast(chunk.positions, chunk.key);
+        mesh.raycast = chunkRaycast(geometry.getAttribute('position').array as Float32Array, chunk.key, added);
         mesh.matrixAutoUpdate = false;
         chunks.set(id, mesh);
         solid.add(mesh);
@@ -118,8 +119,11 @@ export function createRockView(): RockView {
       for (const mesh of chunks.values()) {
         box.min.fromArray((mesh.userData.chunk as RockSnapshot['chunks'][number]).key).multiplyScalar(ROCK.chunkM);
         box.max.copy(box.min).addScalar(ROCK.chunkM);
-        mesh.visible = place === 'mine' || box.max.x < SITE.bendX;
-        mesh.castShadow = box.distanceToPoint(near) < SHADOWS_M;
+        mesh.visible = place === 'mine' || box.max.x < SITE.bendX || (near.x > SITE.hill.minX && box.min.x < DRIFT_ENDS_X);
+        // Seen from the yard's side most of it is behind something. Drawn last, that part costs nothing.
+        mesh.renderOrder = place === 'mine' ? 0 : 1;
+        // On the yard's side only the sun throws shadows, and none of it comes into the drift.
+        mesh.castShadow = (place === 'mine' || box.max.x < SITE.bendX) && box.distanceToPoint(near) < SHADOWS_M;
       }
     },
     primer: () => new THREE.Group().add(solidMesh(nothing()), createLoose(material, nothing(), 1, 3).mesh),

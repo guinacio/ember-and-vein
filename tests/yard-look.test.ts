@@ -1,5 +1,5 @@
 /** What the yard looks like, as far as it can be told without a picture: the valley under it, the cliff, the stream and the bog. */
-import { Box3, InstancedMesh, Matrix4, Raycaster, ShaderLib, Vector3, type Mesh, type MeshStandardMaterial, type ShaderMaterial } from 'three';
+import { Box3, InstancedMesh, Matrix4, Raycaster, RepeatWrapping, ShaderLib, Vector3, type Mesh, type MeshStandardMaterial, type ShaderMaterial } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SITE } from '../src/contracts/site';
 import { createSmithy } from '../src/world';
@@ -7,7 +7,7 @@ import { NEAR_WOOD, PANORAMA } from '../src/world/architecture';
 import { STONE_TOP_M, stoneView } from '../src/world/smelting/units';
 import { open, rig } from './helpers/workshop';
 
-vi.setConfig({ testTimeout: 120_000 });
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 const named = (name: string) => rig.place().scene.getObjectByName(name) as Mesh;
 
 describe('the yard', () => {
@@ -23,8 +23,9 @@ describe('the yard', () => {
 
   it('has a cliff that is not laid as a mirror', () => {
     const shader = { uniforms: {}, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader };
-    (named('yard:hillside').material as MeshStandardMaterial).onBeforeCompile(shader as never, null as never);
-    expect(shader.fragmentShader).toContain('fract(at)');
+    const cliff = named('yard:hillside').material as MeshStandardMaterial;
+    cliff.onBeforeCompile(shader as never, null as never);
+    for (const map of [cliff.map!, cliff.normalMap!]) expect([map.wrapS, map.wrapT]).toEqual([RepeatWrapping, RepeatWrapping]);
     for (const left of ['map_fragment', 'roughnessmap_fragment', 'normal_fragment_maps']) expect(shader.fragmentShader).not.toContain(`#include <${left}>`);
   });
 

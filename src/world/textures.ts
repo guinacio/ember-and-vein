@@ -200,10 +200,9 @@ export function blurRelief(src: Float32Array, w: number, h: number, radius: numb
   return dst;
 }
 
-async function surfaceMap(url: string, name: 'iron' | 'smokedOak' | 'fieldstone' | 'basalt'): Promise<TextureSet> {
+function surfaceMap(img: HTMLImageElement, name: 'iron' | 'smokedOak' | 'fieldstone' | 'basalt' | 'cliff'): TextureSet {
   const timber = name === 'smokedOak';
   const metal = name === 'iron';
-  const img = await decode(url);
   const canvas = document.createElement('canvas');
   const wall = name === 'fieldstone';
   const w = canvas.width = wall ? img.naturalWidth : 1024;
@@ -253,6 +252,12 @@ async function surfaceMap(url: string, name: 'iron' | 'smokedOak' | 'fieldstone'
       out[4] = 1.18*grit + 1.68*(mid[i]-broad[i]) - 1.14*joint;
       return;
     }
+    if (name === 'cliff') {
+      // Nobody dressed it. The chisel's flakes below are a hand wide there, and look like blots.
+      for (let c = 0; c < 3; c++) out[c] = .15 + .695*out[c] + .13*(l-mid[i]);
+      out[4] = .62*l + 1.56*mid[i];
+      return;
+    }
     const warp = .48*(relief-l) + .25*(vnoise(u*144,v*144,144,144,31)-.5);
     const along = name === 'basalt' ? u - .54*v : u;
     const cut = vnoise(along*fx+warp,v*fy+warp,fx,fy,37);
@@ -284,7 +289,7 @@ async function surfaceMap(url: string, name: 'iron' | 'smokedOak' | 'fieldstone'
     out[3] = .86 - .24*l - .1*height;
     out[4] = .62*l + 1.56*mid[i] + .62*height + .105*chipEdge;
   }, timber ? .95 : 1.35);
-  if (name === 'fieldstone') return maps;
+  if (name === 'fieldstone' || name === 'cliff') return maps;
   maps.map.wrapS = maps.map.wrapT = MirroredRepeatWrapping;
   maps.roughnessMap.wrapS = maps.roughnessMap.wrapT = MirroredRepeatWrapping;
   maps.normalMap.wrapS = maps.normalMap.wrapT = MirroredRepeatWrapping;
@@ -293,11 +298,14 @@ async function surfaceMap(url: string, name: 'iron' | 'smokedOak' | 'fieldstone'
 
 export async function prepareSurfaces() {
   const [stone, oak, block, sky, iron, flagstone] = await Promise.allSettled([
-    surfaceMap(new URL('./assets/smithy-wall.jpg', import.meta.url).href, 'fieldstone'),
-    surfaceMap(new URL('./assets/oak.jpg', import.meta.url).href, 'smokedOak'),
-    surfaceMap(new URL('./assets/basalt.jpg', import.meta.url).href, 'basalt'),
+    decode(new URL('./assets/smithy-wall.jpg', import.meta.url).href).then((img) => surfaceMap(img, 'fieldstone')),
+    decode(new URL('./assets/oak.jpg', import.meta.url).href).then((img) => surfaceMap(img, 'smokedOak')),
+    decode(new URL('./assets/basalt.jpg', import.meta.url).href).then((img) => {
+      cliffPicture = img;
+      return surfaceMap(img, 'basalt');
+    }),
     decode(new URL('./assets/valley.jpg', import.meta.url).href),
-    surfaceMap(new URL('./assets/iron.jpg', import.meta.url).href, 'iron'),
+    decode(new URL('./assets/iron.jpg', import.meta.url).href).then((img) => surfaceMap(img, 'iron')),
     decode(new URL('./assets/flagstone.jpg', import.meta.url).href),
   ]);
   if (block.status === 'fulfilled') basalt = block.value;
@@ -309,6 +317,13 @@ export async function prepareSurfaces() {
   if (flagstone.status === 'fulfilled') slate = colourTexture(flagstone.value);
   if (stone.status === 'fulfilled') fieldstone = stone.value;
   if (oak.status === 'fulfilled') smokedOak = oak.value;
+}
+
+let cliffPicture: HTMLImageElement | null = null;
+let cliff: TextureSet | null = null;
+/** The blocks' picture as it was taken, for the face of the hill. Only the Journey has one, so it is made when it is asked for. Null: there is no picture. */
+export function cliffTextures(): TextureSet | null {
+  return (cliff ??= cliffPicture && surfaceMap(cliffPicture, 'cliff'));
 }
 
 // ---------------------------------------------------------------- stone wall

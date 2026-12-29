@@ -10,6 +10,6 @@ export {
   BLACKBODY_MIN_K,
   type RGB,
 } from './blackbody';
-export { byFlame, bumpGlsl, flameFalloff, noiseGlsl } from './glsl';
+export { byFlame, bumpGlsl, flameFalloff, nearFlame, noiseGlsl, underRock } from './glsl';
 export { createSurfaceUniforms, patchSurfaceMaterial, type SurfaceUniforms, type SurfaceOptions } from './surface';
 export { ParticlePool, type ParticleLook } from './particles';

@@ -1,9 +1,10 @@
 /** Triangles for the rock's shader: what the core reports, made ready to draw, and heaps, which the core gives no shape for. */
-import { BufferAttribute, BufferGeometry, IcosahedronGeometry, Matrix4, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, ConeGeometry, IcosahedronGeometry, Matrix4, Quaternion, Vector3 } from 'three';
 import type { RockChunk } from '../../contracts/rock';
 import { PLANES, ROCK } from '../../contracts/rock';
+import { SITE } from '../../contracts/site';
 import { STUFF } from '../../contracts/stuff';
-import { layerRow, stuffRow } from './grounds';
+import { GROUND_IDS, GROUNDS, layerRow, stuffRow } from './grounds';
 import { EDGE_FAR_M } from './material';
 import { hashes } from './noise';
 
@@ -113,9 +114,67 @@ export function rockGeometry(buffers: Buffers, rowOf: readonly number[], restAt?
   return made;
 }
 
+const { line: [, [beforeX, beforeZ], [turnX, turnZ]], widthM } = SITE.adit;
+const SOUTH_Z = turnZ + widthM / 2;
+/** The lining is cut aslant where the drift goes straight on: so far in its south wall ends. */
+const LINED_X = turnX + (widthM / 2) * Math.tan(Math.atan2(beforeZ - turnZ, turnX - beforeX) / 2);
+/** Rock lies as deep behind its face as this at most, where a crack is (m). */
+const FACE_M = 0.03;
+
+/**
+ * The rock reports its south wall from a little before the lining's end. That part would stand in the open, seen from behind,
+ * so the wall is cut off at the lining's edge. A triangle keeps its place in the list. Where two are needed for what is left
+ * of one, the second is added at the end, and `added` says which it is a part of.
+ */
+export function fromLining(geometry: BufferGeometry): { geometry: BufferGeometry; added: readonly number[] } {
+  const p = geometry.getAttribute('position').array;
+  const before = (i: number) => p[i * 3]! > beforeX && p[i * 3]! < LINED_X;
+  /** Corners to write: each lies on the edge, on the way from one corner of its triangle to another. */
+  const cuts: { to: number; from: number; towards: number }[] = [];
+  const added: number[] = [];
+  let count = p.length / 3;
+  for (let i = 0, all = count; i < all; i += 3) {
+    const own = [i, i + 1, i + 2], gone = own.filter(before).length;
+    if (!gone || own.some((k) => p[k * 3 + 2]! < SOUTH_Z - FACE_M)) continue;
+    // Turned until the corner that is alone on its side comes first.
+    if (gone < 3) while (before(own[0]!) === before(own[1]!) || before(own[0]!) === before(own[2]!)) own.push(own.shift()!);
+    const [a, b, c] = own as [number, number, number];
+    if (gone === 3) cuts.push({ to: b, from: a, towards: a }, { to: c, from: a, towards: a });
+    else if (gone === 2) cuts.push({ to: b, from: a, towards: b }, { to: c, from: a, towards: c });
+    else {
+      cuts.push({ to: a, from: b, towards: a }, { to: count, from: b, towards: a }, { to: count + 1, from: c, towards: c }, { to: count + 2, from: c, towards: a });
+      added.push(i / 3);
+      count += 3;
+    }
+  }
+  if (!cuts.length) return { geometry, added };
+  // What the core sent stays as it is.
+  for (const name of ['position', 'normal', 'ground', 'edge']) {
+    const { array: old, itemSize, normalized } = geometry.getAttribute(name);
+    const cut = new (old.constructor as Float32ArrayConstructor)(count * itemSize);
+    cut.set(old);
+    for (const { to, from, towards } of cuts) {
+      const far = from === towards ? 0 : (LINED_X - p[from * 3]!) / (p[towards * 3]! - p[from * 3]!);
+      for (let k = 0; k < itemSize; k++) {
+        const at = old[from * itemSize + k]!;
+        // A layer, a kind of plane and a tone are names, not measures.
+        cut[to * itemSize + k] = name === 'ground' || k === 3 ? at : at + (old[towards * itemSize + k]! - at) * far;
+      }
+    }
+    geometry.setAttribute(name, new BufferAttribute(cut, itemSize, normalized));
+  }
+  geometry.setAttribute('rest', geometry.getAttribute('position'));
+  return { geometry, added };
+}
+
 const BROKEN = PLANES.indexOf('broken');
 
-/** A heap at its natural slope, the cone it is walked on as, of stones of what is in it. Its middle is on the ground. */
+/** The mound under a heap's pieces, so that nothing is seen through it: rings from the foot to the top. */
+const MOUND = new ConeGeometry(0.95, 0.93, 20, 4, true).translate(0, 0.465, 0).toNonIndexed().getAttribute('position');
+/** At most so many pieces lie on it, of stone and of earth. */
+const MOST_STONES = 40, MOST_CLODS = 90;
+
+/** A heap at its natural slope, the cone it is walked on as, of pieces of what is in it. Its middle is on the ground. */
 export function heapBuffers(kg: Readonly<Record<string, number>>, seed: number): Buffers {
   const random = hashes(seed * 7919 + 17);
   const stuffs = Object.entries(kg).filter(([, mass]) => mass > 0);
@@ -127,25 +186,40 @@ export function heapBuffers(kg: Readonly<Record<string, number>>, seed: number):
     for (const [stuff, mass] of stuffs) if ((left -= volume(mass, stuff)) <= 0) return stuff;
     return stuffs[0]?.[0] ?? 'rubble';
   };
-  const count = Math.round(Math.min(44, 9 + total * 1400));
-  const positions = new Float32Array(count * 180), normals = new Float32Array(count * 180);
-  const ground = new Uint8Array(count * 240);
+  /** Large enough that they cover the mound. Null: it breaks into stones. */
+  const clodM = (stuff: string) => {
+    const is = GROUNDS[GROUND_IDS[stuffRow(stuff)]!].clodM;
+    return is === undefined ? null : is && Math.max(is, 0.12 * r);
+  };
+  const most = stuffs.reduce((a, b) => (volume(b[1], b[0]) > volume(a[1], a[0]) ? b : a), ['rubble', 0] as [string, number])[0];
+  const clod = clodM(most), count = Math.round(clod === null ? Math.min(MOST_STONES, 9 + total * 1400) : clod && Math.min(MOST_CLODS, 14 + 1.3 * (r / clod) ** 2));
+  const under = MOUND.count / 3, triangles = under + count * 20;
+  const positions = new Float32Array(triangles * 9), normals = new Float32Array(triangles * 9);
+  const ground = new Uint8Array(triangles * 12), blocks = new Uint32Array(triangles);
   const stone = new IcosahedronGeometry(1, 0).getAttribute('position');
   const matrix = new Matrix4(), turn = new Quaternion(), at = new Vector3(), size = new Vector3(), v = [new Vector3(), new Vector3(), new Vector3()] as const;
   const normal = new Vector3(), side = new Vector3();
+  for (let i = 0; i < MOUND.count; i++) {
+    const [x, y, z] = [MOUND.getX(i), MOUND.getY(i), MOUND.getZ(i)], uneven = 0.94 + 0.12 * ((Math.sin(x * 9.1 + z * 23.7 + y * 5.3 + seed) * 43.7) % 1);
+    v[0].set(x * r * uneven, Math.max(0, y * h * uneven), z * r * uneven).toArray(positions, i * 3);
+    normal.set(x, 0.95 / ROCK.heapSlope, z).normalize().toArray(normals, i * 3);
+    ground[i * 4] = stuffRow(most);
+  }
   for (let i = 0; i < count; i++) {
     // From the middle outwards, big ones at the foot, each sunk in the slope until no more than its back stands out.
     const out01 = Math.sqrt((i + 0.5) / count), angle = i * 2.39996 + random();
-    const big = r * (0.2 + 0.2 * random()) * (1 + 0.25 * out01) * (count < 14 ? 1.35 : 1);
+    const stuff = pick(random()), size01 = random(), earth = clodM(stuff) !== null;
+    const big = earth ? Math.min(0.4 * r, (clodM(stuff) || 0.02) * (0.6 + 0.9 * size01 ** 2)) : r * (0.17 + 0.23 * size01) * (1 + 0.25 * out01) * (count < 14 ? 1.35 : 1);
     size.set(big, big * (0.6 + 0.3 * random()), big * (0.7 + 0.4 * random()));
     at.set(Math.cos(angle) * out01 * (r - big * 0.5), 0, Math.sin(angle) * out01 * (r - big * 0.5));
     at.y = Math.max(0, h * (1 - out01) - size.y * 0.7);
     turn.setFromAxisAngle(normal.set(random() - 0.5, random() - 0.5, random() - 0.5).normalize(), random() * 6.28);
     matrix.compose(at, turn, size);
-    const row = stuffRow(pick(random()));
+    const row = stuffRow(stuff);
     const bumps = Array.from({ length: 12 }, () => 0.78 + 0.4 * random());
     for (let t = 0; t < 20; t++) {
-      const o = i * 60 + t * 3;
+      const o = (under + i * 20 + t) * 3;
+      blocks[under + i * 20 + t] = i + 1;
       for (let k = 0; k < 3; k++) {
         v[k]!.fromBufferAttribute(stone, t * 3 + k);
         // The same corner of the stone gets the same bump in every face that meets there.
@@ -158,11 +232,11 @@ export function heapBuffers(kg: Readonly<Record<string, number>>, seed: number):
       normal.subVectors(v[1], v[0]).cross(side.subVectors(v[2], v[0]));
       if (normal.lengthSq() < 1e-14) normal.set(0, -1, 0);
       normal.normalize();
-      // Half way between the flat face and a round stone: worn, not cut like a gem.
-      for (let k = 0; k < 3; k++) side.subVectors(v[k]!, at).normalize().multiplyScalar(1.5).add(normal).normalize().toArray(normals, (o + k) * 3);
+      // Half way between the flat face and a round stone: worn, not cut like a gem. A clod is rounder still.
+      for (let k = 0; k < 3; k++) side.subVectors(v[k]!, at).normalize().multiplyScalar(earth ? 2.6 : 1.5).add(normal).normalize().toArray(normals, (o + k) * 3);
     }
   }
-  return { positions, normals, ground, planes: new Uint8Array(count * 20).fill(BROKEN), loose: true };
+  return { positions, normals, ground, planes: new Uint8Array(triangles).fill(BROKEN), blocks, loose: true };
 }
 
 /** Of a rim's slope, how much is lit as one, beside a crack and where a corner stands out. All of it looks like a bevelled tile. */

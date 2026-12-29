@@ -5,8 +5,8 @@
  */
 import { Color, MeshStandardMaterial, Vector3, Vector4, type IUniform } from 'three';
 import { PLANES } from '../../contracts/rock';
-import { bumpGlsl, nearFlame, noiseGlsl } from '../glsl';
-import { GROUND_IDS, GROUNDS } from './grounds';
+import { bumpGlsl, nearFlame, noiseGlsl, underRock } from '../glsl';
+import { GROUND_IDS, GROUNDS, layerRow } from './grounds';
 import { SITE } from '../../contracts/site';
 import { rockChips, rockNoise, STEEPEST } from './noise';
 
@@ -75,10 +75,19 @@ Rock rockAt(vec3 p) {
   // Earth has no chips. Rock has large ones and small ones, whose edges the clouds bend.
   bool earth = uDark[vRow].w > .5;
   vec4 large = vec4(0., 0., 0., .5), small = large;
+  float chip = .5;
   if (!earth) {
     vec3 bent = p + (broad.rgb - .5) * .06 + (fine.rgb - .5) * .003;
     large = chipsAt(bent * .93);
     small = chipsAt(bent.zxy * 4.3).yzxw;
+    chip = small.a;
+    // Held close these are larger than life, and blurred. There the stone is all grit, and what is large lies flatter.
+    float pixelM = max(length(dFdx(p)), length(dFdy(p))), close = 1. - smoothstep(.0006, .0024, pixelM);
+    if (close > 0.) {
+      vec4 grit = textureLod(uChips, bent.yzx * 21., max(0., log2(pixelM * ${(21 * 64).toFixed(1)})));
+      large.xyz *= 1. - .5 * close;
+      small = vec4(small.xyz * (1. - .35 * close) + (grit.zxy * 2. - 1.) * ${STEEPEST.toFixed(2)} * .7 * close, small.a + (grit.a - .5) * .8 * close);
+    }
   }
   bool broken = vPlane == ${PLANES.indexOf('broken')}, bed = vPlane == ${PLANES.indexOf('bed')}, cut = vPlane == ${PLANES.indexOf('cut')};
   float fresh = broken || cut ? 1. : 0.;
@@ -107,6 +116,8 @@ Rock rockAt(vec3 p) {
   if (earth) {
     // Worked out rather than read from the texture, whose facets would show in the slope.
     rock.height = ev_vnoise(flatly * 6.) * .009 + ev_vnoise(p * 19.) * .003 + (fine.r - .5) * .0016;
+    // Turned over, it is all crumbs.
+    if (broken) rock.height += (1. - abs(ev_vnoise(p * 47.) * 2. - 1.)) * .005 + ev_vnoise(p * 110.) * .002;
   } else {
     // A bed parts smoothly, an old joint has weathered, and a fresh break is all chips.
     float rugged = broken ? 1.35 : bed ? .5 : cut ? 1. : .8;
@@ -141,13 +152,13 @@ Rock rockAt(vec3 p) {
     }
   }
 
-  if (earth && p.y > -.03) {
+  if (vRow == ${layerRow('bog')} && p.y > -.03) {
     // The skin of the bog, until somebody digs there: turf creeps in over its rim, and the hollows are black and wet.
     float inside = min(min(p.x - ${bog.minX.toFixed(1)}, ${bog.maxX.toFixed(1)} - p.x), min(p.z - ${bog.minZ.toFixed(1)}, ${bog.maxZ.toFixed(1)} - p.z));
     float rim = inside + (broad.r - .5) * 1.7 + (mid.g - .5) * .9 + (fine.r - .5) * .25;
     float black = 1. - smoothstep(.15, .9, rim), turf = 1. - smoothstep(.06, .24, rim);
     rock.colour *= 1. - .55 * black;
-    rock.colour = mix(rock.colour, mix(vec3(.022, .018, .009), vec3(.048, .05, .018), smoothstep(.25, .75, .5 * ev_vnoise(p * 31.) + .3 * ev_vnoise(p * 9.) + .4 * mid.b)), turf);
+    if (turf > 0.) rock.colour = mix(rock.colour, mix(vec3(.022, .018, .009), vec3(.048, .05, .018), smoothstep(.25, .75, .5 * ev_vnoise(p * 31.) + .3 * ev_vnoise(p * 9.) + .4 * mid.b)), turf);
     rock.height += .012 * turf;
     float pool = smoothstep(.40, .30, broad.g + (mid.r - .5) * .3) * (1. - turf);
     rock.colour *= 1. - .45 * pool;
@@ -157,7 +168,7 @@ Rock rockAt(vec3 p) {
 
   // Between two blocks: a crack, here a hair and there open, whose sides have crumbled. Out of it no light comes back.
   float gapes = smoothstep(.36, .68, texture(uNoise, p * .57 + .3).g);
-  float off = (1. - vDeep) * ${RIM_M.toFixed(4)} + (small.a - .5) * .006 + (fine.g - .5) * .005;
+  float off = (1. - vDeep) * ${RIM_M.toFixed(4)} + (chip - .5) * .006 + (fine.g - .5) * .005;
   float crack = vDeep > .02 ? 1. - smoothstep(0., .0022, off - .0012 - .0055 * gapes * gapes) : 0.;
   rock.colour *= 1. - .92 * crack;
   rock.rough = mix(rock.rough, 1., crack);
@@ -206,14 +217,15 @@ export function createRockMaterial(): MeshStandardMaterial {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', vertexHead).replace('#include <begin_vertex>', vertexBody);
-    shader.fragmentShader = nearFlame(shader.fragmentShader)
+    shader.fragmentShader = underRock(nearFlame(shader.fragmentShader))
       .replace('#include <common>', fragmentHead)
       .replace('#include <map_fragment>', 'Rock rock = rockAt(vRest);\ndiffuseColor.rgb = rock.colour;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(rock.rough, .16, rock.glint);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = max(rock.metal, rock.glint * .6);')
       .replace('#include <normal_fragment_maps>', /* glsl */ `
 vec3 pixelX = dFdx(vRest), pixelY = dFdy(vRest);
-normal = ev_tilt(-vViewPosition, normal, vec2(dFdx(rock.height) + dot(rock.slope, pixelX), dFdy(rock.height) + dot(rock.slope, pixelY)));
+// A crack finer than a pixel has no slope that could be told from its neighbours'.
+normal = normalize(mix(ev_tilt(-vViewPosition, normal, vec2(dFdx(rock.height) + dot(rock.slope, pixelX), dFdy(rock.height) + dot(rock.slope, pixelY))), normal, smoothstep(.2, .6, fwidth(vDeep))));
 normal = normalize(normal + rock.glint * rock.grain * 1.6);`);
   };
   material.customProgramCacheKey = () => 'rock';
@@ -234,13 +246,15 @@ vRest = rest;
 #ifdef USE_INSTANCING
 vRest = rest * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)) + instanceMatrix[3].xyz;
 #endif`);
-    shader.fragmentShader = nearFlame(shader.fragmentShader)
+    shader.fragmentShader = underRock(nearFlame(shader.fragmentShader))
       .replace('#include <common>', `#include <common>\nvarying vec3 vRest;\nuniform sampler3D uNoise;\nuniform vec3 uDark;\n${bumpGlsl}`)
       .replace('#include <map_fragment>', /* glsl */ `
 float grain = texture(uNoise, vRest * vec3(3.1, .16, 3.1)).r * .6 + texture(uNoise, vRest * vec3(11., .5, 11.)).g * .4;
 float split = smoothstep(.62, .7, texture(uNoise, vRest * vec3(2.3, .1, 2.3) + .4).g);
-diffuseColor.rgb = mix(uDark, diffuseColor.rgb, smoothstep(.3, .62, grain)) * (1. - .7 * split);`)
-      .replace('#include <normal_fragment_maps>', 'normal = ev_bump(-vViewPosition, normal, grain * .004 - split * .006, 1.);');
+// What is left of it from close by, when the broad grain is all blurred.
+float fibre = texture(uNoise, vRest * vec3(41., 1.3, 41.)).r - .5;
+diffuseColor.rgb = mix(uDark, diffuseColor.rgb, smoothstep(.3, .62, grain + .3 * fibre)) * (1. - .7 * split);`)
+      .replace('#include <normal_fragment_maps>', 'normal = ev_bump(-vViewPosition, normal, grain * .004 - split * .006 + fibre * .0014, 1.);');
   };
   material.customProgramCacheKey = () => 'mine.timber';
   return material;

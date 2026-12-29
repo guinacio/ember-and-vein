@@ -3,22 +3,25 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { WalkSpace } from '../src/contracts/place';
 import { PLANES } from '../src/contracts/rock';
+import { SITE } from '../src/contracts/site';
 import { createAim, passes } from '../src/core/mine/aim';
 import { AIR, bodyIn, flameIn } from '../src/core/mine/breath';
 import { onRock, newPose } from '../src/core/mine/grips';
 import { darkness } from '../src/core/mine/lamp';
+import { behindLining, keepOffLining } from '../src/core/mine/lining';
 import { contents } from '../src/core/mine/loads';
 import { freshState, readState, saveState } from '../src/core/mine/state';
 import { land, letFall, newSwing, stepSwing } from '../src/core/mine/swing';
 import { CLIMB_M, ledgeAhead, shutIn } from '../src/core/mine/ways';
 import { GROUND_IDS, layerLook, layerRow, stuffRow } from '../src/render/rock/grounds';
-import { flameFalloff, nearFlame } from '../src/render/glsl';
+import { flameFalloff, nearFlame, underRock } from '../src/render/glsl';
 import { createRockView } from '../src/render/rock';
 import { createRockMaterial, createTimberMaterial } from '../src/render/rock/material';
 import { rockChips } from '../src/render/rock/noise';
 import { grooves, heapBuffers, outline, OWN_ROWS, rockGeometry } from '../src/render/rock/shapes';
 import { heapShape } from '../src/rock/bodies';
-import { addMineLights, createFittings, createLampModel, foundTool } from '../src/world/mine';
+import { buildAdit } from '../src/world/adit';
+import { addMineLights, createFittings, createLampModel, createMineScene, foundTool, setDay } from '../src/world/mine';
 import { STUFF } from '../src/contracts/stuff';
 import { createRockCore } from '../src/rock';
 
@@ -56,6 +59,27 @@ describe('the flame', () => {
   });
 });
 
+describe('the old lining', () => {
+  const { line, linedToX, widthM, floorY } = SITE.adit;
+  it('stops a body in the mine, though the rock has open space behind it', () => {
+    for (const [x, z] of [[13.97, 4.66], [13.75, 4.5], [14.4, 4.55]] as const) expect(behindLining(x, z), `${x}, ${z}`).toBe(true);
+    for (let at = 0; at <= 1; at += 0.1) expect(behindLining(line[1][0] + (line[2][0] - line[1][0]) * at, line[1][1] + (line[2][1] - line[1][1]) * at)).toBe(false);
+    expect(behindLining(linedToX + 0.01, 4.5), 'from there on the rock itself does').toBe(false);
+  });
+  it('stops the lamp a hand holds out, and leaves it where there is room', () => {
+    const held = { x: 13.9, y: floorY + 1.3, z: 4.6 }, free = { x: 13.8, z: 6.1 }, yard = { x: 5, z: 1 };
+    keepOffLining(held, 0.2);
+    const [ax, az] = line[1], [bx, bz] = line[2], long = Math.hypot(bx - ax, bz - az);
+    expect(Math.abs((held.x - ax) * (bz - az) - (held.z - az) * (bx - ax)) / long).toBeCloseTo(widthM / 2 - 0.2, 6);
+    expect(held.y).toBe(floorY + 1.3);
+    for (const one of [free, yard]) {
+      const was = { ...one };
+      keepOffLining(one, 0.2);
+      expect(one).toEqual(was);
+    }
+  });
+});
+
 describe('the light of the flame', () => {
   const lamp = addMineLights({ mine: new THREE.Scene(), smithy: new THREE.Scene() }).lamp.mine;
   const at = (distanceM: number) => flameFalloff(distanceM, lamp.decay);
@@ -73,6 +97,29 @@ describe('the light of the flame', () => {
       expect(shader.fragmentShader, material.name).toContain('lightDistance * lightDistance + ');
     }
     expect(nearFlame(fragmentShader)).not.toContain('#include <lights_pars_begin>');
+  });
+  it('is all the light there is inside the hill: rock, timber and lining leave the day behind', () => {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+    const lining = buildAdit().children.map((one) => (one as THREE.Mesh).material as THREE.Material);
+    expect(lining).toHaveLength(2);
+    for (const material of [createRockMaterial(), createTimberMaterial(0xffffff, 0), ...lining]) {
+      const shader = { uniforms: {}, vertexShader, fragmentShader };
+      material.onBeforeCompile(shader as never, null as never);
+      expect(shader.fragmentShader).toContain('directLight.color *= day01;');
+      expect(shader.fragmentShader).toContain('reflectedLight.indirectDiffuse *= day01;');
+      // Three looks into the sun's shadow only where the light is there.
+      expect(shader.fragmentShader).toMatch(/directLight\.visible = day01 > \.3;[^]*directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap/);
+    }
+    expect(underRock(fragmentShader)).not.toContain('#include <lights_fragment_begin>');
+  });
+  it('is not the only light at the mouth by day, and nearly so by night', () => {
+    const scene = createMineScene(), day = scene.getObjectByName('mine:day') as THREE.PointLight, view = (scene.getObjectByName('mine:outdoors') as THREE.Mesh).material as THREE.MeshBasicMaterial;
+    setDay(scene, 1);
+    const [light, sky] = [day.intensity, view.color.r];
+    setDay(scene, 0);
+    expect(day.intensity / light).toBeLessThan(0.2);
+    expect(view.color.r / sky).toBeLessThan(0.2);
+    expect(day.intensity, 'a light that goes out would change every shader').toBeGreaterThan(0);
   });
 });
 
@@ -263,6 +310,13 @@ describe('what the mine leaves out of a picture', () => {
     expect(dark.length).toBeGreaterThan(3);
     expect(dark.length).toBeLessThan(chunks.length);
     for (const chunk of dark) expect(nearestM(chunk, lamp)).toBeGreaterThan(6.9);
+    // Out of the adit the drift is seen, but there only the sun throws shadows.
+    view.seenFrom('smithy', new THREE.Vector3(13.4, 1.7, 6.4));
+    const drift = chunks.filter((chunk) => chunk.visible && (chunk.userData.chunk as { key: number[] }).key[0]! >= 3);
+    expect(drift.length).toBeGreaterThan(1);
+    expect(drift.some((chunk) => chunk.castShadow)).toBe(false);
+    // Most of it is hidden, and costs nothing drawn after what hides it.
+    expect(drift.every((chunk) => chunk.renderOrder > 0)).toBe(true);
   });
 });
 
@@ -398,6 +452,30 @@ describe('how rock is drawn', () => {
     expect(heapBuffers({ rubble: 20 }, 5)).toEqual(heapBuffers({ rubble: 20 }, 5));
     expect(heapBuffers({ rubble: 400 }, 5).planes.length).toBeLessThan(1000);
     expect(contents({ clay: 7, bogIron: 12 })).toBe('bog iron and clay');
+  });
+  it('lets turf grow on the bog and on nothing that was dug there: peat is brown wherever it lies', () => {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard, shader = { uniforms: {}, vertexShader, fragmentShader };
+    createRockMaterial().onBeforeCompile(shader as never, null as never);
+    expect(shader.fragmentShader).toContain(`if (vRow == ${layerRow('bog')} &&`);
+    for (const stuff of Object.keys(STUFF)) expect(stuffRow(stuff), stuff).not.toBe(layerRow('bog'));
+  });
+  it('draws a load of peat as crumbs, of stone as stones, and of sand as one slope', () => {
+    /** How far across the largest piece is, as a share of the heap, and how many there are. */
+    const pieces = (kg: Record<string, number>) => {
+      const { positions, blocks } = heapBuffers(kg, 3), whole = new THREE.Box3().setFromArray(positions), each = new Map<number, THREE.Box3>(), at = new THREE.Vector3();
+      blocks!.forEach((block, t) => {
+        if (!each.has(block)) each.set(block, new THREE.Box3());
+        for (let k = 0; k < 3; k++) each.get(block)!.expandByPoint(at.fromArray(positions, (t * 3 + k) * 3));
+      });
+      each.delete(0);
+      const across = (box: THREE.Box3) => box.max.x - box.min.x;
+      return { count: each.size, largest: Math.max(0, ...[...each.values()].map(across)) / across(whole) };
+    };
+    const peat = pieces({ peat: 12 }), stone = pieces({ hematite: 25 });
+    expect(peat.count).toBeGreaterThan(40);
+    expect(peat.largest).toBeLessThan(0.25);
+    expect(stone.largest).toBeGreaterThan(peat.largest);
+    expect(pieces({ sand: 12 }).count).toBe(0);
   });
   it.each([5, 40, 600])('draws a heap of %d kg as the cone it is walked on as', (massKg) => {
     const mesh = new THREE.Mesh(rockGeometry(heapBuffers({ limestone: massKg }, 1), OWN_ROWS), new THREE.MeshBasicMaterial());
