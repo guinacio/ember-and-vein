@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ToolWear } from '../src/contracts/tool';
 import { forge } from '../src/forge';
 import { broken, reading } from '../src/core/journey/pieces';
-import { edgeAt, nameFor, workingEnd } from '../src/game/tools/edge';
+import { called, edgeAt, nameFor, workingEnd } from '../src/game/tools/edge';
 import { feel, fitted, handleWood, loosened, startFitting, stroke, tryOn, wedged } from '../src/game/tools/handle';
 import { coldShort, toughness01 } from '../src/game/tools/strength';
 import { strikeTool, struckBody } from '../src/game/tools/struck';
@@ -87,6 +87,15 @@ describe('what a piece is called', () => {
     expect(name(asItem(RIGHT.corin()))).toBe('Flat spring');
     expect(name(asItem(make({ lengthM: 0.3, outline: [[0, 0.024, 0.024], [0.6, 0.02, 0.02], [1, 0.005, 0.005]] })))).toBe('Gad');
     expect(name(asItem(make({ lengthM: 0.32, outline: [[0, 0.016, 0.01], [0.3, 0.034, 0.006], [1, 0.03, 0.005]], bevelRad: 0.5 })))).toBe('Knife');
+  });
+
+  it('is the guide it was worked to, unless it is plainly no blade or still a bar', () => {
+    expect(called('Gad', 'Drill')).toBe('Drill');
+    expect(called('Knife', 'Short sword')).toBe('Short sword');
+    expect(called('Wedge', 'Knife')).toBe('Wedge');
+    expect(called('Bar', 'Drill')).toBe('Bar');
+    expect(called('Pick', 'Knife')).toBe('Pick');
+    expect(called('Wedge', null)).toBe('Wedge');
   });
 
   it('the old pick stays a pick, whatever the forge did to its eye', () => {

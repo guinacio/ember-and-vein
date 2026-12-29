@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { HeapItem, Item, PieceItem, TimberItem } from '../../contracts/item';
 import type { Handle } from '../../contracts/tool';
 import { cooled, hottestK } from '../../game/items/cooling';
+import { BLADES } from '../../game/tools/edge';
 import { feel, fitted, handleWood, isGreen, startFitting, stroke, tryOn, wedged, type Fitting, type Wood } from '../../game/tools/handle';
 import { BLOCK, type JourneyProps } from '../../world/journey';
 import type { Activity, AreaHost, Fixture } from '../areas/area';
@@ -21,7 +22,7 @@ const PLAY = 0.15;
 
 const handleKind = (item: Readonly<PieceItem>): Handle['kind'] | null =>
   item.name === 'Pick' || item.piece.eyes?.some((eye) => eye.depth01 >= 1 && eye.lengthM >= 0.02) ? 'eye'
-    : item.name === 'Knife' || item.name === 'Short sword' ? 'tang' : null;
+    : BLADES.includes(item.name ?? '') ? 'tang' : null;
 
 /** The handle an item had, as a stick of wood by itself. */
 export const asPole = ({ wood, moisture01 }: Handle): Omit<TimberItem, 'id' | 'where'> =>

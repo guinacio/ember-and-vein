@@ -1,8 +1,8 @@
 /** The end of a Journey (docs/06 §1): a blade of steel the player made, from ore they dug, over the hearth. */
 import type { Composition, Origin } from '../../contracts/item';
+import { BLADES } from '../tools/edge';
 import type { PieceReading } from '../tools/reading';
 
-const BLADES = ['Knife', 'Short sword'];
 /** Hard enough to hold an edge (HV), about 40 HRC. */
 const HARD_HV = 392;
 

@@ -4,7 +4,7 @@ import type { Handle } from '../../contracts/tool';
 import { morningsAt, untilMorning, type RunningClock } from '../../game/journey/clock';
 import { notTheBlade } from '../../game/journey/ending';
 import { noted } from '../../game/journey/known';
-import { nameFor } from '../../game/tools/edge';
+import { BLADES, called, nameFor } from '../../game/tools/edge';
 import { createLedgerBook } from '../../ui/ledger';
 import { cooled, hottestK } from '../../game/items/cooling';
 import { BLOCK, createJourneyProps, PEGS } from '../../world/journey';
@@ -64,7 +64,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
   const ownPegs = () => host.provides().holders.some(({ takes }) => takes.length === 1 && takes[0] === 'blade');
   const blade = () => {
     const item = items.inHands();
-    return item?.kind === 'piece' && ['Knife', 'Short sword'].includes(item.name ?? '') ? item : null;
+    return item?.kind === 'piece' && BLADES.includes(item.name ?? '') ? item : null;
   };
   const hung = (id: number) => {
     const item = items.get(id);
@@ -131,8 +131,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       const { guide, status } = item.piece;
       if (!status.worked) continue;
       gate.reforged(id);
-      const shape = nameFor(reading(item), item.name);
-      const name = shape !== 'Bar' && shape !== 'Pick' && guide ? guide : shape;
+      const name = called(nameFor(reading(item), item.name), guide);
       if (name !== item.name) items.change(id, { name });
       const made = state.made.find((one) => one.id === id);
       if (name === 'Bar') {

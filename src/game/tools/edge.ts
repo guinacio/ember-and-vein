@@ -70,6 +70,15 @@ export function nameFor(reading: PieceReading, was?: string): string {
   return 'Gad';
 }
 
+/** The blades, by name. */
+export const BLADES: readonly string[] = ['Knife', 'Short sword'];
+
+/** The guide the smith worked to names a piece better than its shape does, unless the shape is plainly something else. */
+export function called(byShape: string, guide: string | null): string {
+  if (!guide || byShape === 'Bar' || byShape === 'Pick') return byShape;
+  return BLADES.includes(guide) && !BLADES.includes(byShape) ? byShape : guide;
+}
+
 /** What a piece of this name does at rock. A chisel is a short drill, a gad a round wedge. Anything else is no use there. */
 export const MINING_PIECES: Readonly<Record<string, MiningTool>> = {
   Pick: 'pick', Drill: 'drill', Chisel: 'drill', Wedge: 'wedge', Gad: 'wedge', 'Pry bar': 'bar',
