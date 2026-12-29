@@ -4,12 +4,13 @@ import { SITE } from '../src/contracts/site';
 import { buildAdit } from '../src/world/adit';
 
 /** The smithy draws the adit from every place that looks its way, through the wall too. */
-it('the adit is two draws: its lining, and all its timber sets, which stand inside it on the floor', () => {
+it('the adit is two draws: its lining, and all its timber, which stands inside it on the floor', () => {
   const meshes: Mesh[] = [];
   buildAdit().traverse((one) => void (one instanceof Mesh && meshes.push(one)));
   expect(meshes).toHaveLength(2);
   const [lining, timbers] = meshes.map((mesh) => new Box3().setFromObject(mesh)) as [Box3, Box3];
-  expect(lining.clone().expandByScalar(0.01).containsBox(timbers)).toBe(true);
+  // The boards of the roof are sawn square where the lining is cut aslant.
+  expect(lining.clone().expandByScalar(0.03).containsBox(timbers)).toBe(true);
   expect(timbers.min.y).toBeCloseTo(SITE.adit.floorY, 6);
   const [length, height] = [lining, timbers].map((box) => box.getSize(new Vector3()));
   expect(height!.y).toBeCloseTo(SITE.adit.heightM, 6);
