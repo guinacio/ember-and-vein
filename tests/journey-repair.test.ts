@@ -6,6 +6,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PieceItem, TimberItem } from '../src/contracts/item';
 import { HANDLE_LIES } from '../src/core/journey/handles';
 import { endHalfM } from '../src/game/tools/wear';
+import { compareStation, HANDLE_TO } from '../src/forge/patterns';
+import { markOf } from '../src/game/guidance';
+import { followAdvice } from './helpers/adviceSmith';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -158,6 +161,47 @@ it('says when the point is a point again, once, and what would make it hard', ()
   expect(times('That is a point again')).toBe(1);
 });
 
+it('the pick is on its outline but for its end, and whoever does what the line says has a point in one heat', () => {
+  const old = pick().piece;
+  expect(old.guide).toBe('Pick');
+  const marks = Array.from(old.shape.ds, (_, i) => markOf(compareStation(old.shape, 'Pick', i)));
+  expect(marks.slice(HANDLE_TO + 1, 40)).toEqual(marks.slice(HANDLE_TO + 1, 40).fill('done'));
+  expect(marks.slice(-4)).toEqual(Array(4).fill('thickWide'));
+  for (const seed of [1, 7, 42]) {
+    const sitting = followAdvice('Pick', { piece: old, journey: true, aimErrorM: 0.006, seed, until: (shape) => endHalfM(shape, 'tip') <= 0.0035 });
+    expect(sitting.heats, `seed ${seed}`).toBe(1);
+    expect(sitting.blows, `seed ${seed}`).toBeLessThanOrEqual(12);
+    // The fit is near enough long before the end is: nothing is said of what comes after until there is a point.
+    expect(sitting.lines.join('\n'), `seed ${seed}`).not.toMatch(/harden/);
+  }
+  const done = followAdvice('Pick', { piece: old, journey: true, maxMinutes: 4 });
+  expect(done.lines.at(-1)).toMatch(/Now harden the last 3 cm/);
+});
+
+it('taken off the anvil without a point, it says how much is still to do', () => {
+  lay(1400);
+  lift();
+  expect(times('Not a point yet')).toBe(0);
+  rig.use('anvil');
+  rig.swing(0.75);
+  rig.seconds(0.4);
+  lift();
+  expect(rig.said.at(-1)).toMatch(/^Not a point yet: its end is (9|1\d) mm thick\. At 7 it bites\.$/);
+});
+
+it('at the water it says before the quench that it would be for nothing', () => {
+  lay(1010);
+  lift();
+  rig.standAt('tub');
+  expect(prompt()).toContain('°C, too cool to turn hard: back to the fire first');
+  rig.press('KeyE');
+  rig.frame(2);
+  expect(rig.state().location).toBe('tub');
+  for (let s = 0; s < 40 && !times('a file'); s++) rig.seconds(1);
+  expect(times('Leave it in')).toBeLessThanOrEqual(1);
+  expect(times('had cooled below critical heat')).toBe(0);
+});
+
 it('from the fire to the handle: nobody waits, and nobody is sent back', () => {
   rig.clearHearth();
   items().move(pick().id, { at: 'hands' });
@@ -307,6 +351,7 @@ it('a fire nobody blows into is said to want air, once the bellows are known', (
 });
 
 it('the first outline P shows is that of the piece', () => {
+  items().change(pick().id, { piece: { ...pick().piece, guide: null } });
   lay(1300);
   rig.press('KeyP');
   rig.frame(2);

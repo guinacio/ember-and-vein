@@ -1,5 +1,6 @@
 /** What is said at the anvil in a Journey: at the hardy, the eye punch and the drift, and the step after the hammering. Pure. */
 import { TOOL_PATTERNS, type Pattern, type ToolPattern } from '../contracts/billet';
+import { HARDENS_FROM_C } from './quench';
 import type { AnvilTool } from './stations/anvil';
 
 interface Remark { text: string; key?: string; everyS?: number }
@@ -63,8 +64,6 @@ interface Step {
   /** That last step hardens it, which only iron with carbon in it does. */
   hardens?: true;
 }
-/** Carbon (%) from which a quench does something (docs/00). */
-const HARDENS_FROM_C = 0.3;
 const STEEL_FIRST = 'This iron will not harden: there is too little carbon in it. Steel it first.';
 const EDGE = 'harden the last 3 cm: heat it to cherry, until the magnet lets go, and dip only the edge. Then temper it to';
 const WHOLE = 'harden it all: heat it to cherry, until the magnet lets go, and plunge it. Then temper it to';
@@ -83,7 +82,7 @@ const STEPS: Readonly<Record<ToolPattern, Step>> = {
   Strap: { last: 'Now drill its holes at the vise.' },
   Bracket: { bendRad: 1.2, bend: `Now bend it square: ${OVER_EDGE}`, last: 'Now drill its two holes at the vise.' },
   'Strap hinge': { eye: true, bendRad: 1, bend: 'Now bend the hook: B lays it across the horn. Strike what hangs past.', last: 'Now drill its holes at the vise.' },
-  Pick: { eye: true, bendRad: 0.12, bend: 'Now give it a slight curve: B lays it across the horn. Two light blows past it.', ...hard(`Now ${EDGE} bronze. The eye stays soft.`) },
+  Pick: { eye: true, ...hard(`Now ${EDGE} bronze. The eye stays soft.`) },
   'Pry bar': { bendRad: 0.4, bend: `Now bend the foot: ${OVER_EDGE}`, ...hard(`Now ${WHOLE} blue: it must spring, not snap.`) },
   Crank: { bendRad: 1.2, bend: `Now bend it square: ${OVER_EDGE}`, last: 'A crank needs no hardening.' },
   'Pruning hook': { bendRad: 0.8, bend: 'Now curve it: B lays it across the horn. Strike what hangs past, a little at a time.', ...hard(`Now ${EDGE} purple, and grind the edge.`) },

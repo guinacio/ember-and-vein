@@ -82,7 +82,7 @@ const cm = (m: number) => `${Math.max(0, Math.round(m * 100))} cm`;
 
 /**
  * What the hearth teaches with the bar in the coals. It names only the wheel directions that move the bar (wheel up
- * pushes it deeper, down draws it back: `core/stations/roam.ts`) and says how much bar is in the fire. `wantsAir`: the
+ * pushes it deeper, down draws it back: `core/stations/roam.ts`) and says how much bar is in the fire once some is out. `wantsAir`: the
  * bar will get no hotter unless somebody blows.
  */
 export function hearthHints(hold: HearthHold, wantsAir = false): readonly Hint[] {
@@ -95,7 +95,8 @@ export function hearthHints(hold: HearthHold, wantsAir = false): readonly Hint[]
     { words: 'Shift — look closer', teaches: { id: 'lookCloser', by: ['ShiftLeft', 'ShiftRight'] } },
     ...(wheel ? [{ words: wheel, teaches: { id: 'drawBack', by: ['wheel'] } }] : []),
     { words: 'E — take the bar' },
-    { words: `${cm(hold.inFireM)} in the fire` },
+    // As far in as it goes, that is no news.
+    ...(hold.canDeeper ? [{ words: `${cm(hold.inFireM)} in the fire` }] : []),
   ];
 }
 

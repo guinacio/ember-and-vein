@@ -1,7 +1,8 @@
 /** What lies about when a Journey begins: the only list of salvage (docs/05 §1.1). */
 import type { MassSource, NewItem, Where } from '../../contracts/item';
 import { DAY } from '../../contracts/journey';
-import { NAILS } from '../../world/journey';
+import { LAMP_NAIL, NAILS } from '../../world/journey';
+import { HOOK_Y } from '../../world/mine/lamp';
 import { oldPiece, shaped, type OldPiece } from './pieces';
 
 const floor = (x: number, z: number, yaw = 0, y = 0): Where => ({ at: 'floor', place: 'smithy', pose: { x, y, z, yaw } });
@@ -19,14 +20,15 @@ const BURIED: Where = { at: 'away', why: 'under the fallen hood' };
 const OLD_IRON = { c: 0.12, s: 0.015, p: 0.05, slag: 2.2 } as const;
 const before = { from: "the old smith's rack" };
 
-/** The worn pick: one long point, rolled over to a stub a finger thick, and a blunt poll. */
+/** The worn pick: a blunt poll, and one long point that is as the Pick outline has it but for its end, rolled over to a stub a finger thick. */
 const pick: OldPiece = {
   name: 'Pick',
-  shape: shaped(0.42, [[0, 0.02, 0.016], [0.3, 0.026, 0.024], [0.42, 0.036, 0.026], [0.54, 0.026, 0.024], [0.9, 0.015, 0.014], [1, 0.013, 0.011]]),
+  shape: shaped(0.42, [[0, 0.02, 0.016], [0.25, 0.026, 0.021], [0.38, 0.036, 0.024], [0.45, 0.028, 0.021], [0.64, 0.024, 0.02], [0.84, 0.0137, 0.012], [1, 0.013, 0.012]]),
+  guide: 'Pick',
   composition: { c: 0.45, s: 0.012, p: 0.03, slag: 1.2 },
   // Somebody hardened its ends once, and years of sharpening have used most of that up.
   hv: (t) => 160 + 100 * Math.abs(2 * t - 1),
-  eyes: [{ station: 20, along01: 0, axisRad: Math.PI / 2, acrossM: 0, lengthM: 0.032, widthM: 0.018, depth01: 1 }],
+  eyes: [{ station: 18, along01: 0, axisRad: Math.PI / 2, acrossM: 0, lengthM: 0.032, widthM: 0.018, depth01: 1 }],
 };
 const bar = (lengthM: number): OldPiece => ({ name: 'Bar', shape: shaped(lengthM, [[0, 0.024, 0.024], [1, 0.024, 0.024]]), composition: { ...OLD_IRON }, origin: before });
 
@@ -42,7 +44,7 @@ export function startingItems(): { item: NewItem; from: MassSource }[] {
     thing('eyePunch', floor(2.45, 0.8)),
     thing('drift', floor(2.45, 1)),
     ...HUNG.map(hung),
-    thing('lamp', floor(1.85, 1.45)),
+    thing('lamp', { at: 'floor', place: 'smithy', pose: { x: LAMP_NAIL.x, y: LAMP_NAIL.y - HOOK_Y, z: LAMP_NAIL.z, yaw: 0 } }),
     thing('basket', floor(2.6, 1.3)),
     ...UNDER_THE_HOOD.map((name) => thing(name, BURIED)),
   ];

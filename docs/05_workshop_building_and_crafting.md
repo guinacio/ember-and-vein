@@ -162,7 +162,7 @@ A build is a short list of physical acts on parts that are visibly there: lift t
 | **Drill** | Bar, flared chisel edge | Hard point, tempered straw to bronze. Soft head | Blunts, or loses a corner |
 | **Wedge** | Even taper | Tough, not hard. Low phosphorus | Snaps, or bends |
 | **Gad and chisel** | Point or edge | As the drill | As the drill |
-| **Pick** | Two tapers, a drifted eye, a slight curve. From one bar, a light one of 1.2 kg | Hard points, soft eye | Eye splits, points curl |
+| **Pick** | Two tapers and a drifted eye. From one bar, a light one of 1.2 kg | Hard points, soft eye | Eye splits, points roll over |
 | **Pry bar** | Long, a bent foot | Tempered blue | Takes a bend |
 | **Knife and other blades** | As today | As today | As today |
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { MiningIntent, MiningStep, MiningTool, RockHit } from '../src/contracts/mining';
 import type { RockCommand, RockEvent, Vec3 } from '../src/contracts/rock';
 import type { ToolEdge } from '../src/contracts/tool';
+import { NOTHING_LEARNT, practised, told } from '../src/game/lessons';
 import { mining } from '../src/game/mining';
 import { createRock } from '../src/rock/rockCore';
 import { blow as strike } from '../src/rock/work';
@@ -39,6 +40,18 @@ function hands(tool: MiningTool, look: () => RockHit | null, send: (command: Roc
 }
 
 describe('the hands', () => {
+  it('teaches the swing, then listening, and no more of either once they are known', () => {
+    const { prompt } = hands('pick', () => wall([20.2, 1, 5])).frame();
+    let learnt = NOTHING_LEARNT;
+    const said: (string | null)[] = [];
+    for (let press = 0; press < 12; press++) {
+      const words = told(prompt, learnt);
+      if (words !== said.at(-1)) said.push(words);
+      learnt = practised(prompt, learnt, (key) => key === 'left', 1);
+    }
+    expect(said).toEqual([expect.stringMatching(/^Hold left mouse, then let go — swing/), expect.stringMatching(/^Quick tap — listen to the rock/), null]);
+  });
+
   it('a quick tap listens and a held swing strikes, harder the longer it was held', () => {
     for (const tool of ['pick', 'hammer', 'sledge'] as const) {
       const one = hands(tool, () => wall([20.2, 1, 5]));
@@ -158,7 +171,7 @@ describe('at a prop', () => {
       expect(one.sent, tool).toEqual(knocks ? [{ type: 'knockProp', id: -2 }] : []);
       expect(one.frame({ work: true }).charge01 !== null, `the ${tool} swings`).toBe(knocks);
       expect(one.last().prompt).toMatch(/prop/i);
-      prompts.add(one.last().prompt!);
+      prompts.add(String(one.last().prompt));
     }
     expect(prompts.size).toBe(5);
   });

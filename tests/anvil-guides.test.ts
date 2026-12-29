@@ -38,11 +38,12 @@ it.each(TOOL_PATTERNS)('%s has an outline of its own that a hammer can reach, an
   expect(nextStep(pattern, { eye: false, turnedRad: 0, carbonPct: 0.05 })).toBeTruthy();
 });
 
-it('after the hammering, a pick wants its eye, then its curve, then hard points; a blade of Free forge nothing', () => {
+it('after the hammering, a pick wants its eye, then hard points, a hook its curve first; a blade of Free forge nothing', () => {
   const carbonPct = 0.6;
   expect(nextStep('Pick', { eye: false, turnedRad: 0, carbonPct })).toMatch(/eye/);
-  expect(nextStep('Pick', { eye: true, turnedRad: 0, carbonPct })).toMatch(/horn/);
-  expect(nextStep('Pick', { eye: true, turnedRad: 0.2, carbonPct })).toMatch(/harden/);
+  expect(nextStep('Pick', { eye: true, turnedRad: 0, carbonPct })).toMatch(/harden/);
+  expect(nextStep('Pruning hook', { eye: true, turnedRad: 0, carbonPct })).toMatch(/horn/);
+  expect(nextStep('Pruning hook', { eye: true, turnedRad: 1, carbonPct })).toMatch(/harden/);
   expect(nextStep('Bracket', { eye: false, turnedRad: 0, carbonPct })).toMatch(/square/);
   expect(nextStep('Knife', { eye: false, turnedRad: 0, carbonPct })).toBeNull();
 });

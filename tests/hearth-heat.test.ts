@@ -91,11 +91,12 @@ describe('heat names and the hearth label', () => {
 });
 
 describe('the hearth prompt and the wheel', () => {
-  it('names only the directions that move the bar, and the length in the fire', () => {
+  it('names only the directions that move the bar, and the length in the fire once some is out of it', () => {
     const hints = (hold: HearthHold) => offered(hearthHints(hold));
     expect(hints({ inFireM: 0.21, canDeeper: false, canDrawBack: true }))
-      .toBe('Left mouse, in a slow rhythm — pump the bellows   ·   Shift — look closer   ·   Wheel down — draw it back   ·   E — take the bar   ·   21 cm in the fire');
-    expect(hints({ inFireM: 0.1, canDeeper: true, canDrawBack: true })).toContain('Wheel up — deeper, down — draw back');
+      .toBe('Left mouse, in a slow rhythm — pump the bellows   ·   Shift — look closer   ·   Wheel down — draw it back   ·   E — take the bar');
+    // How much of it is in is worth saying once some of it is out.
+    expect(hints({ inFireM: 0.1, canDeeper: true, canDrawBack: true })).toMatch(/Wheel up — deeper, down — draw back.*10 cm in the fire/);
     expect(hints({ inFireM: 0.03, canDeeper: true, canDrawBack: false })).toContain('Wheel up — push it deeper');
     expect(hints({ inFireM: 0.03, canDeeper: false, canDrawBack: false })).not.toContain('Wheel');
   });
@@ -218,11 +219,11 @@ describe('the roam controller at the hearth', () => {
     expect(drawRemark(-0.01, 0, 0.195, 0.165, 0)).toBe('That is as deep as the tongs allow: 20 cm in the coals.');
   });
 
-  it('the hearth prompt names the direction and the length in the fire', () => {
+  it('the hearth prompt names the direction, and no length while all of it is in', () => {
     const { roam, frame } = roamRig();
     const prompt = offered(roam.hud(frame({ location: 'hearth', target: 'hearth' })).prompt);
     expect(prompt).toContain('Wheel down — draw it back');
-    expect(prompt).toMatch(/E — take the bar   ·   20 cm in the fire$/);
+    expect(prompt).toMatch(/E — take the bar$/);
   });
 
   it('shows the heat strip only while the bar is in the hearth and a snapshot exists', () => {

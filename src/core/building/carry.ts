@@ -7,11 +7,14 @@ import * as THREE from 'three';
 import type { Holder, Provides } from '../../contracts/building';
 import { CARRY, type Done, type HeapItem, type Item, type ItemId, type Where } from '../../contracts/item';
 import type { PlaceId } from '../../contracts/place';
+import { ROCK } from '../../contracts/rock';
+import type { Hint } from '../../contracts/presentation';
 import { SITE } from '../../contracts/site';
 import { cooled, HANDS_BEAR_K, hottestK } from '../../game/items/cooling';
 import { fitsBasket, isSmall, itemName } from '../../game/items/store';
 import type { BinSize } from '../../game/building/builds';
 import { woodWord } from '../../game/building/timber';
+import { teach } from '../../game/lessons';
 import { timberBox, type Resting, type TimberPiles } from '../../world/workshop/piles';
 import type { AreaFrame, AreaHost, Fixture } from '../areas/area';
 import { covers, overlap, type Covers, type Pose } from './floor';
@@ -29,6 +32,9 @@ const IN_TONGS = new THREE.Box3(new THREE.Vector3(-0.15, 0, -0.03), new THREE.Ve
 const NO_ROOM = 'There is no room to lay it down here.';
 /** How far a found tool's upper end stands over the pegs it hangs by (m): the head of a sledge or an axe rests on them. */
 const OVER_PEGS_M = 0.075;
+/** Farther from the feet than this (m), loose rock is in nobody's way. */
+const LOOSE_M = 3;
+const BLOCK_KG_M3 = 2600;
 /** The reticle finds a thing this far outside it (m): a bar on the ground is two fingers thick. */
 const EASY_M = 0.04;
 /**
@@ -36,6 +42,8 @@ const EASY_M = 0.04;
  * is a hand wide. On a rack the next bar is nearer than that.
  */
 const SMALL_M = 0.35, EASY_SMALL_M = 0.07;
+/** What is higher than this in the smithy (m) hangs, and leaves the floor under it free. In the mine the floor itself climbs. */
+const ON_WALL_Y = 0.8;
 /** The floor of the barrow's tray. */
 export const TRAY_Y = 0.44;
 /** A cone at the slope that loose stuff rests at. */
@@ -271,7 +279,7 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
       }
       // What hangs on a nail leaves the floor under it free.
       const lies = item.where.at === 'floor' && at.roll === 0, easy = easyTarget(look, lies);
-      if (lies) lying.push({ place: at.place, covers: covers(boxOf(look), at) });
+      if (lies && !(at.place === 'smithy' && at.y > ON_WALL_Y)) lying.push({ place: at.place, covers: covers(boxOf(look), at) });
       // A forged head has its handle square to it, and hangs head up as it is.
       if (item.kind === 'thing' && at.roll !== 0) at.hangsByM = new THREE.Box3().setFromObject(look).max.x;
       set(look, at);
@@ -306,10 +314,20 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
     return last ? tell(items.move(last.id, { at: 'hands' })) : host.say('The basket is empty.');
   };
 
+  /** Loose rock and ore about the feet. What is laid on it could not be told from it, and is taken up again instead of it. */
+  const loose = (): Covers[] => {
+    const { x, z } = host.player;
+    return host.rock.near().bodies.flatMap(({ kind, massKg, kg, position }) => {
+      if (Math.hypot(position[0] - x, position[2] - z) > LOOSE_M) return [];
+      const m3 = Object.entries(kg).reduce((sum, [stuff, mass]) => sum + volumeOf({ stuff, massKg: mass }), 0);
+      const roundM = kind === 'heap' ? Math.cbrt((3 * m3) / (Math.PI * ROCK.heapSlope)) : 0.6 * Math.cbrt(massKg / BLOCK_KG_M3);
+      return [{ x: position[0], z: position[2], yaw: 0, halfM: 0, roundM }];
+    });
+  };
   /** A clear spot on the ground a step ahead, or beside it, for what the hands or the tongs (null) hold. Null: there is none. */
   const ahead = (item: Readonly<Item> | null): Pose | null => {
     const { x, y, z, yaw } = host.player;
-    const place = host.place(), taken = lying.filter((one) => one.place === place);
+    const place = host.place(), taken = [...lying.filter((one) => one.place === place).map((one) => one.covers), ...loose()];
     const box = !item ? IN_TONGS : item.kind === 'timber' ? timberBox(item) : boxOf(host.look(item));
     const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
     const spots = SET_DOWN.map(([ahead, right]) => ({ x: x - s * ahead + c * right, z: z - c * ahead - s * right }));
@@ -320,21 +338,25 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
       if (past(spot) && (spot.x !== x || spot.z !== z)) continue;
       if (!supply.floor.clear({ x, y, z }, spot)) continue;
       const pose = supply.floor.lie(item?.kind === 'timber' ? item.lengthM : 0, { ...spot, yaw }, y);
-      if (pose && !taken.some((one) => overlap(one.covers, covers(box, pose)))) return pose;
+      if (pose && !taken.some((one) => overlap(one, covers(box, pose)))) return pose;
     }
     return null;
   };
-  /** The same, asked every frame: as it was while the player stands still and nothing was moved. */
+  /** The same, asked every frame: as it was while the player stands still and nothing about them moved. */
   let asked = { for: '', of: lying, pose: null as Pose | null };
   const room = (): Pose | null => {
     const held = items.inHands(), { x, z, yaw } = host.player;
-    const now = [host.place(), held?.id, ...[x, z, yaw].map((n) => n.toFixed(2))].join();
+    const now = [host.place(), held?.id, ...[x, z, yaw, ...loose().flatMap((one) => [one.x, one.z, one.roundM])].map((n) => n.toFixed(2))].join();
     if (asked.for !== now || asked.of !== lying) asked = { for: now, of: lying, pose: ahead(held) };
     return asked.pose;
   };
-  const hint = (held: Readonly<Item>): string => {
+  const waysToPut = (held: Readonly<Item>): readonly Hint[] => {
     const kg = items.massKg(held);
-    return `${isSmall(held, kg) && inside('belt').length < CARRY.beltSlots ? '   ·   B — on the belt' : ''}${basketOn() && fitsBasket(held, kg) ? '   ·   V — in the basket' : ''}`;
+    return [
+      teach('setDown', ['KeyE'], `E — set down the ${the(held)}`, 2),
+      ...(isSmall(held, kg) && inside('belt').length < CARRY.beltSlots ? [teach('belt', ['KeyB'], 'B — on the belt')] : []),
+      ...(basketOn() && fitsBasket(held, kg) ? [teach('basket', ['KeyV'], 'V — in the basket')] : []),
+    ];
   };
 
   return {
@@ -342,11 +364,13 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
     /** `E` on nothing: down on the ground, a step ahead. */
     elsewhere: {
       prompt() {
-        const held = items.inHands();
-        if (!held && host.forge.live()?.location !== 'held') return null;
-        if (!room()) return NO_ROOM;
-        const live = host.forge.live(), inTongs = live && items.get(live.id);
-        return held ? `E — set down the ${the(held)}${hint(held)}` : `E — lay the ${inTongs ? the(inTongs) : 'bar'} down`;
+        const held = items.inHands(), live = host.forge.live();
+        if (!held && live?.location !== 'held') return null;
+        // Nobody asked: whoever presses `E` hears it.
+        if (!room()) return [];
+        if (held) return waysToPut(held);
+        const inTongs = items.get(live!.id);
+        return [teach('setDown', ['KeyE'], `E — lay the ${inTongs ? the(inTongs) : 'bar'} down`, 2)];
       },
       use() {
         const at = room();

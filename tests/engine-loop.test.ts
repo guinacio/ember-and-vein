@@ -13,7 +13,8 @@ const seen = vi.hoisted(() => ({
 }));
 const START: Stance = { x: 1, y: 0, z: 2, yaw: 0.5, pitch: 0 };
 
-vi.mock('../src/render', () => ({
+vi.mock('../src/render', async (original) => ({
+  ...await original<typeof import('../src/render')>(),
   createRenderPipeline: () => ({
     renderer: { setAnimationLoop: (fn: (ms: number) => void) => void (seen.frame = fn) },
     setSize: (_w: number, _h: number, quality: string) => void seen.log.push(`size ${quality}`),

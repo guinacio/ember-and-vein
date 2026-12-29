@@ -7,7 +7,7 @@ import { compareStation, dimensions, fit, measure, patterns, profile, reachableT
 import { at, sectionArea } from '../src/forge/shape';
 import { STRIKE } from '../src/forge/tuning';
 import {
-  adviceFor, AS_NEAR_AS_IT_GETS, DONE, freehandAdvice, PARTING_ADVICE, PARTING_WEB_M, partingNear, fitText, guideAwayRemark, guideRemark, HEAT_ADVICE, markAt, markIndex, markOf, nextGuide, sideUp, stationStatus, toleranceM,
+  adviceFor, AS_NEAR_AS_IT_GETS, BY_TONGS_ADVICE, DONE, freehandAdvice, PARTING_ADVICE, PARTING_WEB_M, partingNear, fitText, guideAwayRemark, guideRemark, HEAT_ADVICE, markAt, markIndex, markOf, nextGuide, sideUp, stationStatus, toleranceM,
   type AdviceFacts, type BetterSpot, type CoachedBlow, type Coaching, type GuideNumbers,
 } from '../src/game/guidance';
 import type { HammerDie } from '../src/game/hammering';
@@ -373,6 +373,13 @@ describe('game/guidance: advice', () => {
     expect(adviceFor(facts({ ...off, heat: 'cold' }))).toBe(HEAT_ADVICE.cold);
     expect(adviceFor(facts({ heat: 'cooling', numbers: { unreachable: true } }))).toBe(HEAT_ADVICE.cooling);
     expect(adviceFor(facts({ ...off, heat: 'ok', coaching: blow('face') }))).toContain('too thick');
+  });
+
+  it('by the tongs, where the fire does not reach, says to take the other end', () => {
+    const near = { numbers: { thicknessErrM: 0.006 }, byTongs: true };
+    expect(adviceFor(facts({ ...near, heat: 'cold' }))).toBe(BY_TONGS_ADVICE.cold);
+    expect(adviceFor(facts({ ...near, heat: 'cooling' }))).toBe(BY_TONGS_ADVICE.cooling);
+    expect(adviceFor(facts({ ...near, heat: 'ok', coaching: blow('face') }))).toContain('too thick');
   });
 });
 

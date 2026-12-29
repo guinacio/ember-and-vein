@@ -12,6 +12,7 @@ import { buildFixedParts } from './masonry';
 import { PartBatch } from './parts';
 import { createTimberPiles } from './piles';
 import { roomOf, showInRoom, type RoomPart } from './room';
+import { createStakes } from './stakes';
 import { createJointSteam } from './steam';
 import { drawnFirst, noShape } from './warm';
 
@@ -65,6 +66,8 @@ export function createWorkshopWorld(scenes: Readonly<Record<PlaceId, Scene>>, sp
     furniture: (build: string) => createFurniture(build, room.mats),
     /** The same, faint, while the player looks for its place. */
     ghost: (build: string) => createFurniture(build, faint, false),
+    /** Marks out the ground a build in the yard will stand on, or none. */
+    stake: createStakes(group),
     /** Every frame, with the parts of the hearth whose wet joints steam. */
     steam: steam.update,
     /** A part of a build in a fixed place, or of the ruin. */

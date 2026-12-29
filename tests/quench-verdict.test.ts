@@ -14,7 +14,7 @@ import { TANG_GRIP } from '../src/game/grip';
 import {
   COOLED_REMARK, FINISH_BELOW_K, LEAVE_IN_REMARK, LIFTED_ABOVE_MS_REMARK, LIFTED_GLOWING_REMARK, LIFTED_HARDENING_REMARK,
   hardnessReading, liftRemark, newQuenchWatch, resultHRC, QUENCH_FINISHED_REMARK, quenchEntry, quenchHeatTail, quenchNow, quenchVerdict, SETTLE_K,
-  stationSpan, STILL_HARDENING_REMARK, stepQuench, TO_COME_HRC, type QuenchEntry, type QuenchNow, type QuenchVerdictKind,
+  stationSpan, STILL_HARDENING_REMARK, stepQuench, TO_COME_HRC, tooCoolToHarden, type QuenchEntry, type QuenchNow, type QuenchVerdictKind,
   type QuenchWatch,
 } from '../src/game/quench';
 import { placementFor } from '../src/game/session';
@@ -250,8 +250,34 @@ describe('the last word in a Journey is the file\'s, and the piece is not finish
     expect(word(24, { hotEnough: false })).toEqual(['Harder than it was, but a file still bites. It wanted more heat, up to a full orange.']);
     expect(word(12, { hotEnough: false })).toEqual(['As soft as it went in: a file bites easily. It wanted more heat, up to a full orange.']);
     expect(word(12)).toEqual(['As soft as it went in: a file bites easily. There is too little carbon in it to harden.']);
-    // Part of it had cooled first, which has been said.
-    expect(word(60, {}, new Set(['cooled']))).toEqual(['Harder than it was, but a file still bites.']);
+    // Part of it had cooled first: that is what was wrong, whatever else was.
+    expect(word(60, {}, new Set(['cooled']))).toEqual(['Harder than it was, but a file still bites. It had cooled on the way: take it straight from the fire, at a full orange.']);
+    expect(word(12, { hotEnough: false }, new Set(['cooled']))).toEqual(['As soft as it went in: a file bites easily. It had cooled on the way: take it straight from the fire, at a full orange.']);
+  });
+
+  it('is one of two at most: "leave it in" once, and nothing of the part that cooled until then', () => {
+    let watch = newQuenchWatch(entry());
+    const said: string[] = [];
+    for (const [hottestK, lateSoftM] of [[900, 0], [850, 0.03], [700, 0.03], [600, 0.03], [420, 0.03], [340, 0.03]] as const) {
+      const out = stepQuench(watch, now(hottestK, 45, { lateSoftM, settled: hottestK < 440 }), { maxSurfaceK: hottestK, status: forging(), inHand: false, journey: true }, STEEL);
+      watch = out.watch;
+      said.push(...remark(out.effects));
+    }
+    expect(said).toEqual([LEAVE_IN_REMARK, 'Harder than it was, but a file still bites. It had cooled on the way: take it straight from the fire, at a full orange.']);
+  });
+
+  it('comes before the water where it would be for nothing', () => {
+    const ds = new Float32Array(3).fill(0.01);
+    const going = (surfaceK: number[], austenite: number[], incubation = 0) => tooCoolToHarden(
+      quenchEntry({ surfaceK, austenite, incubation: surfaceK.map(() => incubation) }, [1, 1, 1], { first: 0, last: 2 }, STEEL), ds);
+    expect(going([1200, 1200, 1200], [1, 1, 1])).toBe(false);
+    // A dull orange, never hot enough; then hot enough once and carried about since.
+    expect(going([1000, 1000, 1000], [0.3, 0.3, 0.3])).toBe(true);
+    expect(going([900, 900, 900], [0.96, 0.9, 0.9], 1)).toBe(true);
+    // A cold piece, or one warm from the plate, is not on its way to being hardened.
+    expect(going([500, 500, 500], [0.05, 0.05, 0.05])).toBe(false);
+    expect(quenchHeatTail(1033)).toBe('hottest 760 °C');
+    expect(quenchHeatTail(1033, true)).toBe('hottest 760 °C, too cool to turn hard: back to the fire first');
   });
 });
 

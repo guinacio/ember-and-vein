@@ -3,6 +3,7 @@ import { Box3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { YARD_WAYS } from '../src/core/building/sites';
 import { startingItems } from '../src/core/journey/start';
+import { YARD_SPOTS } from '../src/game/building/builds';
 import { COT, LAID, NAILS, STAND } from '../src/world/journey';
 import { ROOM } from '../src/world/layout';
 import { make, STEEL } from './helpers/madePieces';
@@ -78,7 +79,7 @@ describe('a plan chosen in the ledger', () => {
     expect(told()).toBe('First: clear the hearth.');
     expect(page()).toBeNull();
     choose('roastPit');
-    expect(told()).toBe('Roast pit: its place is in the yard. Look at it there.');
+    expect(told()).toBe('Roast pit: its place is staked out in the yard. Look at it there.');
     toYard();
     choose('clearHearth');
     expect(told()).toBe('Clear the hearth: its place is in the smithy. Look at it there.');
@@ -86,6 +87,27 @@ describe('a plan chosen in the ledger', () => {
     choose('oreBin');
     expect(told()).toBe('Go back to the smithy for that.');
     expect(rig.state().work).toBeNull();
+  });
+
+  it('is staked out where it goes in the yard, until something of it stands there', () => {
+    open();
+    const stakes = () => {
+      const mesh = rig.world.scene.getObjectByName('stakes')!;
+      return mesh.visible ? new Box3().setFromObject(mesh) : null;
+    };
+    expect(stakes()).toBeNull();
+    choose('roastPit');
+    const { x, z } = YARD_SPOTS.roastPit, box = stakes()!;
+    expect([(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2]).toEqual([expect.closeTo(x, 2), expect.closeTo(z, 2)]);
+    expect(box.max.y).toBeGreaterThan(0.3);
+    // Another plan, another place; one in the house needs none.
+    choose('clamp');
+    expect(stakes()!.min.x).toBeLessThan(box.min.x - 1);
+    choose('clearHearth');
+    expect(stakes()).toBeNull();
+    choose('roastPit');
+    raise('roastPit');
+    expect(stakes()).toBeNull();
   });
 
   it('that stands says so on its page, and cannot be chosen again', () => {

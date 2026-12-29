@@ -4,8 +4,9 @@
  * nearest the tip, and go back to the fire when the words tell them to.
  */
 import { PerspectiveCamera, Quaternion } from 'three';
-import type { Pattern } from '../../src/contracts/billet';
+import type { BilletShape, Pattern } from '../../src/contracts/billet';
 import { BILLET } from '../../src/contracts/constants';
+import type { Workpiece } from '../../src/contracts/workpiece';
 import type { StationId } from '../../src/contracts/station';
 import { createAnvil } from '../../src/core/stations/anvil';
 import { createEffects } from '../../src/core/stations/effects';
@@ -24,6 +25,8 @@ import { ANVIL_GEOMETRY } from '../../src/world/layout';
 
 const N = BILLET.stations;
 const DT = 1 / 30;
+/** Hot enough to work well (K), at the place the player worked at last. */
+const WORKED_K = 1250;
 
 export interface Sitting {
   fit: number;
@@ -39,9 +42,10 @@ export interface Sitting {
   store: ReturnType<typeof createWorkpieceStore>;
 }
 
-export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMinutes?: number; walkS?: number; thinkS?: number; tipK?: number; aimErrorM?: number; seed?: number; journey?: boolean } = {}): Sitting {
+export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMinutes?: number; walkS?: number; thinkS?: number; tipK?: number; aimErrorM?: number; seed?: number; journey?: boolean; piece?: Workpiece; until?: (shape: BilletShape) => boolean } = {}): Sitting {
   const { untilFit = 1, maxMinutes = 25, walkS = 5, thinkS = 0.5, tipK = 1420, aimErrorM = 0, seed = 1 } = opts;
   const store = createWorkpieceStore();
+  if (opts.piece) store.load(structuredClone(opts.piece), 'anvil');
   store.setGuide(pattern);
   const sim = new SimEngine();
   sim.handle({ type: 'reset', geometry: forge.summarize(store.piece().shape), carbonPct: store.carbonPct() });
@@ -146,13 +150,15 @@ export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMin
   const lines: string[] = [], history: number[] = [];
   let heats = 0;
   anvil.reset(store.piece());
-  const done = () => fit(store.piece().shape, pattern) >= untilFit || timeS > maxMinutes * 60;
+  const done = () => fit(store.piece().shape, pattern) >= untilFit || opts.until?.(store.piece().shape) || timeS > maxMinutes * 60;
   pass(40);
   while (!done()) {
     heats++;
     place('held'); pass(walkS);
     place('hearth');
-    for (let t = 0; t < 150 && snapshot.surfaceK[toFree() > 0 ? N - 3 : 2]! < tipK; t += DT) pass(DT);
+    // Until the end is hot, and the place that is worked at too: a thin end is long before a thick middle.
+    const worked = stationAt(store.piece().shape, aimM()), end = toFree() > 0 ? N - 3 : 2;
+    for (let t = 0; t < 150 && (snapshot.surfaceK[end]! < tipK || snapshot.surfaceK[worked]! < WORKED_K); t += DT) pass(DT);
     place('held'); pass(walkS);
     anvil.enter(frame(), 'roam');
     let moves = 0;
@@ -170,6 +176,7 @@ export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMin
       // Off the guide with nothing to read, back to the blade.
       if (!line) { aimAt(0.8 * forge.lengthM(store.piece().shape)); if (++moves > 12) break; continue; }
       moves = 0;
+      if (/To reheat this part/.test(line)) { wayOut(line); break; }
       if (/reheat/i.test(line) || /Too hot/.test(hud.stats)) break;
       if (/holds? the bar (up )?off|holds the bar up|in the tongs' jaws|hangs over|Nothing under|hold A/.test(line)) {
         wayOut(line);

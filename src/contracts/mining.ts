@@ -6,6 +6,7 @@
  *
  * Frozen for the base game (docs/19).
  */
+import type { Prompt } from './presentation';
 import type { PlaneKind, RockCommand, RockEvent, Vec3 } from './rock';
 import type { ToolEdge } from './tool';
 
@@ -59,7 +60,7 @@ export interface MiningStep<S> {
   state: S;
   /** In order. */
   commands: RockCommand[];
-  prompt: string | null;
+  prompt: Prompt;
   /** Said once, like a station's `remark`. */
   remark?: { text: string; key: string };
   /** Hold-to-swing arc for the HUD, or null. */

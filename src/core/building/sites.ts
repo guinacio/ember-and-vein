@@ -423,15 +423,26 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
     const siteAt = (spot: { id: string }) => sites.find((site) => site.id === spot.id);
     const spot = fixedSpots.find((one) => one.build === build && !whole(siteAt(one)));
     if (!spot) return host.say(`${build.name}: that is done.`);
-    const begun = siteAt(spot);
+    const begun = siteAt(spot), inYard = spot.at.z > ROOM.maxZ + ROOM.wallT;
     if (begun && rolledOff(begun)) return host.say(`${build.name}: its joints are loose. Drive the pegs home where it stands.`);
+    staked = inYard ? spot.id : null;
+    mark();
     if (host.place() === 'smithy' && Math.hypot(spot.at.x - player.x, spot.at.z - player.z) < 3) beginAt(build, spot.at, spot.id);
-    else host.say(`${build.name}: its place is ${spot.at.z > ROOM.maxZ + ROOM.wallT ? 'in the yard' : 'in the smithy'}. Look at it there.`);
+    else host.say(`${build.name}: its place is ${inYard ? 'staked out in the yard' : 'in the smithy'}. Look at it there.`);
+  };
+  /** The place in the yard of the plan chosen last. Nothing else would show where that is before something stands there. */
+  let staked: string | null = null;
+  const mark = () => {
+    const spot = fixedSpots.find(({ id }) => id === staked && !sites.some((site) => site.id === id));
+    if (!spot) return world.stake(null);
+    const { min, max } = boxOfSpot(spot.build, spot.at, false);
+    world.stake({ minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z });
   };
 
   /** After any change to the list. */
   function refresh() {
     show();
+    mark();
     fixtures.length = colliders.length = 0;
     fixtures.push(...always);
     fixedSpots.forEach(({ build, at, id }, i) => fitBox(always[i]!.object as THREE.Mesh, boxOfSpot(build, at, sites.some((one) => one.id === id))));

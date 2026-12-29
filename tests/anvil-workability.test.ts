@@ -120,7 +120,7 @@ describe('the support caption under the aim', () => {
 // docs/18 U3: "Flat face" read as "strike flat". The die is the face; "flat" only says how the bar lies.
 describe('the die in the panel title', () => {
   it('is "Face", with no "flat" in it', () => {
-    expect(DIE_NAME).toEqual({ face: 'Face', peenAcross: 'Peen across', peenAlong: 'Peen along' });
+    expect(DIE_NAME).toEqual({ face: 'face', peenAcross: 'peen across', peenAlong: 'peen along' });
     for (const name of Object.values(DIE_NAME)) expect(name).not.toMatch(/flat/i);
   });
 });
