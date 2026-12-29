@@ -87,7 +87,7 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
     const out = stroke?.hit.normal ?? UP;
     switch (event.type) {
       case 'refused':
-        host.say(event.why, 'rock', 3);
+        host.say(event.why, 'rock', 8);
         break;
       case 'chipped': {
         const power = stroke ? hands.power01(stroke.energyJ) : 0.5;

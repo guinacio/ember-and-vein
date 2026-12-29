@@ -1,5 +1,5 @@
 /** What is said at the anvil in a Journey: at the hardy, the eye punch and the drift, and the step after the hammering. Pure. */
-import { TOOL_PATTERNS, type Pattern, type ToolPattern } from '../contracts/billet';
+import type { Pattern, ToolPattern } from '../contracts/billet';
 import { HARDENS_FROM_C } from './quench';
 import type { TemperColour } from './runBack';
 import type { AnvilTool } from './stations/anvil';
@@ -76,8 +76,9 @@ const hardAll = (temper: TemperColour, more = '') => ({
 }) as const;
 const PART: Step = { last: 'Now part it: aim behind the shape, T for the hardy, and strike.', parts: true };
 const OVER_EDGE = 'aim past where it turns, slide it (D) until that hangs over the heel of the anvil, and strike.';
-const STEPS: Readonly<Record<ToolPattern, Step>> = {
-  Drill: hardEnd('golden straw', ' Leave the struck end soft.'),
+const BLADE: Step = hardAll('bronze', ', and grind its edge');
+const STEPS: Readonly<Record<ToolPattern, Step> & Partial<Record<Pattern, Step>>> = {
+  Drill: hardEnd('golden straw', ' Leave the struck end soft, and grind the edge thin.'),
   Gad: hardEnd('bronze'),
   Chisel: hardEnd('purple'),
   Wedge: PART,
@@ -93,10 +94,13 @@ const STEPS: Readonly<Record<ToolPattern, Step>> = {
   'Pruning hook': { bendRad: 0.8, bend: 'Now curve it: B lays it across the horn. Strike what hangs past, a little at a time.', ...hardEnd('purple', ' Then grind the edge.') },
   'Flat spring': hardAll('blue'),
   Touchmark: hardEnd('golden straw', '', 'Now cut the mark into its end, while it is soft. After that,'),
+  Knife: BLADE,
+  'Short sword': BLADE,
 };
 
-const stepOf = (pattern: Pattern | null): Step | null =>
-  ((TOOL_PATTERNS as readonly (string | null)[]).includes(pattern) ? STEPS[pattern as ToolPattern] : null);
+const stepOf = (pattern: Pattern | null): Step | null => (pattern && STEPS[pattern]) ?? null;
+/** A piece that should be straight has turned so far along its length that anyone would see it (rad). */
+const SEEN_BENT_RAD = 0.2;
 
 /** A part that is finished by cutting it from the end of its bar. */
 export const madeByParting = (pattern: Pattern | null): pattern is ToolPattern => stepOf(pattern)?.parts === true;
@@ -104,11 +108,12 @@ export const madeByParting = (pattern: Pattern | null): pattern is ToolPattern =
 /** The colour a piece of this name is tempered to. A piece with no use of its own yet stops where most tools do. */
 export const temperFor = (name: string | null): TemperColour => stepOf(name as Pattern | null)?.temper ?? 'bronze';
 
-/** What the chosen tool still wants once the hammer has brought it near its outline; null for Free forge's guides. */
+/** What a piece still wants in a Journey once the hammer has brought it near its outline. Null where its guide is all there is to it. */
 export function nextStep(pattern: Pattern, piece: { eye: boolean; turnedRad: number; carbonPct: number }): string | null {
   const step = stepOf(pattern);
   if (!step) return null;
   if (step.eye && !piece.eye) return 'Now its eye: aim where the handle goes, T twice for the punch, and strike.';
   if (step.bendRad && piece.turnedRad < step.bendRad) return step.bend!;
+  if (!step.bendRad && piece.turnedRad > SEEN_BENT_RAD) return 'It is bent. Turn it (Q) until the hump is up, aim at the hump, and strike it down.';
   return step.temper && piece.carbonPct < HARDENS_FROM_C ? STEEL_FIRST : step.last;
 }

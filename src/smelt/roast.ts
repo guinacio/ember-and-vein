@@ -62,6 +62,21 @@ export function loadPit(pit: Pit, load: NonNullable<Pit['load']>): void {
   if (joined.ore) Object.assign(pit, { waterKg: joined.massKg * waterShare(joined.ore), roast01: joined.ore.roasted01 });
 }
 
+/**
+ * How hot its fire would get with the wood on it now (K). A kiln's heat goes by the wood packed in with the stone; an open
+ * fire's by what is burning.
+ */
+const fireK = ({ load, woodKg, woodLaidKg }: Pit): number => AMBIENT_K
+  + (load && !load.ore ? 1100 * (1 - Math.exp((-1.9 * woodLaidKg) / load.massKg)) : 1000 * (1 - Math.exp(-(woodKg / ROAST.woodH) / 14)));
+
+/** What this much wood would do to the load, before it is lit. Null: no load, or no wood. */
+export function woodFor(pit: Pit): 'little' | 'enough' | 'fierce' | null {
+  if (!pit.load || pit.woodKg <= 0) return null;
+  const k = fireK(pit);
+  if (!pit.load.ore) return k < BURNS[pit.load.stuff]!.needsK + 40 ? 'little' : 'enough';
+  return k < 960 ? 'little' : k > ROAST.fuseK + 15 ? 'fierce' : 'enough';
+}
+
 export function tickPit(pit: Pit): void {
   const { load } = pit;
   pit.haze01 = pit.steam01 = 0;
@@ -69,8 +84,7 @@ export function tickPit(pit: Pit): void {
   let toK = AMBIENT_K;
   if (pit.lit && pit.woodKg > 0) {
     const rate = kiln ? pit.woodLaidKg / ROAST.kilnH : pit.woodKg / ROAST.woodH;
-    // A kiln's heat goes by the wood packed in with the stone; an open fire's by what is burning.
-    toK += kiln ? 1100 * (1 - Math.exp((-1.9 * pit.woodLaidKg) / load.massKg)) : 1000 * (1 - Math.exp(-rate / 14));
+    toK = fireK(pit);
     pit.woodKg = Math.max(0, pit.woodKg - rate * TICK_H);
     if (pit.woodKg < 0.3) pit.woodKg = 0;
   }

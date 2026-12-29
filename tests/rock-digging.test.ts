@@ -156,6 +156,19 @@ describe('a pick that has lost its point', () => {
   });
 });
 
+it('a drill without an edge says so at its first blows, and a thin one or a jammed one does not', () => {
+  const blow = (radiusM: number, jammed = false) => {
+    const one = hands('drill', () => wall([20.2, 1, 5]));
+    one.swing(1, { tool: { is: 'drill', edge: { ...EDGE.drill, radiusM } } });
+    one.hear({ tick: 1, type: 'drilled', hole: 1, at: [20.2, 1, 5], dir: [1, 0, 0], depthM: 0.02, stepM: 0.0004, dust01: 0.1, jammed, noteHz: 300, wear: { dullM: 0, chipM: 0, bendRad: 0, mushroomM: 0 } });
+    one.frame();
+    return one.remarks;
+  };
+  expect(blow(0.005)).toEqual(['mining:thick']);
+  expect(blow(0.0004)).toEqual([]);
+  expect(blow(0.005, true)).toEqual(['mining:jam']);
+});
+
 describe('at a prop', () => {
   const post = () => wall([18.6, 1, 4.5], { is: 'prop', prop: -2 });
   it('a hammer or a sledge knocks it out with a swing, and nothing else is done to it', () => {

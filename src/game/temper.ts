@@ -138,11 +138,11 @@ export const SCALED_OVER_REMARK =
   'The working end is scaled over: no colour will show. Stone or grind a strip bright first.';
 
 /**
- * docs/18 T2: the bar has a bright strip, but none of it lies on the plate (on a bar longer than the plate, past its
- * far edge). It does not suggest G: that puts the other end in the tongs, still off the plate.
+ * docs/18 T2: the bar has a bright strip, but none of it lies on the plate. Since Q3 the free end always does, so the
+ * strip is by the tongs, and held by its other end the bar lies on it.
  */
 export const OFF_PLATE_REMARK =
-  'The bright strip lies off the plate — no colour will show there. Stone or grind a strip on the part that lies on it.';
+  'The bright strip is by the tongs, off the plate: no colour will show there. At the anvil, take the bar by its other end (tap G).';
 
 /** What the plate says about a bar on it that can show no colour, or null when it can (or the plate is cold). */
 export function plateRemark(reading: PlateReading): string | null {

@@ -41,10 +41,8 @@ const CHAPTERS: readonly (readonly [name: string, play: (p: Player, rig: Journey
       }
     }
     p.lift();
-    p.use('tub');
-    rig.seconds(15);
-    rig.press('KeyE');
-    rig.frame(2);
+    p.heat(1150, 0.4);
+    p.temperTip(/its end: bronze/);
     p.setDown(-1.9, 0.9);
     // It cools while the first clamp is built.
     p.work('site:clamp1');
@@ -318,8 +316,10 @@ const CHAPTERS: readonly (readonly [name: string, play: (p: Player, rig: Journey
     p.cool(1.4, 1.2);
     p.bring('clay', 5, 0.4, 0.1, 'heap', 0.4);
     p.bring('charcoal', 9, -0.6, 0.35, 'heap', 0.6);
+    // Its edge is ground while it is soft.
     p.whenCool(p.the('Knife'));
     p.use(p.the('Knife'));
+    p.grindEdge();
     p.use('smelt:steelBox');
     for (let n = 0; n < 7 && !rig.said.some((line) => line.startsWith('Lit')) && p.lookAt('smelt:steelBox').includes('E — '); n++) {
       if (/break it open|take the bars out/.test(p.prompt())) break;

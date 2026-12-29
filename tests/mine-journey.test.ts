@@ -182,7 +182,7 @@ describe('the lamp', () => {
   it('is missed at the mouth by one who left it behind, once', () => {
     open();
     toFace();
-    expect(rig.said.filter((text) => text.includes('The lamp is not with you'))).toEqual(['It is black in there. The lamp is not with you: it hangs in the smithy.']);
+    expect(rig.said.filter((text) => text.includes('The lamp is not with you'))).toEqual(['It is black in there. The lamp is not with you: it hangs in the smithy, on the wall by the door.']);
   });
 });
 

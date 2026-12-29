@@ -8,6 +8,7 @@ import { ENDING, FIRST_LETTER, TOOL_PAGES } from '../src/game/journey/pages';
 import { recordLines, type PieceFacts } from '../src/game/journey/record';
 import { COMMISSION, COMMISSIONS } from '../src/game/journey/commissions';
 import { notTheBlade } from '../src/game/journey/ending';
+import { called, nameFor } from '../src/game/tools/edge';
 import { asItem, CLEAN, make, reading, STEEL } from './helpers/madePieces';
 
 /** One of every happening there is, and the variants that read differently. */
@@ -127,15 +128,21 @@ describe('the record of a piece', () => {
 });
 
 describe('the blade over the hearth', () => {
-  const knife = (more = {}) => asItem(make({ name: 'Knife', lengthM: 0.35, outline: [[0, 0.016, 0.01], [0.3, 0.034, 0.006], [1, 0.02, 0.004]], iron: STEEL, hv: 600, ...more }));
+  const knife = (more = {}) => asItem(make({ name: 'Knife', lengthM: 0.35, outline: [[0, 0.016, 0.01], [0.3, 0.034, 0.006], [1, 0.02, 0.004]], iron: STEEL, hv: 600, bevelRad: 0.6, ...more }));
   const mine = { ore: 'hematite', smelt: 3, steeled: 1 };
 
-  it('is one of steel the player made from ore they dug, hardened and whole', () => {
+  it('is one of steel the player made from ore they dug, hardened, straight, whole and ground to an edge', () => {
     expect(notTheBlade('Knife', mine, STEEL, reading(knife()))).toBeNull();
     for (const why of [
       notTheBlade('Strap', mine, STEEL, reading(knife())), notTheBlade('Knife', { from: "the old smith's rack" }, STEEL, reading(knife())),
       notTheBlade('Knife', mine, CLEAN, reading(knife())), notTheBlade('Knife', mine, STEEL, reading(knife({ hv: 200 }))),
       notTheBlade('Knife', mine, STEEL, reading(knife({ crack: () => 0.5 }))),
+      notTheBlade('Knife', mine, STEEL, reading(knife({ bend: { from: 20, to: 30, rad: 0.5 } }))), notTheBlade('Knife', mine, STEEL, reading(knife({ bevelRad: undefined }))),
     ]) expect(why).toBeTruthy();
+  });
+
+  it('is a blade still when it has bent under the hammer, and a hook only when it is bent like one', () => {
+    const name = (rad: number) => called(nameFor(reading(knife({ bend: { from: 20, to: 30, rad } }))), 'Knife', 0.8);
+    expect([0, 0.4, 0.7, 1.4].map(name)).toEqual(['Knife', 'Knife', 'Knife', 'Pruning hook']);
   });
 });

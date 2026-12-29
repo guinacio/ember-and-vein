@@ -53,6 +53,8 @@ So one clamp is one smelt and an evening at the forge. A starting stock of 30 kg
 
 Roasting shows itself: white steam (none from magnetite, which holds no water), then a sharp yellow-blue haze while sulphur burns off, then clear shimmer. Stopped in the haze, sulphur stays. Too hot, above about 1150 K, the ore fuses and locks the rest in.
 
+Before it is lit, the pit says what its wood is good for: too little to heat the load through, as much as it needs, or so much that the ore would run together. For ore that is about 15 to 25 kg, whatever the load; for lime and brick it is about the weight of what is burnt.
+
 Waste rock matters because it leaves the furnace as slag, and **each kilogram of silica takes nearly two of iron with it.** Crushed limestone, a scoop for every seven of ore, takes the iron's place. Too much stiffens the slag.
 
 ### 3.1 Lime and brick
@@ -129,7 +131,7 @@ Needs **1480 to 1580 K** in the metal, which needs the chimney ([05](./05_worksh
 
 1. Draw the block out, cut it half through, fold it.
 2. Sand on the faces at orange heat. It melts and carries the scale out.
-3. Back to the fire until the surface looks wet and slick. Sparks mean it is already burning.
+3. Back to the fire until the surface looks wet and slick. Sparks mean it is already burning. Under a chimney of 3 m the slow stroke that serves a bar stops at yellow, so a weld is blown at a quicker beat. The game says so when the lump is as hot as such a fire makes it, and again when it is ready.
 4. Quick firm blows from the middle outward.
 
 A good weld is silent and seamless. A cold or dirty one leaves a dark line that opens later. Each fold cuts the slag by about half, and evens out the carbon:

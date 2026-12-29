@@ -16,7 +16,7 @@ If the track runs late, it ships in this order: modes and saves, tools as items,
 | **4 · A real hearth** | Raises the chimney, folds and welds, repairs bench and grindstone | Clean iron still has slag in it |
 | **5 · The hard ground** | Sets fires, clears the old shaft, brings out magnetite, roasts it | The best ore, and stone the old tools bounce off |
 | **6 · Steel** | Steels bars in the box, hardens, tempers | Everything so far makes it possible |
-| **The blade** | Forges a blade from ore they dug and steel they made, and hangs it on the empty pegs | It is what the pegs are for |
+| **The blade** | Forges a blade from ore they dug and steel they made, and hangs it on the empty pegs. The pegs want it straight, whole, hard and ground to an edge, and say which it is not | It is what the pegs are for |
 
 Parts overlap. A player who goes straight for the hard ground can, and will find out why it is hard.
 

@@ -38,19 +38,22 @@ it.each(TOOL_PATTERNS)('%s has an outline of its own that a hammer can reach, an
   expect(nextStep(pattern, { eye: false, turnedRad: 0, carbonPct: 0.05 })).toBeTruthy();
 });
 
-it('after the hammering, a pick wants its eye, then hard points, a hook its curve first; a blade of Free forge nothing', () => {
+it('after the hammering, a pick wants its eye, then hard points, a hook its curve first, and a bent one its hump struck down', () => {
   const carbonPct = 0.6;
   expect(nextStep('Pick', { eye: false, turnedRad: 0, carbonPct })).toMatch(/eye/);
   expect(nextStep('Pick', { eye: true, turnedRad: 0, carbonPct })).toMatch(/harden/);
   expect(nextStep('Pruning hook', { eye: true, turnedRad: 0, carbonPct })).toMatch(/horn/);
   expect(nextStep('Pruning hook', { eye: true, turnedRad: 1, carbonPct })).toMatch(/harden/);
   expect(nextStep('Bracket', { eye: false, turnedRad: 0, carbonPct })).toMatch(/square/);
-  expect(nextStep('Knife', { eye: false, turnedRad: 0, carbonPct })).toBeNull();
+  expect(nextStep('Knife', { eye: false, turnedRad: 0, carbonPct })).toMatch(/harden it all.*bronze.*edge/);
+  expect(nextStep('Knife', { eye: false, turnedRad: 0, carbonPct: 0.1 })).toMatch(/Steel it first/);
+  expect(nextStep('Knife', { eye: false, turnedRad: 0.3, carbonPct })).toMatch(/It is bent/);
+  expect(nextStep('Spatula', { eye: false, turnedRad: 0.3, carbonPct })).toBeNull();
 });
 
 describe('hardening', () => {
-  const done = { eye: true, turnedRad: 3 };
-  const line = (pattern: ToolPattern, carbonPct: number) => nextStep(pattern, { ...done, carbonPct })!;
+  const BENT: readonly ToolPattern[] = ['Bracket', 'Strap hinge', 'Pry bar', 'Crank', 'Pruning hook'];
+  const line = (pattern: ToolPattern, carbonPct: number) => nextStep(pattern, { eye: true, turnedRad: BENT.includes(pattern) ? 3 : 0, carbonPct })!;
 
   it('is asked only of iron that has the carbon for it: the rest wants steeling first', () => {
     const hardened = TOOL_PATTERNS.filter((pattern) => /magnet/.test(line(pattern, 0.6)));

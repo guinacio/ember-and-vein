@@ -7,9 +7,11 @@
 import { Box3, Vector3 } from 'three';
 import type { AnvilReadout, HeatReadout, Prompt } from '../../src/contracts/presentation';
 import type { Item, PieceItem } from '../../src/contracts/item';
+import { reading } from '../../src/core/journey/pieces';
 import { AIM_M_PER_PX } from '../../src/game/stations/anvil';
 import { PLAYER } from '../../src/game/movement';
 import { turnOf } from '../../src/game/spine';
+import { edged01 } from '../../src/game/tools/edge';
 import { ANVIL_GEOMETRY } from '../../src/world/layout';
 import { FRAME_S, type JourneyRig } from './journeyRig';
 import { offered } from './prompts';
@@ -727,14 +729,14 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
       rig.press('Digit3');
       for (let guard = 0; guard < 200; guard++) {
         rig.seconds(0.4);
-        for (let t = 0; t < 40 && /here$/.test(advice()); t++) rig.frame();
+        for (let t = 0; t < 40 && / here$/.test(advice()); t++) rig.frame();
         const line = advice();
         if (lines.at(-1) !== line) lines.push(line);
         if (fitSeen() >= untilFit || line.startsWith('As near the guide') || until()) {
           done = true;
           break;
         }
-        const move = /the most to do is (\d+) cm toward the (tongs|free end)/.exec(line);
+        const move = /^Aim (\d+) cm toward the (tongs|free end)/.exec(line);
         if (move) {
           aim(state().aimM + ((move[2] === 'tongs' ? -1 : 1) * toFree() * Number(move[1])) / 100);
           if (/Hold ([AD])/.test(line)) slideWhile(`Key${/Hold ([AD])/.exec(line)![1]}` as 'KeyA', /[Hh]old [AD]/);
@@ -748,7 +750,7 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
         }
         moves = 0;
         if (/[Rr]eheat|Too cold/.test(line) || /Too hot/.test(anvil()?.stats ?? '')) break;
-        if (/holds? the bar (up )?off|holds the bar up|in the tongs' jaws|hangs over|Nothing under|hold A/.test(line)) {
+        if (/holds? the bar (up )?off|holds the bar up|in (the tongs'|their) jaws|hangs over|Nothing under|hold A/.test(line)) {
           wayOut(line);
           continue;
         }
@@ -886,8 +888,11 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
     rig.press('KeyE');
     rig.frame(2);
   };
-  /** Grinds both faces of what the hands hold bright, from the free end up so far, sweeping it along the wheel. */
-  const grindBright = (reachM = 0.15, passes = 3) => {
+  /**
+   * Sweeps both faces of what the hands hold along the wheel, from the free end up so far, `passes` times there and back: flat,
+   * to make them bright, or leaned on one edge by so many notches of the wheel, until `done` by its looks.
+   */
+  const grindFaces = ({ reachM = 0.15, passes = 3, tilt = 0, faces = 2, done = () => false as boolean } = {}) => {
     use('grindstone');
     if (state().location !== 'grindstone') throw new Error(`Not at the grindstone: ${prompt()}`);
     rig.press('KeyT');
@@ -897,9 +902,10 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
     const tread = (s: number, press: boolean, alongPx = 0) => {
       for (let n = 0; n < s / FRAME_S; n++) {
         beat += FRAME_S;
-        rig.hold(...(beat % 0.85 < 0.4 ? ['Space'] : []));
+        rig.hold(...[...(beat % 0.85 < 0.4 ? ['Space'] : []), ...(press && tilt ? ['ShiftLeft'] : [])]);
         rig.left(press);
-        rig.mouse(alongPx);
+        // Bearing down, the hands move a quarter as far.
+        rig.mouse(alongPx * (press && tilt ? 4 : 1));
       }
       rig.left(false);
       rig.hold();
@@ -910,18 +916,56 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
     for (let n = 0; n < 6 && !toEnd(); n++) rig.mouse(400 * way);
     tread(6, false);
     const sweepS = 4, px = (reachM / 0.0004 / (sweepS / FRAME_S)) * way;
-    for (let face = 0; face < 2; face++) {
+    if (tilt) rig.mouse(0, 0, tilt);
+    for (let face = 0; face < faces && !done(); face++) {
       for (let n = 0; n < passes; n++) {
         tread(sweepS, true, -px);
         tread(sweepS, true, px);
       }
+      // Turned over, the same edge is on the other side, and it leans the other way.
       rig.press('KeyX');
+      if (tilt) rig.mouse(0, 0, face % 2 ? 2 * tilt : -2 * tilt);
+      if (face % 4 === 3) rig.press('KeyT');
       tread(0.5, false);
     }
     count();
-    note(`ground bright for ${(tally.playS - from).toFixed(0)} s: ${anvil()?.stats}`);
+    note(`ground for ${(tally.playS - from).toFixed(0)} s${tilt ? ' to an edge' : ''}: ${anvil()?.stats}`);
     rig.press('KeyE');
     rig.frame(2);
+  };
+  const grindBright = (reachM = 0.15, passes = 3) => grindFaces({ reachM, passes });
+  /** Leans both faces of the blade on the wheel by turns until a third of it, from the free end, comes to an edge. */
+  const grindEdge = () => {
+    const edged = () => {
+      const { id, piece } = rig.journey.live()!, { rest } = items().get(id) as PieceItem;
+      return edged01(reading({ piece, rest }, rig.journey.hoursNow()));
+    };
+    grindFaces({ reachM: 0.12, passes: 2, tilt: 5, faces: 40, done: () => edged() > 0.3 });
+    if (edged() < 0.3) throw new Error(`No edge comes of it: ${edged()}`);
+  };
+  /**
+   * Hard at its tip and tempered in one heat: only the tip goes into the water, out again while the rest glows, and back in when
+   * this colour shows.
+   */
+  const temperTip = (colour: RegExp) => {
+    const had = rig.said.length, heard = (words: RegExp) => rig.said.slice(had).some((line) => words.test(line));
+    const until = (done: () => boolean, maxS: number, what: string) => {
+      for (let s = 0; s < maxS && !done(); s += 0.5) rig.seconds(0.5);
+      if (!done()) throw new Error(`${what}: ${prompt()} / ${rig.said.at(-1)}`);
+    };
+    go('tub');
+    rig.press('KeyQ');
+    rig.press('KeyE');
+    until(() => heard(/^Hard: a file skates off it/), 15, 'It does not turn hard');
+    rig.press('KeyE');
+    rig.frame(2);
+    until(() => colour.test(prompt()), 60, 'The colour does not come');
+    rig.press('KeyE');
+    until(() => heard(/all of it goes in to cool/), 150, 'It glows on');
+    rig.seconds(10);
+    rig.press('KeyE');
+    rig.frame(2);
+    note(`tempered at the tip: ${rig.said.at(-1)}`);
   };
   /** What the tongs hold goes on the warm plate until its bright strip shows this colour, and into the tub so that it goes no further. */
   const temper = (colour: RegExp, maxS = 400) => {
@@ -978,7 +1022,7 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
   };
 
   return {
-    rig, tally, note, count, prompt, called, the, go, stand, use, setDown, swing, workOn, leave, beside, work, bring, kgNear, basketKg, digBog, unload, dressOre, washOre, walk, tendClamps, whenCool, toBelt, fromBelt, saw, toMine, toYard, hour, state, anvil, advice, heatSeen, blow, coldest, heat, lift, feed, aim, guide, fitSeen, forge, tool, bend, straighten, grindEnd, grindBright, temper, holdBy, part, cool, toBlock, lookAt, lay, washAll, haul, chargePit, roast, bog, smelt, lumpK, heatTheLump, consolidate, fold, cutBars, sleep,
+    rig, tally, note, count, prompt, called, the, go, stand, use, setDown, swing, workOn, leave, beside, work, bring, kgNear, basketKg, digBog, unload, dressOre, washOre, walk, tendClamps, whenCool, toBelt, fromBelt, saw, toMine, toYard, hour, state, anvil, advice, heatSeen, blow, coldest, heat, lift, feed, aim, guide, fitSeen, forge, tool, bend, straighten, grindEnd, grindBright, grindEdge, temperTip, temper, holdBy, part, cool, toBlock, lookAt, lay, washAll, haul, chargePit, roast, bog, smelt, lumpK, heatTheLump, consolidate, fold, cutBars, sleep,
     items: () => items().all() as Item[],
     held: () => items().inHands(),
     pieces: (name: string) => items().all().filter((item): item is PieceItem => item.kind === 'piece' && item.name === name),
