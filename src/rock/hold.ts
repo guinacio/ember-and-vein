@@ -11,8 +11,8 @@ const G = 9.81;
 const FRICTION = 0.6;
 /** The squeeze of the hill on the sides of a block (Pa). */
 const SQUEEZE = 1200;
-/** Play in the joints: a block turned this little against its neighbour still slides past it. */
-const PLAY = 0.045;
+/** Play in the joints: a block turned this little against its neighbour still slides past it. Rock that fire has cracked gives more. */
+const PLAY = 0.045, HOT_PLAY = 0.14;
 /** Contacts smaller than this break off as the block moves (m²). */
 const CRUMB_M2 = 6e-4;
 /** What heat leaves of the strength of rock: a fifth. */
@@ -52,10 +52,11 @@ export function wayOut(mass: RockMass, block: Block, push: Vec3 = [0, 0, 0]): Wa
     const edge = cross(normals[i]!, normals[j]!);
     if (length(edge) > 0.2) ways.push(unit(edge), scale(unit(edge), -1));
   }
+  const play = PLAY + HOT_PLAY * block.heat01;
   let best: Way | null = null;
   for (const dir of ways) {
     const drive = dot(force, dir);
-    if (drive <= 0 || normals.some((n) => dot(n, dir) > PLAY)) continue;
+    if (drive <= 0 || normals.some((n) => dot(n, dir) > play)) continue;
     let held = 0, rests = 0;
     for (const one of real) {
       const along = dot(one.face.n, dir);
