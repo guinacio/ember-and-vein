@@ -61,7 +61,8 @@ export function sections(state: JourneyState, host: Pick<AreaHost, 'items' | 'cl
         const amount = (n: number) => (unit === 'kg' ? `${Math.round(n)} kg` : String(Math.floor(n)));
         return { what, want: amount(want), have: amount(have), met: have >= want };
       }),
-      ...(plan.state === 'open' ? { action: 'E — begin it' } : {}),
+      // One that is begun is gone on with. Of furniture there can be another, though the first is only marked out.
+      ...(plan.state === 'done' ? {} : { action: 'E — set about it' }),
     })),
     ...TOOL_PAGES.map((page) => ({ his: true, ...page })),
   ];

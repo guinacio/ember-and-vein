@@ -21,7 +21,6 @@ import { TREES, type TreeWood } from '../../world/yard';
 import type { AreaFrame, AreaHost, BuildingArea, Fixture } from '../areas/area';
 import { createBarrow, type Barrow } from './barrow';
 import { createCarry, unseenBox } from './carry';
-import { createDrawings } from './drawings';
 import { createSites, HEARTH_BUILDS, YARD_THINGS } from './sites';
 import { createSupply } from './supply';
 import { createWorks } from './works';
@@ -156,8 +155,6 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
     takeDown: sites.takeDown,
   });
 
-  const drawings = createDrawings(host, sites);
-
   // ---- fuel
   const coals = unseenBox(new THREE.Box3(new THREE.Vector3(-1.55, 0.5, -2.2), new THREE.Vector3(-0.35, 1.2, -1.26)));
   world.group.add(coals);
@@ -271,7 +268,7 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
       fixtures.length = 0;
       fixtures.push(...carry.fixtures());
       if (barrow) fixtures.push(...barrow.fixtures());
-      fixtures.push(fuelling, drawings, ...sites.fixtures, ...trades.fixtures);
+      fixtures.push(fuelling, ...sites.fixtures, ...trades.fixtures);
       return fixtures;
     },
     colliders: () => still,

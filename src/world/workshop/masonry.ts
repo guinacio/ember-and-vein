@@ -9,7 +9,6 @@ import { alongSegment, bevelBox, jitterGeometry, trs } from '../kit';
 import { HEARTH, OIL_POT, ROOM, WINDOW } from '../layout';
 import { addBlob } from '../props';
 import { mulberry32, range, type Rng } from '../rng';
-import { drawDrawings } from './drawings';
 import type { PartBatch } from './parts';
 
 export interface Spot {
@@ -108,7 +107,6 @@ function hearth(batch: PartBatch, rng: Rng): void {
 // ---------------------------------------------------------------- room
 
 function room(batch: PartBatch, gap: readonly RoofPanel[]): void {
-  drawDrawings(batch, OLD_WOOD);
   // The bench as found: two legs, and a split top that lies on them at one end.
   batch.part('ruin:bench', () => {
     for (const x of [2.57, 2.93]) timber(batch, 'oak', v3(x, 0, 0.47), v3(x, 0.76, 0.47), 0.07, 0.07, { tint: OLD_WOOD });

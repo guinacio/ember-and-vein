@@ -719,12 +719,12 @@ describe('a commission', () => {
     expect(rig.state().ended).toBe(false);
     const knife = make({ name: 'Knife', lengthM: 0.35, outline: [[0, 0.016, 0.01], [0.3, 0.034, 0.006], [1, 0.02, 0.004]], iron: STEEL, hv: 600 });
     const bought = hold({ ...knife });
-    rig.use('pegs');
+    rig.use('holder:pegs');
     expect(rig.said.at(-1)).toContain('dug by somebody else');
     expect(rig.state().ended).toBe(false);
     items().remove(bought, 'lost');
     hold({ ...knife, piece: { ...knife.piece, origin: { ore: 'hematite', smelt: 3, steeled: 1 } } });
-    rig.use('pegs');
+    rig.use('holder:pegs');
     expect(rig.state().ended).toBe(true);
     expect(book()).toMatchObject({ section: 'letters', entry: 'ending' });
     close();

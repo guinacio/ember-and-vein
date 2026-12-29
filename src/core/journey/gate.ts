@@ -5,7 +5,7 @@ import { COMMISSION, comesOn, meantFor, type CommissionId } from '../../game/jou
 import { hingeTrial, hookTrial, passes, springTrial, type Beat, type Outcome, type Trial } from '../../game/journey/trials';
 import { struckBody, struckPart } from '../../game/tools/struck';
 import { createRockCore } from '../../rock';
-import { GATE, type JourneyProps } from '../../world/journey';
+import { LAID, type JourneyProps } from '../../world/journey';
 import type { Activity, AreaHost, Fixture } from '../areas/area';
 import { pageOf } from './ledger';
 import { BROKEN, oldPiece, reading } from './pieces';
@@ -14,6 +14,9 @@ import type { JourneyState } from './state';
 import { strokeActivity } from './strokes';
 import type { Tools } from './tools';
 import { wedgeTrial } from './wedgeTrial';
+
+/** Nearer than this, two things would lie on each other (m). */
+const LAID_APART_M = 0.4;
 
 export interface Gate {
   fixture: Fixture;
@@ -32,11 +35,12 @@ export function createGate(host: AreaHost, props: JourneyProps, tools: Tools, st
   const of = (id: CommissionId) => state.commissions.find((one) => one.id === id)!;
   props.parcel(come() !== undefined);
 
-  /** The things at the gate lie in a row before it. */
-  let laid = 0;
+  /** What comes in lies in a row inside the gate, each where nothing lies yet. */
   const lay = (item: Omit<NewItem, 'where'>): number | undefined => {
-    const n = laid++ % 6;
-    const put = items.add({ ...item, where: { at: 'floor', place: 'smithy', pose: { x: GATE.x + 0.75 + 0.45 * (n % 3), y: 0, z: GATE.minZ - 0.5 - 0.5 * Math.floor(n / 3), yaw: 0 } } } as NewItem, 'gift');
+    const lies = ({ x, z }: { x: number; z: number }) => items.all().some(({ where }) =>
+      where.at === 'floor' && where.place === 'smithy' && Math.hypot(where.pose.x - x, where.pose.z - z) < LAID_APART_M);
+    const { x, z } = LAID.find((spot) => !lies(spot)) ?? LAID[0]!;
+    const put = items.add({ ...item, where: { at: 'floor', place: 'smithy', pose: { x, y: 0, z, yaw: 0 } } } as NewItem, 'gift');
     return put.ok ? put.id : undefined;
   };
 

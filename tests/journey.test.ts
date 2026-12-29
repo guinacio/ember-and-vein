@@ -161,9 +161,9 @@ describe('the hands', () => {
     const pick = named('Pick');
     rig.use(`item:${pick.id}`);
     toMouth();
-    rig.walkTo(-1.5, 5.75);
+    rig.walkTo(-2.2, 6.75);
     // The edge of the pile is a step ahead, and the eye passes over it.
-    Object.assign(rig.player, { x: -1.5, z: 5.75, yaw: 0, pitch: 0.4 });
+    Object.assign(rig.player, { x: -2.2, z: 6.75, yaw: 0, pitch: 0.4 });
     rig.frame();
     rig.press('KeyE');
     expect(rig.said.at(-1)).toBe('There is no room for it there.');

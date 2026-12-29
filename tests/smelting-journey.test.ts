@@ -550,6 +550,7 @@ describe('welding heat', () => {
   it('in the finished hearth a block is folded, sanded, brought to welding heat and welded into one piece', () => {
     open(undefined, true);
     give(block());
+    const lay = kg('sand');
     heap('sand', 5, PLACES.stump[0] + 0.5, PLACES.stump[1] + 0.9);
     light();
     intoCoals();
@@ -559,7 +560,7 @@ describe('welding heat', () => {
     expect(lumpOf(bloom()!).detail.seam).not.toBeNull();
     rig.press('KeyR');
     expect(lumpOf(bloom()!).detail.seam!.sand).toBe(true);
-    expect(kg('sand')).toBeCloseTo(4.8, 6);
+    expect(kg('sand') - lay).toBeCloseTo(4.8, 6);
     rig.press('KeyE');
     items().move(items().inHands()!.id, floor(1.4, 1.6));
     rig.frame(2);

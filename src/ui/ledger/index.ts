@@ -18,7 +18,7 @@ export interface LedgerEntry {
   /** What is needed, and how much of it is there. */
   needs?: readonly { what: string; want: string; have: string; met: boolean }[];
   done?: boolean;
-  /** What `E` does with it: "E — begin it". */
+  /** What `E` does with it: "E — set about it". */
   action?: string;
 }
 

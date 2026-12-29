@@ -51,13 +51,17 @@ export function startingItems(): { item: NewItem; from: MassSource }[] {
     thing('oilPot', UNDER_THE_HOOD),
     thing('compass', UNDER_THE_HOOD),
   ];
+  // West of the door, off the ways to the adit, the gate and the fires (`YARD_WAYS` in `core/building/sites.ts`).
   const yard: NewItem[] = [
-    heap('cordwood', 300, -1.5, 4.5),
-    heap('charcoal', 30, -0.2, 4),
-    heap('fieldstone', 400, 3.4, 3.7),
-    heap('oldBrick', 80, 4.8, 3.6),
-    heap('slate', 200, 6, 3.6),
-    thing('brickMould', floor(4.8, 4.4)),
+    heap('cordwood', 300, -2.2, 5.5),
+    heap('charcoal', 30, -0.35, 3.6),
+    heap('fieldstone', 400, -2.5, 3.75),
+    heap('oldBrick', 80, -1.3, 3.5),
+    heap('clay', 30, -1.35, 4.35),
+    heap('sand', 15, -0.8, 4.9),
+    thing('brickMould', floor(-0.75, 4.35)),
+    // Down from the roof, on the side where it has its hole.
+    heap('slate', 200, 2.95, 3.5),
   ];
   return [...salvage.map((item) => ({ item, from: 'salvage' as const })), ...yard.map((item) => ({ item, from: 'yard' as const }))];
 }

@@ -6,15 +6,16 @@ import * as THREE from 'three';
 import type { Plan } from '../../contracts/building';
 import type { NewItem } from '../../contracts/item';
 import { SITE } from '../../contracts/site';
+import { THINGS } from '../../contracts/stuff';
 import type { FloorBox } from '../../contracts/world';
 import { BUILDS, buildOf, YARD_SPOTS, type ActSound, type Build, type Footprint, type Need } from '../../game/building/builds';
 import { covers, overlap, toWall, WAY_M, waysThrough, whyNot, type Spot, type StandingPlace, type Surroundings, type Ways } from '../../game/building/placing';
 import { PLAYER } from '../../game/movement';
 import { act, gather, have, isBuilt, lacking, needName, needWords, newSite, next, notYet, stepsDone, stillNeeds, takenDown, takesOf, wanted, type Site } from '../../game/building/site';
 import { COLLIDERS } from '../../world';
+import { LETTER, STANDING } from '../../world/journey';
 import { DOOR, ROOM, WINDOW } from '../../world/layout';
 import type { WorkshopWorld } from '../../world/workshop';
-import { DRAWINGS } from '../../world/workshop/drawings';
 import type { Furniture } from '../../world/workshop/furniture';
 import { GATE } from '../../world/yard';
 import type { Activity, AreaHost, Fixture } from '../areas/area';
@@ -33,8 +34,7 @@ const PLACES: Readonly<Record<string, readonly [number, number, number, number, 
   roof: [1.1, 2.35, 0.5, 2.95, 3.3, 2.4],
   door: [1.9, 0.8, 2.3, 2.15, 1.5, 2.98],
   workbench: [2.32, 0.02, -1.1, 3, 0.95, 0.6],
-  // Above the cot, which stands in the same corner for now.
-  grindstone: [-3, 0.46, 0.4, -2.7, 1, 1.15],
+  grindstone: [-3, 0.02, 0.4, -2.35, 1, 1.15],
   oilPot: [0.72, 0.02, -1.85, 1.12, 0.55, -1.38],
   barrow: [-0.6, 0.02, 9.1, 0.7, 0.6, 9.9],
 };
@@ -61,18 +61,19 @@ const ROOM_BOUNDS: FloorBox = { minX: ROOM.minX, maxX: ROOM.maxX, minZ: ROOM.min
 const STANDS: readonly StandingPlace[] = [
   { x: 1.4, z: 2.3, name: 'door' }, { x: -1, z: -1.05, name: 'hearth' }, { x: -2.1, z: -1.05, name: 'bellows' }, { x: -0.5, z: 0.1, name: 'anvil' }, { x: 0.38, z: -1.1, name: 'tub' },
   { x: 0.92, z: -1.1, name: 'oil pot' }, { x: 1.45, z: -1.5, name: 'rack' }, { x: 2, z: -0.6, name: 'bench' }, { x: -1.85, z: 0.75, name: 'grindstone' },
+  { x: -0.66, z: 1.2, name: 'cot' }, { x: -1.9, z: 0, name: 'way to the block' },
 ];
 const ON_WALLS: Surroundings['onWalls'] = [
   { minX: DOOR.minX - 0.1, maxX: DOOR.maxX + 0.1, minZ: 2, maxZ: 3, minY: 0, maxY: 2.4 },
   { minX: -3.1, maxX: -2.6, minZ: -0.5, maxZ: WINDOW.maxZ + 0.1, minY: 0.9, maxY: 1.9 },
   { minX: 2.6, maxX: 3.1, minZ: -1.2, maxZ: 0.75, minY: 1, maxY: 2.2 },
   { minX: -1.8, maxX: -0.2, minZ: -2.5, maxZ: -1.3, minY: 0, maxY: 4 },
-  DRAWINGS.wall,
+  LETTER.wall,
 ];
 /** Ways across the yard that stay open, and ground that is somebody's. */
 const YARD_WAYS: Surroundings['keepFree'] = [
   { minX: 0.5, maxX: 2.4, minZ: 2.9, maxZ: 6.6, why: 'It would block the door.' },
-  // For whoever comes to the gate, what they leave there, and the letter box beside it.
+  // For whoever comes to the gate, what they leave there, and the stand where a piece is tried.
   { minX: GATE.x0 - 0.9, maxX: GATE.x1 + 0.9, minZ: 2.9, maxZ: 5.9, why: 'That ground is kept clear before the gate.' },
   { minX: 2.4, maxX: 9, minZ: 4.2, maxZ: 9.9, why: 'It would stand in the way to the adit.' },
   { ...SITE.bog, minX: SITE.bog.minX - WAY_M, maxX: 9, minZ: SITE.bog.minZ - WAY_M, why: 'That is the bog.' },
@@ -82,6 +83,8 @@ const YARD_WAYS: Surroundings['keepFree'] = [
   { minX: YARD_SPOTS.bloomery.x - 1, maxX: YARD_SPOTS.bloomery.x + 2.1, minZ: YARD_SPOTS.bloomery.z, maxZ: YARD_SPOTS.trestles.z, why: 'That ground is needed for the fires.' },
 ];
 const HUNG_Y = 1.32;
+/** Higher than this, a thing hangs on the wall and does not lie on the ground (m). */
+const HANGS_Y = 0.8;
 const PLACE_AHEAD_M = 1.35;
 
 export interface SitesPorts {
@@ -182,8 +185,14 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
 
   // ---- the strokes
   const wants = (site: Site) => lacking(takesOf(next(site)), supply.near({ place: 'smithy', ...site.at }));
+  const here = () => items.all().flatMap((item) => (item.where.at === 'floor' && item.where.place === 'smithy' ? [{ item, pose: item.where.pose }] : []));
   /** What lies about on the ground. It could not be got out from under a build. */
-  const lying = () => items.all().flatMap(({ where, ...item }) => (where.at === 'floor' && where.place === 'smithy' ? [around(where.pose, item.kind === 'heap' ? 0.25 : 0.1)] : []));
+  const lying = () => here().flatMap(({ item, pose }) => (pose.y < HANGS_Y ? [around(pose, item.kind === 'heap' ? 0.25 : 0.1)] : []));
+  /** The old smith's tools on their nails, along the front wall. */
+  const onNails = () => here().flatMap(({ item, pose }) => {
+    const half = item.kind === 'thing' && THINGS[item.thing]?.size === 'long' ? 0.45 : 0.15;
+    return pose.y < HANGS_Y ? [] : [{ ...around(pose, 0.15), minX: pose.x - half, maxX: pose.x + half, minY: pose.y - 0.08, maxY: pose.y + 0.08 }];
+  });
   const covered = ({ build, at }: Site): boolean => {
     const r = UNIT_R[build];
     return !!r && lying().some((box) => overlap(box, around(at, r)));
@@ -322,7 +331,7 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
   };
   const surroundings = (ways: Ways | null): Surroundings => {
     const hung = sites.filter((site) => sizeOf(buildOf(site.build))?.on === 'hung');
-    const walk = host.walk(), known = [...(ways ? COLLIDERS : YARD_THINGS), ...standing(), ...others()];
+    const walk = host.walk(), known = [...(ways ? [...COLLIDERS, ...STANDING] : YARD_THINGS), ...standing(), ...others()];
     return {
       bounds: ways ? ROOM_BOUNDS : SITE.yard,
       obstacles: [...known, ...lying()],
@@ -330,7 +339,7 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
       taken: (x, z) => walk.blocked(x, z, 0, 1.7) && !known.some((box) => overlap(around({ x, z }, PLAYER.radius), box)),
       ways,
       keepFree: ways ? [] : YARD_WAYS,
-      onWalls: [...ON_WALLS, ...hung.map((site) => ({ ...covers(sizeOf(buildOf(site.build))!, site.at), minY: site.at.y, maxY: site.at.y + sizeOf(buildOf(site.build))!.heightM }))],
+      onWalls: [...ON_WALLS, ...onNails(), ...hung.map((site) => ({ ...covers(sizeOf(buildOf(site.build))!, site.at), minY: site.at.y, maxY: site.at.y + sizeOf(buildOf(site.build))!.heightM }))],
       player,
     };
   };

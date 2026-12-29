@@ -119,10 +119,13 @@ describe('the barrow', () => {
 describe('what is laid on the floor', () => {
   it('parts of a rack taken down lie in the room, before the wall it hung on', () => {
     open();
-    for (const [plan, distance] of [['toolRack', 0.35], ['shelf', 0.4], ['barRack', 0.62]] as const) {
-      const { id } = place(plan, -0.4, 1.2, Math.PI);
+    // Two by the east wall under the hole in the roof, where the basket lay, and one between the cot and the door.
+    items().move(named('basket').id, { at: 'back' });
+    const from = { x: 1.6, z: 1.36, yaw: -Math.PI / 2 };
+    for (const [plan, at, near] of [['toolRack', from, { x: ROOM.maxX - 0.35 }], ['shelf', from, { x: ROOM.maxX - 0.4 }], ['barRack', { x: 0.55, z: 1.2, yaw: Math.PI }, { z: ROOM.maxZ - 0.62 }]] as const) {
+      const { id } = place(plan, at.x, at.z, at.yaw);
       const before = new Set(items().all().map((item) => item.id));
-      Object.assign(rig.player, { x: -0.4, z: ROOM.maxZ - distance, yaw: Math.PI, pitch: 0 });
+      Object.assign(rig.player, { ...at, ...near, pitch: 0 });
       rig.hold('ShiftLeft');
       rig.frame();
       rig.journey.fixtures('smithy').find((one) => one.id === `holder:${id}`)!.use();

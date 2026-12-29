@@ -4,9 +4,8 @@ import type { Handle } from '../../contracts/tool';
 import { morningsAt, untilMorning, type RunningClock } from '../../game/journey/clock';
 import { notTheBlade } from '../../game/journey/ending';
 import { noted } from '../../game/journey/known';
-import { BLADES } from '../../game/tools/edge';
 import { createLedgerBook } from '../../ui/ledger';
-import { BLOCK, createJourneyProps, PEGS } from '../../world/journey';
+import { BLOCK, createJourneyProps, STANDING } from '../../world/journey';
 import { thingLook } from '../../world/journey/things';
 import type { AreaHost, Fixture, JourneyArea } from '../areas/area';
 import { createGate } from './gate';
@@ -60,13 +59,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
   });
   const gate = createGate(host, props, tools, state, () => void openLedger('letters'));
 
-  // ---- the pegs over the hearth
-  /** The workshop's own pegs, once it has them. */
-  const ownPegs = () => host.provides().holders.some(({ takes }) => takes.length === 1 && takes[0] === 'blade');
-  const blade = () => {
-    const item = items.inHands();
-    return item?.kind === 'piece' && BLADES.includes(item.name ?? '') ? item : null;
-  };
+  /** On the pegs over the hearth, which are the workshop's (`core/building`). */
   const hung = (id: number) => {
     const item = items.get(id);
     if (item?.kind !== 'piece' || state.endedAtH !== null) return;
@@ -99,17 +92,6 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
     },
     handleBlock(host, props, tools),
     gate.fixture,
-    {
-      id: 'pegs', place: 'smithy', object: props.pegs, reachM: 2.4,
-      prompt: () => (blade() && !ownPegs() ? 'E — hang it on the pegs' : null),
-      use() {
-        const item = blade();
-        if (!item) return;
-        const done = items.move(item.id, { at: 'floor', place: 'smithy', pose: { x: PEGS.x, y: PEGS.y + 0.03, z: PEGS.z + 0.05, yaw: 0 } });
-        if (done.ok) host.happen({ type: 'hung', item: item.id, holder: 'pegs' });
-        else host.say(done.why);
-      },
-    },
   ];
 
   // ---- what happens to pieces
@@ -143,7 +125,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
   return {
     id: 'journey',
     fixtures: () => fixtures,
-    colliders: () => props.colliders,
+    colliders: () => STANDING,
     tools,
     look: (item) => (item.kind === 'thing' ? thingLook(item.thing) : null),
     happened(what) {
@@ -157,7 +139,6 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
           if (tool?.kind === 'piece') items.change(id, { record: { ...tool.record, uses: { ...tool.record.uses, split: (tool.record.uses.split ?? 0) + 1 } } });
         }
       }
-      if (what.type === 'hung') hungUp.add(what.item);
     },
     update({ active, timeS }) {
       if (active) tools.tick(timeS);

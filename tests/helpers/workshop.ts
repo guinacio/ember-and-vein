@@ -1,5 +1,5 @@
 /** What the workshop's tests do again and again in a Journey: bring what a build asks for, build it, carry and place. */
-import { expect, vi } from 'vitest';
+import { expect } from 'vitest';
 import type { HeapItem, NewItem } from '../../src/contracts/item';
 import { buildOf, type Need } from '../../src/game/building/builds';
 import { CUTS, SEASONED } from '../../src/game/building/timber';
@@ -93,14 +93,14 @@ export const place = (plan: string, x: number, z: number, yaw: number) => {
   expect(rig.state().work).toBeNull();
   return workshop().sites.at(-1)!;
 };
-/** Through the drawings by the door, as a player without a ledger does. */
+/** The page the ledger is open at. Null: it is closed. */
+export const page = () => rig.state().ledger as { section: string; entry: string | null; text: string } | null;
+/** Through the ledger, as a player does: `Tab`, on to the plans, down to this one, `E`. */
 export const choose = (plan: string) => {
-  const at = { ...rig.player };
-  rig.use('drawings');
-  const wheel = vi.spyOn(rig.host.input, 'wheelDelta').mockReturnValue(1);
-  for (let i = 0; i < 40 && !String(rig.hud.setPrompt).startsWith(buildOf(plan).name); i++) rig.frame();
-  wheel.mockRestore();
-  Object.assign(rig.player, at);
+  rig.press('Tab');
+  // It opens where it was left. A part of it that is come to anew opens at its first page.
+  do rig.press('KeyD'); while (page()!.section !== 'plans');
+  for (let i = 0; i < 40 && page()!.entry !== `plan:${plan}`; i++) rig.press('KeyS');
   rig.press('KeyE');
   rig.frame();
 };
