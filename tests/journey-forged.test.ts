@@ -3,6 +3,7 @@
  * (`helpers/journeySmith.ts`), and then taken to its trial. No shape is written by hand.
  */
 import { describe, expect, it } from 'vitest';
+import { RUINED_HEARTH } from '../src/contracts/building';
 import type { Composition, PieceItem } from '../src/contracts/item';
 import { reading as readAt } from '../src/core/journey/pieces';
 import { wedgeTrial } from '../src/core/journey/wedgeTrial';
@@ -13,8 +14,9 @@ import { hingeTrial, hookTrial, springTrial, type Trial } from '../src/game/jour
 import { called, edgeAt, nameFor, workingEnd } from '../src/game/tools/edge';
 import { struckBody } from '../src/game/tools/struck';
 import { createRockCore } from '../src/rock';
+import { stockSummary } from '../src/sim/geometry';
 import { SimEngine } from '../src/sim/simCore';
-import { coolIn, lightFire, place, run, soak, temperTo } from './helpers/heatTreat';
+import { coolIn, lightFire, meanSurfaceK, place, run, soak, temperTo } from './helpers/heatTreat';
 import { smith } from './helpers/journeySmith';
 import { asItem, ground, reading, RIGHT } from './helpers/madePieces';
 
@@ -24,6 +26,16 @@ const IRONS: readonly (readonly [string, Composition])[] = [
 ];
 const STEEL: Composition = { c: 0.6, s: 0.01, p: 0.03, slag: 0.5 };
 const HARDEN_K = 1060;
+/** What the ruin's own hearth brings a bar to, blown steadily, less what it loses on the way to the anvil: there is no better one for the first letters. */
+const RUIN_K = (() => {
+  const sim = new SimEngine();
+  sim.handle({ type: 'reset', geometry: stockSummary(), carbonPct: 0.1 });
+  sim.handle({ type: 'hearth', curve: RUINED_HEARTH });
+  lightFire(sim);
+  place(sim, 'hearth');
+  run(sim, 180);
+  return meanSurfaceK(sim) - 80;
+})();
 
 /** Through the fire, into the oil, and on the plate until its colour is as deep as `oxide01`. */
 const hardened = (oxide01: number) => (sim: SimEngine) => {
@@ -46,7 +58,7 @@ const named = ({ piece, ...rest }: PieceItem) =>
 
 describe('made by the rules of the anvil, and taken to its trial', () => {
   it.each(IRONS)('a wedge of %s splits the stone', (_, iron) => {
-    const s = smith(iron);
+    const s = smith(iron, undefined, RUIN_K);
     s.drawTo('Wedge');
     s.reheat();
     s.part(s.middleM(20), 'tip');
@@ -57,7 +69,7 @@ describe('made by the rules of the anvil, and taken to its trial', () => {
 
   it.each(IRONS.flatMap(([name, iron]) => [['over the heel', name, iron, false], ['round the horn', name, iron, true]] as const))(
     'a hinge drawn to its guide and bent %s, of %s, carries the gate', (_, _name, iron, horn) => {
-      const s = smith(iron);
+      const s = smith(iron, undefined, RUIN_K);
       s.drawTo('Strap hinge');
       s.reheat();
       s.eye(0.06);

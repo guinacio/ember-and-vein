@@ -68,6 +68,12 @@ describe('the edge of a piece', () => {
     expect(workingEnd(turned)).toBe('tang');
   });
 
+  it('a wedge whose last blows left its point even opens as a wedge does all the same', () => {
+    const even = drill({ lengthM: 0.15, outline: [[0, 0.026, 0.024], [0.75, 0.025, 0.003], [1, 0.025, 0.003]] });
+    expect(edge(even).angleRad).toBeGreaterThan(0.05);
+    expect(edge(drill({ outline: [[0, 0.024, 0.024], [1, 0.024, 0.024]] })).angleRad).toBeLessThan(0.01);
+  });
+
   it('phosphorus makes plain iron harder, and brittle in the cold', () => {
     const clean = edge(drill({ iron: CLEAN })), bog = edge(drill({ iron: { ...CLEAN, p: 0.25 } }));
     expect(bog.hardnessHV - clean.hardnessHV).toBeCloseTo(88, 0);

@@ -20,16 +20,20 @@ const mean = (list: readonly number[]) => list.reduce((a, b) => a + b, 0) / list
 export function edgeAt(reading: PieceReading, end: PieceEnd, massKg: number): ToolEdge {
   const last = within(reading, end, EDGE_M);
   const endThickM = 2 * reading.endRadiusM[end];
-  const behind = within(reading, end, TAPER_M);
-  const inner = behind.at(-1)!;
-  const reachM = behind.reduce((sum, one) => sum + one.ds, 0) - inner.ds / 2;
+  /** How far it opens from its end to here (rad). */
+  const opens = (toM: number): number => {
+    const behind = within(reading, end, toM), inner = behind.at(-1)!;
+    const reachM = behind.reduce((sum, one) => sum + one.ds, 0) - inner.ds / 2;
+    return 2 * Math.atan(Math.max(0, inner.thickM - endThickM) / 2 / Math.max(1e-3, reachM));
+  };
   // A tapered last slab narrows across as well as through.
   const scale = last[0]!.thickM > 0 ? Math.min(1, endThickM / last[0]!.thickM) : 1;
   return {
     hardnessHV: mean(last.map((one) => one.hv)),
     toughness01: Math.min(...last.map(toughness01)),
     radiusM: Math.max(KEENEST_M, reading.endRadiusM[end]),
-    angleRad: 2 * Math.atan(Math.max(0, inner.thickM - endThickM) / 2 / Math.max(1e-3, reachM)),
+    // A wedge whose last blows left its point even is a wedge all the same: it opens further back.
+    angleRad: Math.max(opens(TAPER_M), opens(reading.lengthM / 2)),
     widthM: Math.max(2e-3, last[0]!.wideM * scale),
     massKg,
   };
