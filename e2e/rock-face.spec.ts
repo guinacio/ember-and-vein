@@ -74,8 +74,8 @@ test('the old face: tap it, open its cracks with the pick, and lever a block out
     await expect.poll(async () => (await state(page)).happened).toContain('tapped');
   });
 
-  // Round one block of the right-hand side, close beside its cracks.
-  const spots: readonly (readonly [number, number])[] = [[1.09, 5.73], [1.09, 5.61], [1, 5.73], [1.21, 5.73], [1.21, 5.61], [1, 5.61]];
+  // Round one block low in the middle, close beside its cracks: first the two joints with clay in them, which give to the pick.
+  const spots: readonly (readonly [number, number])[] = [[0.78, 5.38], [0.61, 5.32], [0.79, 4.94], [0.93, 5.18], [0.6, 5.09]];
   await test.step('the pick opens the cracks', async () => {
     for (let i = 0; i < 24; i++) {
       await aim(page, ...spots[i % spots.length]!);
