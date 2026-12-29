@@ -13,13 +13,13 @@ export const CLAMP = {
   yield: 0.25,
   dryingH: 14,
   turningH: 20,
-  /** Hours of thin blue smoke before it burns away. */
-  blueH: 14,
+  /** Hours of thin blue smoke before it burns away: lit at any hour of a day, it is right on the second morning. */
+  blueH: 18,
   /** Charcoal lost for each hour, in blue smoke and when the cover glows (kg). */
   blueLossKg: 0.1,
   glowLossKg: 2.5,
   /** And at an open crack, growing as it widens. */
-  crackLossKg: 0.3,
+  crackLossKg: 0.12,
   /** Closed, it is cool enough to open after this. */
   coolH: 2,
 } as const;
@@ -54,7 +54,7 @@ export function tickClamp(clamp: Clamp): void {
   for (const crack of clamp.cracks) {
     if (!crack.open) continue;
     crack.ageH += TICK_H;
-    loss += CLAMP.crackLossKg * (1 + crack.ageH / 6);
+    loss += CLAMP.crackLossKg * (1 + crack.ageH / 12);
   }
   clamp.charKg = Math.max(0, clamp.charKg - loss * TICK_H);
 }

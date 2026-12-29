@@ -198,7 +198,7 @@ describe('charcoal (docs/04 §2)', () => {
   it('burns away by the hour once the smoke is gone, and at every crack left open', () => {
     expect(burn(60).when).toBe('late');
     expect(burn(56).charcoalKg - burn(60).charcoalKg).toBeCloseTo(4 * CLAMP.glowLossKg, 1);
-    expect(burn(36, false).charcoalKg).toBeLessThan(burn(36).charcoalKg - 8);
+    expect(burn(36, false).charcoalKg).toBeLessThan(burn(36).charcoalKg - 7);
   });
 });
 
@@ -242,6 +242,8 @@ describe('dressing the ore (docs/04 §3)', () => {
       expect(after.how?.stopped, stuff).toBe('clear');
       expect(feKg(after), stuff).toBeCloseTo(feKg(before), 9);
       expect(after.hazed, stuff).toBe(true);
+      // Magnetite is dry from the hill; the brown ores hold their water.
+      expect(after.steamed, stuff).toBe(stuff !== 'magnetite');
       expect(after.hottestK).toBeLessThan(ROAST.fuseK);
     }
   });

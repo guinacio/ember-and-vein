@@ -41,10 +41,17 @@ export const newPit = (): Pit => ({
 /** Water in an ore (share of its mass): what is neither iron, its oxygen nor waste. */
 export const waterShare = (ore: OreMake): number => Math.max(0, 100 - ore.fe * (1 + ROAST.oxygen) - ore.silica - ore.s - ore.p - 2) / 100;
 
+/** Spreads a load on a cold pit, or more of the same stuff on what lies there. */
 export function loadPit(pit: Pit, load: NonNullable<Pit['load']>): void {
-  const { woodKg, woodLaidKg } = pit;
-  Object.assign(pit, newPit(), { woodKg, woodLaidKg, load: { ...load } });
-  if (load.ore) Object.assign(pit, { waterKg: load.massKg * waterShare(load.ore), roast01: load.ore.roasted01 });
+  const { woodKg, woodLaidKg, tempK, load: there } = pit;
+  const joined = there ? { ...there, massKg: there.massKg + load.massKg, ...(load.damp ? { damp: true } : {}) } : { ...load };
+  if (there?.ore && load.ore) {
+    const share = load.massKg / joined.massKg, ore = { ...there.ore };
+    for (const key of ['fe', 'silica', 's', 'p', 'size01', 'roasted01'] as const) ore[key] += (load.ore[key] - ore[key]) * share;
+    joined.ore = { ...ore, washed: ore.washed && load.ore.washed };
+  }
+  Object.assign(pit, newPit(), { woodKg, woodLaidKg, tempK, load: joined });
+  if (joined.ore) Object.assign(pit, { waterKg: joined.massKg * waterShare(joined.ore), roast01: joined.ore.roasted01 });
 }
 
 export function tickPit(pit: Pit): void {

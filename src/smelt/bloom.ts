@@ -129,7 +129,7 @@ function weldBlow(lump: Lump, energy01: number, zone: number, result: (after: Lu
   if (held.some((one) => one === 0)) return result(open);
   const quality = held.reduce((a, b) => a + b, 0) / held.length;
   if (quality < 0.5) return result({ ...lump, detail: { ...lump.detail, seam: null, drawn01: 1, flaw01: clamp01(lump.detail.flaw01 + 0.1) } }, { weld: 'opened' });
-  const welded = lose(lump, 0.1, 1 - (1 - 0.52 * quality) * 0.9);
+  const welded = lose(lump, 0.1, 1 - (1 - 0.55 * quality) * 0.9);
   return result({
     ...welded, iron: { ...welded.iron, c: welded.iron.c * 0.97 }, origin: { ...lump.origin, folds: (lump.origin.folds ?? 0) + 1 },
     detail: { ...lump.detail, seam: null, drawn01: 0.35, flaw01: Math.max(lump.detail.flaw01 * 0.7, quality > 0.9 ? 0 : 1 - quality) },
