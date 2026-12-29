@@ -133,7 +133,7 @@ describe('other ways to be wrong', () => {
   it('each fails as its own iron or shape says', () => {
     expect(how('alden', { outline: [[0, 0.024, 0.024], [1, 0.024, 0.02]] }), 'no taper').toBe('blunt');
     expect(how('alden', { outline: [[0, 0.024, 0.006], [1, 0.024, 0.003]] }), 'thin and soft').toBe('bent');
-    expect(['snapped', 'headBroke']).toContain(how('alden', { iron: STEEL, hv: 760 }));
+    expect(how('alden', { iron: STEEL, hv: 760 }), 'hard all through').toBe('snapped');
     expect(how('mara', { hv: 800 }), 'never tempered').toBe('edgeChipped');
     expect(how('mara', { bend: { from: 26, to: 44, rad: 0 } }), 'straight').toBe('noHook');
     const curve = { from: 26, to: 44, rad: 1.5 };
