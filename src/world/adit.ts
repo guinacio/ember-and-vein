@@ -17,6 +17,8 @@ const SET_EVERY_M = 1.5;
 const BOARDS = 8, BOARD_M = 0.025;
 /** Trodden in, and never washed. */
 const FLOOR = 0x8d7a64;
+/** What is seen between the boards: no light comes there. */
+const BEHIND = 0x0c0a09;
 
 const old = ({ map, normalMap, roughnessMap }: TextureSet, color: number): THREE.MeshStandardMaterial =>
   new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, color, vertexColors: true, side: THREE.DoubleSide });
@@ -45,13 +47,13 @@ export function buildAdit(): THREE.Group {
   for (let i = 1; i < path.length; i++) {
     const [l0, r0] = sides[i - 1]!, [l1, r1] = sides[i]!;
     quad(FLOOR, at(l0, floorY), at(r0, floorY), at(r1, floorY), at(l1, floorY));
-    quad(0xffffff, at(l0, top), at(l1, top), at(r1, top), at(r0, top));
+    quad(BEHIND, at(l0, top), at(l1, top), at(r1, top), at(r0, top));
     quad(0xffffff, at(l0, floorY), at(l1, floorY), at(l1, top), at(l0, top));
     quad(0xffffff, at(r0, floorY), at(r0, top), at(r1, top), at(r1, floorY));
     // Boards along the roof, cut to the turn at both ends as the walls are.
     for (let n = 0; n < BOARDS; n++) {
       const across = (n + 0.5) / BOARDS, y = top - BOARD_M / 2;
-      timber(batch, 'timber', at(l0.clone().lerp(r0, across), y), at(l1.clone().lerp(r1, across), y), widthM / BOARDS - 0.012, BOARD_M, { r: 0.004 });
+      timber(batch, 'timber', at(l0.clone().lerp(r0, across), y), at(l1.clone().lerp(r1, across), y), widthM / BOARDS - 0.008, BOARD_M, { r: 0.004 });
     }
     // The timber sets, so that the depth can be read.
     const from = path[i - 1]!, leg = path[i]!.clone().sub(from), along = leg.clone().normalize(), aside = new THREE.Vector2(-along.y, along.x);
