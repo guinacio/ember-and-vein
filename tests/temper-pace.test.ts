@@ -73,7 +73,7 @@ describe('the plate in the roam controller (T1)', () => {
   function rig() {
     const roam = createRoam({
       world: { colliders: [], walkBounds: { minX: -3, maxX: 3, minZ: -3, maxZ: 3 } } as never,
-      player: { x: 0, z: 0, yaw: 0, pitch: 0 }, billet: { place() {} }, hands: createHands(), findTarget: () => null,
+      player: { x: 0, z: 0, yaw: 0, pitch: 0 }, billet: { place() {} }, hands: createHands(), findTarget: () => null, plunge: () => 'edge',
     });
     const shape = forge.createStock({ lengthM: 0.3, widthM: 0.03, thicknessM: 0.004 });
     const piece: Workpiece = { ...newPiece('highCarbon'), shape, surface: { ...newPiece().surface, finish: new Uint8Array(N * R).fill(FINISH.ground) } };

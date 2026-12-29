@@ -174,6 +174,17 @@ export function toggleDip(state: HandsState, medium: DipMedium, lengthM: number,
 export const dipFull = (state: HandsState): HandsState => (state.quenchDepthM === null || state.quenchDepthM === undefined ? state : { ...state, quenchDepthM: null });
 
 /**
+ * What a save keeps of the dip (`SaveGame.hold`): the hand's depth, or the bar's whole length for a piece laid in flat. No
+ * tip-first dip is that deep, since the tongs hold some of the bar out. Without it a reload lifted the bar to the depth of an
+ * earlier dip, and the rest of it cooled soft in the air.
+ */
+export const savedDipM = (state: HandsState, laidFlat: boolean, lengthM: number): number | null =>
+  (laidFlat ? lengthM : state.quenchDepthM ?? null);
+/** Whether a save was written with the piece laid in flat (`savedDipM`). The hand then holds no depth of its own. */
+export const savedFlat = (hold: { quenchDepthM: number | null } | undefined, lengthM: number): boolean =>
+  typeof hold?.quenchDepthM === 'number' && Math.abs(hold.quenchDepthM - lengthM) < 1e-4;
+
+/**
  * docs/18 review: the dip a save was written at (`SaveGame.hold`), back in the hand on load, so the first placement,
  * the rig and the prompt hold the bar as it was left. No hold (an older save, or not in a bath) is a full dip.
  */

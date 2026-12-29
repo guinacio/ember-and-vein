@@ -77,6 +77,8 @@ export interface RoamDeps {
   billet: Pick<ReturnType<typeof createBilletRig>, 'place'>;
   hands: Hands;
   findTarget: ReturnType<typeof createTargeting>;
+  /** docs/18 Q1: how the piece went into the bath it is in (`WorkpieceStore.plunge`). Flat (Shift+E) it goes in whole. */
+  plunge(): 'edge' | 'flat';
   /** docs/18 Q2: where a loaded save left the piece; omitted for a fresh game. */
   restoredAt?: PieceLocation;
   /** Base game: what a Journey changes. Absent in Free forge. */
@@ -89,7 +91,7 @@ export interface RoamDeps {
   };
 }
 
-export function createRoam({ world, player, billet, hands, findTarget, restoredAt, journey }: RoamDeps): StationController {
+export function createRoam({ world, player, billet, hands, findTarget, plunge, restoredAt, journey }: RoamDeps): StationController {
   let pumping = false;
   /**
    * F3: the smith leans over the plate. Looking at it starts the lean, and from then on it goes by the smith alone: the
@@ -155,11 +157,6 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
   };
 
   /**
-   * docs/18 Q1: the piece went into the bath it is in flat (Shift+E), as this controller sent it. A flat lay goes in
-   * whole, so the wheel's depth does not apply. False after a load: the plunge is not saved (the store's is edge).
-   */
-  let flatIn = false;
-  /**
    * Q1: the tip-first dip the piece is in, or that the tongs hold it for before the bath under the reticle (round 6 F1:
    * the depth can be set before the bar goes in). Null anywhere else, or laid in flat.
    */
@@ -167,7 +164,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     const { location, target } = frame;
     const inBath = location !== 'held';
     const bath = inBath ? location : target;
-    if ((inBath && flatIn) || (bath !== 'tub' && bath !== 'oil')) return null;
+    if ((inBath && plunge() === 'flat') || (bath !== 'tub' && bath !== 'oil')) return null;
     const medium: DipMedium = bath === 'tub' ? 'water' : 'oil';
     const lengthM = lengthOf(frame), bite = frame.piece.grip.fromEndM;
     const underM = dipUnderM(hands.state.quenchDepthM, medium, lengthM, bite);
@@ -206,7 +203,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
   /** Q1: the stations under the water or the oil, by the same placement the heat solver gets (with the dip's depth). */
   const spanUnder = (frame: StationFrame) => {
     const { from01, to01 } = placementFor(frame.location, 0, frame.piece.grip, lengthOf(frame), 0,
-      flatIn ? 'flat' : 'edge', undefined, hands.state.quenchDepthM);
+      plunge(), undefined, hands.state.quenchDepthM);
     return stationSpan(frame.piece.shape.ds, from01, to01);
   };
 
@@ -333,10 +330,9 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
       // H1: a bar buried in the coals goes in at full depth, before this frame's placement reads the draw.
       if (effects.some((e) => e.type === 'move' && e.to === 'hearth')) hands.state = buryInHearth(hands.state);
       if (frame.location === 'hearth' && frame.target === 'hearth') effects.push(...wheelInHearth(frame));
-      // Q1: a flat lay is remembered. A tip-first dip goes as deep as the hand last held one (round 6 F1).
-      const dip = effects.find((e) => e.type === 'move' && QUENCHES.includes(e.to));
-      if (dip?.type === 'move') flatIn = dip.plunge === 'flat';
-      else if (free && (frame.location === 'held' || frame.target === frame.location)) effects.push(...setDip(frame));
+      // Q1: a tip-first dip goes as deep as the hand last held one (round 6 F1).
+      const goesIn = effects.some((e) => e.type === 'move' && QUENCHES.includes(e.to));
+      if (!goesIn && free && (frame.location === 'held' || frame.target === frame.location)) effects.push(...setDip(frame));
       // C9: not on the frame the piece leaves: `frame.location` is still the quench, and "leave it in" would follow it
       // out. Round 3: leaving a quench before its verdict is said instead.
       const move = effects.find((e) => e.type === 'move');
@@ -390,7 +386,6 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     reset() {
       quench = null;
       leaning = false;
-      flatIn = false;
     },
     debugState: () => ({}),
   };

@@ -139,6 +139,7 @@ function roamRig() {
     billet: { place() {} },
     hands,
     findTarget: () => null,
+    plunge: () => 'edge',
   });
   const frame = (f: { location: StationFrame['location']; target: StationFrame['target'];
     piece?: Workpiece; sim?: SimEngine | null; press?: string; wheel?: number; active?: boolean }): StationFrame => ({

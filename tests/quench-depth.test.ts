@@ -70,10 +70,10 @@ describe('the dip depth in the placement', () => {
 
 /** The roam controller with stand-ins for the world, the rig and the input. */
 function roamRig() {
-  const hands = createHands();
+  const hands = createHands(), lies = { plunge: 'edge' as 'edge' | 'flat' };
   const roam = createRoam({
     world: { colliders: [], walkBounds: { minX: -3, maxX: 3, minZ: -3, maxZ: 3 } } as never,
-    player: { x: 0, z: 0, yaw: 0, pitch: 0 }, billet: { place() {} }, hands, findTarget: () => null,
+    player: { x: 0, z: 0, yaw: 0, pitch: 0 }, billet: { place() {} }, hands, findTarget: () => null, plunge: () => lies.plunge,
   });
   const frame = (f: { location: StationFrame['location']; target: StationFrame['target']; piece?: Workpiece;
     sim?: SimEngine | null; press?: string; shift?: boolean; wheel?: number }): StationFrame => ({
@@ -85,7 +85,7 @@ function roamRig() {
       leftHeld: () => false, leftPressed: () => false, wheelDelta: () => f.wheel ?? 0,
     } as never,
   });
-  return { hands, roam, frame };
+  return { hands, lies, roam, frame };
 }
 
 const remarks = (effects: StationEffect[]) => effects.flatMap((e) => (e.type === 'remark' ? [e.text] : []));
@@ -119,9 +119,11 @@ describe('the wheel at the tub and the oil pot', () => {
   });
 
   it('a piece laid in flat goes in whole: the wheel does nothing and the prompt names no depth', () => {
-    const { hands, roam, frame } = roamRig();
+    const { hands, lies, roam, frame } = roamRig();
     const move = roam.step(frame({ location: 'held', target: 'tub', press: 'KeyE', shift: true })).effects;
     expect(move).toContainEqual({ type: 'move', to: 'tub', plunge: 'flat' });
+    // As the store keeps it from that move on.
+    lies.plunge = 'flat';
     expect(remarks(roam.step(frame({ location: 'tub', target: 'tub', wheel: 5 })).effects)).toEqual([]);
     expect(hands.state.quenchDepthM ?? null).toBeNull();
     expect(roam.hud(frame({ location: 'tub', target: 'tub' })).prompt).not.toMatch(/under|Wheel/);

@@ -7,10 +7,12 @@ import type { SaveGame } from '../src/contracts/save';
 import type { SimSnapshot, WorkerMessage } from '../src/contracts/sim';
 import type { SmithyWorld } from '../src/contracts/world';
 import { createCameraRig } from '../src/core/cameraRig';
+import { standAtStation } from '../src/core/debugHook';
 import type { Host, PlaceFrame } from '../src/core/place';
 import { createMemorySaves } from '../src/core/save';
 import { createSettings } from '../src/core/settings';
 import { createSmithyPlace } from '../src/core/smithy';
+import { parseSave } from '../src/game/save';
 import { createSimCore } from '../src/sim/simCore';
 import { createSmithy } from '../src/world';
 import { PLATE } from '../src/world/layout';
@@ -33,17 +35,20 @@ beforeEach(() => {
   vi.stubGlobal('Worker', class {
     onmessage: (event: { data: SimSnapshot }) => void = () => {};
     onerror = null;
+    /** Only its own: a page that opens a save has a worker of its own. */
+    heard: WorkerMessage[] = [];
     constructor() {
       const core = createSimCore();
       let handled = 0;
       reply = () => {
-        for (const message of sent.slice(handled)) if (message.type !== 'pause') core.handle(message);
-        handled = sent.length;
+        for (const message of this.heard.slice(handled)) if (message.type !== 'pause') core.handle(message);
+        handled = this.heard.length;
         this.onmessage({ data: core.snapshot() });
       };
     }
     postMessage(message: WorkerMessage) {
       sent.push(message);
+      this.heard.push(message);
     }
   });
 });
@@ -51,12 +56,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 function open(saved: SaveGame | null = null) {
   const hud = recorder(), audio = recorder(), saves = createMemorySaves();
-  const pressed = new Set<string>();
+  const pressed = new Set<string>(), heldDown = new Set<string>();
   const player: Stance = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
   const host: Host = {
     remark() {},
     input: {
-      active: () => true, pressed: (code: string) => pressed.has(code), held: () => false, down: () => false,
+      active: () => true, pressed: (code: string) => pressed.has(code), held: (code: string) => heldDown.has(code), down: () => false,
       leftHeld: () => false, leftPressed: () => false, leftReleased: () => false, rightPressed: () => false, rightHeld: () => false,
       wheel: () => 0, wheelDelta: () => 0, look: () => ({ dx: 0, dy: 0 }), endFrame() {}, forceActive() {},
     },
@@ -71,7 +76,7 @@ function open(saved: SaveGame | null = null) {
     place.step(now);
     place.update(now);
   };
-  return { place, host, hud: hud.last, audio: audio.last, saves, pressed, frame };
+  return { place, host, hud: hud.last, audio: audio.last, saves, pressed, heldDown, frame };
 }
 
 describe('the smithy as a place', () => {
@@ -136,16 +141,54 @@ describe('the smithy as a place', () => {
   });
 });
 
-describe('leaning over the temper plate (round 6 F3)', () => {
-  /** A smithy opened on a save with the bar at `location`. */
-  async function openWith(location: SaveGame['location']) {
-    const { place, saves } = open();
-    reply();
-    place.presence(true);
-    place.presence(false);
-    return open({ ...(await saves.load())!, location });
-  }
+/** What the page writes as it goes away, read back as the next one does. */
+async function savedBy({ place, saves }: ReturnType<typeof open>): Promise<SaveGame> {
+  reply();
+  place.presence(true);
+  place.presence(false);
+  return parseSave(await saves.load())!;
+}
+/** A smithy opened on a save with the bar at `location`. */
+const openWith = async (location: SaveGame['location']) => open({ ...await savedBy(open()), location });
 
+describe('a reload in a bath (round 6 F1, F4)', () => {
+  const placement = () => sent.flatMap((m) => (m.type === 'placement' ? [m.placement] : [])).at(-1)!;
+
+  it.each(['tub', 'oil'] as const)('a bar laid in flat after an edge dip is still whole under the %s', async (bath) => {
+    const before = await openWith('held');
+    const press = (code: string) => { before.pressed.add(code); before.frame(); before.pressed.clear(); };
+    before.place.presence(true);
+    expect(standAtStation(before.host, before.place.internals, bath)).toBe(true);
+    before.frame();
+    // An edge dip set in hand, then the bar laid in flat.
+    press('KeyQ');
+    expect(before.hud.setPrompt).toMatch(/3 cm under/);
+    before.heldDown.add('ShiftLeft');
+    press('KeyE');
+    before.heldDown.clear();
+    before.frame();
+    const under = placement(), prompt = before.hud.setPrompt;
+    expect(under).toMatchObject({ from01: 0, to01: 1, plunge: 'flat' });
+    expect(prompt).not.toMatch(/under/);
+    const saved = await savedBy(before);
+    // Before, the bar came back tip first with 3 cm under, and the other 27 cooled soft in the air.
+    const after = open(saved);
+    after.place.enter(after.place.start);
+    after.place.presence(true);
+    after.frame();
+    after.frame();
+    expect(placement()).toEqual(under);
+    expect(after.hud.setPrompt).toBe(prompt);
+    // The hand holds no depth of its own then: the next dip is a full one.
+    expect(saved.hold!.quenchDepthM).toBeCloseTo(0.3, 6);
+    after.pressed.add('KeyE');
+    after.frame();
+    after.frame();
+    expect(after.hud.setPrompt).not.toMatch(/ 3 cm under/);
+  });
+});
+
+describe('leaning over the temper plate (round 6 F3)', () => {
   /** Standing at (x, z), looking at the middle of the plate. */
   const facing = (x: number, z: number): Stance => {
     const dx = (PLATE.minX + PLATE.maxX) / 2 - x, dy = PLATE.baseY + PLATE.thickness - WORLD.eyeHeightM, dz = (PLATE.minZ + PLATE.maxZ) / 2 - z;

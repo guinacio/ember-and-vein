@@ -99,7 +99,7 @@ function restored(game: SaveGame) {
   hands.state = holdDip(hands.state, game.hold);
   const roam = createRoam({
     world: { colliders: [], walkBounds: { minX: -3, maxX: 3, minZ: -3, maxZ: 3 } } as never,
-    player: { ...game.player }, billet: { place() {} }, hands, findTarget: () => null, restoredAt: game.location,
+    player: { ...game.player }, billet: { place() {} }, hands, findTarget: () => null, plunge: () => 'edge', restoredAt: game.location,
   });
   return { hands, roam };
 }
