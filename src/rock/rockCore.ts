@@ -9,11 +9,12 @@ import { BURNS_S, burn, burning, lightFire, type Fire } from './fire';
 import { BARE_GROUND, LAYERS, THE_HILL } from './hill';
 import { chunkAt, chunkKey, createMass, kgOf, loadBlock, mark, saveBlock, type Block, type SavedBlock } from './mass';
 import { meshBlock, meshChunk } from './mesh';
-import { createRoof, TRICKLES, underside, type SavedRoof } from './roof';
+import { createRoof, TRICKLES, type SavedRoof } from './roof';
 import { sound } from './sound';
+import { underside } from './span';
 import { add, clamp01, length, sub, unit } from './vec';
 import { blow, clearHole, drill, HAND_KG, pry, pullWedge, setWedge, tapWedge } from './work';
-import { bySeq, holeInWorld, lotOf, struck, tryFree, type Hole, type World } from './world';
+import { bySeq, holeInWorld, lotOf, struck, tryUnsure, type Hole, type World } from './world';
 
 const VERSION = 1;
 /** Everything this near the player is told (m). */
@@ -65,10 +66,10 @@ export const createRock: CreateRockCore = (options, savedRock) => {
   const air = createAir(world, () => burning(fires), saved?.air);
   if (!hillside && !saved) {
     const block = mass.blocks(mass.cells.at(-1)!)[0]!;
-    const id = mass.newId();
+    const id = mass.newId(), at: Vec3 = [0, -block.solid.min[1], 0];
     bodies.all.set(id, {
-      id, block, kg: kgOf(block.solid.volume, block.cell), at: [0, -block.solid.min[1], 0], turn: [0, 0, 0, 1], speed: [0, 0, 0], spin: [0, 0, 0],
-      resting: true, quietTicks: 0, ageS: 0, out: null, landed: true, beatenJ: 0,
+      id, block, kg: kgOf(block.solid.volume, block.cell), at, turn: [0, 0, 0, 1], speed: [0, 0, 0], spin: [0, 0, 0],
+      resting: true, quietTicks: 0, ageS: 0, out: null, landed: true, lay: { at, turn: [0, 0, 0, 1] }, beatenJ: 0,
     });
   }
 
@@ -254,12 +255,7 @@ export const createRock: CreateRockCore = (options, savedRock) => {
     },
     step() {
       tick++;
-      let looks = UNSURE_PER_TICK;
-      for (const key of world.unsure) {
-        if (looks-- === 0) break;
-        world.unsure.delete(key);
-        for (const block of [...mass.blocks(mass.cells.at(key)!)]) tryFree(world, block);
-      }
+      tryUnsure(world, UNSURE_PER_TICK);
       fires = burn(world, fires, ROCK.dt);
       roof.step();
       if (tick % ROCK.hz === 0) air.second();
@@ -305,8 +301,7 @@ export const createRock: CreateRockCore = (options, savedRock) => {
         })).filter((hole) => near(hole.at)),
         props: [...roof.props.values()].filter((prop) => near(prop.at)).map(({ strainedS: _s, ...prop }) => prop),
         fires: burning(fires).filter((fire) => near(fire.at)),
-        dust: [...roof.hanging.values()].filter((one) => near(one.at)).sort((a, b) => a.safety - b.safety).slice(0, DUST_AT_MOST)
-          .map((one) => ({ at: one.at, amount01: clamp01((TRICKLES - one.safety) / (TRICKLES - 0.9)) })),
+        dust: roof.dust(DUST_AT_MOST, NEAR_M).map((one) => ({ at: one.at, amount01: clamp01((TRICKLES - one.safety) / (TRICKLES - 0.9)) })),
         drips: drips(), air: air.report(), needleYaw: needle(),
       } satisfies RockSnapshot;
     },

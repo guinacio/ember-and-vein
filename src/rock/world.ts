@@ -83,6 +83,24 @@ export function tryFree(world: World, block: Block, push?: Vec3, seq?: number): 
   return way;
 }
 
+/** Tests again what something near it changed, so many cells at a time, or all of it for as long as anything comes. */
+export function tryUnsure(world: World, cells = Infinity): void {
+  for (const key of world.unsure) {
+    if (cells-- <= 0) break;
+    world.unsure.delete(key);
+    for (const block of [...world.mass.blocks(world.mass.cells.at(key)!)]) tryFree(world, block);
+  }
+}
+
+/** A block falls on somebody: it lands broken where it hung. */
+export function bury(world: World, block: Block, at: Vec3): void {
+  world.mass.replace(block, []);
+  for (const [id, hole] of world.holes) if (hole.body === null && !world.mass.blockAt(add(hole.at, hole.dir, 0.012))) world.holes.delete(id);
+  world.bodies.pour(kgOf(block.solid.volume, block.cell), at);
+  world.opened.push(at);
+  unsettle(world, block.solid.min, block.solid.max);
+}
+
 /** Rock beaten to pieces: part of its ore is lost as dust. */
 export function crushed(volume: number, block: Block): Record<string, number> {
   const { ore, waste, dust01 } = block.cell.layer;

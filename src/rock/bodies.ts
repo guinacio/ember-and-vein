@@ -6,12 +6,17 @@ import { ROCK, type RockBody, type Vec3 } from '../contracts/rock';
 import { STUFF } from '../contracts/stuff';
 import { kgOf, sumKg, type Block, type RockMass } from './mass';
 import { contains, cornersOf, rayInto, reach, type Solid } from './solid';
-import { createTumble } from './tumble';
+import { balanced, carries } from './support';
+import { createTumble, placesOf, sizeOf, type Lying } from './tumble';
 import { add, clamp, distance, dot, inverse, length, scale, sub, turned, unit, type Quat } from './vec';
 
 const G = 9.81;
 /** A body still moving after this long is laid where it is (s). */
 const LONGEST_S = 6;
+/** A body that has moved this far lets go of what lay on it (m). */
+const GONE_M = 0.03;
+/** What only leans on a point is tipped off it with this (m/s). */
+const TIPS_MPS = 0.35;
 /** Heaps this close run into one (m). */
 const HEAP_M = 0.5;
 
@@ -31,6 +36,8 @@ export interface Body {
   /** Sliding out of its bed: the way and how far still to go (m). */
   out: { dir: Vec3; left: number } | null;
   landed: boolean;
+  /** Where it lay when what lies on it last knew. Null: it has not come to rest yet. */
+  lay: { at: Vec3; turn: Quat } | null;
   /** Energy of the blows it has taken since it last broke (J). */
   beatenJ: number;
 }
@@ -51,7 +58,7 @@ const boundsOf = (body: Body): [Vec3, Vec3] => {
   return [add(body.at, [1, 1, 1], -r), add(body.at, [1, 1, 1], r)];
 };
 const moving = (block: Block | null, id: number, kg: Record<string, number>, at: Vec3): Body => ({
-  id, block, kg, at, turn: [0, 0, 0, 1], speed: [0, 0, 0], spin: [0, 0, 0], resting: true, quietTicks: 0, ageS: 0, out: null, landed: true, beatenJ: 0,
+  id, block, kg, at, turn: [0, 0, 0, 1], speed: [0, 0, 0], spin: [0, 0, 0], resting: true, quietTicks: 0, ageS: 0, out: null, landed: true, lay: null, beatenJ: 0,
 });
 
 export interface Bodies {
@@ -66,6 +73,8 @@ export interface Bodies {
   blockAt(p: Vec3, dir: Vec3): Body | null;
   /** Something under or beside these places changed: what lay there may move again. */
   disturb(min: Vec3, max: Vec3): void;
+  /** Everything that still moves comes to rest at once, the lowest first: hours have gone by. */
+  settle(): void;
   /** One tick. Gives each body that struck something, with its speed. */
   step(dt: number): { body: Body; speedMps: number }[];
   /** Height of the first floor under a point: rock, or a block at rest. */
@@ -90,6 +99,52 @@ export function createBodies(mass: RockMass, saved: Iterable<Body> = []): Bodies
   /** All of a body this far round a point is over the hill's own rock. */
   const holdsAll = (at: Vec3, r: number) => mass.hill.masses.some((one) => one.bounds.every(({ n, d, outside: end }) => !end || dot(n, at) + r < d));
   const tumble = createTumble(mass, groundY, holdsAll);
+
+  const wake = (body: Body) => Object.assign(body, { resting: false, quietTicks: 0, ageS: 0 });
+  /** What lay on a body moves now that it has gone, and lets go of what lies on it in turn. */
+  const wakeOver = (gone: Lying) => {
+    for (const body of all.values()) if (body.block && body.resting && carries(gone, body)) wake(body);
+  };
+  const rest = (body: Body) => Object.assign(body, { resting: true, speed: [0, 0, 0], spin: [0, 0, 0], out: null, lay: { at: body.at, turn: body.turn } });
+  /** Straight down to the first thing under any of these points of it. */
+  const drop = (body: Body, points: readonly Vec3[], others: readonly Body[]) => {
+    const down: Vec3 = [0, -1, 0], size = sizeOf(body.block!);
+    const under = others.filter((other) => other.block && other !== body && other.at[1] < body.at[1] + size + sizeOf(other.block) && Math.hypot(other.at[0] - body.at[0], other.at[2] - body.at[2]) < size + sizeOf(other.block));
+    let fall = Infinity;
+    for (const p of points) {
+      fall = Math.min(fall, p[1] - api.floorUnder(p));
+      for (const other of under) {
+        const t = rayInto(other.block!.solid, local(other, p), turned(inverse(other.turn), down));
+        if (t !== null) fall = Math.min(fall, t);
+      }
+    }
+    if (Number.isFinite(fall) && fall > 0) body.at = add(body.at, down, fall);
+  };
+  /** One tick of a body against these others. True: it has come to rest, on something. */
+  const move = (body: Body, others: readonly Body[], dt: number): { hit: number; rests: boolean } => {
+    const hit = tumble.move(body, others, dt);
+    if (body.lay && distance(body.at, body.lay.at) > GONE_M) {
+      wakeOver({ ...body.lay, block: body.block });
+      body.lay = { at: body.at, turn: body.turn };
+    }
+    body.quietTicks = length(body.speed) < 0.12 && length(body.spin) < 0.35 ? body.quietTicks + 1 : 0;
+    const late = body.ageS >= LONGEST_S;
+    if (body.quietTicks < 5 && !late) return { hit, rests: false };
+    const on = tumble.touching(body, others);
+    if (balanced(body.at, on)) return { hit, rests: true };
+    // It hangs by a corner or leans on nothing: off that, and down.
+    const from = on.reduce<Vec3>((sum, one) => add(sum, one.at, 1 / on.length), [0, 0, 0]);
+    const off: Vec3 = on.length ? unit([body.at[0] - from[0], 0, body.at[2] - from[2]]) : [0, 0, 0];
+    if (late) {
+      body.at = add(body.at, off, GONE_M);
+      const held = tumble.touching(body, others).map((one) => one.at);
+      drop(body, placesOf(body).filter((p) => !held.some((at) => distance(at, p) < 1e-6)), others.filter((one) => one.resting));
+      return { hit, rests: true };
+    }
+    body.speed = add(body.speed, off, TIPS_MPS);
+    body.quietTicks = 0;
+    return { hit, rests: false };
+  };
 
   const api: Bodies = {
     all,
@@ -142,7 +197,7 @@ export function createBodies(mass: RockMass, saved: Iterable<Body> = []): Bodies
       for (const body of all.values()) {
         const [lo, hi] = boundsOf(body);
         if ([0, 1, 2].some((i) => lo[i]! > max[i]! + 0.05 || hi[i]! < min[i]! - 0.05)) continue;
-        if (body.block) Object.assign(body, { resting: false, quietTicks: 0, ageS: 0 });
+        if (body.block) wake(body);
         else body.at = [body.at[0], api.floorUnder(add(body.at, [0, 0.05, 0])), body.at[2]];
       }
     },
@@ -152,15 +207,20 @@ export function createBodies(mass: RockMass, saved: Iterable<Body> = []): Bodies
       while (y > p[1] - 30 && mass.isOpen([p[0], y - 0.1, p[2]])) y -= 0.1;
       let top = Math.max(-Infinity, groundY([p[0], y - 0.05, p[2]]));
       const down: Vec3 = [0, -1, 0], from: Vec3 = [p[0], y + 0.05, p[2]];
-      for (const { solid } of mass.near([p[0], y - 0.4, p[2]], [p[0], y + 0.1, p[2]])) {
-        const t = rayInto(solid, from, down);
-        if (t !== null && t < 0.45) top = Math.max(top, from[1] - t);
-      }
+      const face = (farM: number) => {
+        for (const { solid } of mass.near([p[0], y - farM, p[2]], [p[0], y + 0.1, p[2]])) {
+          const t = rayInto(solid, from, down);
+          if (t !== null && t < farM + 0.05) top = Math.max(top, from[1] - t);
+        }
+      };
+      face(0.4);
+      // Close to a wall the open air may count as rock: then the face is further down.
+      if (!Number.isFinite(top)) face(30);
       return Number.isFinite(top) ? Math.min(top, p[1] + 0.05) : y;
     },
     step(dt) {
-      const struck: { body: Body; speedMps: number }[] = [];
-      for (const body of all.values()) {
+      const struck: { body: Body; speedMps: number }[] = [], here = [...all.values()];
+      for (const body of here) {
         const { block } = body;
         if (!block || body.resting) continue;
         body.ageS += dt;
@@ -173,20 +233,42 @@ export function createBodies(mass: RockMass, saved: Iterable<Body> = []): Bodies
           if (body.out.left <= 1e-6) body.out = null;
           continue;
         }
-        const hit = tumble.move(body, all.values(), dt);
-        if (hit > 0.3 && !body.landed) {
+        const { hit, rests } = move(body, here, dt);
+        if (!body.landed && (rests || hit > 0.3)) {
           body.landed = true;
-          struck.push({ body, speedMps: hit });
+          struck.push({ body, speedMps: hit > 0.3 ? hit : 0 });
         }
-        body.quietTicks = length(body.speed) < 0.12 && length(body.spin) < 0.35 ? body.quietTicks + 1 : 0;
-        if (body.quietTicks < 5 && body.ageS < LONGEST_S) continue;
-        Object.assign(body, { resting: true, speed: [0, 0, 0], spin: [0, 0, 0] });
-        if (!body.landed) {
-          body.landed = true;
-          struck.push({ body, speedMps: 0 });
-        }
+        if (rests) rest(body);
       }
       return struck;
+    },
+    settle() {
+      const feet = new Map<Body, number>();
+      const lowest = (body: Body): number => {
+        let y = feet.get(body);
+        if (y === undefined) feet.set(body, (y = Math.min(...placesOf(body).map((p) => p[1]))));
+        return y;
+      };
+      // What is laid down may wake what lay on its old place, but only upwards: this ends.
+      for (let left = 4 * all.size; left > 0; left--) {
+        let next: { body: Body; y: number } | null = null;
+        const lying: Body[] = [];
+        for (const body of all.values()) if (body.block) {
+          if (body.resting) lying.push(body);
+          else {
+            const y = lowest(body);
+            if (!next || y < next.y || (y === next.y && body.id < next.body.id)) next = { body, y };
+          }
+        }
+        if (!next) return;
+        const { body } = next;
+        feet.delete(body);
+        Object.assign(body, { speed: [0, 0, 0], spin: [0, 0, 0], out: null, landed: true, quietTicks: 0, ageS: 0 });
+        drop(body, placesOf(body), lying);
+        if (!balanced(body.at, tumble.touching(body, lying))) while (!move(body, lying, ROCK.dt).rests) body.ageS += ROCK.dt;
+        rest(body);
+      }
+      for (const body of all.values()) if (body.block && !body.resting) rest(body);
     },
   };
   return api;

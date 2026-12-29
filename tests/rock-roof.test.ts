@@ -1,8 +1,11 @@
 /** The physical claims of docs/03 §11 about the roof: claim 6, and the promise of §5.2. */
 import { describe, expect, it } from 'vitest';
-import { layerOf } from '../src/rock/hill';
-import { safetyOf, spanAt, WARNS_S } from '../src/rock/roof';
-import { drift, hillOf, openRoom, safetyIn, set } from './helpers/rockRooms';
+import { ROCK, type RockCore, type RockEvent, type RockSave } from '../src/contracts/rock';
+import { layerOf, THE_HILL, type Box } from '../src/rock/hill';
+import { createRock } from '../src/rock/rockCore';
+import { WARNS_S } from '../src/rock/roof';
+import { safetyOf, spanAt } from '../src/rock/span';
+import { drift, dugHill, hillOf, openRoom, safetyIn, set } from './helpers/rockRooms';
 
 describe('claim 6: how wide a roof stands', () => {
   it('limestone 0.35 m thick stands to about 2.3 m, and shale 0.12 m thick to about 0.9 m', () => {
@@ -76,5 +79,67 @@ describe('the warning', () => {
     roof.knock(6);
     expect(bench.heard.slice(from).some((event) => event.type === 'roof' && event.level === 3)).toBe(true);
     expect(run(2).some((event) => event.type === 'fell')).toBe(true);
+  });
+
+  /** The player's own heading from the old face to the first ore, and what lies past it: the choked old working by the air shaft. */
+  const HEADING: Box = { min: [20.1, 0, 4.5], max: [23.4, 1.9, 5.9] }, THROUGH: Box = { min: [23.3, 1, 5], max: [25.6, 2, 5.8] };
+  const farRoof = (...more: Box[]) => {
+    const { bench, run } = openRoom({ ...THE_HILL, openings: [...THE_HILL.openings, HEADING, ...more] }, [21.8, 0, 5.2]);
+    bench.opened.push([22.8, 1, 5.2], [23.3, 1, 5.2]);
+    return run(60).filter((event) => (event.type === 'roof' || event.type === 'fell') && event.at[0] > 24.5);
+  };
+  it('is not given for a roof in a space of its own behind the rock, which stays as it is', () => {
+    expect(farRoof()).toEqual([]);
+    expect(farRoof(THROUGH).length, 'once there is a way through it is heard').toBeGreaterThan(5);
+  });
+  it('is given for each bad roof there is: none comes down that only its neighbour was told of', () => {
+    const LOW: Box = { min: [30.9, -1, 11.7], max: [33.1, 0, 12.3] };
+    for (const widthM of [1, 1.2]) {
+      const { bench, roof, run } = openRoom(hillOf('shale', [drift(1, 2, 28), LOW, drift(1, widthM, 36)]), [35, -1, 12]);
+      bench.opened.push([28, 0.5, 12], [30, 0.5, 12], [34, 0.5, 12], [36, 0.5, 12]);
+      const here = (event: RockEvent) => (event.type === 'roof' || event.type === 'fell') && event.at[0] > 33;
+      let firstS = Infinity, fellS = Infinity, dusty = 0, ticks = 0, there = 0;
+      for (let t = 0; t < 60 * ROCK.hz && fellS === Infinity; t++) {
+        const now = run(ROCK.dt);
+        there += now.filter((event) => event.type === 'roof' && !here(event)).length;
+        for (const event of now.filter(here)) event.type === 'fell' ? (fellS = t / ROCK.hz) : (firstS = Math.min(firstS, t / ROCK.hz));
+        if (firstS < Infinity) {
+          ticks++;
+          if (roof.dust(12, 14).some((one) => one.at[0] > 33)) dusty++;
+        }
+      }
+      expect(there, 'the other one is told of too').toBeGreaterThan(5);
+      expect(fellS, `${widthM} m wide`).toBeLessThan(Infinity);
+      expect(fellS - firstS).toBeGreaterThan(WARNS_S);
+      expect(dusty / ticks, 'grit trickles where it will come down').toBeGreaterThan(0.95);
+    }
+  });
+});
+
+describe('a roof that comes down', () => {
+  it('goes the same way whatever was dug first, and after the hill was saved in the middle of it', () => {
+    const HILL = { scene: 'hill', drillGain: 8 } as const, HZ = ROCK.hz, END = 47 * HZ;
+    const dug = () => dugHill([19, 0, 5.2], { min: [20.1, 0, 3.8], max: [23.5, 2, 6.6] });
+    const go = (one: RockCore, from: number, to: number) => {
+      for (let tick = from; tick < to; tick++) one.step();
+      return one.events();
+    };
+    const core = createRock(HILL, dug()), events: RockEvent[] = [], saves = new Map<number, RockSave>();
+    let now = 0;
+    for (const s of [21.6, 24]) {
+      events.push(...go(core, now, (now = s * HZ)));
+      saves.set(now, structuredClone(core.save()));
+    }
+    events.push(...go(core, now, END));
+    expect(events.filter((event) => event.type === 'fell' && event.tick < 21.6 * HZ).length).toBeGreaterThan(0);
+    expect(events.filter((event) => event.type === 'freed' && event.tick > 24 * HZ).length).toBeGreaterThan(5);
+    for (const [tick, save] of saves) {
+      const again = createRock(HILL, save);
+      expect(go(again, tick, END), `saved in tick ${tick}`).toEqual(events.filter((event) => event.tick > tick));
+      expect(again.save()).toEqual(core.save());
+    }
+    const otherWay = dug();
+    (otherWay.data as { blocks: unknown[] }).blocks.reverse();
+    expect(go(createRock(HILL, otherWay), 0, END), 'dug the other way round').toEqual(events);
   });
 });

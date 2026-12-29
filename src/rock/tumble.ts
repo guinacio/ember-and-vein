@@ -8,11 +8,13 @@ import type { Body } from './bodies';
 import type { Cell } from './cells';
 import { massOf, type Block, type RockMass } from './mass';
 import { cornersOf, middleOf, sidesOf, type Solid } from './solid';
-import { add, distance, length, spun, sub } from './vec';
+import { add, distance, length, spun, sub, turned, type Quat } from './vec';
 
 const G = 9.81;
 const STEPS = 5;
 const FRICTION = 0.6;
+/** A point this near a face touches it (m). */
+const TOUCHES_M = 0.012;
 /** Bare enough to push a body out of the rock through that face (m²). */
 const BARE_M2 = 1e-4;
 
@@ -30,9 +32,25 @@ export function pointsOf(solid: Solid): Float64Array {
 /** Something hard near a moving body: a standing block, or a loose one with its place and turn. */
 interface Hard { solid: Solid; sides: Float64Array; block: Block | null; body: Body | null; r: number }
 
+/** Where a loose block touches something, and the way that pushes it. */
+export interface Touching { at: Vec3; n: Vec3 }
+/** A loose block with its place and turn: a body, or where one was. */
+export interface Lying { block: Block | null; at: Vec3; turn: Quat }
+export const placesOf = ({ block, at, turn }: Lying): Vec3[] => {
+  const from = pointsOf(block!.solid), out: Vec3[] = [];
+  for (let i = 0; i < from.length; i += 3) out.push(add(at, turned(turn, [from[i]!, from[i + 1]!, from[i + 2]!])));
+  return out;
+};
+const holds = (sides: Float64Array, x: number, y: number, z: number, slack = 0): boolean => {
+  for (let i = 0; i < sides.length; i += 4) if (sides[i]! * x + sides[i + 1]! * y + sides[i + 2]! * z > sides[i + 3]! + slack) return false;
+  return true;
+};
+
 export interface Tumble {
   /** One tick of a body that is not at rest, against the rock and the loose blocks given. Gives the speed it struck with. */
-  move(body: Body, others: Iterable<Body>, dt: number): number;
+  move(body: Body, others: readonly Body[], dt: number): number;
+  /** Where it touches the rock, the ground and the others as it lies now. */
+  touching(body: Body, others: readonly Body[]): Touching[];
 }
 
 export function createTumble(mass: RockMass, groundY: (p: Vec3) => number, holdsAll: (at: Vec3, r: number) => boolean): Tumble {
@@ -61,25 +79,53 @@ export function createTumble(mass: RockMass, groundY: (p: Vec3) => number, holds
     }
     if (deep === Infinity) [nx, ny, nz, deep] = [0, 1, 0, 0.05];
   };
-  const holds = (sides: Float64Array, x: number, y: number, z: number): boolean => {
-    for (let i = 0; i < sides.length; i += 4) if (sides[i]! * x + sides[i + 1]! * y + sides[i + 2]! * z > sides[i + 3]!) return false;
-    return true;
+  /** The rock first, then what lies loose, as far as the body could reach it in a tick. */
+  const hardNear = (body: Body, size: number, others: readonly Body[]): Hard[] => {
+    const near: Hard[] = [], { at } = body;
+    for (const cell of cellsRound(body, size)) for (const one of mass.blocks(cell)) {
+      const { min, max } = one.solid;
+      if (min[0] < at[0] + size && max[0] > at[0] - size && min[1] < at[1] + size && max[1] > at[1] - size && min[2] < at[2] + size && max[2] > at[2] - size) near.push({ solid: one.solid, sides: sidesOf(one.solid), block: one, body: null, r: 0 });
+    }
+    for (const other of others) {
+      if (other === body || !other.block) continue;
+      const r = sizeOf(other.block);
+      if (distance(other.at, at) < size + r) near.push({ solid: other.block.solid, sides: sidesOf(other.block.solid), block: null, body: other, r });
+    }
+    return near;
   };
 
   return {
+    touching(body, others) {
+      const size = sizeOf(body.block!) + 0.1, near = hardNear(body, size, others), grounded = !holdsAll(body.at, size);
+      const out: Touching[] = [];
+      for (const p of placesOf(body)) {
+        if (grounded && p[1] < groundY(p) + TOUCHES_M) {
+          out.push({ at: p, n: [0, 1, 0] });
+          continue;
+        }
+        for (const { solid, sides, block, body: other } of near) {
+          const [x, y, z] = other ? add(turned([-other.turn[0], -other.turn[1], -other.turn[2], other.turn[3]], sub(p, other.at)), solid.centre) : p;
+          if (!holds(sides, x, y, z, TOUCHES_M)) continue;
+          const bare = block && mass.touch(block).bare;
+          // On an edge it meets two faces: the one that carries it counts.
+          let best: Vec3 | null = null;
+          for (let i = 0; i < sides.length; i += 4) {
+            if (bare && bare[i >> 2]! <= BARE_M2) continue;
+            const depth = sides[i + 3]! - (sides[i]! * x + sides[i + 1]! * y + sides[i + 2]! * z), { n: flat } = solid.faces[i >> 2]!;
+            if (depth > 2 * TOUCHES_M) continue;
+            const n = other ? turned(other.turn, flat) : flat;
+            if (!best || n[1] > best[1]) best = n;
+          }
+          if (best) out.push({ at: p, n: best });
+          break;
+        }
+      }
+      return out;
+    },
     move(body, others, dt) {
       const block = body.block!, { solid } = block, at0 = body.at;
       const size = sizeOf(block) + 0.1, kg = massOf(block), h = dt / STEPS;
-      const near: Hard[] = [];
-      for (const cell of cellsRound(body, size)) for (const one of mass.blocks(cell)) {
-        const { min, max } = one.solid;
-        if (min[0] < at0[0] + size && max[0] > at0[0] - size && min[1] < at0[1] + size && max[1] > at0[1] - size && min[2] < at0[2] + size && max[2] > at0[2] - size) near.push({ solid: one.solid, sides: sidesOf(one.solid), block: one, body: null, r: 0 });
-      }
-      for (const other of others) {
-        if (other === body || !other.block) continue;
-        const r = sizeOf(other.block);
-        if (distance(other.at, at0) < size + r) near.push({ solid: other.block.solid, sides: sidesOf(other.block.solid), block: null, body: other, r });
-      }
+      const near = hardNear(body, size, others);
       const from = pointsOf(solid), count = from.length;
       if (arms.length < count) [arms, places] = [new Float64Array(count), new Float64Array(count)];
       const grounded = !holdsAll(at0, size);
