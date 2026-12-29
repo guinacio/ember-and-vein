@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "journey": "vitest run --mode journey --bail 1 --reporter verbose",
     "e2e": "playwright test"
   },
   "dependencies": {

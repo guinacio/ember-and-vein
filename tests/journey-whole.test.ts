@@ -1,8 +1,11 @@
 /**
  * A Journey from the letter to the blade over the hearth (docs/19: the gate for `main`), in one save, by the hands of
  * `helpers/journeyPlayer.ts`: they press, strike and wait, and are given nothing. Each chapter opens the save that
- * the one before it left. Run alone, a chapter first plays those before it.
- * `JOURNEY_SAVES=folder` keeps every chapter's save and what was seen and said in it, and goes on from there.
+ * the one before it left, and prints what it took. It is not among the tests of `npm test`:
+ *   npm run journey                      all of it, some ten minutes
+ *   npm run journey -- -t "a bloomery"   one chapter, after those before it
+ * `JOURNEY_SAVES=folder`, a folder that is there, keeps every chapter's save and what was seen and said in it, and a
+ * chapter run alone goes on from them.
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { deserialize, serialize } from 'node:v8';
@@ -374,7 +377,7 @@ async function play(n: number): Promise<void> {
     if (DIR && existsSync(file)) kept[n - 1] = deserialize(readFileSync(file)) as Kept;
     else await play(n - 1);
   }
-  const from = kept[n - 1], lines: string[] = [];
+  const from = kept[n - 1], lines: string[] = [], beganMs = performance.now();
   const rig = openJourney(from ? { saved: from.saved } : {});
   const p = createPlayer(rig, from && { ...from.tally }, (line) => {
     lines.push(line);
@@ -385,6 +388,8 @@ async function play(n: number): Promise<void> {
   try {
     chapter(p, rig);
     p.note('---');
+    const { playS, blows } = p.tally, was = from?.tally ?? { playS: 0, blows: 0 };
+    console.log(`${n}  ${name}: until ${p.hour()}, ${((playS - was.playS) / 60).toFixed(1)} min of play, ${blows - was.blows} blows, ${((performance.now() - beganMs) / 1000).toFixed(0)} s`);
     kept[n] = { saved: await rig.leaveAndSave(), tally: p.tally };
     if (DIR) writeFileSync(`${DIR}/${n}.save`, serialize(kept[n]));
   } catch (error) {

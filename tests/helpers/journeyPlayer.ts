@@ -5,13 +5,14 @@
  * is clear. They find things by what lies in the save, and read the bar's true shape and heat where a person would look.
  */
 import { Box3, Vector3 } from 'three';
-import type { AnvilReadout, HeatReadout } from '../../src/contracts/presentation';
+import type { AnvilReadout, HeatReadout, Prompt } from '../../src/contracts/presentation';
 import type { Item, PieceItem } from '../../src/contracts/item';
 import { AIM_M_PER_PX } from '../../src/game/stations/anvil';
 import { PLAYER } from '../../src/game/movement';
 import { turnOf } from '../../src/game/spine';
 import { ANVIL_GEOMETRY } from '../../src/world/layout';
 import { FRAME_S, type JourneyRig } from './journeyRig';
+import { offered } from './prompts';
 
 /** Turning to a thing and seeing what it is takes a moment (s). */
 const LOOK_S = 0.5;
@@ -46,7 +47,16 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
     for (const line of lines) note(`    "${line}"`);
     return push(...lines);
   };
-  const prompt = () => String(rig.hud.setPrompt ?? '');
+  /** All that is offered here. A key that the game names no more is still known to whoever has used it. */
+  let here: Prompt = null;
+  const { prompt: tell } = rig.host;
+  rig.host.prompt = (words) => {
+    here = words;
+    tell(words);
+  };
+  const prompt = () => offered(here);
+  /** What stands on the screen of it. */
+  const shown = () => String(rig.hud.setPrompt ?? '');
 
   /** What a thing is called: "Drill", "sledge", "charcoal", "oak post". */
   const called = (item: Readonly<Item>): string => (item.kind === 'thing' ? item.thing : item.kind === 'piece' ? item.name ?? 'Bar' : item.kind === 'part' ? item.part
@@ -91,7 +101,7 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
   };
   const use = (id: string) => {
     go(id);
-    note(`E at ${id}: ${prompt()}`);
+    note(`E at ${id}: ${shown()}`);
     rig.press('KeyE');
     rig.frame(2);
   };
@@ -119,9 +129,9 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
       rig.frame();
       rig.lookAt(px, 0, pz);
       rig.frame();
-      if (!/^E — (set down|lay) the/.test(prompt())) continue;
+      if (!/E — (set down|lay) the/.test(prompt())) continue;
       rig.seconds(LOOK_S + (DETOUR * Math.hypot(sx - from.x, sz - from.z)) / PLAYER.speed);
-      note(`E on the ground: ${prompt()}`);
+      note(`E on the ground: ${shown()}`);
       rig.press('KeyE');
       rig.frame(2);
       return;
@@ -167,7 +177,7 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
   const work = (id: string) => {
     if (id.startsWith('site:')) beside(id);
     else go(id);
-    note(`E at ${id}: ${prompt()}`);
+    note(`E at ${id}: ${shown()}`);
     rig.press('KeyE');
     rig.frame(2);
     if (!rig.state().work) throw new Error(`Nothing began at ${id}: ${prompt()} / ${rig.said.at(-1)}`);
@@ -232,14 +242,6 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
       if (held && called(held) === name) return;
     }
     throw new Error(`No ${name} on the belt: ${rig.said.at(-1)}`);
-  };
-  /** Down goes the last thing on the belt, `count` times. */
-  const offBelt = (count: number, x: number, z: number) => {
-    for (let n = 0; n < count; n++) {
-      rig.press('KeyB');
-      rig.frame(2);
-      setDown(x + 0.3 * n, z);
-    }
   };
   /** Saws the logs by the trestles, so many of them, turning the wheel to the cut that is wanted. */
   const saw = (cut: RegExp, logs: number) => {
@@ -320,7 +322,7 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
   const washOre = () => {
     stand(2.4, 13.2);
     rig.lookAt(2.4, 0, 14.3);
-    note(`at the stream: ${prompt()}`);
+    note(`at the stream: ${shown()}`);
     rig.press('KeyE');
     count();
     const from = tally.playS;
@@ -665,7 +667,7 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
   };
   /** The guide on the anvil, turned to with `P`. */
   const guide = (name: string) => {
-    const shown = () => new RegExp(`P  ·  ${name}( +[·/]|$)`).test(anvil()?.name ?? '');
+    const shown = () => new RegExp(`outline: ${name},`).test(anvil()?.name ?? '');
     for (let n = 0; n < 24 && !shown(); n++) rig.press('KeyP');
     if (!shown()) throw new Error(`No guide ${name}: ${anvil()?.name}`);
     rig.frame(2);
@@ -976,10 +978,9 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
   };
 
   return {
-    rig, tally, note, count, prompt, called, the, go, stand, use, setDown, swing, workOn, leave, beside, work, bring, kgNear, basketKg, digBog, unload, dressOre, washOre, walk, tendClamps, whenCool, toBelt, fromBelt, offBelt, saw, toMine, toYard, hour, state, anvil, advice, heatSeen, blow, coldest, heat, lift, feed, aim, guide, fitSeen, forge, tool, bend, straighten, grindEnd, grindBright, temper, holdBy, part, cool, toBlock, lookAt, lay, washAll, haul, chargePit, roast, bog, smelt, lumpK, heatTheLump, consolidate, fold, cutBars, sleep,
+    rig, tally, note, count, prompt, called, the, go, stand, use, setDown, swing, workOn, leave, beside, work, bring, kgNear, basketKg, digBog, unload, dressOre, washOre, walk, tendClamps, whenCool, toBelt, fromBelt, saw, toMine, toYard, hour, state, anvil, advice, heatSeen, blow, coldest, heat, lift, feed, aim, guide, fitSeen, forge, tool, bend, straighten, grindEnd, grindBright, temper, holdBy, part, cool, toBlock, lookAt, lay, washAll, haul, chargePit, roast, bog, smelt, lumpK, heatTheLump, consolidate, fold, cutBars, sleep,
     items: () => items().all() as Item[],
     held: () => items().inHands(),
-    piece: (id: number) => items().get(id) as PieceItem,
     pieces: (name: string) => items().all().filter((item): item is PieceItem => item.kind === 'piece' && item.name === name),
     heaps: (stuff: string) => items().all().filter((item) => item.kind === 'heap' && item.stuff === stuff),
     kg: kgOf,
