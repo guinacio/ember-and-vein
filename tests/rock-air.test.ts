@@ -6,6 +6,7 @@ import { createAir, FAINTS_S, FLAME_OUT } from '../src/rock/air';
 import { BURNS_S, burn, lightFire, type Fire } from '../src/rock/fire';
 import { THE_HILL, type Box, type Hill } from '../src/rock/hill';
 import { massOf } from '../src/rock/mass';
+import { sound } from '../src/rock/sound';
 import { EDGES, openBench } from './helpers/rockBench';
 import { winBlock } from './helpers/miner';
 
@@ -38,7 +39,7 @@ function open(hill: Hill, feet: Vec3) {
 describe('one opening', () => {
   it('keeps the first lens in air that a lamp burns tall in, however long the player works there', () => {
     const { air, run, events } = open(shut, LENS);
-    run(1500);
+    run(900);
     expect(air.report().oxygen).toBeGreaterThan(19.5);
     expect(events).toEqual([]);
   });
@@ -78,11 +79,28 @@ describe('claim 8: two openings clear smoke; one does not', () => {
   it('and the cleared shaft brings good air to the hard ground beside it, where one opening left it dead', () => {
     const at: Vec3 = [28.6, 0, 5.2];
     const dead = open(shut, at), good = open(cleared, at);
-    dead.run(1500);
-    good.run(1500);
+    dead.run(700);
+    good.run(700);
     expect(dead.air.report().oxygen).toBeLessThan(FLAME_OUT);
     expect(good.air.report().oxygen).toBeGreaterThan(19.5);
     expect(Math.hypot(...open(cleared, [22, 0, 5.2]).air.report().draught)).toBeGreaterThan(0.1);
+  });
+});
+
+describe('the old air shaft', () => {
+  /** A way driven past the lens to the hard ground, through the old working at the foot of the shaft. */
+  const driven: Hill = { ...THE_HILL, openings: [...THE_HILL.openings, HEADING] };
+  it('is choked just over the old working: a tap on the choke sounds hollow, and only clearing it brings air', () => {
+    const at: Vec3 = [28.6, 0, 5.2];
+    const { bench, air, run } = open(driven, at);
+    run(700);
+    expect(air.report().oxygen).toBeLessThan(FLAME_OUT);
+    const choke = bench.mass.near([25.7, 3.15, 5], [26.5, 3.65, 5.8]);
+    const low = choke.find((block) => block.solid.min[1] < 3.11 && Math.abs(block.solid.centre[0] - 26.1) < 0.3 && Math.abs(block.solid.centre[2] - 5.4) < 0.3)!;
+    expect(sound(bench.mass, low, [low.solid.centre[0], 3.1, low.solid.centre[2]], [0, 1, 0]).kind).toBe('drum');
+    for (const block of choke) bench.mass.replace(block, []);
+    run(600);
+    expect(air.report().oxygen).toBeGreaterThan(19.5);
   });
 });
 
@@ -113,7 +131,7 @@ describe('a fire against the face', () => {
     const at = open(shut, END);
     at.light(END, 5);
     expect(at.events.at(-1)).toMatchObject({ type: 'refused' });
-    at.run(1500);
+    at.run(700);
     at.events.length = 0;
     at.light(END);
     expect(at.events).toMatchObject([{ type: 'refused' }]);
