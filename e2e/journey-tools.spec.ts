@@ -52,7 +52,8 @@ async function enter(page: Page) {
 }
 async function use(page: Page, fixture: string) {
   await expect.poll(() => ev(page, 'standAtFixture', fixture), { message: `standing before ${fixture}` }).toBe(true);
-  await expect.poll(async () => (await state(page)).aimed).toBe(fixture);
+  // The hook moves the eye at once; whose key `E` is, the next frame decides.
+  await expect.poll(async () => { const { aimed, target } = await state(page); return { aimed, target }; }).toEqual({ aimed: fixture, target: null });
   await press(page, 'e');
 }
 /** One of the forge's own stations. */

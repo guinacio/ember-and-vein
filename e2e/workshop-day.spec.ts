@@ -6,6 +6,7 @@ interface State {
   pose: { x: number; z: number };
   hands: Item | null;
   aimed: string | null;
+  target: string | null;
   work: string | null;
   rockReady: boolean;
   saves: boolean;
@@ -36,7 +37,8 @@ async function walkTo(page: Page, x: number, z: number) {
 }
 async function use(page: Page, fixture: string) {
   await expect.poll(() => ev(page, 'standAtFixture', fixture), { message: `standing before ${fixture}` }).toBe(true);
-  await expect.poll(async () => (await state(page)).aimed).toBe(fixture);
+  // The hook moves the eye at once; whose key `E` is, the next frame decides.
+  await expect.poll(async () => { const { aimed, target } = await state(page); return { aimed, target }; }).toEqual({ aimed: fixture, target: null });
   await page.keyboard.press('e', { delay: 60 });
 }
 /** Strokes until the work lets go of the hands. */

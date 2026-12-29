@@ -67,7 +67,8 @@ async function walkTo(page: Page, x: number, z: number) {
 }
 async function use(page: Page, fixture: string) {
   await expect.poll(() => ev(page, 'standAtFixture', fixture), { message: `standing before ${fixture}` }).toBe(true);
-  await expect.poll(async () => (await state(page)).aimed).toBe(fixture);
+  // The hook moves the eye at once; whose key `E` is, the next frame decides.
+  await expect.poll(async () => { const { aimed, target } = await state(page); return { aimed, target }; }).toEqual({ aimed: fixture, target: null });
   await page.keyboard.press('e', { delay: 60 });
 }
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) });
