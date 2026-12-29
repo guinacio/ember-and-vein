@@ -9,6 +9,7 @@ import { STUFF } from '../src/contracts/stuff';
 import type { AreaHost } from '../src/core/areas/area';
 import { createMine } from '../src/core/mine';
 import { endOf } from '../src/core/mine/grips';
+import { GROUND_IDS } from '../src/render/rock/grounds';
 import { IN_HAND } from '../src/world/mine';
 import { wedgeOutM } from '../src/world/mine/fittings';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
@@ -433,10 +434,12 @@ it('the right button leans in close to the face, and lets go again', () => {
 });
 
 describe('loads', () => {
+  const loose = (place: 'mine' | 'smithy' = 'mine') => rig.journey.fixtures(place).find((one) => one.id.startsWith('rock:'));
+  /** One stone out of the face at one blow, harder than anyone hits: by hand it takes a drill and wedges. */
   const digFace = () => {
+    rig.rock.send({ type: 'blow', at: [20.21, 1.3, 5.2], dir: [1, 0, 0], energyJ: 2500, edge: { hardnessHV: 250, toughness01: 0.8, radiusM: 0.001, angleRad: 0.7, widthM: 0.02, massKg: 2 } });
+    rig.seconds(1.5);
     rig.lookAt(21, 1.3, 5.2);
-    const loose = () => rig.journey.fixtures('mine').find((one) => one.id.startsWith('rock:'));
-    for (let i = 0; i < 20 && !loose(); i++) rig.swing();
     return loose()!;
   };
   it('go into the basket on the back while the pick stays in the hands, and like joins like', () => {
@@ -483,6 +486,31 @@ describe('loads', () => {
     const came = items().all().filter((item) => !before.has(item.id));
     expect(came.reduce((sum, item) => sum + items().massKg(item), 0)).toBeCloseTo(massKg, 6);
     expect(kg()).toBeCloseTo(owed(), 6);
+  });
+
+  it('of bog ground are peat and bog iron: named so, shown so, and each a heap of its own in the basket', () => {
+    open();
+    give({ kind: 'thing', thing: 'basket', where: { at: 'back' } });
+    rig.use(`item:${pick().id}`);
+    for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [5.5, 9.4], [5.5, 10.4]] as const) expect(rig.walkTo(x, z)).toBe(true);
+    for (let i = 0; i < 10; i++) {
+      rig.lookAt(5.26 + 0.12 * (i % 5), 0, 11.38 + 0.12 * Math.floor(i / 5));
+      rig.swing();
+      rig.frame(2);
+    }
+    const [x, y, z] = rig.rock.near().bodies[0]!.position;
+    rig.lookAt(x, y + 0.05, z);
+    rig.frame();
+    expect(rig.hud.setPrompt).toContain('E — load peat and bog iron');
+    rig.press('KeyE');
+    rig.frame(3);
+    const load = items().all().filter((item): item is HeapItem => item.where.at === 'basket');
+    expect(load.map(({ stuff }) => stuff).sort()).toEqual(['bogIron', 'peat']);
+    const mine = createMine(lent.host);
+    for (const item of load) {
+      const drawn = mine.look!(item)!.children[0] as THREE.Mesh;
+      expect(GROUND_IDS[drawn.geometry.getAttribute('ground').getX(0)], item.stuff).toBe(item.stuff);
+    }
   });
 
   it('of rubble are tipped out again where the player looks, and the hill has them back', () => {

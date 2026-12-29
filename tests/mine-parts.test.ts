@@ -13,7 +13,8 @@ import { land, letFall, newSwing, stepSwing } from '../src/core/mine/swing';
 import { CLIMB_M, ledgeAhead, shutIn } from '../src/core/mine/ways';
 import { GROUND_IDS, layerLook, layerRow, stuffRow } from '../src/render/rock/grounds';
 import { createRockView } from '../src/render/rock';
-import { heapBuffers, outline } from '../src/render/rock/shapes';
+import { heapBuffers, outline, OWN_ROWS, rockGeometry } from '../src/render/rock/shapes';
+import { heapShape } from '../src/rock/bodies';
 import { createFittings, foundTool } from '../src/world/mine';
 import { STUFF } from '../src/contracts/stuff';
 import { createRockCore } from '../src/rock';
@@ -345,5 +346,18 @@ describe('how rock is drawn', () => {
     expect(heapBuffers({ rubble: 20 }, 5)).toEqual(heapBuffers({ rubble: 20 }, 5));
     expect(heapBuffers({ rubble: 400 }, 5).planes.length).toBeLessThan(1000);
     expect(contents({ clay: 7, bogIron: 12 })).toBe('bog iron and clay');
+  });
+  it.each([5, 40, 600])('draws a heap of %d kg as the cone it is walked on as', (massKg) => {
+    const mesh = new THREE.Mesh(rockGeometry(heapBuffers({ limestone: massKg }, 1), OWN_ROWS), new THREE.MeshBasicMaterial());
+    const { radiusM, heightM } = heapShape({ limestone: massKg });
+    const rays = [0.2, 0.4, 0.6, 0.8].flatMap((out01) => Array.from({ length: 24 }, (_, i) => {
+      const at = new THREE.Vector3(Math.cos(i * Math.PI / 12) * out01 * radiusM, 9, Math.sin(i * Math.PI / 12) * out01 * radiusM);
+      const top = new THREE.Raycaster(at, new THREE.Vector3(0, -1, 0)).intersectObject(mesh)[0]?.point.y ?? 0;
+      return top / heightM - (1 - out01);
+    }));
+    expect(Math.abs(rays.reduce((sum, off) => sum + off, 0) / rays.length), 'on the whole, as shares of its height').toBeLessThan(0.15);
+    const box = new THREE.Box3().setFromObject(mesh);
+    expect(box.max.x / radiusM).toBeGreaterThan(0.85);
+    expect(box.max.x / radiusM).toBeLessThan(1.2);
   });
 });

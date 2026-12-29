@@ -93,14 +93,13 @@ export function rockGeometry(buffers: Buffers, rowOf: readonly number[], restAt?
 
 const BROKEN = PLANES.indexOf('broken');
 
-/** A heap at its natural slope, of stones of what is in it. Its middle is on the ground. */
+/** A heap at its natural slope, the cone it is walked on as, of stones of what is in it. Its middle is on the ground. */
 export function heapBuffers(kg: Readonly<Record<string, number>>, seed: number): Buffers {
   const random = hashes(seed * 7919 + 17);
   const stuffs = Object.entries(kg).filter(([, mass]) => mass > 0);
   const volume = (mass: number, stuff: string) => mass / (STUFF[stuff]?.heapDensity ?? 1500);
   const total = stuffs.reduce((sum, [stuff, mass]) => sum + volume(mass, stuff), 0);
-  // A cone at about 35°.
-  const r = Math.cbrt((3 * total) / (Math.PI * 0.7)), h = 0.7 * r;
+  const r = Math.cbrt((3 * total) / (Math.PI * ROCK.heapSlope)), h = ROCK.heapSlope * r;
   const pick = (at: number) => {
     let left = at * total;
     for (const [stuff, mass] of stuffs) if ((left -= volume(mass, stuff)) <= 0) return stuff;
@@ -113,12 +112,12 @@ export function heapBuffers(kg: Readonly<Record<string, number>>, seed: number):
   const matrix = new Matrix4(), turn = new Quaternion(), at = new Vector3(), size = new Vector3(), v = [new Vector3(), new Vector3(), new Vector3()] as const;
   const normal = new Vector3(), side = new Vector3();
   for (let i = 0; i < count; i++) {
-    // From the middle outwards, big ones at the foot, each half sunk in the slope.
+    // From the middle outwards, big ones at the foot, each sunk in the slope until no more than its back stands out.
     const out01 = Math.sqrt((i + 0.5) / count), angle = i * 2.39996 + random();
     const big = r * (0.2 + 0.2 * random()) * (1 + 0.25 * out01) * (count < 14 ? 1.35 : 1);
     size.set(big, big * (0.6 + 0.3 * random()), big * (0.7 + 0.4 * random()));
     at.set(Math.cos(angle) * out01 * (r - big * 0.5), 0, Math.sin(angle) * out01 * (r - big * 0.5));
-    at.y = Math.max(size.y * 0.45, h * (1 - out01) - size.y * 0.35);
+    at.y = Math.max(0, h * (1 - out01) - size.y * 0.7);
     turn.setFromAxisAngle(normal.set(random() - 0.5, random() - 0.5, random() - 0.5).normalize(), random() * 6.28);
     matrix.compose(at, turn, size);
     const row = stuffRow(pick(random()));
