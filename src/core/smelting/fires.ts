@@ -227,7 +227,7 @@ export function boxWork({ host, bench, core, air, press, sound }: Yard, unit: Sm
     },
     update({ dtS, active }) {
       const box = now(), { x, y, z } = unit.pose;
-      view.update({ bars: box.bars.length, packed: box.coalKg > 0.5 || box.lit, seams: box.seams, coalK: box.lit ? box.tempK : 293 }, dtS);
+      view.update({ bars: box.bars.length, packed: box.coalKg > 0.5 || box.lit, seams: box.seams, lit: box.lit, coalK: box.tempK }, dtS);
       if (!active || !box.lit) return;
       air.smoke('blue', x, y + 0.35, z, 2, dtS, 0.2);
       air.light(x, y + 0.5, z, Math.max(0, (box.tempK - 800) / 200));

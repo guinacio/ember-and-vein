@@ -1,5 +1,5 @@
 /** What a fire shows is a true consequence of its state, and is told apart from every other state (docs/02 §8, docs/04). */
-import { Mesh } from 'three';
+import { Box3, Mesh, type Object3D } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { breathOf, createSmeltSound, lumpBlow } from '../src/audio/smelting';
 import { createSmeltClient, type SmeltPort } from '../src/core/smelting/client';
@@ -11,7 +11,7 @@ import { newShaft, noSlag, SHAFT } from '../src/smelt/shaft';
 import { newPit } from '../src/smelt/roast';
 import { clampSmoke, pitSigns, shaftSigns } from '../src/smelt/signs';
 import { heapLook } from '../src/world/smelting/parts';
-import { clampView, furnaceView, pitView, steelBoxView, stoneView, stumpView } from '../src/world/smelting/units';
+import { BOX_SIZE, clampView, furnaceView, pitView, steelBoxView, stoneView, stumpView } from '../src/world/smelting/units';
 import { SMELT, type Shaft, type SmeltEvent } from '../src/smelt/types';
 
 const shaft = (over: Partial<Shaft> = {}, hearthK = 1450, ratio = 1.35): Shaft => {
@@ -229,19 +229,44 @@ describe('a press of E while the core has a command still to hear', () => {
 });
 
 describe('what the works cost to draw (docs/07 §11)', () => {
-  it('every work and three heaps: under 14 000 triangles, two thirds of them casting shadows, in under 60 meshes', () => {
-    let triangles = 0, shadows = 0, meshes = 0;
+  const meshes = (root: Object3D) => {
+    const list: Mesh[] = [];
+    root.traverse((part) => {
+      if (part instanceof Mesh && part.material.visible) list.push(part);
+    });
+    return list;
+  };
+  it('a heap a little smaller is the same shape, scaled, and frees nothing that others are drawn with', () => {
+    const [full, less] = [heapLook('charcoal', 28 / 220)!, heapLook('charcoal', 26 / 220)!];
+    expect(meshes(less)[0]!.geometry).toBe(meshes(full)[0]!.geometry);
+    const wide = (look: Object3D) => new Box3().setFromObject(look).max.x;
+    expect(wide(less)).toBeLessThan(wide(full));
+    let freed = 0;
+    meshes(full)[0]!.geometry.addEventListener('dispose', () => void freed++);
+    meshes(full)[0]!.geometry.dispose();
+    expect(freed).toBe(0);
+  });
+  it('the steeling box, heaped with coals, fits the shoulder of the hearth', () => {
+    const view = steelBoxView();
+    view.update({ bars: 4, packed: true, seams: 4, lit: true, coalK: 1200 }, 0.05);
+    const seen = new Box3();
+    for (const part of meshes(view.group)) if (part.visible) seen.expandByObject(part);
+    expect(Math.max(seen.max.x, -seen.min.x)).toBeLessThanOrEqual(0.31 / 2 + 1e-6);
+    expect(Math.max(seen.max.z, -seen.min.z)).toBeLessThanOrEqual(0.43 / 2 + 1e-6);
+    expect(seen.max.y).toBeGreaterThan(BOX_SIZE.topM);
+  });
+  it('every work and three heaps: under 14 000 triangles, two thirds of them casting shadows, in under 24 meshes', () => {
+    let triangles = 0, shadows = 0, count = 0;
     for (const root of [clampView().group, pitView().group, furnaceView().group, stumpView().group, stoneView().group, steelBoxView().group, heapLook('charcoal', 0.27)!, heapLook('hematite', 0.01)!, heapLook('slag', 0.005)!]) {
-      root.traverse((part) => {
-        if (!(part instanceof Mesh) || !part.material.visible) return;
-        const count = (part.geometry.index?.count ?? part.geometry.getAttribute('position').count) / 3;
-        triangles += count;
-        if (part.castShadow) shadows += count;
-        meshes++;
-      });
+      for (const part of meshes(root)) {
+        const own = (part.geometry.index?.count ?? part.geometry.getAttribute('position').count) / 3;
+        triangles += own;
+        if (part.castShadow) shadows += own;
+        count++;
+      }
     }
     expect(triangles).toBeLessThan(14_000);
     expect(shadows).toBeLessThan(10_000);
-    expect(meshes).toBeLessThan(60);
+    expect(count).toBeLessThan(24);
   });
 });
