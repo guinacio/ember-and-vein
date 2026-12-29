@@ -120,7 +120,8 @@ export function createRockView(): RockView {
         box.min.fromArray((mesh.userData.chunk as RockSnapshot['chunks'][number]).key).multiplyScalar(ROCK.chunkM);
         box.max.copy(box.min).addScalar(ROCK.chunkM);
         mesh.visible = place === 'mine' || box.max.x < SITE.bendX || (near.x > SITE.hill.minX && box.min.x < DRIFT_ENDS_X);
-        mesh.castShadow = box.distanceToPoint(near) < SHADOWS_M;
+        // On the yard's side only the sun throws shadows, and none of it comes into the drift.
+        mesh.castShadow = (place === 'mine' || box.max.x < SITE.bendX) && box.distanceToPoint(near) < SHADOWS_M;
       }
     },
     primer: () => new THREE.Group().add(solidMesh(nothing()), createLoose(material, nothing(), 1, 3).mesh),

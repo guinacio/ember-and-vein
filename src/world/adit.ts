@@ -21,8 +21,8 @@ const FLOOR = 0x8d7a64;
 /** What is seen between the boards: no light comes there. */
 const BEHIND = 0x0c0a09;
 
-function old({ map, normalMap, roughnessMap }: TextureSet, color: number): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, color, vertexColors: true, side: THREE.DoubleSide });
+function old({ map, normalMap }: TextureSet, color: number): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.95, color, vertexColors: true, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => void (shader.fragmentShader = underRock(nearFlame(shader.fragmentShader)));
   material.customProgramCacheKey = () => 'adit';
   return material;

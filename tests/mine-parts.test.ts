@@ -308,6 +308,11 @@ describe('what the mine leaves out of a picture', () => {
     expect(dark.length).toBeGreaterThan(3);
     expect(dark.length).toBeLessThan(chunks.length);
     for (const chunk of dark) expect(nearestM(chunk, lamp)).toBeGreaterThan(6.9);
+    // Out of the adit the drift is seen, but there only the sun throws shadows.
+    view.seenFrom('smithy', new THREE.Vector3(13.4, 1.7, 6.4));
+    const drift = chunks.filter((chunk) => chunk.visible && (chunk.userData.chunk as { key: number[] }).key[0]! >= 3);
+    expect(drift.length).toBeGreaterThan(1);
+    expect(drift.some((chunk) => chunk.castShadow)).toBe(false);
   });
 });
 
