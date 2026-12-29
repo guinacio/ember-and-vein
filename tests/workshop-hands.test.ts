@@ -425,3 +425,22 @@ describe('cutting timber, and standing it in the mine', () => {
     expect(balance().held).toBeCloseTo(balance().owed, 5);
   });
 });
+
+describe('what the hands hold', () => {
+  it('is offered to the belt and the basket only when it goes there', () => {
+    open();
+    rig.use(`item:${named('basket').id}`);
+    for (const [name, belt, basket] of [['Pick', false, false], ['axe', false, false], ['hammer', true, true]] as const) {
+      const { id } = named(name);
+      rig.use(`item:${id}`);
+      Object.assign(rig.player, { x: 0.9, z: 4.6, yaw: 0, pitch: -1 });
+      rig.frame();
+      expect(prompt(), name).toContain('E — set down');
+      expect([prompt().includes('B — on the belt'), prompt().includes('V — in the basket')], name).toEqual([belt, basket]);
+      rig.press('KeyB');
+      rig.press('KeyV');
+      expect(items().get(id)!.where.at, name).toBe(belt ? 'belt' : 'hands');
+      if (!belt) items().move(id, floor(1.4, 5.4));
+    }
+  });
+});

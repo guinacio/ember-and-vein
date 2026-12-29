@@ -9,7 +9,7 @@ import { CARRY, type Done, type HeapItem, type Item, type ItemId, type Where } f
 import type { PlaceId } from '../../contracts/place';
 import { SITE } from '../../contracts/site';
 import { cooled, hottestK } from '../../game/items/cooling';
-import { itemName } from '../../game/items/store';
+import { fitsBasket, isSmall, itemName } from '../../game/items/store';
 import type { BinSize } from '../../game/building/builds';
 import { woodWord } from '../../game/building/timber';
 import { timberBox, type Resting, type TimberPiles } from '../../world/workshop/piles';
@@ -289,8 +289,8 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
     return under ? null : supply.floor.lie(item?.kind === 'timber' ? item.lengthM : 0, { ...at, yaw }, y);
   };
   const hint = (held: Readonly<Item>): string => {
-    const small = (held.kind === 'part' || held.kind === 'thing' || held.kind === 'piece') && items.massKg(held) <= CARRY.smallKg;
-    return `${small && inside('belt').length < CARRY.beltSlots ? '   ·   B — on the belt' : ''}${basketOn() && held.kind !== 'timber' ? '   ·   V — in the basket' : ''}`;
+    const kg = items.massKg(held);
+    return `${isSmall(held, kg) && inside('belt').length < CARRY.beltSlots ? '   ·   B — on the belt' : ''}${basketOn() && fitsBasket(held, kg) ? '   ·   V — in the basket' : ''}`;
   };
 
   return {
