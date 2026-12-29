@@ -6,6 +6,10 @@ import { PLAYER } from '../game/movement';
 /** One number for a chunk's three indices, each from -512 to 511. */
 export const chunkId = (x: number, y: number, z: number): number => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
 
+/** Whether the rock has told of the ground at a point yet: it does so only for some way round the player. */
+export const isKnown = (chunks: ReadonlyMap<number, unknown>, { x, y, z }: Readonly<{ x: number; y: number; z: number }>): boolean =>
+  chunks.has(chunkId(Math.floor(x / ROCK.chunkM), Math.floor(y / ROCK.chunkM), Math.floor(z / ROCK.chunkM)));
+
 const N = ROCK.openCells;
 const CELL = ROCK.openCellM;
 /** How far below the feet a floor is looked for. */

@@ -5,10 +5,12 @@
 import type { Item, Where } from '../../contracts/item';
 import type { PlaceId } from '../../contracts/place';
 import type { Vec3 } from '../../contracts/rock';
+import { SITE } from '../../contracts/site';
 import type { ToolWear } from '../../contracts/tool';
 import { untilMorning } from '../../game/journey/clock';
 import type { Veil } from '../../world/mine';
 import type { Activity, AreaFrame, AreaHost } from '../areas/area';
+import { isKnown } from '../rockWalk';
 import { bodyIn } from './breath';
 import type { Eye } from './eye';
 import type { Kit } from './kit';
@@ -84,16 +86,17 @@ export function createMishaps(host: AreaHost, kit: Kit, eye: Eye, veil: Record<P
 
   const climb = () => {
     const ledge = ledgeAhead(host.walk(), player, player.yaw);
-    if (!ledge) return false;
+    if (!ledge) return;
     const from = { x: player.x, y: player.y, z: player.z };
     host.go(host.place(), { ...player, ...ledge });
     eye.climbed(from);
-    return true;
   };
 
+  /** In the mine the way out is round the bend, or on past what the rock has told of. The bog lies open to the yard. */
+  const isOut = (at: { x: number; y: number; z: number }) => at.x < SITE.bendX || !isKnown(host.rock.near().chunks, at);
   /** A person who cannot get out is told how; one who has nothing to dig with is fetched. */
   const advise = () => {
-    const shut = shutIn(host.walk(), player);
+    const shut = shutIn(host.walk(), player, host.place() === 'mine' ? isOut : undefined);
     if (!shut) return;
     if (shut.climbs) return host.say('It can be climbed where the side is lowest. Space — climb.', 'shutIn', 25);
     if (/pick|bar|sledge/.test(kit.list())) return host.say('The sides are too high to climb. Cut one of them down into steps.', 'shutIn', 25);
@@ -131,7 +134,9 @@ export function createMishaps(host: AreaHost, kit: Kit, eye: Eye, veil: Record<P
         checkedS = 4;
         advise();
       }
-      if (!input.pressed('Space') || climb() || !stranded) return;
+      if (!input.pressed('Space')) return;
+      // Who was just told to sit down has nothing to climb that leads out.
+      if (!stranded) return climb();
       stranded = false;
       goBlack({ why: 'Someone from the village heard you, and let down a rope. It is morning.', under: null });
     },

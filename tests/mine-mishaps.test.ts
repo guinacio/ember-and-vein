@@ -181,6 +181,45 @@ describe('bad air', () => {
   });
 });
 
+describe('the way out', () => {
+  const BAD = /No way out|too high to climb/;
+  it.each(['with nothing but the lamp', 'with the pick in hand'])('is behind who pushes against the untouched face, %s: no advice, and Space passes no day', (how) => {
+    open();
+    rig.use(`item:${thing('lamp').id}`);
+    if (how.includes('pick')) rig.use(`item:${pick().id}`);
+    toFace();
+    const hour = rig.journey.hoursNow();
+    for (const [x, yaw] of [[19.4, -Math.PI / 2], [17, 0], [14.4, 0]] as const) {
+      rig.walkTo(x, 5.2);
+      Object.assign(rig.player, { yaw, pitch: 0 });
+      rig.hold('KeyW');
+      rig.seconds(6);
+      rig.hold();
+      expect(rig.said.filter((line) => BAD.test(line)), `at ${x}`).toEqual([]);
+      rig.press('Space');
+      rig.seconds(1);
+      expect(rig.state()).toMatchObject({ place: 'mine', black: false });
+    }
+    expect(rig.journey.hoursNow() - hour).toBeLessThan(1);
+  });
+
+  it.each([['short', 20], ['long', 27]])('is closed by a fall: who has nothing to dig with in a %s drift is fetched', async (_name, end) => {
+    open(end > 20 ? await dugOut([19, 0, 5.2], [[20, 0, 4.5], [end, 1.9, 5.9]]) : null);
+    if (end === 20) toFace();
+    for (const z of [4.4, 5.2, 6]) rig.rock.send({ type: 'put', stuff: 'rubble', massKg: 8000, at: [16.6, 0.1, z] });
+    rig.seconds(1);
+    Object.assign(rig.player, { yaw: 0, pitch: 0 });
+    rig.hold('KeyW');
+    rig.seconds(4);
+    rig.hold();
+    expect(rig.said.at(-1)).toContain('No way out');
+    rig.press('Space');
+    rig.seconds(5);
+    expect(rig.state()).toMatchObject({ place: 'smithy', black: false });
+    expect(rig.journey.hoursNow()).toBeCloseTo(30, 1);
+  });
+});
+
 describe('a pit', () => {
   /** A shaft in the middle of the bog, as deep as it goes, with the player at its foot. */
   const intoPit = () => {
@@ -213,6 +252,15 @@ describe('a pit', () => {
     expect(items().inHands()?.id).toBe(pick().id);
     rig.frame(2);
     for (const [x, z] of [[7, 12.4], [7, 9]] as const) expect(rig.walkTo(x, z)).toBe(true);
+  });
+  it('is known for one in the bog too, where the yard is the way out', () => {
+    open();
+    intoPit();
+    // Walking backwards into its side: nothing to climb is before them.
+    Object.assign(rig.player, { yaw: 0, pitch: 0 });
+    rig.hold('KeyS');
+    rig.seconds(5);
+    expect(rig.said).toContain('It can be climbed where the side is lowest. Space — climb.');
   });
 });
 

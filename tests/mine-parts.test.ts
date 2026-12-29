@@ -118,6 +118,23 @@ describe('ways out', () => {
     expect(shutIn(ground(pit(1.2)), { x: 0, y: -1.2, z: 0 })).toEqual({ climbs: true });
     expect(shutIn(ground(pit(2)), { x: 0, y: -2, z: 0 })).toEqual({ climbs: false });
   });
+  describe('of a drift, whose way out is known', () => {
+    /** 1.6 m wide and as long as asked, in rock; `heapAt`: a pile in it that fills it to the roof but for its foot. */
+    const drift = (lengthM: number, heapAt = NaN) => ground((x, z) => {
+      if (x < 0 || x > lengthM || Math.abs(z) > 0.8) return Infinity;
+      const near = Math.abs(x - heapAt);
+      return near < 0.5 ? Infinity : near < 1.2 ? 0.8 : 0;
+    });
+    const isOut = ({ x }: { x: number }) => x < 1;
+    const at = (x: number) => ({ x, y: 0, z: 0 });
+    it('sees that it lies open, however small the drift', () => {
+      for (const x of [1.5, 3, 5.6]) expect(shutIn(drift(6), at(x), isOut), `at ${x}`).toBeNull();
+      expect(shutIn(drift(40), at(39), isOut)).toBeNull();
+    });
+    it('sees that it is closed, however long, and that the foot of the pile is no way out', () => {
+      for (const lengthM of [8, 40]) expect(shutIn(drift(lengthM, 3), at(6), isOut)).toEqual({ climbs: false });
+    });
+  });
 });
 
 describe('the reticle on a hole', () => {
