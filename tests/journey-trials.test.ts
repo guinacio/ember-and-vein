@@ -5,10 +5,10 @@ import { reading } from '../src/core/journey/pieces';
 import { wedgeTrial } from '../src/core/journey/wedgeTrial';
 import { COMMISSION, COMMISSIONS, comesOn, meantFor, startCommissions } from '../src/game/journey/commissions';
 import { hingeTrial, hookTrial, passes, spring, springTrial, type Beat, type Trial } from '../src/game/journey/trials';
-import { edgeAt, partEdge, workingEnd } from '../src/game/tools/edge';
+import { edgeAt, nameFor, partEdge, workingEnd } from '../src/game/tools/edge';
 import { struckBody, struckPart } from '../src/game/tools/struck';
 import { createRockCore } from '../src/rock';
-import { asItem, CLEAN, make, RIGHT, STEEL, type Make } from './helpers/madePieces';
+import { asItem, CLEAN, ground, make, RIGHT, STEEL, type Make } from './helpers/madePieces';
 
 const trials: Readonly<Record<keyof typeof RIGHT, (item: PieceItem) => Trial>> = {
   alden: (item) => { const read = reading(item); return wedgeTrial(createRockCore, edgeAt(read, workingEnd(read), 0.4), struckBody(read)); },
@@ -49,6 +49,38 @@ describe('the old flaw', () => {
   it('slag opens the spring into leaves, and too soft a temper leaves it bent', () => {
     expect(how('corin', { iron: { ...STEEL, slag: 6 } })).toBe('splitAlong');
     expect(how('corin', { hv: 200 })).toBe('tookSet');
+  });
+});
+
+describe('an edge off the wheel', () => {
+  it.each([10, 12, 15, 20, 25])('ground at %i degrees until it takes no more is an edge, by its name and in the ash', (tiltDeg) => {
+    const hook = ground(asItem(RIGHT.mara({ bevelRad: 0 })), tiltDeg);
+    expect(nameFor(reading(hook))).toBe('Pruning hook');
+    expect(play(trials.mara(hook)).end.how).toBe('held');
+    const blade = ground(asItem(make({ lengthM: 0.32, outline: [[0, 0.016, 0.01], [0.3, 0.034, 0.006], [1, 0.03, 0.005]] })), tiltDeg);
+    expect(nameFor(reading(blade))).toBe('Knife');
+  });
+
+  it('with a flat left on it cuts a little less than one that was honed to the same angle', () => {
+    const hook = { bevelRad: 0, hv: 250 };
+    const wheel = ground(asItem(RIGHT.mara(hook)), 10), honed = asItem(RIGHT.mara({ ...hook, bevelRad: (20 * Math.PI) / 180 }));
+    const [flat, none] = [wheel, honed].map((item) => reading(item).stations.at(-1)!);
+    expect(flat!.cornerRad).toBeCloseTo(none!.cornerRad, 1);
+    expect(flat!.flatM).toBeGreaterThan(5e-5);
+    expect(flat!.flatM).toBeLessThan(3e-4);
+    expect(none!.flatM).toBeLessThan(1e-5);
+    const depth = (item: PieceItem) => {
+      const trial = trials.mara(item);
+      for (let i = 0; i < 4; i++) trial.act(1);
+      return trial.act(1).moved;
+    };
+    expect(depth(wheel)).toBeLessThan(depth(honed));
+    expect(depth(wheel)).toBeGreaterThan(depth(honed) * 0.9);
+  });
+
+  it('a face a millimetre wide is a face, however many sides it is drawn with', () => {
+    const { stations } = reading(asItem(make({ lengthM: 0.3, outline: [[0, 0.02, 0.001], [1, 0.02, 0.001]] })));
+    expect(stations[10]!.cornerRad).toBeCloseTo(Math.PI / 2, 3);
   });
 });
 

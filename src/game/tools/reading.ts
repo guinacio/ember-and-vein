@@ -22,6 +22,8 @@ export interface PieceStation extends Metal {
   areaM2: number;
   /** The sharpest corner of the outline (rad): a right angle on bar stock, a fine one on a bevelled blade. */
   cornerRad: number;
+  /** Width of the flat left on that corner (m). */
+  flatM: number;
   /** Its turn against the station before (rad), both ways together, with sign from the larger one. */
   turnRad: number;
 }
@@ -35,11 +37,36 @@ export interface PieceReading {
   composition: Composition;
 }
 
-export type Outline = Pick<PieceStation, 'thickM' | 'wideM' | 'thin' | 'areaM2' | 'cornerRad'>;
+/** A flat narrower than this is the end of an edge, not a face with a corner on each side (m). No wheel grinds one away. */
+const EDGE_FLAT_M = 3e-4;
+
+type Outline = Pick<PieceStation, 'thickM' | 'wideM' | 'thin' | 'areaM2' | 'cornerRad' | 'flatM'>;
+interface Side {
+  eu: number;
+  ev: number;
+  length: number;
+}
+
+/** The sharpest corner between two faces of an outline, given by its sides in order. */
+function sharpestCorner(sides: readonly Side[]): Pick<Outline, 'cornerRad' | 'flatM'> {
+  const n = sides.length;
+  let cornerRad = Math.PI, flatM = 0;
+  for (let j = 0; j < n; j++) {
+    const a = sides[j]!;
+    let next = j + 1, overM = 0;
+    // A longer run of short sides is a face or a round, whatever it is divided into.
+    while (next < j + n - 1 && overM + sides[next % n]!.length < EDGE_FLAT_M) overM += sides[next++ % n]!.length;
+    const b = sides[next % n]!;
+    const rad = Math.PI - Math.abs(Math.atan2(a.eu * b.ev - a.ev * b.eu, a.eu * b.eu + a.ev * b.ev));
+    if (rad < cornerRad) [cornerRad, flatM] = [rad, overM];
+  }
+  return { cornerRad, flatM };
+}
 
 export function outlineOf(section: Float32Array, i: number): Outline {
   const u = (j: number) => section[(i * R + ((j + R) % R)) * 2]!, v = (j: number) => section[(i * R + ((j + R) % R)) * 2 + 1]!;
-  let thickM = Infinity, wideM = 0, twice = 0, cornerRad = Math.PI, thinU = 0, thinV = 1;
+  let thickM = Infinity, wideM = 0, twice = 0, thinU = 0, thinV = 1;
+  const sides: Side[] = [];
   for (let j = 0; j < R; j++) {
     const eu = u(j + 1) - u(j), ev = v(j + 1) - v(j);
     twice += u(j) * v(j + 1) - u(j + 1) * v(j);
@@ -54,13 +81,10 @@ export function outlineOf(section: Float32Array, i: number): Outline {
     }
     // A convex outline is thinnest square to one of its sides.
     if (far < thickM) [thickM, wideM, thinU, thinV] = [far, high - low, -ev / length, eu / length];
-    let next = j + 1;
-    while (next < j + R && Math.hypot(u(next + 1) - u(next), v(next + 1) - v(next)) < 1e-7) next++;
-    const nu = u(next + 1) - u(next), nv = v(next + 1) - v(next);
-    cornerRad = Math.min(cornerRad, Math.PI - Math.abs(Math.atan2(eu * nv - ev * nu, eu * nu + ev * nv)));
+    sides.push({ eu, ev, length });
   }
   const way = thinV < -1e-6 || (thinV < 1e-6 && thinU < 0) ? -1 : 1;
-  return { thickM: Number.isFinite(thickM) ? thickM : 0, wideM, thin: [way * thinU, way * thinV], areaM2: Math.abs(twice) / 2, cornerRad };
+  return { thickM: Number.isFinite(thickM) ? thickM : 0, wideM, thin: [way * thinU, way * thinV], areaM2: Math.abs(twice) / 2, ...sharpestCorner(sides) };
 }
 
 export interface Measured {

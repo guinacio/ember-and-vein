@@ -71,10 +71,11 @@ const keenness = (cornerRad: number) => 0.0002 + 0.003 * Math.min(1, Math.max(0,
 
 export function hookTrial(reading: PieceReading): Trial {
   const edge = blade(reading);
-  const hv = edge.reduce((sum, one) => sum + one.hv, 0) / edge.length;
+  const mean = (of: (one: PieceStation) => number) => edge.reduce((sum, one) => sum + of(one), 0) / edge.length;
+  const hv = mean((one) => one.hv);
   const weak = worst(edge, toughness01);
   const holds = Math.min(1, 0.35 + (0.65 * turned(reading)) / HOOK_RAD);
-  let radiusM = keenness(edge.reduce((sum, one) => sum + one.cornerRad, 0) / edge.length);
+  let radiusM = keenness(mean((one) => one.cornerRad)) + mean((one) => one.flatM) / 2;
   let strokes = 0, cutM = 0;
   return {
     prompt: () => 'Hold and let go — draw it through the ash',

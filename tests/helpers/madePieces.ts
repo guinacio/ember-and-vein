@@ -3,6 +3,9 @@ import { BILLET } from '../../src/contracts/constants';
 import type { Composition, NewItem, Origin, PieceItem } from '../../src/contracts/item';
 import type { Eye } from '../../src/contracts/workpiece';
 import { oldPiece, shaped, type Outline } from '../../src/core/journey/pieces';
+import { forge } from '../../src/forge';
+import { abrade, flatWidth, MEET_FLAT_M, toolNormal, workedEdge } from '../../src/forge/bench';
+import { GRIND } from '../../src/game/stations/grindstone';
 
 const N = BILLET.stations;
 export const CLEAN: Composition = { c: 0.1, s: 0.01, p: 0.03, slag: 1 };
@@ -43,6 +46,26 @@ function bevel(section: Float32Array, i: number, rad: number): void {
     const most = Math.tan(rad / 2) * (u1 - section[k]!);
     section[k + 1] = Math.sign(section[k + 1]!) * Math.min(Math.abs(section[k + 1]!), most);
   }
+}
+
+/** Its tip half ground on the wheel, this far tilted, on both faces of the edge toward +u, until the bevels meet or the wheel takes no more. */
+export function ground(item: PieceItem, tiltDeg: number): PieceItem {
+  let { shape } = item.piece;
+  const { bend } = shape;
+  const lengthM = forge.lengthM(shape), tilt = (tiltDeg * Math.PI) / 180;
+  for (let fromM = lengthM / 2; fromM < lengthM; fromM += 2 * GRIND.halfBandM) {
+    for (let bitten = true; bitten;) {
+      bitten = false;
+      for (const [roll, tiltRad] of [[0, tilt], [Math.PI, -tilt]] as const) {
+        const [nu, nv] = toolNormal(roll, tiltRad), edgeDir = workedEdge(roll, tiltRad)!;
+        const pass = abrade(shape, { fromM, toM: fromM + 2 * GRIND.halfBandM, nu, nv, depthM: 6e-5, minEdgeM: GRIND.minEdgeM, edgeDir });
+        shape = pass.shape;
+        bitten ||= pass.touched.some((i) => flatWidth(shape.section, i, ...edgeDir) > MEET_FLAT_M);
+      }
+    }
+  }
+  // The bench works on the bar as if it were straight.
+  return { ...item, piece: { ...item.piece, shape: { ...shape, ...(bend ? { bend } : {}) } } };
 }
 
 export const asItem = (made: Extract<NewItem, { kind: 'piece' }>, id = 1): PieceItem => ({ ...made, id });
