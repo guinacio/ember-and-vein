@@ -21,13 +21,17 @@ export interface HearthCurve {
 export const FINISHED_HEARTH: Readonly<HearthCurve> = { embersK: 950, peakK: 1720, rawAir: 1 };
 export const RUINED_HEARTH: Readonly<HearthCurve> = { embersK: 950, peakK: 1350, rawAir: 1.6 };
 
-/** A thing the smelting track works at, once it is built and dry. */
+/**
+ * A thing the smelting track works at, once it is built and dry. From then on S draws it, and says what floor it covers:
+ * its look changes with the work. W draws it only while it is being built or mended.
+ */
 export type SmeltUnitKind = 'clamp' | 'roastPit' | 'bloomery' | 'stump' | 'steelBox' | 'dressingStone';
 
 export interface SmeltUnit {
   id: string;
   kind: SmeltUnitKind;
   place: PlaceId;
+  /** Its foot, and the way it faces: with yaw 0 whoever works it stands on its -Z side. */
   pose: Omit<Stance, 'pitch'>;
   /** It is used up, as a clamp is once it has burnt: no unit any more, and free ground to build on again. S calls it. */
   spent(): void;
