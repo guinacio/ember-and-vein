@@ -144,15 +144,18 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
     },
     use() {
       const held = items.inHands();
-      if (!held) take(item.id);
-      else tell(items.merge(held.id, item.id));
+      if (!held) return void take(item.id);
+      // What is seen in a bin is its level, and the bin has only so much room.
+      const holder = item.where.at === 'holder' ? host.holder(item.where.holder) : undefined;
+      tell(holder ? supply.store(held, holder) : items.merge(held.id, item.id));
     },
   });
   const holderFixture = (holder: Holder): Fixture => {
     const box = new THREE.Box3(), bin = binOf(holder.id);
     for (const { x, y, z, yaw } of holder.slots) {
       const turned = Math.abs(Math.sin(yaw)) > 0.5;
-      const [w, d] = bin ? [bin.w / 2, bin.d / 2] : [0.3, 0.15];
+      // A bin is found by its boards, which stand outside what is in it.
+      const [w, d] = bin ? [bin.w / 2 + 2 * EASY_M, bin.d / 2 + 2 * EASY_M] : [0.3, 0.15];
       const half = new THREE.Vector3(turned ? d : w, 0.12, turned ? w : d);
       box.union(new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, y, z), half.multiplyScalar(2)));
     }

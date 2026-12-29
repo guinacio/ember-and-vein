@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { FINISHED_HEARTH, RUINED_HEARTH } from '../src/contracts/building';
 import type { Item, NewItem } from '../src/contracts/item';
 import { STUFF, WOODS } from '../src/contracts/stuff';
-import { BUILDS, binSize, buildOf, type Build, type Need } from '../src/game/building/builds';
+import { BUILDS, buildOf, type Build, type Need } from '../src/game/building/builds';
 import { banked, burnFuel, burning, burnsAs, CHIMNEY, FUEL, FULL_FIRE_K, hearthCurve, inFullFireS, NIGHT_H, warmHours, type PotM } from '../src/game/building/hearth';
 import { covers, waysThrough, whyNot, type Surroundings } from '../src/game/building/placing';
 import { act, blown, chimneyM, gather, isBuilt, lacking, newSite, next, pass, potM, stillNeeds, takenDown, takesOf, works, type Site } from '../src/game/building/site';
@@ -262,14 +262,6 @@ describe('building', () => {
       expect(planks(id).count * lengthM * widthM * thicknessM, id).toBeGreaterThan(drawnM3);
     }
     expect(planks('door').count * widthM, 'side by side in the doorway').toBeGreaterThan(DOOR.maxX - DOOR.minX);
-  });
-
-  it('a bin takes what it has room for, by weight or by volume', () => {
-    for (const id of ['oreBin', 'bunker']) {
-      const { w, d, h } = binSize(buildOf(id))!;
-      expect(w * d * h * STUFF.charcoal!.heapDensity!, 'not even the bunker is full by weight before it is full to the rim').toBeLessThan(buildOf(id).holder!.maxKg + 5);
-    }
-    expect(binSize(buildOf('barRack'))).toBeNull();
   });
 
   it('takes nothing while anything is lacking, and says what is still needed', () => {

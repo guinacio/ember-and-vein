@@ -63,11 +63,11 @@ const goTo = (id: string, at: { x: number; z: number }) => {
   throw new Error(`No side of ${id} to work from`);
 };
 /** Builds something in a fixed place with everything it needs lying by. */
-export const raise = (build: string, id = build) => {
+export const raise = (build: string, id = build, moisture01 = SEASONED) => {
   const { stand, steps } = buildOf(build);
   const at = stand.at === 'fixed' ? stand.spots[0]! : { x: 0, z: 0 };
   const [x, z] = at.z < 2.4 ? [at.x < 0 ? -0.2 : 1.4, at.z < 0 ? -0.4 : 1.5] : [at.x + 1.6, at.z + 0.2];
-  for (const need of steps.flatMap((step) => step.takes)) bring(need, x, z);
+  for (const need of steps.flatMap((step) => step.takes)) bring(need, x, z, moisture01);
   goTo(id, at);
   rig.press('KeyE');
   rig.frame(2);

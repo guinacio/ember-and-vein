@@ -3,12 +3,34 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DirectionalLight, Light } from 'three';
 import type { HeapItem, TimberItem } from '../src/contracts/item';
 import { FINISHED_HEARTH, RUINED_HEARTH } from '../src/contracts/building';
+import type { BuildingArea } from '../src/core/areas/area';
 import { buildOf } from '../src/game/building/builds';
 import { GREEN } from '../src/game/building/timber';
+import { FRAME_S } from './helpers/journeyRig';
 import { balance, bring, choose, drop, floor, heap, items, kgOf, named, nights, open, place, provides, raise, rig, workOn, workshop } from './helpers/workshop';
 
 vi.setConfig({ testTimeout: 60_000 });
+/** The workshop's own end of the Journey. The ledger will ask it for its plans; until then nobody else does. */
+const built = vi.hoisted(() => ({ area: null as BuildingArea | null }));
+vi.mock('../src/core/building', async (load) => {
+  const { createBuilding } = await load<typeof import('../src/core/building')>();
+  return { createBuilding: (...given: Parameters<typeof createBuilding>) => (built.area = createBuilding(...given)) };
+});
 afterEach(() => rig.close());
+
+const light = () => {
+  rig.lookAt(1.4, 0, 1);
+  rig.use('hearth');
+  expect(rig.state().lit).toBe(true);
+};
+/** At the bellows, hard, for so many seconds or until `on` says no. */
+const blow = (mostS: number, on: () => boolean) => {
+  rig.standAt('bellows');
+  for (let t = 0; t < mostS && on(); t += 0.9) {
+    rig.swing(0.3);
+    rig.seconds(0.55);
+  }
+};
 
 describe('the ruin', () => {
   it('gives an orange fire, a draughty room, the stations that work and a place to break up a bloom', () => {
@@ -138,6 +160,65 @@ describe('building by hand', () => {
     workOn(3);
     expect(workshop().chimneyM).toBe(1.2);
   });
+
+  it('what blew or cracked can be mended though the next build stands ready to go on top of it', () => {
+    open();
+    for (const build of ['clearHearth', 'firepot14', 'chimney30']) raise(build);
+    const plan = (id: string) => built.area!.plans().find((one) => one.id === id)!;
+    expect(plan('chimney30').state).toBe('done');
+    light();
+    blow(60, () => workshop().chimneyM > 1);
+    expect(workshop().chimneyM).toBe(0.9);
+    expect(rig.said.join(' ')).toContain('It wants patching.');
+    // Until the coals have sunk again.
+    rig.seconds(180);
+    for (const [below, above, stuff, whole] of [['chimney30', 'chimney45', 'mortar', 28], ['firepot14', 'firepot18', 'clay', 12]] as const) {
+      expect(plan(below)).toMatchObject({ state: 'begun', needs: [{ want: whole }] });
+      bring({ stuff, kg: whole }, -0.2, -0.4);
+      expect(() => rig.standAt(`site:${above}`), 'not before the one below is whole').toThrow();
+      rig.use(`site:${below}`);
+      expect(workOn()).toBeNull();
+      expect(plan(below).state).toBe('done');
+      rig.standAt(`site:${above}`);
+    }
+    expect(workshop().chimneyM).toBe(3);
+  });
+
+  it('wet joints hiss and steam long enough before they blow, at any moment of the clock, and stand it when the bellows stop', () => {
+    open();
+    raise('clearHearth');
+    for (const need of buildOf('chimney30').steps[0]!.takes) bring(need, -0.2, -0.4);
+    rig.use('site:chimney30');
+    workOn();
+    light();
+    const steam = rig.place().scene.getObjectByName('workshop:steam')!;
+    const wet = () => workshop().chimneyM > 1;
+    const heard = () => rig.said.includes('Steam hisses out of the wet joints.');
+    // Heard, and left alone in time.
+    blow(60, () => !heard());
+    expect(steam.visible).toBe(true);
+    rig.seconds(60);
+    expect(wet()).toBe(true);
+    for (const phaseS of [0.4, 1.3, 2.2]) {
+      rig.said.length = 0;
+      rig.seconds(phaseS);
+      rig.standAt('bellows');
+      let signS = 0;
+      for (let i = 0; i < 2000 && wet(); i++) {
+        rig.left(i % 14 < 6);
+        rig.frame();
+        if (heard()) signS += FRAME_S;
+      }
+      rig.left(false);
+      expect(wet()).toBe(false);
+      expect(signS, `the clock at ${phaseS}`).toBeGreaterThan(2);
+      rig.seconds(60);
+      bring({ stuff: 'mortar', kg: 4 }, -0.2, -0.4);
+      rig.use('site:chimney30');
+      workOn(3);
+      expect(wet()).toBe(true);
+    }
+  });
 });
 
 describe('the hearth\'s fuel', () => {
@@ -154,6 +235,51 @@ describe('the hearth\'s fuel', () => {
     expect(workshop().fuel.charcoal).toBeCloseTo(10, 1);
     expect(provides().hearth).toEqual(RUINED_HEARTH);
     expect(items().ledger().out.fire).toBeCloseTo(10, 6);
+  });
+
+  it('is banked while the player sleeps, however hot it was blown before', () => {
+    open();
+    items().split(heap('charcoal')[0]!.id, { massKg: 6 }, { at: 'hands' });
+    rig.use('fuel');
+    light();
+    blow(20, () => true);
+    const { charcoal } = workshop().fuel, atH = rig.state().atH as number;
+    rig.use('cot');
+    const hours = (rig.state().atH as number) - atH;
+    expect(hours).toBeGreaterThan(8);
+    expect(charcoal - workshop().fuel.charcoal).toBeCloseTo(0.3 * hours, 0);
+  });
+
+  it('dries timber faster beside the chimney only for the hours it burns', () => {
+    open();
+    raise('clearHearth');
+    for (const need of buildOf('chimney30').steps[0]!.takes) bring(need, -0.2, -0.4);
+    rig.use('site:chimney30');
+    workOn();
+    const [near] = bring({ timber: 'post', count: 1 }, -1.2, -0.6, GREEN), [far] = bring({ timber: 'post', count: 1 }, 2, 1.2, GREEN);
+    const lost = (id: number) => GREEN - (items().get(id) as TimberItem).moisture01;
+    nights(1);
+    expect(lost(far!)).toBeGreaterThan(0.05);
+    expect(lost(near!), 'nobody lit it').toBeCloseTo(lost(far!), 6);
+    // Six kilograms last twenty hours. After them the hearth is as cold as the rest of the room.
+    light();
+    const was = [lost(near!), lost(far!)] as const, atH = rig.state().atH as number;
+    nights(2);
+    const hours = (rig.state().atH as number) - atH, perH = (lost(far!) - was[1]) / hours;
+    expect(workshop().fuel.charcoal).toBe(0);
+    expect(hours).toBeGreaterThan(22);
+    expect((lost(near!) - was[0]) / perH - hours).toBeGreaterThan(18);
+    expect((lost(near!) - was[0]) / perH - hours).toBeLessThan(21);
+  });
+
+  it('takes half-burnt brands too', () => {
+    open();
+    const [brands] = bring({ stuff: 'brands', kg: 5 }, 1.4, 1);
+    items().move(brands!, { at: 'hands' });
+    rig.standAt('fuel');
+    expect(rig.hud.setPrompt).toContain('half-burnt brands');
+    rig.press('KeyE');
+    expect(workshop().fuel.cordwood).toBeCloseTo(5, 6);
   });
 });
 
