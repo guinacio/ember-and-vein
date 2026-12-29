@@ -103,5 +103,7 @@ flowchart LR
 | [06 · Journey](./06_gameplay_loop_progression_and_originality.md) | Progress, the first ten minutes, commissions, ledger, time |
 | [07 · Architecture](./07_system_architecture_and_tech_spec.md) | Layers, workers, contracts, saves, budgets, tests |
 | [19 · Base game plan](./19_base_game_plan.md) | Decisions, tracks, briefs, gate |
+| [20 · Design choices](./20_design_choices.md) | Every choice made on the way that the user did not make, with the other options |
+| [21 · The six briefs](./21_track_briefs.md) | What each agent is asked to build in wave 1 |
 
 Docs 08 to 18 are the plans and records of what has shipped at the forge. They stay as written. [09](./09_end_to_end_smithing_plan.md) is still the roadmap for smithing: the base game takes its M3 (bending) and a simple form of its M7 (handles), and leaves the rest of M2 and M4 for later.

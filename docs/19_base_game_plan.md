@@ -61,7 +61,8 @@ docs/07 has the whole of it. The rules that make parallel work possible:
 3. `core/engine.ts` split into the loop and the smithy as a place, with nothing changed for Free forge.
 4. The **walking skeleton**. The title offers Journey and Free forge. In a Journey the player walks out of the ruin, across the yard and round the bend to the rock face, digs with the salvaged pick, carries what comes loose, takes a bar from the rack through the fire to the anvil and back, rests until morning, and finds all of it again after a reload. The hill is a stand-in made of 20 cm cubes. Yard, mine, tools and items are plain shapes.
 5. The browser suite runs on Linux without a GPU.
-6. One cloud run of the whole gate on `base-game`. The six agents start only if it passes.
+6. A review by four readers and four sceptics. What they confirmed is fixed, each bug with a regression test.
+7. One cloud run of the whole gate on `base-game`, which passed on 2026-12-29: 23 browser tests in 12.7 minutes.
 
 ## Wave 1 · six agents at once
 
@@ -136,7 +137,7 @@ The lead runs local playtests with real GPU rendering between the waves. Cloud a
 
 ## Every agent's brief
 
-The brief is the track's row above and its design doc, plus the text below. It aims high on the result, stays simple in form, and fences the scope.
+The brief is the track's row above, its section in [docs/21](./21_track_briefs.md) and its design doc, plus the text below. It aims high on the result, stays simple in form, and fences the scope.
 
 ```
 You are building one track of Ember & Vein, a first-person smithing and mining simulator in
