@@ -1,0 +1,180 @@
+/**
+ * The lamp (docs/03 §6 and §10, docs/02 §6.2): carried in the other hand, held out to read the rock, hung on the wall or
+ * stood on the ground, and a sign of the air. It is an item like any other, so where it hangs is where the item is.
+ */
+import * as THREE from 'three';
+import type { Item } from '../../contracts/item';
+import type { PlaceId } from '../../contracts/place';
+import { SITE } from '../../contracts/site';
+import { createLampModel, type LampModel, type MineLights } from '../../world/mine';
+import { FLAME_Y, HOOK_Y } from '../../world/mine/lamp';
+import type { AreaFrame, AreaHost } from '../areas/area';
+import type { Aim } from './aim';
+import { AIR, flameIn } from './breath';
+import { LAMP_CARRIED, type Kit } from './kit';
+
+/** Before the camera: at the player's side, and held out toward the rock. */
+const SIDE = new THREE.Vector3(-0.36, -0.4, -0.52), OUT = new THREE.Vector3(-0.62, -0.3, -1.02);
+/** Held longer than this, `L` holds the lamp out; let go sooner, it hangs it (s). */
+const HOLD_S = 0.25;
+const TAKE_BACK_M = 2.6;
+const LAMP_CD = 7.5;
+/** What rock in reach still shows with no lamp: enough to feel one's way. */
+const EYES_CD = 0.11;
+
+/** How dark it is where the player stands, 0..1: in the adit always, out of doors only at night. */
+export function darkness(place: PlaceId, x: number, hour: number): number {
+  if (place === 'mine') return 1;
+  const night = Math.min(1, Math.max(0, hour < 12 ? (6.2 - hour) / 0.8 : (hour - 18.8) / 0.8));
+  return Math.max(night, Math.min(1, Math.max(0, (x - SITE.adit.line[0][0]) / 1.2)));
+}
+
+export function createLamp(host: AreaHost, lights: Readonly<Record<PlaceId, MineLights>>, aim: Aim, kit: Kit) {
+  const { items, rock, camera, input } = host;
+  const models = new Map<number, LampModel>();
+  /** Put out by the air, until it is lit again. */
+  let out = false;
+  let heldS = 0;
+  let out01 = 0;
+  let sank = false;
+  const [at, target, swung, flameAt] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Euler(0, 0, 0, 'YXZ'), new THREE.Vector3()];
+  let lastYaw = 0, swingX = 0, swingV = 0;
+  let light01 = 0;
+
+  const carried = () => {
+    const { lamp } = kit.now();
+    return lamp?.where.at === 'away' || lamp?.where.at === 'belt';
+  };
+  /** Where it stands or hangs, lit. One that nobody has taken along yet is not. */
+  const hung = () => {
+    const where = kit.now().lamp?.where;
+    return where?.at === 'floor' && (where.place === 'mine' || where.pose.y > 0.3) ? where : null;
+  };
+
+  const hang = () => {
+    const { lamp } = kit.now();
+    if (!lamp) return;
+    const direction = camera.getWorldDirection(target);
+    const hit = aim.along(camera.position, direction, 2.4);
+    const prop = aim.look(false);
+    const onProp = prop?.on.is === 'prop' ? prop : null;
+    if (!hit && !onProp) return host.say('There is nothing here to hang it on.', 'hang', 4);
+    if (onProp) {
+      at.fromArray(onProp.at).addScaledVector(direction.setY(0).normalize(), -0.14);
+      at.y = Math.max(host.player.y + 0.9, at.y) - HOOK_Y;
+    } else {
+      const { normal } = hit!.face!;
+      at.copy(hit!.point);
+      if (normal.y < 0.6) {
+        at.addScaledVector(normal, 0.07);
+        at.y -= HOOK_Y;
+        // Never into the floor, for one hung low.
+        at.y = Math.max(at.y, host.walk().floorAt(at.x + normal.x * 0.2, at.z + normal.z * 0.2, host.player.y) ?? at.y);
+      }
+    }
+    items.move(lamp.id, { at: 'floor', place: host.place(), pose: { x: at.x, y: at.y, z: at.z, yaw: host.player.yaw } });
+  };
+
+  /** `L` let go quickly. */
+  const key = () => {
+    const { lamp } = kit.now();
+    if (!lamp) return;
+    const air = rock.near().air.oxygen;
+    if (out && carried()) {
+      if (air < AIR.relight) return host.say('It will not light. There is no air for it here.', 'relight', 3);
+      out = false;
+      return host.say('The lamp burns again.');
+    }
+    if (carried()) return hang();
+    const where = kit.now().lamp!.where;
+    const near = where.at === 'floor' && where.place === host.place()
+      && Math.hypot(where.pose.x - host.player.x, where.pose.z - host.player.z) < TAKE_BACK_M && Math.abs(where.pose.y - host.player.y) < 2.4;
+    if (near) items.move(lamp.id, LAMP_CARRIED);
+    else host.say(hung() ? 'The lamp hangs where you left it. Go nearer to take it back.' : 'You have no lamp with you. It is not in the mine.', 'noLamp', 4);
+  };
+
+  return {
+    /** Something wants the flame before the lamp is hung: wood stacked against the face. */
+    lit: () => !out && (carried() || hung() !== null),
+    carried,
+    look(item: Readonly<Item>): THREE.Object3D | null {
+      if (item.kind !== 'thing' || item.thing !== 'lamp') return null;
+      const model = createLampModel();
+      models.set(item.id, model);
+      model.setFlame(0, 0, 0);
+      return model.object;
+    },
+    /** The rock says there is no air for a flame here. */
+    goOut() {
+      if (!carried()) return;
+      out = true;
+      host.say('The lamp goes out. Get back to where there is air.');
+    },
+    /** While the player walks. `taken`: the key did something else. */
+    keys(dtS: number, lightsWood: () => boolean) {
+      if (input.held('KeyL') && carried()) heldS += dtS;
+      else if (heldS > 0 || input.pressed('KeyL')) {
+        if (heldS < HOLD_S && !lightsWood()) key();
+        heldS = 0;
+      }
+    },
+    release: () => void (heldS = 0),
+    /** After the eye has settled: where it is, how it burns, and the light it gives. */
+    update({ dtS, timeS }: AreaFrame): { at: THREE.Vector3; light01: number; gutter01: number } {
+      const { lamp, hands } = kit.now();
+      // Taken up by hand, it goes to the other hand and leaves this one free.
+      if (lamp && hands?.id === lamp.id) {
+        items.move(lamp.id, LAMP_CARRIED);
+        host.say('You take the lamp. L hangs it up; hold L to hold it out.');
+      }
+      const place = host.place();
+      const { oxygen } = rock.near().air;
+      const flame = flameIn(oxygen);
+      if (oxygen < AIR.fresh && !sank && place === 'mine' && carried()) {
+        sank = true;
+        host.happen({ type: 'lampSank', oxygen });
+      } else if (oxygen > AIR.fresh + 0.3) sank = false;
+
+      const stands = hung();
+      const dark = darkness(place, host.player.x, host.clock.hour);
+      const inHand = carried() && dark > 0.02;
+      const burns = !out && (inHand || (stands !== null && stands.place === place));
+      const height = burns ? flame.height01 : 0;
+
+      const model = lamp && models.get(lamp.id);
+      if (lamp && inHand) {
+        const object = host.look(lamp), scene = host.scenes[place];
+        if (object.parent !== scene) scene.add(object);
+        out01 += ((heldS > HOLD_S ? 1 : 0) - out01) * (1 - Math.exp(-dtS * 9));
+        // It hangs from the hand: it lags behind a turn and swings out.
+        const turned = Math.max(-0.2, Math.min(0.2, host.player.yaw - lastYaw));
+        swingV += (-60 * swingX - 5 * swingV) * Math.min(dtS, 0.05) + turned * 2.2;
+        swingX += swingV * Math.min(dtS, 0.05);
+        object.position.copy(target.lerpVectors(SIDE, OUT, out01)).applyMatrix4(camera.matrixWorld);
+        swung.set(0, host.player.yaw, Math.max(-0.6, Math.min(0.6, swingX)) + 0.02 * Math.sin(timeS * 2.1));
+        object.rotation.copy(swung);
+        // The hand holds the ring, not the foot.
+        object.position.add(at.set(0, -HOOK_Y, 0).applyQuaternion(object.quaternion)).y += HOOK_Y;
+        flameAt.set(0, FLAME_Y, 0).applyQuaternion(object.quaternion).add(object.position);
+      } else if (carried()) {
+        host.look(lamp!).removeFromParent();
+      } else if (stands) flameAt.set(stands.pose.x, stands.pose.y + FLAME_Y, stands.pose.z);
+      lastYaw = host.player.yaw;
+      model?.setFlame(stands || inHand ? height : 0, flame.sooty01, timeS);
+
+      const wavers = 1 + (0.02 + 0.13 * flame.sooty01) * (Math.sin(timeS * 9.7) * 0.6 + Math.sin(timeS * 21.3) * 0.4);
+      const want = burns ? flame.light01 * (stands ? 1 : dark) : 0;
+      light01 += (want - light01) * (1 - Math.exp(-dtS * 14));
+      for (const id of ['smithy', 'mine'] as const) {
+        const here = id === place;
+        lights[id].lamp.intensity = here ? LAMP_CD * light01 * wavers : 0;
+        lights[id].eyes.intensity = here ? EYES_CD * dark * (id === 'mine' ? 1 : 0.5) : 0;
+        if (!here) continue;
+        lights[id].lamp.position.copy(flameAt);
+        lights[id].eyes.position.copy(camera.position);
+      }
+      return { at: flameAt, light01, gutter01: burns ? Math.max(0, flame.sooty01 - 0.2) : 0 };
+    },
+  };
+}
+export type Lamp = ReturnType<typeof createLamp>;

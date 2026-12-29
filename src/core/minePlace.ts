@@ -1,5 +1,5 @@
 /** The mine, as a place (`place.ts`): walking, and a Journey's areas. All that is in it belongs to them. */
-import type { Scene } from 'three';
+import { HalfFloatType, WebGLRenderTarget, type Scene } from 'three';
 import { BODY } from '../contracts/place';
 import { SITE } from '../contracts/site';
 import { lookAndWalk } from '../game/stations/roam';
@@ -10,12 +10,27 @@ import type { Host, Place } from './place';
 export const BEND_SLACK_M = 0.15;
 const CROUCH_PER_S = 8;
 
+/**
+ * Has the shaders of the scene made while the player is still in the smithy, so that the way round the bend has no halt.
+ * They depend on what is drawn into, so it is done with a target like the pipeline's.
+ */
+function makeShaders({ renderer, cameraRig }: Host, scene: Scene): void {
+  if (!('compile' in renderer)) return;
+  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
+  const was = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  renderer.compile(scene, cameraRig.camera);
+  renderer.setRenderTarget(was);
+  target.dispose();
+}
+
 export function createMinePlace(host: Host, scene: Scene, journey: Journey): Place {
   const { input, hud, cameraRig, player } = host;
   const { runner } = journey;
   const walk = journey.walk('mine');
   let crouchM = 0;
   let crouching = false;
+  makeShaders(host, scene);
 
   return {
     id: 'mine',

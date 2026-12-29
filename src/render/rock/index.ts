@@ -1,9 +1,16 @@
-/** Rock as the core reports it (track M, docs/02 §6.1): so far flat colours by layer. */
+/** Rock as the core reports it (track M, docs/02 §6.1): walls by chunk, loose blocks and heaps, all in one material. */
 import * as THREE from 'three';
-import type { RockBody, RockChunk, RockSnapshot } from '../../contracts/rock';
+import type { RockBody, RockSnapshot } from '../../contracts/rock';
+import { groundRow } from './grounds';
+import { createRockMaterial } from './material';
+import { heapBuffers, OWN_ROWS, rockGeometry } from './shapes';
 
-const COLOURS: Readonly<Record<string, number>> = { bog: 0x6b4a2c, shale: 0x4a4f57, limestone: 0x8e8778, ironstone: 0x6b3a33, hardRock: 0x4f5a52 };
-type Buffers = Pick<RockChunk, 'positions' | 'normals' | 'ground'>;
+export { groundLook } from './grounds';
+export { BED_UP, createTimberMaterial } from './material';
+export { rockNoise } from './noise';
+
+/** Loose rock farther from the eye than this throws no shadow (m). */
+const SHADOW_M = 6;
 
 export interface RockView {
   /** Moved into the scene the player is in. */
@@ -12,42 +19,39 @@ export interface RockView {
   readonly solid: THREE.Group;
   readonly bodies: ReadonlyMap<number, THREE.Mesh>;
   apply(snapshot: Pick<RockSnapshot, 'chunks' | 'dropped' | 'bodies'>, layers: readonly string[]): void;
+  /** Once a frame: loose rock far off throws no shadow. */
+  shade(eye: THREE.Vector3): void;
+  /** A heap as an item, in the same stone. Whoever has it frees it. */
+  heap(stuff: string, massKg: number, seed: number): THREE.Mesh;
+  /** Something of the rock's material that draws nothing, so that a scene compiles its shader before rock is seen in it. */
+  primer(): THREE.Mesh;
 }
 
 export function createRockView(): RockView {
   const group = new THREE.Group();
   const solid = new THREE.Group();
+  group.name = 'rock';
   group.add(solid);
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+  const material = createRockMaterial();
   const chunks = new Map<string, THREE.Mesh>();
   const bodies = new Map<number, THREE.Mesh>();
 
-  const geometry = ({ positions, normals, ground }: Buffers, layers: readonly string[]) => {
-    const made = new THREE.BufferGeometry();
-    made.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    made.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-    const colours = new Float32Array(positions.length);
-    const colour = new THREE.Color();
-    for (let i = 0; i < positions.length / 3; i++) colour.set(COLOURS[layers[ground[i * 4]!]!] ?? 0x777777).toArray(colours, i * 3);
-    made.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-    return made;
-  };
   const drop = (mesh: THREE.Mesh | undefined) => {
     mesh?.removeFromParent();
     mesh?.geometry.dispose();
   };
-  /** A body the core gives no shape for: a lump of its mass. */
-  const lump = (body: RockBody) => {
-    const r = Math.cbrt((3 * body.massKg) / (4 * Math.PI * 1600));
-    const made = new THREE.IcosahedronGeometry(r, 0).translate(0, r * 0.7, 0);
-    const colour = new THREE.Color('hematite' in body.kg ? COLOURS.ironstone : 'bogIron' in body.kg ? COLOURS.bog : COLOURS.limestone);
-    made.setAttribute('color', new THREE.BufferAttribute(new Float32Array(made.getAttribute('position').count * 3).map((_, i) => colour.toArray()[i % 3]!), 3));
-    return made;
+  const solidMesh = (geometry: THREE.BufferGeometry) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    return mesh;
   };
+  const bodyGeometry = (body: RockBody, rowOf: readonly number[]) =>
+    body.mesh ? rockGeometry(body.mesh, rowOf, body.position) : rockGeometry(heapBuffers(body.kg, body.id), OWN_ROWS, body.position);
 
   return {
     group, solid, bodies,
     apply(snapshot, layers) {
+      const rowOf = layers.map(groundRow);
       for (const key of snapshot.dropped) {
         drop(chunks.get(key.join()));
         chunks.delete(key.join());
@@ -59,9 +63,9 @@ export function createRockView(): RockView {
           chunks.delete(id);
           continue;
         }
-        const mesh = new THREE.Mesh(geometry(chunk, layers), material);
+        const mesh = solidMesh(rockGeometry(chunk, rowOf));
         mesh.userData.chunk = chunk;
-        mesh.receiveShadow = true;
+        mesh.matrixAutoUpdate = false;
         chunks.set(id, mesh);
         solid.add(mesh);
       }
@@ -71,11 +75,11 @@ export function createRockView(): RockView {
         let mesh = bodies.get(body.id);
         if (!mesh || (body.mesh && mesh.userData.shape !== body.mesh) || mesh.userData.massKg !== body.massKg) {
           drop(mesh);
-          mesh = new THREE.Mesh(body.mesh ? geometry(body.mesh, layers) : lump(body), material);
-          mesh.userData = { body: body.id, massKg: body.massKg, shape: body.mesh };
+          mesh = solidMesh(bodyGeometry(body, rowOf));
           bodies.set(body.id, mesh);
           group.add(mesh);
         }
+        mesh.userData = { body: body.id, massKg: body.massKg, shape: body.mesh };
         mesh.position.fromArray(body.position);
         mesh.quaternion.fromArray(body.rotation);
       }
@@ -84,6 +88,23 @@ export function createRockView(): RockView {
         drop(mesh);
         bodies.delete(id);
       }
+    },
+    shade(eye) {
+      for (const mesh of bodies.values()) mesh.castShadow = mesh.position.distanceToSquared(eye) < SHADOW_M * SHADOW_M;
+    },
+    heap(stuff, massKg, seed) {
+      const mesh = solidMesh(rockGeometry(heapBuffers({ [stuff]: massKg }, seed), OWN_ROWS));
+      mesh.material = material.clone();
+      (mesh.material as THREE.MeshStandardMaterial).onBeforeCompile = material.onBeforeCompile;
+      (mesh.material as THREE.MeshStandardMaterial).customProgramCacheKey = material.customProgramCacheKey;
+      return mesh;
+    },
+    primer() {
+      const nothing = { positions: new Float32Array(9), normals: new Float32Array(9), ground: new Uint8Array(12), planes: new Uint8Array(1) };
+      const mesh = new THREE.Mesh(rockGeometry(nothing, OWN_ROWS), material);
+      mesh.frustumCulled = false;
+      mesh.name = 'rock:primer';
+      return mesh;
     },
   };
 }

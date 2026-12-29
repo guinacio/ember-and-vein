@@ -78,7 +78,9 @@ it('the rock hears where the player is only while it is awake, and how tall they
   const told = () => send.mock.calls.flatMap(([command]) => (command.type === 'player' ? [command] : []));
   rig.walkTo(1.4, 1.9);
   expect(told()).toEqual([]);
-  for (const [x, z] of [[1.4, 3.6], [8.4, 7]] as const) rig.walkTo(x, z);
+  // The lamp is a thing that is taken along.
+  rig.use(`item:${rig.journey.items.all().find((item) => item.kind === 'thing' && item.thing === 'lamp')!.id}`);
+  for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [8.4, 7]] as const) rig.walkTo(x, z);
   expect(told().at(-1)).toMatchObject({ heightM: 1.75, lampLit: true });
   expect(told().at(-1)!.at[0]).toBeCloseTo(rig.player.x, 0);
 });

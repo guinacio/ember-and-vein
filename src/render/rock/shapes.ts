@@ -1,0 +1,129 @@
+/** Triangles for the rock's shader: what the core reports, made ready to draw, and heaps, which the core gives no shape for. */
+import { BufferAttribute, BufferGeometry, IcosahedronGeometry, Matrix4, Quaternion, Vector3 } from 'three';
+import type { RockChunk } from '../../contracts/rock';
+import { PLANES } from '../../contracts/rock';
+import { STUFF } from '../../contracts/stuff';
+import { groundRow } from './grounds';
+import { EDGE_FAR_M } from './material';
+import { hashes } from './noise';
+
+export type Buffers = Pick<RockChunk, 'positions' | 'normals' | 'ground' | 'planes'> & Partial<Pick<RockChunk, 'blocks'>>;
+
+const SAME_M = 1e-4;
+/** A face with more triangles than this is not searched further back for a shared edge. */
+const FACE_TRIANGLES = 24;
+
+/**
+ * For each vertex, how far it lies from each side of its triangle that is an outline of a block's face, as the shader
+ * reads it; the fourth number is the kind of plane. Interpolated, that is the true distance to the outline everywhere on
+ * the face. A side shared with another triangle of the same flat face is no outline. The core writes a face's triangles
+ * one after another, so only near neighbours in the list are compared.
+ */
+export function outline({ positions: p, normals: n, planes, blocks }: Buffers): Uint16Array {
+  const triangles = planes.length;
+  const out = new Uint16Array(triangles * 12);
+  const same = (a: number, b: number) =>
+    Math.abs(p[a * 3]! - p[b * 3]!) < SAME_M && Math.abs(p[a * 3 + 1]! - p[b * 3 + 1]!) < SAME_M && Math.abs(p[a * 3 + 2]! - p[b * 3 + 2]!) < SAME_M;
+  const oneFace = (s: number, t: number) => planes[s] === planes[t] && (!blocks || blocks[s] === blocks[t])
+    && n[s * 9]! * n[t * 9]! + n[s * 9 + 1]! * n[t * 9 + 1]! + n[s * 9 + 2]! * n[t * 9 + 2]! > 0.999;
+  /** Bits of the sides of each triangle that lie inside a face. Side k is opposite corner k. */
+  const inner = new Uint8Array(triangles);
+  for (let t = 0; t < triangles; t++) {
+    for (let s = t - 1; s >= 0 && s >= t - FACE_TRIANGLES && oneFace(s, t); s--) {
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) {
+        const [a, b] = [t * 3 + (k + 1) % 3, t * 3 + (k + 2) % 3], [c, d] = [s * 3 + (j + 1) % 3, s * 3 + (j + 2) % 3];
+        if (!(same(a, d) && same(b, c)) && !(same(a, c) && same(b, d))) continue;
+        inner[t]! |= 1 << k;
+        inner[s]! |= 1 << j;
+      }
+    }
+  }
+  const full = 65535;
+  for (let t = 0; t < triangles; t++) {
+    const a = t * 9;
+    const [ux, uy, uz] = [p[a + 3]! - p[a]!, p[a + 4]! - p[a + 1]!, p[a + 5]! - p[a + 2]!];
+    const [vx, vy, vz] = [p[a + 6]! - p[a]!, p[a + 7]! - p[a + 1]!, p[a + 8]! - p[a + 2]!];
+    const twice = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    const sides = [Math.hypot(vx - ux, vy - uy, vz - uz), Math.hypot(vx, vy, vz), Math.hypot(ux, uy, uz)];
+    for (let corner = 0; corner < 3; corner++) {
+      const o = (t * 3 + corner) * 4;
+      for (let k = 0; k < 3; k++) {
+        const far = inner[t]! >> k & 1;
+        out[o + k] = far ? full : corner === k ? Math.min(full, (twice / Math.max(1e-9, sides[k]!) / EDGE_FAR_M) * full) : 0;
+      }
+      out[o + 3] = planes[t]!;
+    }
+  }
+  return out;
+}
+
+/** `rowOf` turns a layer index of the core into a row of the look table. `restAt`: where the middle of a loose piece came from. */
+export function rockGeometry(buffers: Buffers, rowOf: readonly number[], restAt?: readonly [number, number, number]): BufferGeometry {
+  const { positions, normals, ground } = buffers;
+  const made = new BufferGeometry();
+  const position = new BufferAttribute(positions, 3);
+  made.setAttribute('position', position);
+  made.setAttribute('normal', new BufferAttribute(normals, 3));
+  const looks = new Uint8Array(ground);
+  for (let i = 0; i < looks.length; i += 4) looks[i] = rowOf[looks[i]!] ?? groundRow('');
+  made.setAttribute('ground', new BufferAttribute(looks, 4));
+  made.setAttribute('edge', new BufferAttribute(outline(buffers), 4, true));
+  // A wall's own place is its place in the hill, so both read the same buffer.
+  made.setAttribute('rest', restAt ? new BufferAttribute(positions.map((v, i) => v + restAt[i % 3]!), 3) : position);
+  return made;
+}
+
+const BROKEN = PLANES.indexOf('broken');
+
+/** A heap at its natural slope, of stones of what is in it. Its middle is on the ground. */
+export function heapBuffers(kg: Readonly<Record<string, number>>, seed: number): Buffers {
+  const random = hashes(seed * 7919 + 17);
+  const stuffs = Object.entries(kg).filter(([, mass]) => mass > 0);
+  const volume = (mass: number, stuff: string) => mass / (STUFF[stuff]?.heapDensity ?? 1500);
+  const total = stuffs.reduce((sum, [stuff, mass]) => sum + volume(mass, stuff), 0);
+  // A cone at about 35°.
+  const r = Math.cbrt((3 * total) / (Math.PI * 0.7)), h = 0.7 * r;
+  const pick = (at: number) => {
+    let left = at * total;
+    for (const [stuff, mass] of stuffs) if ((left -= volume(mass, stuff)) <= 0) return stuff;
+    return stuffs[0]?.[0] ?? 'rubble';
+  };
+  const count = Math.round(Math.min(44, 9 + total * 1400));
+  const positions = new Float32Array(count * 180), normals = new Float32Array(count * 180);
+  const ground = new Uint8Array(count * 240);
+  const stone = new IcosahedronGeometry(1, 0).toNonIndexed().getAttribute('position');
+  const matrix = new Matrix4(), turn = new Quaternion(), at = new Vector3(), size = new Vector3(), v = [new Vector3(), new Vector3(), new Vector3()] as const;
+  const normal = new Vector3(), side = new Vector3();
+  for (let i = 0; i < count; i++) {
+    // From the middle outwards, big ones at the foot, each half sunk in the slope.
+    const out01 = Math.sqrt((i + 0.5) / count), angle = i * 2.39996 + random();
+    const big = r * (0.2 + 0.2 * random()) * (1 + 0.25 * out01) * (count < 14 ? 1.35 : 1);
+    size.set(big, big * (0.6 + 0.3 * random()), big * (0.7 + 0.4 * random()));
+    at.set(Math.cos(angle) * out01 * (r - big * 0.5), 0, Math.sin(angle) * out01 * (r - big * 0.5));
+    at.y = Math.max(size.y * 0.45, h * (1 - out01) - size.y * 0.35);
+    turn.setFromAxisAngle(normal.set(random() - 0.5, random() - 0.5, random() - 0.5).normalize(), random() * 6.28);
+    matrix.compose(at, turn, size);
+    const row = groundRow(pick(random()));
+    const bumps = Array.from({ length: 12 }, () => 0.78 + 0.4 * random());
+    for (let t = 0; t < 20; t++) {
+      const o = i * 60 + t * 3;
+      for (let k = 0; k < 3; k++) {
+        v[k]!.fromBufferAttribute(stone, t * 3 + k);
+        // The same corner of the stone gets the same bump in every face that meets there.
+        const corner = Math.abs(Math.round(v[k]!.x * 97 + v[k]!.y * 57 + v[k]!.z * 31)) % 12;
+        v[k]!.multiplyScalar(bumps[corner]!).applyMatrix4(matrix);
+        v[k]!.y = Math.max(0, v[k]!.y);
+        v[k]!.toArray(positions, (o + k) * 3);
+        ground[(o + k) * 4] = row;
+      }
+      normal.subVectors(v[1], v[0]).cross(side.subVectors(v[2], v[0]));
+      if (normal.lengthSq() < 1e-14) normal.set(0, -1, 0);
+      normal.normalize();
+      for (let k = 0; k < 3; k++) normal.toArray(normals, (o + k) * 3);
+    }
+  }
+  return { positions, normals, ground, planes: new Uint8Array(count * 20).fill(BROKEN) };
+}
+
+/** Rows of the look table as themselves, for what is not a layer of the core. */
+export const OWN_ROWS: readonly number[] = Array.from({ length: 64 }, (_, i) => i);
