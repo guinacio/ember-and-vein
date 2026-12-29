@@ -181,6 +181,7 @@ export function createBodies(mass: RockMass, saved: Iterable<Body> = []): Bodies
     },
     step(dt) {
       const struck: { body: Body; speedMps: number }[] = [];
+      const lying = [...all.values()].flatMap((other) => (other.block ? [{ other, size: sizeOf(other.block) }] : []));
       for (const body of all.values()) {
         const { block } = body;
         if (!block || body.resting) continue;
@@ -197,12 +198,9 @@ export function createBodies(mass: RockMass, saved: Iterable<Body> = []): Bodies
         }
         const { solid } = block;
         const points = [...cornersOf(solid), ...solid.faces.map((face) => middleOf(face.loop))].map((p) => sub(p, solid.centre));
-        const around = aroundOf(body), size = sizeOf(block);
-        const others: { other: Body; near2: number }[] = [];
-        for (const other of all.values()) if (other !== body && other.block) {
-          const r = sizeOf(other.block);
-          if (distance(other.at, body.at) < size + r + 0.1) others.push({ other, near2: r * r });
-        }
+        const size = sizeOf(block) + 0.1;
+        const around = aroundOf(body).filter(({ solid: { min, max } }) => [0, 1, 2].every((i) => min[i]! < body.at[i]! + size && max[i]! > body.at[i]! - size));
+        const others = lying.filter((one) => one.other !== body && all.has(one.other.id) && distance(one.other.at, body.at) < size + one.size);
         const spread = sub(solid.max, solid.min);
         const inertia = (kg * dot(spread, spread)) / 18;
         let hit = 0;
@@ -214,9 +212,9 @@ export function createBodies(mass: RockMass, saved: Iterable<Body> = []): Bodies
             let wall = inRock(p, around);
             const floor = groundY(p);
             if (!wall && p[1] < floor) wall = { n: [0, 1, 0], depth: floor - p[1] };
-            if (!wall) for (const { other, near2 } of others) {
+            if (!wall) for (const { other, size: r } of others) {
               const dx = p[0] - other.at[0], dy = p[1] - other.at[1], dz = p[2] - other.at[2];
-              if (dx * dx + dy * dy + dz * dz > near2) continue;
+              if (dx * dx + dy * dy + dz * dz > r * r) continue;
               const q = local(other, p);
               if (!contains(other.block!.solid, q)) continue;
               const inside = shallowest(other.block!.solid.faces, q, () => true);

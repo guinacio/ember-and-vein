@@ -150,7 +150,7 @@ export function createCells(hill: Hill): Cells {
       planes.push(bound);
     }
     let pieces: Piece[] = [{ solid, planes }];
-    for (const opening of hill.openings) pieces = pieces.flatMap((piece) => beside(piece, opening, layer.tensile));
+    for (const opening of hill.openings) pieces = pieces.flatMap((piece) => beside(piece, opening, cutAs.bedBond));
     return {
       key, layer, row: LAYERS.indexOf(layer), frame: mass.frame, bed: strip, bedM: bed.to - bed.from, pieces,
       ore01: layer.ore ? between(layer.ore.share, chance(key, 13)) : 0,

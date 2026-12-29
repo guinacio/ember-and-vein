@@ -144,18 +144,16 @@ export const createRock: CreateRockCore = (options, savedRock) => {
         }
       }
     }
-    const { at: feet, heightM } = world.player;
-    for (let y = 0; y < N; y++) {
-      const py = from[1] + (y + 0.5) * ROCK.openCellM;
-      if (py < feet[1] || py > feet[1] + heightM) continue;
-      for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-        const px = from[0] + (x + 0.5) * ROCK.openCellM, pz = from[2] + (z + 0.5) * ROCK.openCellM;
-        if (Math.hypot(px - feet[0], pz - feet[2]) > PLAYER_R) continue;
-        const bit = x + N * (z + N * y), mask = 1 << (bit & 7);
-        if (!(grid[bit >> 3]! & mask) || open[bit >> 3]! & mask) continue;
-        open[bit >> 3]! |= mask;
-        waiting.add(key);
-      }
+    const { at: feet, heightM } = world.player, CELL = ROCK.openCellM;
+    const range = (axis: number, min: number, max: number): [number, number] =>
+      [Math.max(0, Math.ceil((min - from[axis]!) / CELL - 0.5)), Math.min(N - 1, Math.floor((max - from[axis]!) / CELL - 0.5))];
+    const [y0, y1] = range(1, feet[1], feet[1] + heightM), [x0, x1] = range(0, feet[0] - PLAYER_R, feet[0] + PLAYER_R), [z0, z1] = range(2, feet[2] - PLAYER_R, feet[2] + PLAYER_R);
+    for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      if (Math.hypot(from[0] + (x + 0.5) * CELL - feet[0], from[2] + (z + 0.5) * CELL - feet[2]) > PLAYER_R) continue;
+      const bit = x + N * (z + N * y), mask = 1 << (bit & 7);
+      if (!(grid[bit >> 3]! & mask) || open[bit >> 3]! & mask) continue;
+      open[bit >> 3]! |= mask;
+      waiting.add(key);
     }
     return open;
   };

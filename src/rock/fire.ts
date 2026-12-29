@@ -12,6 +12,8 @@ export const BURNS_S = 360;
 const LEAST_KG = 15;
 /** How deep the heat goes (m), and how open the crack behind the slab and those round it are afterwards. */
 const DEEP_M = 0.26, SWOLLEN = 0.95, CRACKED = 0.7;
+/** What heat cracks have left of the strength of the rock along that crack. */
+const SHATTERED = 0.3;
 
 export interface Fire { at: Vec3; woodKg: number; burntS: number }
 
@@ -66,7 +68,7 @@ function heatFace(world: World, fire: Fire): void {
       mass.replace(block, [block]);
       continue;
     }
-    const behind: Plane = { n, d: dot(n, at) - DEEP_M, kind: 'broken', bond: block.cell.layer.tensile };
+    const behind: Plane = { n, d: dot(n, at) - DEEP_M, kind: 'broken', bond: SHATTERED * block.cell.layer.tensile };
     const [cold, slab] = split(world, block, behind);
     if (!cold || !slab || massOf(slab) < 4) continue;
     const swells = (planes: readonly Plane[], open: number[]) => open.map((v, i) => (Math.abs(dot(planes[i]!.n, n)) > 0.999 && Math.abs(planes[i]!.d * Math.sign(dot(planes[i]!.n, n)) - behind.d) < 1e-6 ? SWOLLEN * heat01 : v));

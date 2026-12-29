@@ -20,7 +20,7 @@ const byNumbers = ({ pitchHz, lastsS }: Sounded): SoundKind[] => (Object.keys(TA
 describe('claim 9: sounding', () => {
   it('tells solid rock, ore, a void and a loose slab apart, by the numbers alone, at fifty places each', () => {
     // Rooms along the ore and beside each other, so that there is something of everything to tap.
-    const bench = openBench({ ...THE_HILL, openings: [...THE_HILL.openings, { min: [21, 0, 2.2], max: [24, 1.8, 3.4] }, { min: [16, 0, 6.6], max: [20, 1.8, 7.8] }, { min: [16, 0, 11], max: [22, 1.8, 13] }] });
+    const bench = openBench({ ...THE_HILL, openings: [...THE_HILL.openings, { min: [21, 0, 2.2], max: [24, 1.8, 3.4] }, { min: [16, 0, 6.6], max: [20, 1.8, 7.8] }, { min: [16, 0, 11], max: [22, 1.8, 13] }, { min: [21.6, 0, 6.6], max: [25, 1.8, 7.4] }] });
     const { mass } = bench;
     const places: Record<SoundKind, number> = { ring: 0, knock: 0, drum: 0, rattle: 0 };
     for (const [min, max] of [[[15, 0, 2], [25, 2, 8]], [[15.8, 0, 10.8], [22.2, 2, 13.2]]] as [Vec3, Vec3][]) for (const block of mass.near(min, max)) {
@@ -33,10 +33,10 @@ describe('claim 9: sounding', () => {
         expect(byNumbers(heard), JSON.stringify(heard)).toEqual([heard.kind]);
         places[heard.kind]++;
         // And it is the truth.
-        const along = Array.from({ length: Math.round((HEARS_M - 0.18) / 0.01) }, (_, n) => add(at, dir, 0.19 + n * 0.01));
+        const along = Array.from({ length: Math.round((HEARS_M - 0.18) / 0.02) }, (_, n) => add(at, dir, 0.19 + n * 0.02));
         const hollow = along.some((p) => mass.isOpen(p)), ore = block.cell.ore01 > 0 || along.some((p) => (mass.blockAt(p)?.cell.ore01 ?? 0) > 0);
         // The tap hears in steps of a hand's width, so a corner that just reaches in may be missed.
-        if (heard.kind === 'ring') expect(along.filter((p) => mass.isOpen(p)).length).toBeLessThan(8);
+        if (heard.kind === 'ring') expect(along.filter((p) => mass.isOpen(p)).length).toBeLessThan(5);
         if (heard.kind === 'drum') expect(hollow).toBe(true);
         if (heard.kind === 'knock') expect(ore).toBe(true);
       });
