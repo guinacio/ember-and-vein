@@ -1,10 +1,10 @@
 /** Roam controller: keyboard and mouse into walking intents, the smithy's colliders, and targeting. */
-import { burnPointK, STEELS, TEMP_K } from '../../contracts/constants';
+import { burnPointK, TEMP_K } from '../../contracts/constants';
 import type { WalkSpace } from '../../contracts/place';
 import type { HeatReadout } from '../../contracts/presentation';
 import type { StationEffect } from '../../contracts/station';
 import type { SimSnapshot } from '../../contracts/sim';
-import type { PieceLocation, SteelGrade } from '../../contracts/workpiece';
+import type { PieceLocation } from '../../contracts/workpiece';
 import type { SmithyWorld } from '../../contracts/world';
 import type { PlayerPose } from '../../game/stations/roam';
 import { canSwapStock, freeEndPull, leansTo, STEEL_NAMES, stepRoam } from '../../game/stations/roam';
@@ -26,12 +26,13 @@ import { criticalK, settledHRC } from '../../sim/phases';
 import { METALLURGY, OIL, WATER } from '../../sim/tuning';
 import type { createBilletRig } from '../billetRig';
 import type { createTargeting } from '../targeting';
+import { carbonOf } from '../workpiece';
 import type { Hands } from './hands';
 import type { StationController, StationFrame } from './station';
 
 /** The steel's critical points, as the quench watch reads them. */
-export function steelPoints(steel: SteelGrade): SteelPoints {
-  const { ac1, ms } = criticalK(STEELS[steel].carbonPct);
+export function steelPoints(carbonPct: number): SteelPoints {
+  const { ac1, ms } = criticalK(carbonPct);
   return { ac1K: ac1, msK: ms, noseK: METALLURGY.noseK };
 }
 
@@ -40,8 +41,7 @@ export function steelPoints(steel: SteelGrade): SteelPoints {
  * cooled on to where the piece is: the bath's heat in the tub or the oil, the air's elsewhere. One reader for both, so
  * the result line's number is the verdict's.
  */
-export function quenchedStations(snapshot: SimSnapshot, steel: SteelGrade, location: PieceLocation): QuenchedStations {
-  const carbonPct = STEELS[steel].carbonPct;
+export function quenchedStations(snapshot: SimSnapshot, carbonPct: number, location: PieceLocation): QuenchedStations {
   const toK = location === 'tub' ? WATER.bathK : location === 'oil' ? OIL.bathK : TEMP_K.ambient;
   const settled = new Float32Array(snapshot.surfaceK.length);
   for (let i = 0; i < settled.length; i++) settled[i] = settledHRC(snapshot.phases, i, carbonPct, toK);
@@ -223,7 +223,7 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
     const keepOut = (w: QuenchWatch) => !w.done && w.entry.hardening && WATCHED_OUT_OF_BATH.includes(location);
     if (!inBath && quench && !keepOut(quench.watch)) quench = null;
     if (!snapshot || (!inBath && !quench)) return [];
-    const steel = steelPoints(piece.steel);
+    const steel = steelPoints(carbonOf(piece));
     if (inBath) {
       // Round 3b: the stations under the bath, every frame: a re-dip after G holds others.
       const span = spanUnder(frame), tipOnly = dipOf(frame)?.canDeeper ?? false;
@@ -239,7 +239,7 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
       quench = { ...quench, at: location, span, tipOnly };
     } else quench!.at = null;
     const q = quench!;
-    const now = { ...quenchNow(quenchedStations(snapshot, piece.steel, location), piece.shape.ds, q.span, q.watch.entry, steel), tipOnly: q.tipOnly };
+    const now = { ...quenchNow(quenchedStations(snapshot, carbonOf(piece), location), piece.shape.ds, q.span, q.watch.entry, steel), tipOnly: q.tipOnly };
     let maxSurfaceK = -Infinity;
     for (const k of snapshot.surfaceK) maxSurfaceK = Math.max(maxSurfaceK, k);
     const out = stepQuench(q.watch, now, { maxSurfaceK, status: piece.status, inHand: !inBath }, steel);
@@ -251,7 +251,7 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
   const liftOut = (frame: StationFrame): StationEffect[] => {
     if (!quench || !frame.snapshot || !QUENCHES.includes(frame.location)) return [];
     const text = liftRemark(quench.watch, { ...frame.snapshot.phases, surfaceK: frame.snapshot.surfaceK }, quench.span,
-      steelPoints(frame.piece.steel));
+      steelPoints(carbonOf(frame.piece)));
     return text ? [{ type: 'remark', text }] : [];
   };
 
@@ -264,7 +264,7 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
     return {
       strip,
       inFire01: Math.min(1, hold(frame).inFireM / lengthOf(frame)),
-      label: heatLabel(strip, burnPointK(STEELS[piece.steel].carbonPct), fromTang ? 'tip' : 'tang'),
+      label: heatLabel(strip, burnPointK(carbonOf(piece)), fromTang ? 'tip' : 'tang'),
     };
   };
 

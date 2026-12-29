@@ -10,8 +10,9 @@ import type { BreakRemark } from '../../game/breaking';
 import { COLD_BLOW_REMARK } from '../../game/guidance';
 import { setDownRemark, stationAt, SUPPORT_REMARK_KEYS } from '../../game/stations/anvil';
 import type { WorkpieceStore } from '../workpiece';
-import { breakAfterStrike } from './breaks';
-import type { StationController, StationFrame } from './station';
+import { breakAfterStrike, type BreakStep } from './breaks';
+import type { History } from './history';
+import type { CoreEffect, StationController, StationFrame } from './station';
 
 /** Everything effects reach outside the store and the sim. Fakes in tests. */
 export interface EffectPorts {
@@ -23,7 +24,7 @@ export interface EffectPorts {
   /** Flint on steel. */
   flint(): void;
   /** A blow landed: sound, camera shake and sparks. */
-  landed(blow: StrikeInput, energy01: number, result: StrikeResult): void;
+  landed(blow: Pick<StrikeInput, 'atM'>, energy01: number, result: Pick<StrikeResult, 'tempAtHitK' | 'cold'>): void;
   /** A different piece is in hand: reset what is not a station (the roll in the tongs). */
   newPiece(): void;
   /** M5: the Real damage setting is on (burnt sections crumble under the hammer). Off when omitted. */
@@ -33,7 +34,11 @@ export interface EffectPorts {
    * clatters. Called before the `remove` that shortens the bar. Nothing when omitted (tests).
    */
   offcut?(offcut: OffcutEffect): void;
+  /** Base game: what a Journey remembers of the bar, and keeps of what falls off it. Absent in Free forge. */
+  history?: Pick<History, 'did' | 'tore'>;
 }
+
+const NO_STRAIN = new Float32Array(0);
 
 export type OffcutEffect = Extract<StationEffect, { type: 'offcut' }>;
 
@@ -42,7 +47,7 @@ export interface Effects {
   active(): StationController;
   lit(): boolean;
   /** Apply in order, then make the last station change asked for: `exit` on the old, `enter` on the new. */
-  apply(effects: readonly StationEffect[], frame: () => StationFrame): void;
+  apply(effects: readonly CoreEffect[], frame: () => StationFrame): void;
 }
 
 export function createEffects(
@@ -100,8 +105,19 @@ export function createEffects(
     ports.remark('');
   };
 
+  /** The blow parted the bar: the offcut, then the cut, then whatever is measured from the tang. */
+  const part = ({ offcut, remove }: NonNullable<BreakStep['cut']>) => {
+    applyOne(offcut);
+    applyOne(remove);
+    ports.history?.did(remove);
+    // The tang end fell: what the stations measure from the tang moves with it (review of strike v2 C, item 2).
+    if (offcut.end !== 'tang') return;
+    const piece = store.piece();
+    for (const each of Object.values(stations)) each.tangTrimmed?.(offcut.lengthM, piece);
+  };
+
   /** Returns the station this effect hands control to, if any. */
-  const applyOne = (effect: StationEffect): StationId | null => {
+  const applyOne = (effect: CoreEffect): StationId | null => {
     switch (effect.type) {
       case 'remark':
         remark(effect.text, effect.key, effect.everyS);
@@ -143,19 +159,28 @@ export function createEffects(
         // Phase C: the blow cracked the bar or parted it. A part drops the offcut, then cuts the bar (docs/17 §4.5);
         // its words, or a crack's, go last of all (`breakWords`).
         const broke = breakAfterStrike(store.piece(), snapshot, result, ports.realDamage?.() ?? false, effect.blow.rollRad);
-        if (broke.cut) {
-          applyOne(broke.cut.offcut);
-          applyOne(broke.cut.remove);
-          // The tang end fell: what the stations measure from the tang moves with it (review of strike v2 C, item 2).
-          if (broke.cut.offcut.end === 'tang') {
-            const piece = store.piece();
-            for (const each of Object.values(stations)) each.tangTrimmed?.(broke.cut.offcut.lengthM, piece);
-          }
-        }
+        if (broke.tore) ports.history?.tore(broke.tore.look, broke.tore.tempK);
+        if (broke.cut) part(broke.cut);
         if (broke.remark) breakWords = broke.remark;
         // docs/16 A2: a blow that landed proves the advice about what the bar rests on stale. Take it down, unless
         // the blow said something of its own (it is on screen instead) or the same frame brings fresh advice.
         if (effect.blow.energyJ > 0 && !freshSupportAdvice && shownKey !== undefined && SUPPORT_REMARK_KEYS.has(shownKey)) clearShown(true);
+        return null;
+      }
+      case 'toolBlow': {
+        const snapshot = sim.latest();
+        if (!snapshot) return null;
+        if (effect.eyes) store.setEyes(effect.eyes);
+        const { result } = effect;
+        sim.send({
+          type: 'strike', strain: new Float32Array(snapshot.surfaceK.length), energyJ: 0, geometry: forge.summarize(store.piece().shape),
+          crackDelta: result.damage,
+        });
+        ports.landed(effect, effect.energy01, result);
+        const broke = breakAfterStrike(store.piece(), snapshot, { ...result, strain: NO_STRAIN, peakStrain: 0 }, ports.realDamage?.() ?? false);
+        if (broke.tore) ports.history?.tore(broke.tore.look, broke.tore.tempK);
+        if (broke.cut) part(broke.cut);
+        if (broke.remark) breakWords = broke.remark;
         return null;
       }
       case 'remove':
@@ -206,7 +231,10 @@ export function createEffects(
       freshSupportAdvice = effects.some((e) => e.type === 'remark' && e.key !== undefined && SUPPORT_REMARK_KEYS.has(e.key)
         && (e.key === shownKey || !heldBack(e.key, e.text)));
       breakWords = null;
-      for (const effect of effects) next = applyOne(effect) ?? next;
+      for (const effect of effects) {
+        next = applyOne(effect) ?? next;
+        ports.history?.did(effect);
+      }
       // Set by `applyOne` as it ran, which narrowing cannot see.
       const words = breakWords as BreakRemark | null;
       if (words) remark(words.text, words.key, words.everyS);

@@ -20,8 +20,8 @@ export const DT = 1 / 60;
 /** Long enough for the roll to come round and for a whole answer, also where nothing is left to do (s). */
 export const READ_S = 2;
 
-/** A rig at `tempK` throughout, with the Spatula guide; `realDamage` is the setting the anvil reads. */
-export function rig(tempK = 1250, opts: { realDamage?: boolean } = {}) {
+/** A rig at `tempK` throughout, with the Spatula guide; `realDamage` is the setting the anvil reads, `tools` a Journey's. */
+export function rig(tempK = 1250, opts: { realDamage?: boolean; tools?: boolean } = {}) {
   const store = createWorkpieceStore();
   store.move('anvil');
   store.setGuide('Spatula');
@@ -40,6 +40,7 @@ export function rig(tempK = 1250, opts: { realDamage?: boolean } = {}) {
   const world = { anvil: ANVIL_GEOMETRY, billetAnchors: { anvil: { quaternion: new Quaternion() } } };
   const anvil = createAnvil({
     world, billet, hammerRig: { pose() {}, hide() {} }, hands, realDamage: () => opts.realDamage ?? false,
+    ...(opts.tools ? { tools: { show() {} } } : {}),
   } as never);
   const idle = (id: StationId): StationController => ({
     id, enter() {}, exit() {}, release() {}, reset() {}, debugState: () => ({}), pose: () => null,
@@ -90,9 +91,10 @@ export function rig(tempK = 1250, opts: { realDamage?: boolean } = {}) {
   };
   return {
     store, anvil, tick, frame, snapshot, hands, remarks,
-    /** Moves the aim along the bar by mouse travel (px); the stand-in camera looks straight along the anvil. */
-    aim(px: number) {
+    /** Moves the aim along the bar, and across it toward the smith, by mouse travel (px); the stand-in camera looks straight along the anvil. */
+    aim(px: number, acrossPx = 0) {
       mouse.dx = px;
+      mouse.dy = acrossPx;
       return tick();
     },
     /** The bar rolled by whole notches of the wheel. */

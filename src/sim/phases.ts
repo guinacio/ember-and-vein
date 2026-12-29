@@ -140,9 +140,9 @@ export function createPhases(n: number, carbonPct: number): PhaseState {
   return out;
 }
 
-/** Hardness of station i (HV), from its phases. */
-export function stationHV(p: PhaseState, i: number, carbonPct: number): number {
-  return phaseHV(p.austenite[i]!, p.martensite[i]!, p.temperP[i]!, p.softHV[i]!, carbonPct);
+/** Hardness of station i (HV), from its phases. `phosphorusHV`: what phosphorus adds to the part no quench hardened. */
+export function stationHV(p: PhaseState, i: number, carbonPct: number, phosphorusHV = 0): number {
+  return phaseHV(p.austenite[i]!, p.martensite[i]!, p.temperP[i]!, p.softHV[i]! + phosphorusHV, carbonPct);
 }
 
 /** The phase readings `settledHRC` needs, as a snapshot gives them. */
@@ -165,6 +165,38 @@ function phaseHV(a: number, m: number, temperP: number, softHV: number, carbonPc
   const coarse = hvCoarse(carbonPct);
   const tempered = coarse + (hvMartensite(carbonPct) - coarse) * temperRetained(temperP, carbonPct);
   return a * M.hvAustenite + m * tempered + soft * softHV;
+}
+
+const IN_AIR: PhaseEnv = { submerged: null, flatPlunge: false, realDamage: false };
+/** Hours of the day for heat above the room's to fall to 1/e of itself in still air (`game/items/cooling.ts`). */
+const COOLS_IN_H = 1 / 6;
+/** One step of `restHours` (h), a minute: whole hours then fall into whole steps, and nine calls of one hour end as one of nine. */
+const REST_STEP_H = 1 / 60;
+
+/** Share of the heat above the room's left after `hours` of rest. */
+export const restLeft = (hours: number): number => Math.exp(-hours / COOLS_IN_H);
+
+/**
+ * Hours of the day in which a bar lies in still air: it cools to the room's heat, and its steel turns as it does on the
+ * way down (pearlite from a red heat, never the martensite of a quench). `prevK` is scratch.
+ */
+export function restHours(p: PhaseState, bar: BarState, prevK: Float64Array, hours: number): void {
+  const steps = Math.round(hours / REST_STEP_H);
+  const stepH = steps > 0 ? hours / steps : hours;
+  for (let k = 0; k < Math.max(1, steps); k++) {
+    if (Math.max(...bar.surfaceK, ...bar.coreK) - TEMP_K.ambient < 0.5) {
+      // As cold as the room: the hours that are left change nothing.
+      bar.surfaceK.fill(TEMP_K.ambient);
+      bar.coreK.fill(TEMP_K.ambient);
+      return;
+    }
+    const left = restLeft(stepH);
+    prevK.set(bar.surfaceK);
+    for (const shell of [bar.surfaceK, bar.coreK]) {
+      for (let i = 0; i < bar.n; i++) shell[i] = TEMP_K.ambient + (shell[i]! - TEMP_K.ambient) * left;
+    }
+    stepPhases(p, bar, prevK, IN_AIR, stepH * 3600);
+  }
 }
 
 export interface PhaseEnv {

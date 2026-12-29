@@ -179,7 +179,9 @@ Bog iron must stay **usable**: at 0.15 to 0.25 % phosphorus it takes light and m
 | **Slag** | Bending, splitting, punching near an end | Strength across the bar falls | A crack that runs along the bar, dark inside |
 | **Carbon** | Quenching | As today | As today |
 
-A smith's answers must work: sulphurous iron forges safely at a bright yellow heat above the band or a dull red below it. Slag stays harmless when it runs with the load. Phosphorus is only a problem for things that are struck.
+A smith's answers must work: sulphurous iron forges safely at a bright yellow heat above the band or a dull red below it. Slag stays harmless when it runs with the load: a bar drawn out is pulled along its strings, however deep the neck. Phosphorus is only a problem for things that are struck, and a full blow finds it on the face, over an edge, across the horn or on the hardy.
+
+The crack, the break and the ledger name one cause, the thing that took most of the iron's toughness away. Burning counts among them. Sound iron that cracks through was worked too cold or too far.
 
 Every broken piece shows its cause on the broken face. The commissions in [06](./06_gameplay_loop_progression_and_originality.md) depend on that.
 
@@ -236,7 +238,9 @@ Wedges, nails and hinges are made from the end of a bar, so a bar has to come ap
 
 - **At the anvil, hot.** Lay the bar over the hardy, a chisel that stands in the anvil's square hole, and strike until it parts. It is one straight cut across, with the same result as the saw's.
 - **At the bench, cold.** The saw, as today.
-- **Both pieces are kept.** Today the offcut is only for show, and at least 16 cm must stay. In a Journey a piece of 10 cm or more is a bar like any other. A shorter one is a finished part or scrap.
+- **Both pieces are kept.** Today the offcut is only for show, and at least 16 cm must stay. In a Journey what falls is a bar like any other from 10 cm, and scrap below that, also the tip of a drill.
+- **A part made on the end of a bar gets its name when it is cut off.** Wedge, Feather, Nail and Pin are the guides whose last step is parting. The piece that holds the whole shape is the part, whatever its length, when the bar was cut and did not break, the cut lies at or behind where the shape begins, and the bar was at least half way to its guide. Usually that is the piece that falls. Held by the tip, it is the one that stays in the tongs. The other piece is a bar again.
+- **A cut through an eye leaves two open forks**, and no eye on either. The line at the hardy says so before the blow. No iron is lost by it.
 
 ### 8.6 Not in the base game
 

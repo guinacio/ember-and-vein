@@ -353,7 +353,7 @@ class Forge {
       this.tick(false);
       const snap = this.sim.snapshot();
       // As roam and the engine read them: one reader for the watch and the result line.
-      const stations = quenchedStations(snap, this.grade, inHand ? 'held' : medium);
+      const stations = quenchedStations(snap, STEELS[this.grade].carbonPct, inHand ? 'held' : medium);
       const reading = quenchNow(stations, this.g.ds, span, watch.entry, this.steel);
       last = reading;
       const maxSurfaceK = Math.max(...snap.surfaceK);
@@ -564,7 +564,7 @@ describe('the result line under a finished piece (review 3b)', () => {
     sim.step();
     const snap = sim.snapshot();
     expect(Math.max(...snap.hardnessHRC)).toBeGreaterThan(20);
-    const reading = hardnessReading(quenchedStations(snap, 'mild', 'held'), { first: 0, last: N - 1 }, steelPoints('mild'));
+    const reading = hardnessReading(quenchedStations(snap, STEELS['mild'].carbonPct, 'held'), { first: 0, last: N - 1 }, steelPoints(STEELS['mild'].carbonPct));
     expect(resultHRC(reading)).toBeNull();
     const done = { worked: true, finished: true, decorativeGrip: false };
     expect(resultLine('held', done, 0.3, resultHRC(reading))).toBe('Finished  ·  30.0 cm  ·  Bare metal');

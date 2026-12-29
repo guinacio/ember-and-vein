@@ -129,6 +129,10 @@ export interface HoleView {
   depthM: number;
   /** Through the bar: drawn open at both ends. A blind hole has a floor. */
   through: boolean;
+  /** Base game: an oval hole (an eye). The way along the bar where it lies, unit; absent for a round one. */
+  along?: readonly [number, number, number];
+  /** Half an oval's length that way (m); `radiusM` is then half its width. Absent: round. */
+  longM?: number;
 }
 
 export interface BilletView {

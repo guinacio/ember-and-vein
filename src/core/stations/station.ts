@@ -25,7 +25,8 @@ import type { AnvilReadout, HeatReadout } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
 import type { StationEffect, StationId } from '../../contracts/station';
 import type { InteractableId } from '../../contracts/world';
-import type { PieceLocation, Workpiece } from '../../contracts/workpiece';
+import type { ToolResult } from '../../forge/hotWork';
+import type { Eye, PieceLocation, Workpiece } from '../../contracts/workpiece';
 import type { Input } from '../input';
 
 /** Facts about this frame that every station may read. Controllers never write to them. */
@@ -46,10 +47,26 @@ export interface StationFrame {
   readonly snapshot: SimSnapshot | null;
 }
 
+/**
+ * A blow through a tool of the anvil (docs/04 §8.4 and §8.5), worked out by the forge. Only a Journey has these, so they
+ * are the core's own and not in the shared list of effects.
+ */
+export interface ToolBlowEffect {
+  type: 'toolBlow';
+  atM: number;
+  energyJ: number;
+  energy01: number;
+  result: ToolResult;
+  eyes?: Eye[];
+}
+export type CoreEffect = StationEffect | ToolBlowEffect;
+
 /** The first half of a frame: input, rules and effects. */
 export interface StationStep {
   /** Applied by the smithy in order, before the camera moves. */
   effects: StationEffect[];
+  /** A blow through a tool of the anvil, applied before `effects`. */
+  toolBlow?: ToolBlowEffect;
   /** The smith's hand is on the bellows lever this frame. */
   pumping: boolean;
   /** Walking speed this frame (m/s): air past a carried bar. */

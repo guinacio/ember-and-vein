@@ -15,6 +15,11 @@ export interface BarPose {
   z: number;
   /** Pitch about the tong end (rad). Positive raises the tong end, so the free end dips. */
   tiltRad: number;
+  /**
+   * Base game: the bar lies across the anvil, its free end away from the smith, to be bent over the horn or a long edge.
+   * `x` and `z` are then where the held end's axis meets the anvil's length, and how near the smith it is.
+   */
+  across?: boolean;
 }
 
 /** What lies under a station, in `BarContact.support` order. */

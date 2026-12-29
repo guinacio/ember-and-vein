@@ -50,6 +50,7 @@ export function copyShapeInto(into: BilletShape, from: Readonly<BilletShape>): v
   if (from.cutEdges === undefined) delete into.cutEdges; else into.cutEdges = from.cutEdges;
   if (from.trimmed === undefined) delete into.trimmed; else into.trimmed = from.trimmed;
   if (from.trimmedTang === undefined) delete into.trimmedTang; else into.trimmedTang = from.trimmedTang;
+  if (from.bend === undefined) delete into.bend; else into.bend = from.bend.slice();
 }
 
 const sameArray = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
@@ -62,6 +63,7 @@ const sameArray = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
 function sameShape(a: Readonly<BilletShape>, b: Readonly<BilletShape>): boolean {
   return a.endScale === b.endScale && a.endBias?.[0] === b.endBias?.[0] && a.endBias?.[1] === b.endBias?.[1]
     && a.cutEdges === b.cutEdges && a.trimmed === b.trimmed && a.trimmedTang === b.trimmedTang
+    && (a.bend === b.bend || (!!a.bend && !!b.bend && sameArray(a.bend, b.bend)))
     && sameArray(a.ds, b.ds) && sameArray(a.offset, b.offset) && sameArray(a.section, b.section);
 }
 
@@ -119,18 +121,18 @@ export interface DeadAim {
 
 export function createDeadAim(): DeadAim {
   const track = createShapeTracker();
-  let kept: { generation: number; x: number; z: number; tiltRad: number; rollRad: number; rollTargetRad: number;
+  let kept: { generation: number; x: number; z: number; tiltRad: number; across?: boolean; rollRad: number; rollTargetRad: number;
     station: number; end: Grip['end']; fromEndM: number; words: string; } | null = null;
   return {
     words(shape, { pose, rollRad, rollTargetRad, station, grip }, say) {
       const generation = track(shape);
-      if (kept && kept.generation === generation && kept.x === pose.x && kept.z === pose.z && kept.tiltRad === pose.tiltRad
+      if (kept && kept.generation === generation && kept.x === pose.x && kept.z === pose.z && kept.tiltRad === pose.tiltRad && kept.across === pose.across
         && kept.rollRad === rollRad && kept.rollTargetRad === rollTargetRad && kept.station === station
         && kept.end === grip.end && kept.fromEndM === grip.fromEndM) {
         return kept.words;
       }
       kept = {
-        generation, x: pose.x, z: pose.z, tiltRad: pose.tiltRad, rollRad, rollTargetRad, station, end: grip.end,
+        generation, x: pose.x, z: pose.z, tiltRad: pose.tiltRad, across: pose.across, rollRad, rollTargetRad, station, end: grip.end,
         fromEndM: grip.fromEndM, words: say(),
       };
       return kept.words;
