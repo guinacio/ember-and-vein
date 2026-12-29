@@ -3,7 +3,7 @@
  * long drift within its budget.
  */
 import * as THREE from 'three';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NewItem } from '../src/contracts/item';
 import type { Vec3 } from '../src/contracts/rock';
 import type { AreaHost } from '../src/core/areas/area';
@@ -227,4 +227,47 @@ it('the way round the bend and all that comes after it needs no new shader', () 
     draw();
     freshAt('for timber, a fire and a wedge');
   }
+});
+
+describe('where the old lining ends and the rock begins', () => {
+  const eye = new THREE.Raycaster();
+  const parts = (place: 'smithy' | 'mine') => ({ adit: game.host.scenes[place].getObjectByName('adit')!, rock: game.host.scenes[place].getObjectByName('rock')! });
+  const isOf = (root: THREE.Object3D, one: THREE.Object3D | null): boolean => one !== null && (one === root || isOf(root, one.parent));
+
+  it('the lining is seen, wherever the two lie in one plane', () => {
+    open();
+    for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [8.4, 7], [12.6, 7], [14.4, 5.65]] as const) rig.walkTo(x, z);
+    rig.frame(4);
+    const { adit, rock } = parts('mine');
+    let both = 0;
+    for (let z = 4.7; z < 5.8; z += 0.1) {
+      eye.set(new THREE.Vector3(14.85, 1, z), new THREE.Vector3(0, -1, 0));
+      const [lining] = eye.intersectObject(adit, true), [ground] = eye.intersectObject(rock, true);
+      if (!lining || !ground || Math.abs(lining.distance - ground.distance) > 1e-3) continue;
+      both++;
+      const [old, stone] = [lining, ground].map(({ object }) => (object as THREE.Mesh).material as THREE.Material);
+      expect(old!.polygonOffset).toBe(false);
+      expect(stone).toMatchObject({ polygonOffset: true });
+      expect(Math.min(stone!.polygonOffsetFactor, stone!.polygonOffsetUnits), 'a little farther from the eye').toBeGreaterThan(0);
+    }
+    expect(both).toBeGreaterThan(3);
+  });
+
+  it('no rock is seen from the yard: it is dark round the bend', () => {
+    open();
+    for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [8.4, 7], [12.6, 7]] as const) rig.walkTo(x, z);
+    rig.frame(4);
+    expect(rig.state().place).toBe('smithy');
+    const scene = game.host.scenes.smithy, { rock } = parts('smithy');
+    scene.updateMatrixWorld(true);
+    const solid: THREE.Object3D[] = [];
+    scene.traverseVisible((one) => void (one instanceof THREE.Mesh && solid.push(one)));
+    const from = new THREE.Vector3(), to = new THREE.Vector3();
+    for (const [x, z] of [[8, 7.2], [12.4, 7], [13.6, 6.8], [13.7, 5.9]] as const) for (let z1 = 4; z1 < 6.4; z1 += 0.06) for (const y of [0.05, 0.7, 1.9]) {
+      from.set(x, 1.68, z);
+      eye.set(from, to.set(15, y, z1).sub(from).normalize());
+      const [first] = eye.intersectObjects(solid, false);
+      expect(isOf(rock, first?.object ?? null), `from ${x}, ${z} to ${y}, ${z1.toFixed(2)}: rock at x ${first?.point.x.toFixed(2)}`).toBe(false);
+    }
+  });
 });

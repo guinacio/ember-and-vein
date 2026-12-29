@@ -1,6 +1,8 @@
 /** Rock as the core reports it (track M, docs/02 §6.1): walls by chunk, loose blocks and heaps, all in one material. */
 import * as THREE from 'three';
+import type { PlaceId } from '../../contracts/place';
 import { ROCK, type RockBody, type RockSnapshot } from '../../contracts/rock';
+import { SITE } from '../../contracts/site';
 import { layerRow } from './grounds';
 import { createRockMaterial } from './material';
 import { createLoose } from './loose';
@@ -22,15 +24,15 @@ export interface RockView {
   /** A heap as an item, in the same stone. Whoever has it frees it. */
   heap(stuff: string, massKg: number, seed: number): THREE.Mesh;
   /**
-   * Solid rock far from here throws no shadow: here is where the flame is, which is most of what a long drift costs, or the
-   * rock that lies in the sun.
+   * From the yard only the bog's rock is seen, in the sun: round the bend it is dark. In the mine what is far from the flame
+   * throws no shadow, for that is most of what a long drift costs.
    */
-  shadowsNear(at: THREE.Vector3): void;
+  seenFrom(place: PlaceId, flame: THREE.Vector3): void;
   /** A wall and a loose piece that show nothing, so that a scene has their shaders before rock is seen in it. */
   primer(): THREE.Object3D;
 }
 
-/** How far that is (m). */
+/** How far from the flame that is (m). */
 const SHADOWS_M = 7;
 
 export function createRockView(): RockView {
@@ -112,11 +114,12 @@ export function createRockView(): RockView {
       (mesh.material as THREE.MeshStandardMaterial).customProgramCacheKey = material.customProgramCacheKey;
       return mesh;
     },
-    shadowsNear(at) {
+    seenFrom(place, flame) {
       for (const mesh of chunks.values()) {
         box.min.fromArray((mesh.userData.chunk as RockSnapshot['chunks'][number]).key).multiplyScalar(ROCK.chunkM);
         box.max.copy(box.min).addScalar(ROCK.chunkM);
-        mesh.castShadow = box.distanceToPoint(at) < SHADOWS_M;
+        mesh.visible = place === 'mine' || box.max.x < SITE.bendX;
+        mesh.castShadow = place !== 'mine' || box.distanceToPoint(flame) < SHADOWS_M;
       }
     },
     primer: () => new THREE.Group().add(solidMesh(nothing()), createLoose(material, nothing(), 1, 3).mesh),

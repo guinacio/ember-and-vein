@@ -66,8 +66,6 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
     },
   };
   const { bog } = SITE;
-  /** The only rock the sun shines on is the bog's. */
-  const inTheSun = new THREE.Vector3((bog.minX + bog.maxX) / 2, bog.floorY / 2, (bog.minZ + bog.maxZ) / 2);
   const grounds: Record<PlaceId, Ground> = {
     smithy: { covers: (x, z) => x > bog.minX && x < bog.maxX && z > bog.minZ && z < bog.maxZ, walk },
     mine: { covers: () => true, walk },
@@ -256,8 +254,8 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
       const now = rock.near();
       mishaps.update(frame, now.air);
       const flame = lamp.update(frame);
-      view.shadowsNear(place === 'mine' ? flame.at : inTheSun);
-      fittings.underSun(place !== 'mine');
+      view.seenFrom(place, flame.at);
+      fittings.seenFrom(place);
       if (frame.active) air.update(frame.dtS, frame.timeS, { dust: feet.dust, drips: now.drips, fires: feet.fires, air: now.air, eye: host.camera.position, floorY: player.y, lampAt: flame.at, lamp01: flame.light01 });
       const fireLight = lights.fire, burning = feet.fires[0];
       fireLight.intensity = burning ? burning.heat01 * (10 + 2 * Math.sin(frame.timeS * 11) + Math.sin(frame.timeS * 27)) : 0;

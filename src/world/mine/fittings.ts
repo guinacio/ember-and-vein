@@ -3,6 +3,7 @@
  * sets and props, drill holes, feathers and wedges, and wood stacked for a fire. One draw call for each kind of part.
  */
 import * as THREE from 'three';
+import type { PlaceId } from '../../contracts/place';
 import type { RockHole, RockSnapshot, Vec3 } from '../../contracts/rock';
 import { createTimberMaterial } from '../../render/rock';
 import { IRON, joined, standard, WORN_IRON } from './build';
@@ -43,8 +44,8 @@ export interface Fittings {
   setProps(props: RockSnapshot['props']): void;
   setHoles(holes: readonly RockHole[]): void;
   setFires(fires: RockSnapshot['fires']): void;
-  /** Timber stands under a roof, so the sun never throws its shadow. */
-  underSun(sun: boolean): void;
+  /** Timber stands under a roof, and every roof is round the bend. */
+  seenFrom(place: PlaceId): void;
 }
 
 export function createFittings(): Fittings {
@@ -93,8 +94,8 @@ export function createFittings(): Fittings {
 
   return {
     group,
-    underSun(sun) {
-      posts.castShadow = caps.castShadow = !sun;
+    seenFrom(place) {
+      posts.visible = caps.visible = place === 'mine';
     },
     setProps(props) {
       clear(posts, caps);

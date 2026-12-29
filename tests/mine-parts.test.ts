@@ -235,7 +235,7 @@ describe('what the mine leaves out of a picture', () => {
       return least;
     };
     const lamp = new THREE.Vector3(19, 1, 5.2);
-    view.shadowsNear(lamp);
+    view.seenFrom('mine', lamp);
     const dark = chunks.filter((chunk) => !chunk.castShadow);
     expect(dark.length).toBeGreaterThan(3);
     expect(dark.length).toBeLessThan(chunks.length);

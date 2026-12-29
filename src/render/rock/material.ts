@@ -160,7 +160,8 @@ export function createRockMaterial(): MeshStandardMaterial {
     uOre: { value: rows.map((row) => new Color(row.ore.colour).multiplyScalar(REFLECTS)) },
     uOreSurf: { value: rows.map(({ ore }) => new Vector4(ore.roughness, ore.metalness, ore.glint01, FORM[ore.form])) },
   };
-  const material = new MeshStandardMaterial({ roughness: 1 });
+  // The rock begins a little before the old lining ends, in the same planes. A hair farther away, it leaves them to the lining.
+  const material = new MeshStandardMaterial({ roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
   material.name = 'rock';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
