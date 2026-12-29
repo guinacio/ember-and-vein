@@ -4,11 +4,11 @@
  *
  * The wedge's trial is in `core/journey/wedgeTrial.ts`, because it drives a rock core.
  */
-import type { ToolWear } from '../../contracts/tool';
+import { breaking, type ToolWear } from '../../contracts/tool';
 import type { PieceEnd, PieceReading, PieceStation } from '../tools/reading';
 import { fromEnd, turned, turnOf } from '../tools/reading';
 import { otherEnd, workingEnd } from '../tools/edge';
-import { breaking, slagBond, toughness01, yieldPa, yieldStrain } from '../tools/strength';
+import { slagBond, toughness01, yieldPa, yieldStrain } from '../tools/strength';
 
 /** How a piece came through. The owner's words and what is wrong with it follow from this. */
 export type Outcome =

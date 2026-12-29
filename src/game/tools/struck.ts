@@ -1,8 +1,8 @@
 /** A tool that is struck: whether the blow goes on through it, bends it, spreads its head or snaps it (docs/06 §3.1). */
-import type { PartQuality, ToolWear } from '../../contracts/tool';
+import { breaking, type PartQuality, type ToolWear } from '../../contracts/tool';
 import { otherEnd, workingEnd, edgeAt } from './edge';
 import { within, type PieceReading } from './reading';
-import { breaking, toughness01, yieldPa } from './strength';
+import { toughness01, yieldPa } from './strength';
 
 /** What the struck half of a tool can carry. */
 export interface StruckBody {
