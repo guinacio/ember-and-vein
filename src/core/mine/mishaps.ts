@@ -3,6 +3,7 @@
  * mouth the next morning. And nobody gets stuck: a ledge can be climbed, and who is shut in is told what to do.
  */
 import type { Item, Where } from '../../contracts/item';
+import type { PlaceId } from '../../contracts/place';
 import type { Vec3 } from '../../contracts/rock';
 import type { ToolWear } from '../../contracts/tool';
 import { untilMorning } from '../../game/journey/clock';
@@ -20,12 +21,18 @@ const BENT: ToolWear = { dullM: 0, chipM: 0, bendRad: 0.12, mushroomM: 0 };
 /** Pushing on without getting anywhere: words about climbing, then about being shut in (s). */
 const PUSHED_S = 0.7, SHUT_IN_S = 2.5;
 
-export function createMishaps(host: AreaHost, kit: Kit, eye: Eye, veil: Record<'smithy' | 'mine', Veil>) {
+/** Everything is black: what is said in the morning, and where the rock came down on the player, if it was that. */
+interface Black {
+  why: string;
+  under: { place: PlaceId; at: Vec3 } | null;
+}
+const FELL = 'Morning. Somebody pulled you out to the mouth. What you carried is under the rock.';
+
+/** `tellRock`: it hears at once that the player is somewhere else. */
+export function createMishaps(host: AreaHost, kit: Kit, eye: Eye, veil: Record<PlaceId, Veil>, tellRock: (at: Readonly<{ x: number; y: number; z: number }>) => void) {
   const { items, player, input } = host;
-  let blackS: number | null = null;
-  let wakingS = 0;
-  let buried: Vec3 | null = null;
-  let why = '';
+  let black: Black | null = null;
+  let blackS = 0, wakingS = 0;
   let pushedS = 0, checkedS = 0;
   const last = { x: 0, z: 0 };
 
@@ -39,8 +46,7 @@ export function createMishaps(host: AreaHost, kit: Kit, eye: Eye, veil: Record<'
   const pickOf = (list: readonly Readonly<Item>[]) => list.filter((item) => host.tools.miningTool(item) === 'pick').sort((a, b) => a.id - b.id)[0];
 
   /** What was carried lies under the rock, but for one pick, which stays in the hand. */
-  const bury = ([x, , z]: Vec3) => {
-    const place = host.place();
+  const bury = ({ place, at: [x, , z] }: NonNullable<Black['under']>) => {
     const { hands, belt } = kit.now();
     const carried = [...(hands ? [hands] : []), ...belt, ...items.all().filter((item) => item.where.at === 'back')];
     const nearby = kit.now().floor.filter(({ where }) => where.at === 'floor' && where.place === place && Math.hypot(where.pose.x - x, where.pose.z - z) < 4);
@@ -55,21 +61,24 @@ export function createMishaps(host: AreaHost, kit: Kit, eye: Eye, veil: Record<'
     if (kept) items.move(kept.id, { at: 'hands' });
   };
 
-  const wake = () => {
-    if (buried) bury(buried);
-    host.rest(untilMorning(host.clock));
+  const wake = ({ why, under }: Black) => {
+    if (under) bury(under);
     const mouth = host.rock.hello()?.mouth;
+    // They were carried out before the night: what comes down in it comes down on nobody.
+    if (mouth) tellRock(mouth);
+    host.rest(untilMorning(host.clock));
     if (mouth) host.go('smithy', { ...mouth, pitch: 0 });
     host.end();
     host.say(why, 'woke', 0);
-    blackS = null;
-    buried = null;
+    black = null;
     wakingS = WAKING_S;
   };
-  const goBlack = (words: string) => {
-    if (blackS !== null) return;
+  const goBlack = (next: Black) => {
+    if (black) return;
+    black = next;
     blackS = 0;
-    why = words;
+    // Whatever has the hands lets go: nobody pushes a barrow in the black.
+    host.end();
     host.begin(lying);
   };
 
@@ -94,15 +103,16 @@ export function createMishaps(host: AreaHost, kit: Kit, eye: Eye, veil: Record<'
   let stranded = false;
 
   return {
-    black: () => blackS !== null,
-    /** The roof fell on the player. */
+    black: () => black !== null,
+    /** The roof fell on the player, who may have fainted under it already. */
     fell(at: Vec3) {
-      buried = at;
-      goBlack('Morning. Somebody pulled you out to the mouth. What you carried is under the rock.');
+      const next: Black = { why: FELL, under: { place: host.place(), at } };
+      if (black && !black.under) black = next;
+      else goBlack(next);
     },
     fainted() {
       host.happen({ type: 'fainted' });
-      goBlack('Morning, at the mouth. The air in there was gone long before you were.');
+      goBlack({ why: 'Morning, at the mouth. The air in there was gone long before you were.', under: null });
     },
     /** While the player walks. */
     keys({ dtS }: AreaFrame) {
@@ -123,13 +133,13 @@ export function createMishaps(host: AreaHost, kit: Kit, eye: Eye, veil: Record<'
       }
       if (!input.pressed('Space') || climb() || !stranded) return;
       stranded = false;
-      goBlack('Someone from the village heard you, and let down a rope. It is morning.');
+      goBlack({ why: 'Someone from the village heard you, and let down a rope. It is morning.', under: null });
     },
     update({ dtS, active }: AreaFrame, air: { oxygen: number; smoke01: number }) {
-      if (active && blackS !== null && (blackS += dtS) > BLACK_S) wake();
+      if (active && black && (blackS += dtS) > BLACK_S) wake(black);
       if (active) wakingS = Math.max(0, wakingS - dtS);
       const { edges01 } = bodyIn(air.oxygen, air.smoke01);
-      const black01 = blackS !== null ? 1 : (wakingS / WAKING_S) ** 1.5;
+      const black01 = black ? 1 : (wakingS / WAKING_S) ** 1.5;
       for (const place of ['smithy', 'mine'] as const) veil[place].set(place === host.place() ? black01 : 0, place === host.place() ? edges01 * 0.9 : 0);
     },
   };

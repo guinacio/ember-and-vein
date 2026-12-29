@@ -39,7 +39,7 @@ export function createMine(host: AreaHost): Area {
 
   const kit = createKit(host), aim = createAim(host, view), eye = createEye(host);
   const hands = createHands(host, aim, kit), loads = createLoads(host, view, aim, kit), fire = createFireSetting(host, aim, kit);
-  const lamp = createLamp(host, lights, aim, kit), mishaps = createMishaps(host, kit, eye, veil);
+  const lamp = createLamp(host, lights, aim, kit), mishaps = createMishaps(host, kit, eye, veil, (at) => tellRock(at, BODY.standingM));
   const noise = createNoise(host);
 
   // ---- the ground
@@ -177,10 +177,8 @@ export function createMine(host: AreaHost): Area {
 
   // ---- the player, as the rock knows them
   let told: { at: Vec3; tall: number; lit: boolean } | null = null;
-  const tellRock = () => {
-    const { x, y, z } = player;
-    if (!rock.awake()) return;
-    const lit = lamp.lit(), tall = host.walk().blocked(x, z, y, BODY.standingM) ? BODY.crouchedM : BODY.standingM;
+  const tellRock = ({ x, y, z }: Readonly<{ x: number; y: number; z: number }>, tall: number) => {
+    const lit = lamp.lit();
     if (told && lit === told.lit && tall === told.tall && Math.hypot(x - told.at[0], y - told.at[1], z - told.at[2]) < PLAYER_STEP_M) return;
     told = { at: [x, y, z], tall, lit };
     rock.send({ type: 'player', at: told.at, heightM: tall, lampLit: lit });
@@ -220,7 +218,7 @@ export function createMine(host: AreaHost): Area {
     },
     update(frame: AreaFrame) {
       if (!listening) listen();
-      tellRock();
+      if (rock.awake()) tellRock(player, host.walk().blocked(player.x, player.z, player.y, BODY.standingM) ? BODY.crouchedM : BODY.standingM);
       fire.update();
       eye.lean(frame.active && free && host.input.rightHeld() ? hands.leansTo() : null);
       eye.settle(frame);

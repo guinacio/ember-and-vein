@@ -1,9 +1,12 @@
 /** When it goes wrong in the mine: the roof comes down, the air runs out, a pit is too deep. The rock's word is given by the test. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NewItem, Where } from '../src/contracts/item';
+import type { JourneySave } from '../src/contracts/journey';
 import type { RockEvent } from '../src/contracts/rock';
 import { SITE } from '../src/contracts/site';
+import type { Activity } from '../src/core/areas/area';
 import type { NearRock, RockClient, RockListener } from '../src/core/rockClient';
+import { TOO_WIDE, UNDER_IT, dugOut } from './helpers/dugOut';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -28,10 +31,10 @@ vi.mock('../src/core/rockClient', async (actual) => {
 const says = (event: object) => rock.listeners.forEach((listener) => listener.event?.({ tick: 1, ...event } as RockEvent));
 
 let rig: JourneyRig;
-const open = () => {
+const open = (saved: JourneySave | null = null) => {
   rock.listeners = [];
   rock.air = null;
-  rig = openJourney();
+  rig = openJourney({ saved });
 };
 afterEach(() => rig.close());
 const items = () => rig.journey.items;
@@ -92,6 +95,31 @@ describe('a roof that falls on the player', () => {
     expect(thing('sledge').where).toMatchObject({ at: 'floor', place: 'mine' });
   });
 
+  it('takes the hands from whatever work has them: nobody walks out in the black, and nothing is left where it cannot be reached', () => {
+    open();
+    const hammer = give({ kind: 'thing', thing: 'hammer', where: { at: 'belt', slot: 0 } });
+    toFace();
+    // As the barrow does: the work has begun, and the player walks on with it.
+    let over = 0;
+    const pushing: Activity = {
+      id: 'barrow', view: null, rooted: () => false, begin() {}, end: () => void over++, release() {}, step() {}, pose() {},
+      hud: () => ({ prompt: null, reticle: 'idle', charge01: null }),
+    };
+    rig.walkTo(15.5, 5.2);
+    expect(rig.journey.runner.begin(pushing)).toBe(true);
+    Object.assign(rig.player, { yaw: Math.atan2(-(12.6 - 15.5), -(7 - 5.2)), pitch: 0 });
+    rig.hold('KeyW');
+    says({ ...FALL, at: [15.5, 2, 5.2] });
+    rig.seconds(2);
+    rig.hold();
+    expect(rig.state(), 'still under it').toMatchObject({ place: 'mine', black: true });
+    expect(over, 'the barrow is let go, once').toBe(1);
+    rig.seconds(3);
+    expect(rig.state()).toMatchObject({ place: 'smithy', black: false, work: null });
+    expect(rig.said).not.toContain('You are in the middle of something.');
+    expect(items().get(hammer)!.where).toMatchObject({ at: 'floor', place: 'mine' });
+  });
+
   it('is only a fright when it misses', () => {
     open();
     toFace();
@@ -134,6 +162,22 @@ describe('bad air', () => {
     expect(rig.state().place).toBe('smithy');
     expect(items().inHands()?.id).toBe(thing('sledge').id);
     expect(rig.state().happened).toContain('fainted');
+  });
+
+  it('takes nothing from who fainted under a roof that comes down in the night: they were carried out before', async () => {
+    open(await dugOut(UNDER_IT, TOO_WIDE));
+    const hammer = give({ kind: 'thing', thing: 'hammer', where: { at: 'belt', slot: 0 } });
+    const basket = give({ kind: 'thing', thing: 'basket', where: { at: 'back' } });
+    const fell: boolean[] = [];
+    rig.rock.subscribe({ event: (event) => void (event.type === 'fell' && fell.push(event.hitPlayer)) });
+    says({ type: 'air', what: 'fainted' });
+    rig.seconds(9);
+    expect(fell.length, 'the roof did come down').toBeGreaterThan(0);
+    expect(fell).not.toContain(true);
+    expect(rig.state()).toMatchObject({ place: 'smithy', black: false });
+    expect(rig.journey.hoursNow(), 'one night').toBeCloseTo(30, 1);
+    expect(items().get(hammer)!.where.at).toBe('belt');
+    expect(items().get(basket)!.where.at).toBe('back');
   });
 });
 
