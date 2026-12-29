@@ -69,7 +69,6 @@ export function drawnTo(pattern: Pattern, lengthM: number, partedM?: number): Pi
 /** Its tip half ground on the wheel, this far tilted, on both faces of the edge toward +u, until the bevels meet or the wheel takes no more. */
 export function ground(item: PieceItem, tiltDeg: number): PieceItem {
   let { shape } = item.piece;
-  const { bend } = shape;
   const lengthM = forge.lengthM(shape), tilt = (tiltDeg * Math.PI) / 180;
   for (let fromM = lengthM / 2; fromM < lengthM; fromM += 2 * GRIND.halfBandM) {
     for (let bitten = true; bitten;) {
@@ -82,8 +81,7 @@ export function ground(item: PieceItem, tiltDeg: number): PieceItem {
       }
     }
   }
-  // The bench works on the bar as if it were straight.
-  return { ...item, piece: { ...item.piece, shape: { ...shape, ...(bend ? { bend } : {}) } } };
+  return { ...item, piece: { ...item.piece, shape } };
 }
 
 export const asItem = (made: Extract<NewItem, { kind: 'piece' }>, id = 1): PieceItem => ({ ...made, id });

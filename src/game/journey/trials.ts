@@ -118,9 +118,11 @@ export function hookTrial(reading: PieceReading): Trial {
 
 // ---------------------------------------------------------------- the hinge
 
-/** The gate's pull on its upper hinge (N) as it hangs, and how far from the bend it acts (m). Swung to its stop, it doubles. */
-const GATE_N = 1200;
+/** The gate's pull on its upper hinge (N) as it hangs, as heavy as a grown man, and how far from the bend it acts (m). */
+const GATE_N = 800;
 const LEVER_M = 0.035;
+/** Swung to its stop, it pulls so much harder. A hinge drawn to the anvil's guide and bent there bears that. */
+const SLAMMED = 1.5;
 const BEND_RAD = 0.8;
 const CHEEK_M = 0.002;
 const SWINGS = 3;
@@ -152,7 +154,7 @@ export function hingeTrial(reading: PieceReading): Trial {
           : { sound: 'thud', moved: 0, text: eye ? 'There is no hook to take the bar. It falls off.' : 'There is no eye for the pin.', end: { how: 'noPin' } };
       }
       if (acts === 2) return load(GATE_N, 0, 'It takes the weight.');
-      const beat = load(2 * GATE_N, acts % 2 ? 1 : 0, 'The gate swings and stops.');
+      const beat = load(SLAMMED * GATE_N, acts % 2 ? 1 : 0, 'The gate swings and stops.');
       return beat.end || acts < 2 + SWINGS ? beat : { ...beat, text: 'The gate swings and stops. The bend is as it was.', end: { how: 'held' } };
     },
   };
