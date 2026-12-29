@@ -13,7 +13,7 @@ import { CLIMB_M, ledgeAhead, shutIn } from '../src/core/mine/ways';
 import { GROUND_IDS, layerLook, layerRow, stuffRow } from '../src/render/rock/grounds';
 import { createRockView } from '../src/render/rock';
 import { heapBuffers, outline } from '../src/render/rock/shapes';
-import { foundTool } from '../src/world/mine';
+import { createFittings, foundTool } from '../src/world/mine';
 import { STUFF } from '../src/contracts/stuff';
 import { createRockCore } from '../src/rock';
 
@@ -144,6 +144,28 @@ describe('the reticle on a hole', () => {
     expect(besideM).toBeCloseTo(0.03, 6);
     expect(alongM).toBeGreaterThan(1.39);
     expect(passes(eye, new THREE.Vector3(-1, 0, 0), ...wedge).besideM, 'behind the back').toBeGreaterThan(1);
+  });
+});
+
+describe('the feathers of a wedge', () => {
+  /** Which way each pair is spread, for wedged holes at these points of a face that looks west. */
+  const spreads = (...at: [y: number, z: number][]) => {
+    const fittings = createFittings();
+    fittings.setHoles(at.map(([y, z], id) => ({ id, at: [20, y, z], dir: [1, 0, 0], depthM: 0.2, radiusM: 0.014, wedge: { load01: 0.3, bentRad: 0 } })));
+    const feathers = fittings.group.getObjectByName('feathers') as THREE.InstancedMesh, matrix = new THREE.Matrix4();
+    return at.map((_, i) => {
+      feathers.getMatrixAt(i, matrix);
+      return new THREE.Vector3().setFromMatrixColumn(matrix, 1).toArray().map((v) => Math.round(Math.abs(v) * 100) / 100);
+    });
+  };
+  it('press against the two halves that are to part, along the bed and up the wall', () => {
+    expect(spreads([1.4, 5], [1.4, 5.2])).toEqual([[0, 1, 0], [0, 1, 0]]);
+    expect(spreads([1.4, 5], [1.6, 5])).toEqual([[0, 0, 1], [0, 0, 1]]);
+    expect(spreads([1.4, 5], [1.55, 5.15], [1.7, 5.3])[1], 'aslant').toEqual([0, 0.71, 0.71]);
+  });
+  it('lie as they always did round a wedge that stands alone', () => {
+    expect(spreads([1.4, 5])).toEqual([[0, 1, 0]]);
+    expect(spreads([0.3, 5], [1.6, 5]), 'too far apart to be one line').toEqual([[0, 1, 0], [0, 1, 0]]);
   });
 });
 

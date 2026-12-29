@@ -3,7 +3,7 @@
  * sets and props, drill holes, feathers and wedges, and wood stacked for a fire. One draw call for each kind of part.
  */
 import * as THREE from 'three';
-import type { RockHole, RockSnapshot } from '../../contracts/rock';
+import type { RockHole, RockSnapshot, Vec3 } from '../../contracts/rock';
 import { createTimberMaterial } from '../../render/rock';
 import { IRON, joined, standard, WORN_IRON } from './build';
 
@@ -27,6 +27,15 @@ type Prop = RockSnapshot['props'][number];
 export function feetOf({ at: [x, , z], yaw, kind, widthM, thicknessM }: Pick<Prop, 'at' | 'yaw' | 'kind' | 'widthM' | 'thicknessM'>): { x: number; z: number }[] {
   const out = (widthM - thicknessM) / 2;
   return (kind === 'set' ? [-out, out] : [0]).map((far) => ({ x: x + Math.cos(yaw) * far, z: z - Math.sin(yaw) * far }));
+}
+
+/** Wedged holes no farther apart than this part the rock together (m). */
+const LINE_M = 1.1;
+/** The mouth of the wedged hole nearest to this one, if they are in one line. */
+function nextInLine(mouth: Vec3, holes: readonly RockHole[]): Vec3 | null {
+  const away = ({ at }: RockHole) => Math.hypot(at[0] - mouth[0], at[1] - mouth[1], at[2] - mouth[2]);
+  const others = holes.filter((one) => one.wedge && away(one) > 1e-3 && away(one) < LINE_M);
+  return others.length ? others.reduce((a, b) => (away(b) < away(a) ? b : a)).at : null;
 }
 
 export interface Fittings {
@@ -63,9 +72,10 @@ export function createFittings(): Fittings {
     [new THREE.BoxGeometry(0.005, 0.015, 0.017), -0.034, side * 0.017] as const,
   ];
   const feathers = many(joined(...feather(1), ...feather(-1)), standard(IRON), MOST.holes);
+  feathers.name = 'feathers';
 
   const at = new THREE.Vector3(), size = new THREE.Vector3(), turn = new THREE.Quaternion(), lean = new THREE.Quaternion();
-  const matrix = new THREE.Matrix4(), dir = new THREE.Vector3(), offset = new THREE.Vector3();
+  const matrix = new THREE.Matrix4(), dir = new THREE.Vector3(), offset = new THREE.Vector3(), spread = new THREE.Vector3();
   const add = (mesh: THREE.InstancedMesh) => {
     if (mesh.count < mesh.instanceMatrix.count) mesh.setMatrixAt(mesh.count++, matrix.compose(at, turn, size));
   };
@@ -120,7 +130,12 @@ export function createFittings(): Fittings {
         add(mouths);
         add(collars);
         if (!wedge) continue;
-        turn.setFromUnitVectors(X, dir);
+        // The feathers bear on the two halves that are to part, on either side of the line of holes.
+        const line = nextInLine(mouth, holes);
+        if (line && spread.crossVectors(dir, offset.fromArray(line).sub(at.fromArray(mouth))).lengthSq() > 1e-6) {
+          spread.normalize();
+          turn.setFromRotationMatrix(matrix.makeBasis(dir, spread, offset.crossVectors(dir, spread)));
+        } else turn.setFromUnitVectors(X, dir);
         at.fromArray(mouth);
         size.setScalar(1);
         add(feathers);
