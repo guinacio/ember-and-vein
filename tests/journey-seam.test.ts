@@ -1,8 +1,12 @@
 /** What an area may count on from the Journey around it, with two areas that do more than their stubs. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SavedPart } from '../src/contracts/journey';
-import type { AreaHost, CreateArea } from '../src/core/areas/area';
+import { BILLET } from '../src/contracts/constants';
+import type { PieceItem } from '../src/contracts/item';
+import type { AreaHost, BuildingArea, CreateArea } from '../src/core/areas/area';
+import { createPhases, PHASE_FIELDS } from '../src/sim/phases';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
+import { make, STEEL } from './helpers/madePieces';
 
 const smelting = vi.hoisted(() => ({ host: null as AreaHost | null, part: null as SavedPart | null }));
 const mine = vi.hoisted(() => ({ part: undefined as SavedPart | undefined, from: undefined as SavedPart | undefined }));
@@ -19,6 +23,20 @@ vi.mock('../src/core/mine', async (actual) => {
       mine.from = from;
       return Object.assign(createMine(host), mine.part && { save: () => mine.part! });
     }) satisfies CreateArea,
+  };
+});
+
+/** The workshop with its pegs up: a holder that takes a blade and nothing else. */
+vi.mock('../src/core/building', async (actual) => {
+  const { createBuilding } = await actual<typeof import('../src/core/building')>();
+  return {
+    createBuilding: ((host) => {
+      const area = createBuilding(host);
+      const ruin = area.provides();
+      const pegs = { id: 'pegs', name: 'Pegs', place: 'smithy' as const, takes: ['blade' as const], maxKg: 3, slots: [{ x: 1.2, y: 2, z: -1.8, yaw: 0, roll: 0 }] };
+      const provides = { ...ruin, holders: [...ruin.holders, pegs] };
+      return { ...area, provides: () => provides };
+    }) satisfies CreateArea<BuildingArea>,
   };
 });
 
@@ -62,6 +80,63 @@ describe('an area', () => {
       rig.seconds(1);
     }
     expect(fire().bedK, 'blown').toBeGreaterThan(embersK + 50);
+  });
+});
+
+describe('a blade hung straight from the tongs', () => {
+  const PEGS = { at: 'holder', holder: 'pegs', slot: 0 } as const;
+  const knife = (name: string, hv?: number) => {
+    const made = make({ name, lengthM: 0.35, outline: [[0, 0.016, 0.01], [0.3, 0.034, 0.006], [1, 0.02, 0.004]], iron: STEEL, bevelRad: 0.5, ...(hv ? { hv } : {}), origin: { ore: 'hematite', smelt: 3 } });
+    made.piece.status.worked = true;
+    made.piece.guide = 'Knife';
+    return made;
+  };
+  const inTongs = (made: ReturnType<typeof knife>) => {
+    const put = rig.journey.items.add({ ...made, where: { at: 'floor', place: 'smithy', pose: { x: 1, y: 0, z: 1, yaw: 0 } } }, 'gift');
+    if (!put.ok) throw new Error(put.why);
+    expect(smelting.host!.forge.take(put.id).ok).toBe(true);
+    rig.frame(2);
+    return put.id;
+  };
+  const hang = () => {
+    expect(smelting.host!.forge.putAway(PEGS)).toMatchObject({ ok: true });
+    rig.frame(2);
+  };
+
+  it('is judged by the name it has earned at the anvil', () => {
+    rig = openJourney();
+    const id = inTongs(knife('Bar', 640));
+    hang();
+    expect(rig.journey.items.get(id)).toMatchObject({ name: 'Knife' });
+    expect(rig.said.join(' ')).not.toContain('The pegs are set for a blade');
+    expect(rig.state().ended).toBe(true);
+  });
+
+  it('is judged as hard as the water left it, not as it was when it went to the fire', () => {
+    rig = openJourney();
+    const hot = knife('Knife');
+    const phases = createPhases(BILLET.stations, STEEL.c);
+    phases.austenite.fill(1);
+    phases.peakAustenite.fill(1);
+    hot.rest.phases = Object.fromEntries(PHASE_FIELDS.map((key) => [key, Float32Array.from(phases[key])])) as never;
+    hot.rest.bar.surfaceK.fill(1130);
+    hot.rest.bar.coreK.fill(1130);
+    const id = inTongs(hot);
+    rig.use('tub');
+    rig.seconds(20);
+    rig.use('tub');
+    hang();
+    expect((rig.journey.items.get(id) as PieceItem).rest.phases!.martensite[30]).toBeGreaterThan(0.8);
+    expect(rig.said.join(' ')).not.toContain('has not been hardened');
+    expect(rig.state().ended).toBe(true);
+  });
+
+  it('that is none says why it is not the one', () => {
+    rig = openJourney();
+    inTongs(knife('Knife'));
+    hang();
+    expect(rig.said.at(-1)).toContain('It has not been hardened');
+    expect(rig.state().ended).toBe(false);
   });
 });
 

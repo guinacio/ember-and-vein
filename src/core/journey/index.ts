@@ -119,6 +119,8 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
   // ---- what happens to pieces
   /** Pieces that came out of the forge, to be named by what they have become. */
   const forged = new Set<number>();
+  /** Pieces hung on the pegs, to be judged once they have their names: the forge writes what a piece is after it has moved. */
+  const hungUp = new Set<number>();
   items.subscribe(({ type, item, from }) => {
     if (type !== 'moved') return;
     if (from?.at === 'live') forged.add(item.id);
@@ -128,7 +130,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       strip(item.id, item.handle, { x: BLOCK.x + 0.55, y: 0, z: BLOCK.z, yaw: Math.PI / 2 });
       host.say('The head slips off its handle, which stays by the block.');
     }
-    if (item.where.at === 'holder' && host.holder(item.where.holder)?.takes.join() === 'blade') hung(item.id);
+    if (item.where.at === 'holder' && host.holder(item.where.holder)?.takes.join() === 'blade') hungUp.add(item.id);
   });
   const nameForged = () => {
     for (const id of forged) {
@@ -194,10 +196,12 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
           if (tool?.kind === 'piece') items.change(id, { record: { ...tool.record, uses: { ...tool.record.uses, split: (tool.record.uses.split ?? 0) + 1 } } });
         }
       }
-      if (what.type === 'hung') hung(what.item);
+      if (what.type === 'hung') hungUp.add(what.item);
     },
     update({ active, timeS }) {
       if (forged.size) nameForged();
+      for (const id of hungUp) hung(id);
+      hungUp.clear();
       if (!active) return;
       burnHandle();
       coolLying(timeS);
