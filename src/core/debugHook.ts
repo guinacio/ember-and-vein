@@ -28,6 +28,7 @@ export function installDebugHook(engine: Engine) {
         const flat = Math.hypot(centre.x - x, centre.z - z);
         const pose = {
           x,
+          y: 0,
           z,
           yaw: Math.atan2(-(centre.x - x), -(centre.z - z)),
           pitch: Math.atan2(centre.y - WORLD.eyeHeightM, flat),

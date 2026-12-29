@@ -65,11 +65,11 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, { 
   const store = createWorkpieceStore();
   const billet = createBilletRig(world, store);
   const hammerRig = createHammerRig(world);
-  const cameraRig = createCameraRig(world, window.innerWidth / window.innerHeight);
+  const cameraRig = createCameraRig(world.anvilCamera, window.innerWidth / window.innerHeight);
   const { camera } = cameraRig;
   const findTarget = createTargeting(world, billet.mesh);
   const hands = createHands();
-  const player = { x: world.spawn.x, z: world.spawn.z, yaw: world.spawn.yaw, pitch: -0.12 };
+  const player = { x: world.spawn.x, y: 0, z: world.spawn.z, yaw: world.spawn.yaw, pitch: -0.12 };
   if (saved) {
     store.load(saved.piece, saved.location);
     Object.assign(player, saved.player);
