@@ -239,6 +239,11 @@ Numbers follow the order in which things were decided. Anything here can be reve
 | 194 | Small things throw no shadow: parts, pieces under 20 cm, heaps less than 80 cm across, the box on the gate | Fewer things in the picture | Nobody misses them, and the yard stays within what a frame may cost | Low |
 | 195 | Wood for a handle is also taken from a rack within three and a half metres of the block | Only from the floor | The bins you build should serve you | Low |
 | 196 | The angle of an edge is read over half the length of the piece too, and the larger one counts | Over the last 25 mm alone | A good wedge with an even point was called blunt | Low |
+| 197 | A wedge that came free lies up to 35 cm from its lost hole, or a metre from a split, on your side of the rock | Exactly where it came out | Rubble would hide it | Low |
+| 198 | From the yard no rock and no timber of the mine is drawn, except the bog's | Move the dark wall round the bend nearer | That would cut through the last timber set | Low |
+| 199 | The stones of a heap are sunk to the cone you walk on | They stand out of it | What you see is what you walk on | Low |
+| 200 | All that can be seen in a Journey is drawn once, unseen, while it loads | Each thing when it is first seen | No hitch at the first wedge or the first fire | Low |
+| 201 | The old adit is lined with the smithy's fieldstone, with timber sets and boards over them | Bare rock from the mouth on; boards all round | The old miners held up the loose ground near the mouth, and where their lining ends the hill begins | Low |
 
 ## Chosen by the track agents
 
@@ -358,7 +363,7 @@ Each track's agent kept its own list, copied here from its pull request. Where a
 | M19 | The hill's old sets and any props block the way | Walk through them | They are solid. Beside a prop there is still room to pass | Low |
 | M20 | The view jolts with blows, landings and the roof. *Steady view* turns this off, but keeps the smooth rise over steps | No movement at all | Weight is felt, and steps without smoothing are harsher | Low |
 
-*Changed later:* M3, `L` takes a hanging lamp back at once. See also 115, 116 and 129.
+*Changed later:* M3, `L` takes a hanging lamp back at once. M14, who is shut in is told so only when there is no way out (166, 167). M18, a wedge lies where its rock went (177, 197). See also 115, 116, 129, 165 to 172 and 197 to 200.
 
 ### The anvil, first part: the round 6 fixes (#22)
 
