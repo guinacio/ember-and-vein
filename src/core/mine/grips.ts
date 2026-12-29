@@ -92,5 +92,5 @@ export function endOf(item: Readonly<Item>): { tip: THREE.Vector3; lengthM: numb
 /** A drill is held a little below the line of sight, so that whoever strikes it can see its head. */
 export function belowSight(out: THREE.Vector3, camera: THREE.Camera): THREE.Vector3 {
   const { elements: e } = camera.matrixWorld;
-  return out.set(out.x + 0.5 * e[4]! - 0.2 * e[0]!, out.y + 0.5 * e[5]! - 0.2 * e[1]!, out.z + 0.5 * e[6]! - 0.2 * e[2]!).normalize();
+  return out.set(out.x + 0.25 * e[4]! - 0.1 * e[0]!, out.y + 0.25 * e[5]! - 0.1 * e[1]!, out.z + 0.25 * e[6]! - 0.1 * e[2]!).normalize();
 }

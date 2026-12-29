@@ -63,6 +63,7 @@ const withTools = (page: Page) => page.evaluate(() => new Promise<boolean>((reso
       if (!data.items.some((item) => item.thing === 'hammer')) add({ kind: 'thing', thing: 'hammer', where: { at: 'belt', slot: 1 } });
       else data.items.find((item) => item.thing === 'hammer')!.where = { at: 'belt', slot: 1 };
       add({ kind: 'part', part: 'wedge', count: 2, quality: { hardnessHV: 220, toughness01: 0.85, fit01: 1, c: 0.1, s: 0.02, p: 0.1, slag: 1.5 }, where: { at: 'belt', slot: 2 } });
+      data.items.find((item) => item.thing === 'pryBar')!.where = { at: 'floor', place: 'mine', pose: { x: 18.9, y: 0, z: 5.75, yaw: 0.2 } };
       store.put(save, 'journey').onsuccess = () => {
         open.result.close();
         resolve(true);
@@ -121,9 +122,9 @@ test('the mine: read the face by lamplight, drill, wedge, bring a block down, an
     expect((await state(page)).place).toBe('mine');
   });
 
-  const FACE = 21, HIGH = 1.45;
+  const FACE = 20.2, HIGH = 1.65;
   await test.step('the face is read: by eye, and by ear with the hammer', async () => {
-    await lookAt(page, [FACE, HIGH, 5.2]);
+    await lookAt(page, [FACE, 1.4, 5.1]);
     await page.keyboard.down('l');
     await page.waitForTimeout(1500);
     await shot(page, '1-face');
@@ -138,12 +139,12 @@ test('the mine: read the face by lamplight, drill, wedge, bring a block down, an
   await test.step('two holes, the drill turned between the blows', async () => {
     await page.keyboard.press('3', { delay: 60 });
     await expect.poll(async () => (await state(page)).hands?.name).toBe('Drill');
-    for (const z of [5.05, 5.3]) {
+    for (const z of [4.98, 5.16]) {
       const before = (await state(page)).holes.length;
       await lookAt(page, [FACE, HIGH, z]);
-      for (let i = 0; i < 170; i++) {
-        await page.mouse.wheel(0, 100);
-        await blow(page, 420);
+      for (let i = 0; i < 90; i++) {
+        for (const _notch of [1, 2]) await page.mouse.wheel(0, 100);
+        await blow(page, 520);
         const { holes } = await state(page);
         if (holes.length === before) continue;
         const hole = holes.at(-1)!;
@@ -168,14 +169,26 @@ test('the mine: read the face by lamplight, drill, wedge, bring a block down, an
     // The last wedge has left the hand, and the hammer is in it.
     await expect.poll(async () => (await state(page)).hands?.thing).toBe('hammer');
     await shot(page, '3-wedges');
-    for (let i = 0; i < 60 && (await loose()).length === 0; i++) {
+    for (let i = 0; i < 40; i++) {
       const left = (await state(page)).holes.filter((one) => one.wedge);
       if (left.length === 0) break;
       await lookAt(page, left[i % left.length]!.at);
       await blow(page, 600);
     }
+    await expect.poll(async () => (await state(page)).happened).toContain('split');
+  });
+
+  await test.step('and the bar, feeling along the cracks, brings a block down', async () => {
+    await page.keyboard.press('5', { delay: 60 });
+    await expect.poll(async () => (await state(page)).hands?.thing).toBe('pryBar');
+    for (const [dy, dz] of [[0, 0], [0, 0.1], [0, 0.2], [0, 0.3], [0.1, 0], [0.1, 0.1], [0.1, 0.2], [0.1, 0.3]] as const) {
+      if ((await loose()).length > 0) break;
+      await lookAt(page, [FACE, HIGH + dy, 4.98 + dz]);
+      await page.mouse.down({ button: 'right' });
+      await page.waitForTimeout(2500);
+      await page.mouse.up({ button: 'right' });
+    }
     await expect.poll(async () => (await loose()).length).toBeGreaterThan(0);
-    expect((await state(page)).happened).toContain('split');
     await page.waitForTimeout(1200);
     await shot(page, '4-down');
   });

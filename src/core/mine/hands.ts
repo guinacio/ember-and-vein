@@ -90,8 +90,6 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
       if (!held) return;
       hit = aim.look(held.is === 'bar');
       let tool: MiningIntent['tool'] = held;
-      // The hammer on a standing wedge drives it, whatever else hangs in the hands.
-      if (held.is === 'hammer' && hit?.on.is === 'hole' && hit.on.wedged) tool = { is: 'wedge', edge: held.edge };
       const hammer = kit.hammer();
       if (strikesWithHammer() && !hammer) {
         if (input.leftPressed()) host.say('You need a hammer on your belt to strike it with.', 'noHammer', 4);
@@ -133,21 +131,17 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
       else if (held.is === 'bar') drawBar(tool, tip);
       else if (held.is === 'wedge') drawWedge(tool, tip);
       else drawSwung(tool, tip, hold, target ? toRock.fromArray(target.at) : null, target ? into.fromArray(target.dir) : null);
-      if (next && second && !(held.is === 'drill' && !hit && !target)) {
-        // The struck end: the drill's head, or the back of the wedge that stands in the rock.
-        const at = target ?? hit!;
-        into.fromArray(at.dir);
-        toRock.fromArray(at.at);
-        if (at.on.is === 'hole') {
-          const { hole: id } = at.on;
-          const hole = rock.near().holes.find((one) => one.id === id);
-          if (hole) into.fromArray(hole.dir);
-          if (held.is === 'drill') belowSight(into, camera);
-          toRock.addScaledVector(into, held.is === 'drill' ? (hole?.depthM ?? 0) - held.end.lengthM : -wedgeOutM(hole?.wedge?.load01 ?? 0));
-        } else if (held.is === 'drill') toRock.addScaledVector(belowSight(into, camera), -held.end.lengthM);
-        inHands(rest, second.end.tip, HOLDS.hammer.rest, camera);
-        drawSwung(next, second.end.tip, HOLDS.hammer, toRock, into);
-      }
+      if (!next || !second) return;
+      // What it strikes: the drill's head, or the back of the wedge that stands in the rock.
+      const at = target ?? hit;
+      const struckHole = at?.on.is === 'hole' ? rock.near().holes.find((one) => at.on.is === 'hole' && one.id === at.on.hole) : undefined;
+      if (held.is === 'drill') {
+        toRock.copy(drillHead);
+        into.copy(drillInto);
+      } else if (struckHole) toRock.fromArray(struckHole.at).addScaledVector(into.fromArray(struckHole.dir), -wedgeOutM(struckHole.wedge?.load01 ?? 0));
+      inHands(rest, second.end.tip, HOLDS.hammer.rest, camera);
+      const strikes = held.is === 'drill' ? drillStands : struckHole !== undefined;
+      drawSwung(next, second.end.tip, HOLDS.hammer, strikes ? toRock : null, strikes ? into : null);
     },
     hud: () => ({ prompt: last?.prompt ?? null, reticle: hit && last?.prompt ? 'active' : 'idle', charge01: last?.charge01 ?? null }),
   };
@@ -155,6 +149,8 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
   let missed = 0;
   const [rest, back, contact, now] = [newPose(), newPose(), newPose(), newPose()];
   const [toRock, into, eyeHands] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const [drillHead, drillInto] = [new THREE.Vector3(), new THREE.Vector3()];
+  let drillStands = false;
   const roll = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
   const show = (tool: THREE.Object3D, { position, quaternion }: typeof now) => {
     tool.visible = true;
@@ -167,22 +163,26 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
     if (at && dir && swing.reach > 0) blend(now, now, onRock(contact, tip, at, dir, eyeHands), swing.reach);
     show(tool, now);
   };
+  /** The drill stands where the rules say; `drillHead` is then its struck end. */
   const drawDrill = (tool: THREE.Object3D, hold: (typeof HOLDS)[MiningTool]) => {
-    const { tip } = held!.end;
-    const standing = target && swing.phase !== 'rest' ? target : hit;
-    if (!standing || standing.on.is === 'body' || standing.on.is === 'prop') return show(tool, inHands(rest, tip, hold.rest, camera));
-    into.fromArray(standing.dir);
-    toRock.fromArray(standing.at);
-    if (standing.on.is === 'hole') {
-      const { hole: id } = standing.on;
-      const hole = rock.near().holes.find((one) => one.id === id);
-      if (hole) toRock.addScaledVector(belowSight(into.fromArray(hole.dir), camera), hole.depthM);
-    } else belowSight(into, camera);
+    const { tip, lengthM } = held!.end;
+    const { at, dir, rollRad } = last!.pose ?? {};
+    if (!at || !dir || (hit && (hit.on.is === 'body' || hit.on.is === 'prop'))) {
+      drillStands = false;
+      return show(tool, inHands(rest, tip, hold.rest, camera));
+    }
+    drillStands = true;
+    toRock.fromArray(at);
+    const hole = rock.near().holes.find((one) => toRock.distanceToSquared(contact.position.fromArray(one.at)) < 1e-6);
+    belowSight(into.fromArray(hole?.dir ?? dir), camera);
+    toRock.addScaledVector(into, hole?.depthM ?? 0);
     onRock(contact, tip, toRock, into, eyeHands);
     // Turned with the wheel: seen on the bit's flat sides.
-    contact.quaternion.multiply(roll.setFromAxisAngle(X, last?.pose?.rollRad ?? 0));
+    contact.quaternion.multiply(roll.setFromAxisAngle(X, rollRad ?? 0));
     contact.position.copy(tip).applyQuaternion(contact.quaternion).negate().add(toRock);
     show(tool, contact);
+    drillHead.copy(toRock).addScaledVector(into, -lengthM);
+    drillInto.copy(into);
   };
   const drawBar = (tool: THREE.Object3D, tip: THREE.Vector3) => {
     const pushing = last?.rooted === true && hit;

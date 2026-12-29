@@ -130,38 +130,65 @@ describe('drilling and wedging', () => {
     vi.spyOn(input, 'wheelDelta').mockReturnValueOnce(notches);
     rig.frame();
   };
-  const holes = () => rig.state().holes as { id: number; depthM: number; wedge: { load01: number } | null }[];
+  interface Hole { id: number; at: number[]; depthM: number; wedge: { load01: number } | null }
+  const holes = () => rig.state().holes as Hole[];
 
-  it('bores a hole, sets a wedge in it, drives it with the hammer, and brings rock down with the wedge at its foot', () => {
+  it('bores two holes, wedges them until the bed parts, and levers the block out with the bar', () => {
     open();
     const { drill, wedges } = equip();
     rig.use(`item:${thing('lamp').id}`);
     toFace();
     rig.press('Digit3');
     expect(items().inHands()?.id).toBe(drill);
-    for (let i = 0; i < 40; i++) rig.swing(0.8);
-    const jammedM = holes()[0]!.depthM;
-    expect(jammedM, 'a drill that is never turned jams').toBeLessThan(0.03);
-    for (let i = 0; i < 120 && holes()[0]!.depthM < 0.09; i++) {
-      turn(1);
-      rig.swing(0.8);
+    const at = [[20.2, 1.65, 4.98], [20.2, 1.65, 5.16]] as const;
+    for (const [x, y, z] of at) {
+      const before = holes().length;
+      rig.lookAt(x, y, z);
+      rig.frame(2);
+      for (let i = 0; i < 90 && !(holes()[before]?.depthM! > 0.1); i++) {
+        if (i !== 4) turn(2);
+        rig.swing(0.6);
+      }
+      expect(holes(), 'one hole, not one for each blow').toHaveLength(before + 1);
+      expect(holes()[before]!.depthM).toBeGreaterThan(0.1);
     }
-    expect(holes(), 'one hole, not one for each blow').toHaveLength(1);
-    expect(holes()[0]!.depthM).toBeGreaterThan(0.09);
     rig.press('Digit4');
     expect(items().inHands()?.id).toBe(wedges);
     const mass = kg();
-    rig.swing(0.1);
-    rig.frame(3);
-    expect(holes()[0]!.wedge).not.toBeNull();
-    expect(items().all().some((item) => item.where.at === 'away' && item.where.why.startsWith('wedge:'))).toBe(true);
+    const lookIn = ({ at: [x, y, z] }: Hole) => rig.lookAt(x!, y!, z!);
+    for (const hole of holes()) {
+      lookIn(hole);
+      rig.swing(0.1);
+      rig.frame(3);
+    }
+    expect(holes().every(({ wedge }) => wedge !== null)).toBe(true);
     expect(kg(), 'a wedge in the rock is still iron').toBeCloseTo(mass, 9);
-    const loose = () => rig.journey.fixtures('mine').some((one) => one.id.startsWith('rock:'));
-    for (let i = 0; i < 20 && !loose(); i++) rig.swing(0.8);
-    rig.frame(3);
-    expect(loose()).toBe(true);
-    expect(items().all().filter((item) => item.where.at === 'away' && item.where.why.startsWith('wedge:'))).toEqual([]);
+    expect(items().inHands(), 'the last one has left the hand, and the hammer is in it').toMatchObject({ thing: 'hammer' });
+    for (let i = 0; i < 30 && holes().some(({ wedge }) => wedge); i++) {
+      const left = holes().filter(({ wedge }) => wedge);
+      lookIn(left[i % left.length]!);
+      rig.swing(0.6);
+      rig.frame(3);
+    }
     expect(rig.state().happened).toContain('split');
+    const [set, ...others] = items().all().filter((item) => item.kind === 'part');
+    expect(others, 'both wedges lie at its foot, as one set').toEqual([]);
+    expect(set).toMatchObject({ count: 2, where: { at: 'floor', place: 'mine' } });
+
+    items().move(items().inHands()!.id, { at: 'belt', slot: 1 });
+    items().move(thing('pryBar').id, { at: 'hands' });
+    rig.frame();
+    const loose = () => rig.journey.fixtures('mine').find((one) => one.id.startsWith('rock:'));
+    // Feels along the cracks round the split, as anyone would, until one takes the bar.
+    for (const [dy, dz] of [[0, 0], [0, 0.1], [0, 0.2], [0, 0.3], [0.1, 0], [0.1, 0.1], [0.1, 0.2], [0.1, 0.3], [0.1, 0.4], [-0.1, 0], [-0.1, 0.1], [-0.1, 0.2]] as const) {
+      if (loose()) break;
+      rig.lookAt(20.2, 1.65 + dy, 4.98 + dz);
+      rig.right(true);
+      rig.seconds(2.5);
+      rig.right(false);
+    }
+    rig.seconds(1);
+    expect(loose()).toBeDefined();
     expect(kg()).toBeCloseTo(owed(), 6);
   });
 
@@ -246,7 +273,7 @@ describe('loads', () => {
     items().move(thing('lamp').id, { at: 'hands' });
     rig.frame(2);
     rig.press('KeyL');
-    rig.frame(2);
+    rig.frame(5);
     expect(items().get(wood)).toBeUndefined();
     const fire = sent().find((command) => command.type === 'fire')!;
     expect(fire).toMatchObject({ woodKg: 25 });

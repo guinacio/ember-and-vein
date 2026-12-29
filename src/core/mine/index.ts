@@ -57,6 +57,7 @@ export function createMine(host: AreaHost): Area {
   const hear = (event: RockEvent) => {
     const stroke = hands.hear(event);
     loads.hear(event);
+    fire.hear(event);
     const words = hands.caption(event);
     if (words) host.caption(words);
     noise.hear(event, stroke, stroke ? hands.power01(stroke.energyJ) : 0);
@@ -209,6 +210,7 @@ export function createMine(host: AreaHost): Area {
     update(frame: AreaFrame) {
       if (!listening) listen();
       tellRock();
+      fire.update();
       eye.settle(frame);
       if (frame.active && free) {
         kit.keys();

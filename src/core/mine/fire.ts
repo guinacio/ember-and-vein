@@ -1,7 +1,7 @@
 /** Fire-setting (docs/03 §4.5): cordwood carried to the face, stacked against it, lit from the lamp, and left. */
 import * as THREE from 'three';
-import type { HeapItem, Item } from '../../contracts/item';
-import type { Vec3 } from '../../contracts/rock';
+import type { HeapItem, Item, ItemId, Where } from '../../contracts/item';
+import type { RockEvent, Vec3 } from '../../contracts/rock';
 import type { Activity, AreaHost } from '../areas/area';
 import type { Aim } from './aim';
 import type { Kit } from './kit';
@@ -17,6 +17,8 @@ const NEAR_M = 1.9;
 export function createFireSetting(host: AreaHost, aim: Aim, kit: Kit) {
   const { items, camera, player } = host;
   let armful: HeapItem | null = null;
+  /** Lit, and the rock has not answered yet. */
+  let lighting: { seq: number; wood: ItemId; where: Where; massKg: number } | null = null;
   const [from, dir] = [new THREE.Vector3(), new THREE.Vector3()];
 
   const stacks = () => kit.now().floor.filter((item): item is Readonly<HeapItem> & { where: { at: 'floor' } } =>
@@ -46,6 +48,21 @@ export function createFireSetting(host: AreaHost, aim: Aim, kit: Kit) {
   };
 
   return {
+    /** The rock will not have a fire there: the wood is where it was. It says why itself. */
+    hear(event: RockEvent) {
+      if (!lighting || event.type !== 'refused' || event.seq !== lighting.seq) return;
+      items.move(lighting.wood, lighting.where);
+      lighting = null;
+    },
+    /** Once a frame: what was lit is gone as soon as the rock has it. */
+    update() {
+      if (!lighting || !host.rock.settled()) return;
+      const { wood, massKg } = lighting;
+      lighting = null;
+      items.remove(wood, 'fire');
+      host.happen({ type: 'fireSet', massKg });
+      host.say('It has caught. Come back when it has burnt out.');
+    },
     stacking(item: Readonly<Item> | null): Activity | null {
       armful = item?.kind === 'heap' && item.stuff === WOOD && host.place() === 'mine' ? item : null;
       return armful ? stacking : null;
@@ -74,12 +91,13 @@ export function createFireSetting(host: AreaHost, aim: Aim, kit: Kit) {
         host.say('It would only burn here. Stack it against the rock.');
         return true;
       }
-      const at: Vec3 = [face.point.x, face.point.y, face.point.z];
-      const { massKg } = stack;
-      if (!items.remove(stack.id, 'fire').ok) return true;
-      host.rock.send({ type: 'fire', at, woodKg: massKg });
-      host.happen({ type: 'fireSet', massKg });
-      host.say('It has caught. Come back when it has burnt out.');
+      // The foot of the stack, close before the face.
+      from.subVectors(face.point, from).setY(0);
+      const back = from.length() > 0.01 ? from.normalize().multiplyScalar(0.15) : from.set(0, 0, 0);
+      const at: Vec3 = [face.point.x - back.x, pose.y, face.point.z - back.z];
+      const { massKg, where } = stack;
+      if (!items.move(stack.id, { at: 'away', why: 'burning' }).ok) return true;
+      lighting = { seq: host.rock.send({ type: 'fire', at, woodKg: massKg }), wood: stack.id, where, massKg };
       return true;
     },
   };
