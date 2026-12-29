@@ -122,6 +122,8 @@ export interface JourneyRig {
   /** Holds the left button this long and lets go. */
   swing(heldS?: number): void;
   right(held: boolean): void;
+  /** Moves the mouse this far (px) and turns the wheel this many notches, + toward the user, in one frame. */
+  mouse(dx: number, dy?: number, notches?: number): void;
   /** Turns to a point and walks there. False when something is in the way. */
   walkTo(x: number, z: number): boolean;
   lookAt(x: number, y: number, z: number): void;
@@ -143,6 +145,7 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
   const hud = recorder(), audio = recorder();
   const pressed = new Set<string>(), held = new Set<string>();
   const left = { held: false, pressed: false, released: false }, right = { held: false, pressed: false };
+  const mouse = { dx: 0, dy: 0, notches: 0 };
   const saves: JourneyRig['saves'] = { written: null, count: 0 };
   let timeS = 0;
   let wasActive = false;
@@ -154,7 +157,7 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
       held: (code) => held.has(code), pressed: (code) => pressed.has(code), down: (code) => held.has(code) || pressed.has(code),
       leftHeld: () => left.held, leftPressed: () => left.pressed, leftReleased: () => left.released,
       rightHeld: () => right.held, rightPressed: () => right.pressed,
-      wheel: () => 0, wheelDelta: () => 0, look: () => ({ dx: 0, dy: 0 }),
+      wheel: () => Math.sign(mouse.notches) as -1 | 0 | 1, wheelDelta: () => mouse.notches, look: () => ({ dx: mouse.dx, dy: mouse.dy }),
     },
     hud: hud.api as Host['hud'], audio: audio.api as Host['audio'],
     settings: createSettings({ setSettings() {} }), cameraRig: createCameraRig(smithyWorld.anvilCamera, 16 / 9),
@@ -198,6 +201,7 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
     for (const scene of [smithyWorld.scene, mineScene]) scene.updateMatrixWorld();
     pressed.clear();
     left.pressed = left.released = right.pressed = false;
+    mouse.dx = mouse.dy = mouse.notches = 0;
     if (!next) return;
     const to = next;
     next = null;
@@ -243,6 +247,10 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
     },
     right(on) {
       Object.assign(right, { held: on, pressed: on });
+      frame();
+    },
+    mouse(dx, dy = 0, notches = 0) {
+      Object.assign(mouse, { dx, dy, notches });
       frame();
     },
     walkTo(x, z) {
