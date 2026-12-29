@@ -1,5 +1,5 @@
 /** The mine, as a place (`place.ts`): walking, and a Journey's areas. All that is in it belongs to them. */
-import { HalfFloatType, WebGLRenderTarget, type Scene } from 'three';
+import { HalfFloatType, WebGLRenderTarget, type Object3D, type Scene } from 'three';
 import { BODY } from '../contracts/place';
 import { SITE } from '../contracts/site';
 import { lookAndWalk } from '../game/stations/roam';
@@ -12,16 +12,25 @@ const CROUCH_PER_S = 8;
 
 /**
  * Has the shaders of the scene made while the player is still in the smithy, so that the way round the bend has no halt.
- * They depend on what is drawn into, so it is done with a target like the pipeline's.
+ * They depend on what is drawn into, so it is done with a target like the pipeline's. Drawn and not only compiled, since
+ * `compile` leaves out the shadows', and with all that is in the scene, hidden or off screen.
  */
 function makeShaders({ renderer, cameraRig }: Host, scene: Scene): void {
-  if (!('compile' in renderer)) return;
+  if (!('render' in renderer)) return;
+  const were: [part: Object3D, visible: boolean, culled: boolean][] = [];
+  scene.traverse((part) => {
+    were.push([part, part.visible, part.frustumCulled]);
+    part.visible = true;
+    part.frustumCulled = false;
+  });
   const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(target);
-  renderer.compile(scene, cameraRig.camera);
+  // Twice: a shadow's shader depends on how many lights there are, and three counts them after the first one's shadows.
+  for (let i = 0; i < 2; i++) renderer.render(scene, cameraRig.camera);
   renderer.setRenderTarget(was);
   target.dispose();
+  for (const [part, visible, culled] of were) Object.assign(part, { visible, frustumCulled: culled });
 }
 
 export function createMinePlace(host: Host, scene: Scene, journey: Journey): Place {

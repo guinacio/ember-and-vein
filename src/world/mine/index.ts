@@ -63,8 +63,8 @@ export function addMineLights(scenes: Readonly<Record<PlaceId, THREE.Scene>>): M
   const { shadow } = lamp.mine;
   lamp.mine.castShadow = true;
   shadow.mapSize.set(512, 512);
+  // Its far end is the light's own reach: three sets it so.
   shadow.camera.near = 0.06;
-  shadow.camera.far = 7;
   shadow.bias = -0.004;
   shadow.normalBias = 0.012;
   shadow.radius = 2.5;

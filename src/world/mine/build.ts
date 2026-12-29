@@ -17,9 +17,15 @@ export function joined(...parts: Part[]): THREE.BufferGeometry {
   return all;
 }
 
-export function shadowed(geometry: THREE.BufferGeometry, material: THREE.Material): THREE.Mesh {
+/** A part that shadows fall on and that throws none: a small thing's largest part does that for all of it (`shadowed`). */
+export function shaded(geometry: THREE.BufferGeometry, material: THREE.Material): THREE.Mesh {
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+export function shadowed(geometry: THREE.BufferGeometry, material: THREE.Material): THREE.Mesh {
+  const mesh = shaded(geometry, material);
+  mesh.castShadow = true;
   return mesh;
 }
 

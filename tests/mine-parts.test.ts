@@ -183,6 +183,62 @@ describe('the feathers of a wedge', () => {
   });
 });
 
+describe('what the mine leaves out of a picture', () => {
+  it('is never timber or a hole that is in view, wherever they are set next', () => {
+    const fittings = createFittings();
+    const setAt = (x: number) => {
+      fittings.setProps([{ id: 1, at: [x, 0, 5], yaw: 0, kind: 'set', heightM: 1.9, widthM: 1.4, thicknessM: 0.14, wood: 'larch', moisture01: 0.2, tight01: 0.5, load01: 0 }]);
+      fittings.setHoles([{ id: 1, at: [x, 1.4, 4], dir: [0, 0, -1], depthM: 0.2, radiusM: 0.014, wedge: { load01: 0, bentRad: 0 } }]);
+      fittings.setFires([{ at: [x, 0, 5], heat01: 1 }]);
+    };
+    const parts = fittings.group.children as THREE.InstancedMesh[], matrix = new THREE.Matrix4(), corner = new THREE.Vector3();
+    for (const x of [14, 60]) {
+      setAt(x);
+      for (const [n, part] of parts.entries()) {
+        expect(part.count, `kind ${n}`).toBeGreaterThan(0);
+        const points = part.geometry.getAttribute('position');
+        for (let i = 0; i < part.count; i++) for (let p = 0; p < points.count; p++) {
+          part.getMatrixAt(i, matrix);
+          expect(part.boundingSphere!.distanceToPoint(corner.fromBufferAttribute(points, p).applyMatrix4(matrix)), `kind ${n} at ${x}`).toBeLessThan(1e-3);
+        }
+      }
+    }
+  });
+  it('is the shadow of all but the largest part of a found tool', () => {
+    for (const thing of ['hammer', 'sledge', 'pryBar', 'compass']) {
+      const sizes: [bulk: number, shadow: boolean][] = [];
+      foundTool(thing)!.traverse((part) => {
+        if (!(part instanceof THREE.Mesh)) return;
+        const size = new THREE.Box3().setFromObject(part).getSize(new THREE.Vector3());
+        sizes.push([size.length(), part.castShadow]);
+      });
+      sizes.sort((a, b) => b[0] - a[0]);
+      expect(sizes.map(([, shadow]) => shadow), thing).toEqual(sizes.map((_, i) => i === 0));
+    }
+  });
+  it('is the shadow of rock far from the lamp, and of none in daylight', () => {
+    const core = createRockCore({ scene: 'hill', drillGain: 1 });
+    core.handle({ type: 'player', at: [19, 0, 5.2], heightM: 1.75, lampLit: true });
+    const view = createRockView();
+    view.apply(core.snapshot(), core.hello().layers);
+    const chunks = view.solid.children as THREE.Mesh[], corner = new THREE.Vector3();
+    const nearestM = (chunk: THREE.Mesh, to: THREE.Vector3) => {
+      const points = chunk.geometry.getAttribute('position');
+      let least = Infinity;
+      for (let p = 0; p < points.count; p++) least = Math.min(least, corner.fromBufferAttribute(points, p).distanceTo(to));
+      return least;
+    };
+    const lamp = new THREE.Vector3(19, 1, 5.2);
+    view.shadowsNear(lamp);
+    const dark = chunks.filter((chunk) => !chunk.castShadow);
+    expect(dark.length).toBeGreaterThan(3);
+    expect(dark.length).toBeLessThan(chunks.length);
+    for (const chunk of dark) expect(nearestM(chunk, lamp)).toBeGreaterThan(6.9);
+    view.shadowsNear(null);
+    expect(chunks.every((chunk) => chunk.castShadow)).toBe(true);
+  });
+});
+
 describe('a point out before the rock', () => {
   it('is as far off as asked, or in a narrow slot the middle of it', () => {
     const solid = new THREE.Group();

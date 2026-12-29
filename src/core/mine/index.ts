@@ -15,6 +15,7 @@ import { createRockView } from '../../render/rock';
 import { addMineLights, createFittings, createMineAir, createVeil, feetOf, foundTool, setSmoke } from '../../world/mine';
 import type { Activity, Area, AreaFrame, AreaHost, Ground } from '../areas/area';
 import { rockWalk } from '../rockWalk';
+import { createAhead } from './ahead';
 import { createAim } from './aim';
 import { createDrillLog } from './drillLog';
 import { createEye } from './eye';
@@ -42,7 +43,10 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
   const fittings = createFittings(), air = createMineAir();
   const lights = addMineLights(scenes);
   const veil = { smithy: createVeil(), mine: createVeil() };
-  for (const place of ['smithy', 'mine'] as const) scenes[place].add(veil[place].mesh, view.primer());
+  // The mine's shaders are made from what is in its scene now (`minePlace.ts`). These follow the player from then on.
+  const shown = [view.group, fittings.group, air.group];
+  scenes.smithy.add(veil.smithy.mesh, view.primer());
+  scenes.mine.add(veil.mine.mesh, createAhead(view), ...shown);
 
   const aim = createAim(host, view), kit = createKit(host, aim), eye = createEye(host);
   const hands = createHands(host, aim, kit), loads = createLoads(host, view, aim, kit), fire = createFireSetting(host, aim, kit);
@@ -246,10 +250,11 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
       } else lamp.release();
       free = false;
       const place = host.place(), scene = scenes[place];
-      for (const part of [view.group, fittings.group, air.group]) if (part.parent !== scene) scene.add(part);
+      for (const part of shown) if (part.parent !== scene) scene.add(part);
       const now = rock.near();
       mishaps.update(frame, now.air);
       const flame = lamp.update(frame);
+      view.shadowsNear(place === 'mine' ? flame.at : null);
       if (frame.active) air.update(frame.dtS, frame.timeS, { dust: feet.dust, drips: now.drips, fires: feet.fires, air: now.air, eye: host.camera.position, floorY: player.y, lampAt: flame.at, lamp01: flame.light01 });
       const fireLight = lights.fire, burning = feet.fires[0];
       fireLight.intensity = burning ? burning.heat01 * (10 + 2 * Math.sin(frame.timeS * 11) + Math.sin(frame.timeS * 27)) : 0;

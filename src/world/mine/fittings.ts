@@ -53,7 +53,6 @@ export function createFittings(): Fittings {
     mesh.count = 0;
     mesh.castShadow = shadow;
     mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
     group.add(mesh);
     return mesh;
   };
@@ -80,7 +79,11 @@ export function createFittings(): Fittings {
     if (mesh.count < mesh.instanceMatrix.count) mesh.setMatrixAt(mesh.count++, matrix.compose(at, turn, size));
   };
   const done = (...meshes: THREE.InstancedMesh[]) => {
-    for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of meshes) {
+      mesh.instanceMatrix.needsUpdate = true;
+      // Left out where none of them is in view, or in reach of the flame.
+      mesh.computeBoundingSphere();
+    }
   };
   const clear = (...meshes: THREE.InstancedMesh[]) => {
     for (const mesh of meshes) mesh.count = 0;

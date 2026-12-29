@@ -1,6 +1,6 @@
 /** Rock as the core reports it (track M, docs/02 §6.1): walls by chunk, loose blocks and heaps, all in one material. */
 import * as THREE from 'three';
-import type { RockBody, RockSnapshot } from '../../contracts/rock';
+import { ROCK, type RockBody, type RockSnapshot } from '../../contracts/rock';
 import { layerRow } from './grounds';
 import { createRockMaterial } from './material';
 import { createLoose } from './loose';
@@ -21,9 +21,14 @@ export interface RockView {
   apply(snapshot: Pick<RockSnapshot, 'chunks' | 'dropped' | 'bodies'>, layers: readonly string[]): void;
   /** A heap as an item, in the same stone. Whoever has it frees it. */
   heap(stuff: string, massKg: number, seed: number): THREE.Mesh;
-  /** Something of the rock's material that draws nothing, so that a scene compiles its shader before rock is seen in it. */
+  /** Solid rock that is far from the flame throws no shadow of it: it is most of what a long drift costs. Null: all of it does. */
+  shadowsNear(flame: THREE.Vector3 | null): void;
+  /** Something of the rock's material that draws nothing, so that a scene has its shader before rock is seen in it. */
   primer(): THREE.Object3D;
 }
+
+/** How far from the flame that is (m). */
+const SHADOWS_M = 7;
 
 export function createRockView(): RockView {
   const group = new THREE.Group();
@@ -37,6 +42,7 @@ export function createRockView(): RockView {
   const loose = createLoose(material, nothing());
   group.add(loose.mesh);
 
+  const box = new THREE.Box3();
   const drop = (mesh: THREE.Mesh | undefined) => {
     mesh?.removeFromParent();
     mesh?.geometry.dispose();
@@ -103,12 +109,18 @@ export function createRockView(): RockView {
       (mesh.material as THREE.MeshStandardMaterial).customProgramCacheKey = material.customProgramCacheKey;
       return mesh;
     },
+    shadowsNear(flame) {
+      for (const mesh of chunks.values()) {
+        box.min.fromArray((mesh.userData.chunk as RockSnapshot['chunks'][number]).key).multiplyScalar(ROCK.chunkM);
+        box.max.copy(box.min).addScalar(ROCK.chunkM);
+        mesh.castShadow = !flame || box.distanceToPoint(flame) < SHADOWS_M;
+      }
+    },
     primer() {
-      const mesh = new THREE.Mesh(nothing(), material);
+      const mesh = solidMesh(nothing());
       mesh.frustumCulled = false;
-      const made = new THREE.Group().add(mesh, createLoose(material, nothing(), 1, 3).mesh);
-      made.name = 'rock:primer';
-      return made;
+      mesh.name = 'rock:primer';
+      return mesh;
     },
   };
 }

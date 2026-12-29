@@ -1,11 +1,10 @@
 /**
  * The tools that are found and not forged: hammer, sledge, pry bar and compass. In the hands the working direction of every
  * tool is +X and a handle runs to +Z. Laid down, a tool lies lengthwise along x about the middle of its underside, as a bar
- * does, so a handled one is a part called `IN_HAND` turned inside its group.
+ * does, so a handled one is a part called `IN_HAND` turned inside its group. Only the largest part of each throws a shadow.
  */
 import * as THREE from 'three';
-import { ASH_WOOD, IRON, joined, shadowed, standard, WORN_IRON } from './build';
-
+import { ASH_WOOD, IRON, joined, shaded, shadowed, standard, WORN_IRON } from './build';
 
 export const IN_HAND = 'in hand';
 
@@ -17,8 +16,8 @@ function hammer(headM: number, thickM: number, handleM: number): THREE.Group {
   const cheek = (side: number) => [new THREE.CylinderGeometry(thickM * 0.5, thickM * 0.46, headM * 0.26, 12), side * headM * 0.36, y, 0, 0, 0, -side * Math.PI / 2] as const;
   const face = (side: number) => [new THREE.CylinderGeometry(thickM * 0.44, thickM * 0.5, 0.006, 12), side * (headM / 2 - 0.004), y, 0, 0, 0, -side * Math.PI / 2] as const;
   group.add(
-    shadowed(joined([new THREE.BoxGeometry(headM * 0.5, thickM * 0.98, thickM * 0.94), 0, y], cheek(1), cheek(-1)), standard(IRON)),
-    shadowed(joined(face(1), face(-1)), standard(WORN_IRON)),
+    shaded(joined([new THREE.BoxGeometry(headM * 0.5, thickM * 0.98, thickM * 0.94), 0, y], cheek(1), cheek(-1)), standard(IRON)),
+    shaded(joined(face(1), face(-1)), standard(WORN_IRON)),
     shadowed(joined(
       [new THREE.CylinderGeometry(r, r * 0.82, handleM, 9), 0, y, handleM / 2 - thickM * 0.6, -Math.PI / 2],
       [new THREE.CylinderGeometry(r * 1.12, r, handleM * 0.1, 9), 0, y, handleM * 0.94 - thickM * 0.6, -Math.PI / 2],
@@ -40,7 +39,7 @@ function pryBar(): THREE.Group {
       [foot, 0.4, 0.0165, 0, 0, Math.PI / 4, -Math.PI / 2],
       [new THREE.SphereGeometry(0.0165, 10, 8), -0.45, 0.0165],
     ), standard(IRON)),
-    shadowed(joined([new THREE.CylinderGeometry(0.0132, 0.0132, 0.37, 10), -0.265, 0.0165, 0, 0, 0, Math.PI / 2]), standard(WORN_IRON)),
+    shaded(joined([new THREE.CylinderGeometry(0.0132, 0.0132, 0.37, 10), -0.265, 0.0165, 0, 0, 0, Math.PI / 2]), standard(WORN_IRON)),
   );
   return group;
 }
@@ -49,12 +48,12 @@ function pryBar(): THREE.Group {
 export function compassLook(): THREE.Group {
   const group = new THREE.Group();
   const half = (side: number, look: THREE.MeshStandardMaterialParameters) =>
-    shadowed(joined([new THREE.ConeGeometry(0.003, 0.034, 4), 0, 0.0125, side * 0.017, side * Math.PI / 2]), standard(look));
+    shaded(joined([new THREE.ConeGeometry(0.003, 0.034, 4), 0, 0.0125, side * 0.017, side * Math.PI / 2]), standard(look));
   const needle = new THREE.Group().add(half(-1, { color: 0xa33a26, roughness: 0.5, metalness: 0.2 }), half(1, { color: 0x27384f, roughness: 0.35, metalness: 0.7 }));
   needle.name = 'needle';
   group.add(
     shadowed(joined([new THREE.CylinderGeometry(0.046, 0.044, 0.011, 24), 0, 0.0055], [new THREE.CylinderGeometry(0.046, 0.046, 0.004, 24), 0, 0.046, -0.05, 1.35]), standard({ color: 0x8c6a35, roughness: 0.4, metalness: 0.8 })),
-    shadowed(joined([new THREE.CylinderGeometry(0.039, 0.039, 0.001, 24), 0, 0.0113]), standard({ color: 0xcfc4a4, roughness: 0.85 })),
+    shaded(joined([new THREE.CylinderGeometry(0.039, 0.039, 0.001, 24), 0, 0.0113]), standard({ color: 0xcfc4a4, roughness: 0.85 })),
     needle,
   );
   return group;
