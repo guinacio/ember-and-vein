@@ -2,6 +2,7 @@
 import { CARRY, type Item, type ItemId, type Where } from '../../contracts/item';
 import type { MiningTool } from '../../contracts/mining';
 import type { AreaHost } from '../areas/area';
+import type { Aim } from './aim';
 
 /** The lamp's own place: in the left hand or on its hook, where it takes no room from a tool. */
 export const LAMP_CARRIED: Where = { at: 'away', why: 'the lamp, in your other hand' };
@@ -18,8 +19,10 @@ const DIGITS: readonly { key: string; wants: readonly MiningTool[]; name: string
 ];
 /** A long tool laid down no farther off than this is still at hand (m). */
 const AT_HAND_M = 2.5;
+/** It is seen so far above where it lies, past what little it lies among (m). */
+const SEEN_M = 0.1;
 
-export function createKit(host: AreaHost) {
+export function createKit(host: AreaHost, aim: Aim) {
   const { items } = host;
   let stale = true;
   let mine: { lamp: Readonly<Item> | null; hands: Readonly<Item> | null; belt: Readonly<Item>[]; basket: boolean; basketKg: number; wedges: Map<number, ItemId>; floor: Readonly<Item>[] };
@@ -74,7 +77,9 @@ export function createKit(host: AreaHost) {
       return where.at === 'floor' && where.place === host.place()
         ? Math.hypot(where.pose.x - host.player.x, where.pose.z - host.player.z, where.pose.y - host.player.y) : Infinity;
     };
-    return belt.find(suits) ?? floor.filter((item) => near(item) < AT_HAND_M && suits(item)).sort((a, b) => near(a) - near(b))[0] ?? null;
+    // Not through rock, nor from under what fell on it.
+    const inSight = ({ where }: Readonly<Item>) => where.at === 'floor' && aim.sees({ ...where.pose, y: where.pose.y + SEEN_M });
+    return belt.find(suits) ?? floor.filter((item) => near(item) < AT_HAND_M && suits(item)).sort((a, b) => near(a) - near(b)).find(inSight) ?? null;
   };
 
   /** Everything at hand, by its digit: "1 pick, 2 hammer". */

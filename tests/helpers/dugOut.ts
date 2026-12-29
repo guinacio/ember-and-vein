@@ -5,11 +5,17 @@ import { THE_HILL } from '../../src/rock/hill';
 import { createMass, saveBlock } from '../../src/rock/mass';
 import { openJourney } from './journeyRig';
 
-/** The player stands at `at` and looks into the hill; every block whose middle lies in one of the boxes is gone. */
-export async function dugOut(at: Vec3, ...boxes: [Vec3, Vec3][]): Promise<JourneySave> {
+let fresh: JourneySave | null = null;
+async function newJourney(): Promise<JourneySave> {
   const rig = openJourney();
   const saved = await rig.leaveAndSave();
   rig.close();
+  return saved;
+}
+
+/** The player stands at `at` and looks into the hill; every block whose middle lies in one of the boxes is gone. */
+export async function dugOut(at: Vec3, ...boxes: [Vec3, Vec3][]): Promise<JourneySave> {
+  const saved = structuredClone(fresh ??= await newJourney());
   const mass = createMass(THE_HILL);
   for (const [min, max] of boxes) for (const block of mass.near(min, max)) {
     if (block.solid.centre.every((v, i) => v > min[i]! && v < max[i]!)) mass.replace(block, []);

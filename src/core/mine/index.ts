@@ -43,7 +43,7 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
   const veil = { smithy: createVeil(), mine: createVeil() };
   for (const place of ['smithy', 'mine'] as const) scenes[place].add(veil[place].mesh, view.primer());
 
-  const kit = createKit(host), aim = createAim(host, view), eye = createEye(host);
+  const aim = createAim(host, view), kit = createKit(host, aim), eye = createEye(host);
   const hands = createHands(host, aim, kit), loads = createLoads(host, view, aim, kit), fire = createFireSetting(host, aim, kit);
   const lamp = createLamp(host, state, lights, aim, kit), mishaps = createMishaps(host, state, kit, eye, veil, (at) => tellRock(at, BODY.standingM));
   const noise = createNoise(host), drillLog = createDrillLog(host.items);
@@ -193,11 +193,15 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
 
   /** Set while nothing else has the player's hands and keys. */
   let free = false;
+  const ahead = new THREE.Vector3();
   const compass = () => {
     const held = kit.now().hands;
     if (held?.kind !== 'thing' || held.thing !== 'compass') return;
-    const needle = host.look(held).getObjectByName('needle');
-    if (needle) needle.rotation.y = rock.near().needleYaw - player.yaw;
+    const look = host.look(held), needle = look.getObjectByName('needle');
+    if (!needle) return;
+    // As the case is held, which is not straight ahead.
+    ahead.set(0, 0, -1).applyQuaternion(look.quaternion);
+    needle.rotation.y = rock.near().needleYaw - Math.atan2(-ahead.x, -ahead.z);
   };
   let warned = false;
   /** Into the dark without a lamp: said once, at the mouth. */

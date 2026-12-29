@@ -45,16 +45,17 @@ function pryBar(): THREE.Group {
   return group;
 }
 
-/** A pocket compass, its lid open. The child called `needle` turns. */
+/** A pocket compass, its lid open. The child called `needle` turns; its red end is the north one, toward -z. */
 export function compassLook(): THREE.Group {
   const group = new THREE.Group();
-  const needle = shadowed(joined([new THREE.ConeGeometry(0.003, 0.034, 4), 0, 0.0125, -0.017, -Math.PI / 2], [new THREE.ConeGeometry(0.003, 0.034, 4), 0, 0.0125, 0.017, Math.PI / 2]), standard({ color: 0x27384f, roughness: 0.35, metalness: 0.7 }));
+  const half = (side: number, look: THREE.MeshStandardMaterialParameters) =>
+    shadowed(joined([new THREE.ConeGeometry(0.003, 0.034, 4), 0, 0.0125, side * 0.017, side * Math.PI / 2]), standard(look));
+  const needle = new THREE.Group().add(half(-1, { color: 0xa33a26, roughness: 0.5, metalness: 0.2 }), half(1, { color: 0x27384f, roughness: 0.35, metalness: 0.7 }));
   needle.name = 'needle';
   group.add(
     shadowed(joined([new THREE.CylinderGeometry(0.046, 0.044, 0.011, 24), 0, 0.0055], [new THREE.CylinderGeometry(0.046, 0.046, 0.004, 24), 0, 0.046, -0.05, 1.35]), standard({ color: 0x8c6a35, roughness: 0.4, metalness: 0.8 })),
     shadowed(joined([new THREE.CylinderGeometry(0.039, 0.039, 0.001, 24), 0, 0.0113]), standard({ color: 0xcfc4a4, roughness: 0.85 })),
-    // North is marked, so that the needle can be seen to leave it.
-    shadowed(joined([new THREE.BoxGeometry(0.003, 0.0006, 0.009), 0, 0.0121, -0.032]), standard({ color: 0x7c2f22, roughness: 0.8 })),
+
     needle,
   );
   return group;

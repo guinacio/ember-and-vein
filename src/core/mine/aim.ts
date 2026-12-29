@@ -62,6 +62,13 @@ export function createAim(host: AreaHost, view: RockView) {
   return {
     /** The rock along any line, for hanging a lamp or finding the face behind a pile of wood. */
     along,
+    /** Whether the eye has a clear line to a point, past the rock and all that lies loose. */
+    sees(at: Readonly<{ x: number; y: number; z: number }>): boolean {
+      const to = a.set(at.x, at.y, at.z).sub(camera.position), farM = to.length();
+      raycaster.set(camera.position, to.normalize());
+      raycaster.far = farM;
+      return raycaster.intersectObject(view.group, true).length === 0;
+    },
     /** A point so far out before what the reticle rests on, or in a narrow place the middle of it. */
     before({ at, normal }: RockHit, outM: number): Vec3 {
       const out = a.fromArray(normal), from = b.fromArray(at).addScaledVector(out, 0.01);

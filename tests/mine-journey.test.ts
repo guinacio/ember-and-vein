@@ -164,6 +164,21 @@ describe('the lamp', () => {
   });
 });
 
+it('the compass needle points north whichever way the player faces, and its ends can be told apart', () => {
+  open();
+  const id = give({ kind: 'thing', thing: 'compass', where: { at: 'hands' } });
+  const compass = lent.host.look(items().get(id)!), needle = compass.getObjectByName('needle')!;
+  const off = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+  for (const pitch of [0, -0.3]) for (const yaw of [0, 1.57, -1.57, 2.5]) {
+    Object.assign(rig.player, { yaw, pitch });
+    rig.frame(2);
+    const north = new THREE.Vector3(0, 0, -1).transformDirection(needle.matrixWorld);
+    expect(off(Math.atan2(-north.x, -north.z) - rig.rock.near().needleYaw), `facing ${yaw}, looking down ${-pitch}`).toBeLessThan(0.05);
+  }
+  const ends = needle.children.map((end) => ({ z: new THREE.Box3().setFromObject(end.clone()).getCenter(new THREE.Vector3()).z, colour: ((end as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHex() }));
+  expect(new Set(ends.map(({ colour }) => colour)).size, 'two ends, two colours').toBe(2);
+});
+
 describe('the digits', () => {
   it('change the tool in the hands for one on the belt, and a long one is laid down and found again', () => {
     open();
@@ -183,6 +198,21 @@ describe('the digits', () => {
     rig.press('Digit3');
     expect(rig.said.at(-1)).toBe('You have no drill with you. At hand: 1 pick, 5 bar.');
     expect(items().inHands()?.id, 'and leave the hands as they are').toBe(pick().id);
+  });
+
+  it('do not reach through rock', () => {
+    open();
+    rig.use(`item:${pick().id}`);
+    toFace();
+    const sledge = thing('sledge');
+    items().move(sledge.id, { at: 'floor', place: 'mine', pose: { x: 21.4, y: 0, z: 5.2, yaw: 0 } });
+    rig.press('Digit1');
+    expect(items().get(sledge.id)!.where.at, 'behind the bare face').toBe('floor');
+    rig.press('Digit3');
+    expect(rig.said.at(-1)).toBe('You have no drill with you. At hand: 1 pick.');
+    items().move(sledge.id, { at: 'floor', place: 'mine', pose: { x: 18.6, y: 0, z: 5.2, yaw: 0 } });
+    rig.press('Digit1');
+    expect(items().inHands()?.id, 'on the open floor behind the player').toBe(sledge.id);
   });
 
   it('do not drop a load of ore for a tool', () => {
