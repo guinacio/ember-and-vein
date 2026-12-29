@@ -2,10 +2,11 @@
 import type { BilletShape } from '../contracts/billet';
 import { IMMERSION_FROM, STOCK } from '../contracts/constants';
 import type { Placement } from '../contracts/sim';
+import { isBent } from '../contracts/spine';
 import type { StationId } from '../contracts/station';
 import type { InteractableId } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
-import { isBent, metalAtReach } from './spine';
+import { metalAtReach } from './spine';
 import { freeSpan, fromHeld, TANG_GRIP } from './grip';
 import { dipUnderM, flatLayM, hearthHeldOutM } from './hands';
 import { hearthPrompt } from './heat';

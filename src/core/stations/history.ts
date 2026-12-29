@@ -133,8 +133,8 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
     if (cold === 0) return;
     told = false;
     record(({ quenches }) => ({ quenches: [...quenches, medium], temperedK: undefined }));
-    const hard = hot.some((i) => now.hardnessHRC[i]! >= HARD_HRC);
-    happen({ type: 'quenched', item: bar.id, in: medium, cracked: !crackedBefore && cracked(now), hard });
+    const came = hot.some((i) => now.hardnessHRC[i]! >= HARD_HRC) ? 'hard' : 'soft';
+    happen({ type: 'quenched', item: bar.id, in: medium, cracked: !crackedBefore && cracked(now), came });
   };
   /** The hottest of what is hard: the tong end may still glow while the edge tempers. */
   const temperK = (now: SimSnapshot) => now.surfaceK.reduce((most, k, i) => (now.phases.martensite[i]! > 0.2 ? Math.max(most, k) : most), 0);

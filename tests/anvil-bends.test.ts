@@ -2,13 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import type { BilletMaterialState, BilletShape, StrikeInput, StrikeResult } from '../src/contracts/billet';
 import { BILLET } from '../src/contracts/constants';
+import type { BarPose } from '../src/contracts/handling';
 import type { Grip } from '../src/contracts/workpiece';
 import { forge } from '../src/forge';
-import { isBent, spineOf } from '../src/forge/spine';
-import { hornRadiusAt, type Lay, pointOnBar, solveContact, strikeRest } from '../src/game/contact';
+import { isBent, spineOf } from '../src/contracts/spine';
+import { hornRadiusAt, pointOnBar, solveContact, strikeRest } from '../src/game/contact';
 import { CRACK_SEEN } from '../src/game/breaking';
 import { HORN_HOME } from '../src/game/pose';
-import { heldBar, heldPoint, metalAtReach, spineOf as gameSpine } from '../src/game/spine';
+import { heldBar, heldPoint, metalAtReach } from '../src/game/spine';
 import { lastRestToHand, materialRoll, stationAt } from '../src/game/stations/anvil';
 import { ANVIL_GEOMETRY as ANVIL } from '../src/world/layout';
 
@@ -20,11 +21,11 @@ const strap = () => forge.createStock({ lengthM: 0.3, widthM: 0.03, thicknessM: 
 const bar = () => forge.createStock({ lengthM: 0.3, widthM: 0.024, thicknessM: 0.024 });
 
 /** One blow at the anvil as the rule strikes it, on the bar as it lies there. */
-function blow(shape: BilletShape, grip: Grip, pose: Lay, rollRad: number, atM: number, energyJ: number, tempK: number, more: Partial<StrikeInput> = {}): StrikeResult {
+function blow(shape: BilletShape, grip: Grip, pose: BarPose, rollRad: number, atM: number, energyJ: number, tempK: number, more: Partial<StrikeInput> = {}): StrikeResult {
   const contact = solveContact(shape, grip, pose, rollRad, ANVIL);
   const rest = strikeRest(contact, grip);
   const last = lastRestToHand(contact, grip, stationAt(shape, atM));
-  if (pose.across && last >= 0) Object.assign(rest, { radiusM: hornRadiusAt(ANVIL, pose.x) });
+  if (pose.across && last >= 0) rest.radiusM = hornRadiusAt(ANVIL, pose.x);
   return forge.applyStrike(shape, heat(tempK), { atM, rollRad: materialRoll(grip, rollRad), energyJ, hammer: 'face', die: { yawRad: 0 }, rest, bends: true, ...more }, 0.2);
 }
 /** The angle between the bar's two ends (rad). */
@@ -48,7 +49,7 @@ function crooked(shape: BilletShape): number {
 }
 const TANG: Grip = { end: 'tang', fromEndM: 0 }, TIP: Grip = { end: 'tip', fromEndM: 0 };
 /** 8 cm of a 30 cm bar over the heel of the anvil. */
-const OVER: Lay = { x: ANVIL.face.x1 - 0.22, z: 0, tiltRad: 0 };
+const OVER: BarPose = { x: ANVIL.face.x1 - 0.22, z: 0, tiltRad: 0 };
 
 describe('a bend over the edge', () => {
   it.each([['tang', TANG, 0.285], ['tip', TIP, 0.015]] as const)('held by the %s, hot metal past the edge turns down at the edge', (_name, grip, atM) => {
@@ -92,7 +93,7 @@ describe('a bend over the edge', () => {
 
 it('round the horn, the bend takes the horn\'s curve and not the edge\'s corner', () => {
   const horn = strap(), edge = strap();
-  const across: Lay = { ...HORN_HOME, z: 0.2 };
+  const across: BarPose = { ...HORN_HOME, z: 0.2 };
   for (let k = 0; k < 14; k++) {
     blow(horn, TANG, across, 0, 0.27, 60, HOT);
     blow(edge, TANG, OVER, 0, 0.285, 60, HOT);
@@ -112,7 +113,7 @@ describe('claim 9 of docs/04 §9', () => {
     expect(turned(shape)).toBeGreaterThan(0.8);
     expect(crooked(shape)).toBeGreaterThan(0.01);
     // Turned over on the face, the bend stands up as a hump or a raised end: it is struck where it stands highest.
-    const FLAT: Lay = { x: -0.14, z: 0, tiltRad: 0 };
+    const FLAT: BarPose = { x: -0.14, z: 0, tiltRad: 0 };
     let blows = 0;
     for (; blows < 40 && crooked(shape) > 0.0008; blows++) {
       const contact = solveContact(shape, TANG, FLAT, Math.PI, ANVIL);
@@ -158,15 +159,6 @@ it('slag shows on the outside of a bend, and clean iron does not crack there', (
 });
 
 describe('where a bent bar is', () => {
-  const bent = () => {
-    const shape = strap();
-    shape.bend = Float32Array.from({ length: N * 2 }, (_, k) => 0.02 * Math.sin(k));
-    return shape;
-  };
-  it('the rules and the forge follow one centre line', () => {
-    expect(gameSpine(bent())).toEqual(spineOf(bent()));
-  });
-
   it('a bar with a bend of nothing rests where a straight one does, laid along the anvil', () => {
     const straight = bar(), zero = bar();
     zero.bend = new Float32Array(N * 2);

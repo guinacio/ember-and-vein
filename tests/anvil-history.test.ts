@@ -55,7 +55,7 @@ it('hardened and tempered: the tempering counts what is hard, not the end in the
   s.go('oil');
   s.set({ surfaceK: 320, hardnessHRC: 63, martensite: 0.9 }, 30);
   s.set({});
-  expect(s.heard).toEqual([{ type: 'quenched', item: 1, in: 'oil', cracked: false, hard: true }]);
+  expect(s.heard).toEqual([{ type: 'quenched', item: 1, in: 'oil', cracked: false, came: 'hard' }]);
   expect(s.record()).toMatchObject({ heats: 1, quenches: ['oil'], hottestK: 1100 });
   expect(s.record().temperedK).toBeUndefined();
   s.go('held');

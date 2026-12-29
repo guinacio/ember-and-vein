@@ -1,7 +1,7 @@
 /** The anvil in a Journey, by hand: parting, eyes and bends made as they are made, and what is remembered and kept of it. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Composition, HeapItem, PieceItem } from '../src/contracts/item';
-import { isBent } from '../src/forge/spine';
+import { isBent } from '../src/contracts/spine';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
 
 vi.setConfig({ testTimeout: 60_000 });

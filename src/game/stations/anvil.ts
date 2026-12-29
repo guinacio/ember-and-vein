@@ -14,7 +14,7 @@ import type { BilletShape, Pattern, StrikeInput, StrikeResult } from '../../cont
 import { SUPPORT_KINDS, type BarContact, type BarPose, type SupportKind } from '../../contracts/handling';
 import type { StationEffect } from '../../contracts/station';
 import type { Grip, PieceStatus } from '../../contracts/workpiece';
-import { hornRadiusAt, newContact, type Lay, solveContact, strikeMovesMetal, strikeRest, strikeSupport, supportKind, type StrikeSupport } from '../contact';
+import { hornRadiusAt, newContact, solveContact, strikeMovesMetal, strikeRest, strikeSupport, supportKind, type StrikeSupport } from '../contact';
 import { fromHeld, maxBiteM, otherEnd } from '../grip';
 import { guideRemark, lastGuide, nextGuide } from '../guidance';
 import { onAnvil, PROP_AT_END_M, propOf, propWords, REACH_FULL_M, wayOut, type Prop, type WayOutAdvice } from '../prop';
@@ -198,7 +198,7 @@ export interface AnvilState {
   /** The roll is the hand's; the anvil is the only station that turns it. */
   hands: HandsState;
   /** Where the tongs hold the bar over the anvil. Its height comes from the contact solver. */
-  pose: Lay;
+  pose: BarPose;
   /** Base game: the tool the blow goes through. */
   tool: AnvilTool;
   /** G is held: mouse travel so far (px), to tell a tap from a slide. */
@@ -550,7 +550,7 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
       // What the bend follows: the horn's round where it lies on the horn, else the anvil's edge.
       const last = lastRestToHand(contact, grip, at);
       const radiusM = last >= 0 && supportKind(contact.support[last]!) === 'horn' && pose.across ? hornRadiusAt(facts.anvil, pose.x) : undefined;
-      if (radiusM !== undefined) Object.assign(blow.rest!, { radiusM });
+      if (radiusM !== undefined) blow.rest!.radiusM = radiusM;
     }
     effects.push({ type: 'strike', blow, energy01: swung.impact.energy01 });
     // What holds the bar up and the way out (docs/16 A1): said only for a dead blow, or a hung one forged in the air
@@ -596,7 +596,7 @@ export function deadAimWords(
   anvil: AnvilGeometry, at: number, contact: Readonly<BarContact>, support: StrikeSupport,
 ): string {
   // The ways out below are for a bar along the anvil.
-  if ((pose as Lay).across) return support === 'lifted' ? ACROSS_LIFTED : UNSUPPORTED_REMARK[support] ?? ACROSS_LIFTED;
+  if (pose.across) return support === 'lifted' ? ACROSS_LIFTED : UNSUPPORTED_REMARK[support] ?? ACROSS_LIFTED;
   return unsupportedRemark(support, supportKind(contact.support[at]!), () =>
     propRemark(wayOut(shape, grip, pose, rollRad, anvil, at, rollTargetRad), propOf(shape, grip, contact, at)));
 }
@@ -613,7 +613,7 @@ function supportRemark(
     const text = deadAimWords(facts.shape, grip, pose, rollRad, rollTargetRad, facts.anvil, at, contact, support);
     return { type: 'remark', key: SUPPORT_REMARK.unsupported, everyS: 6, text };
   }
-  if (!hungInAir(support, contact, at) || (pose as Lay).across) return null;
+  if (!hungInAir(support, contact, at) || pose.across) return null;
   const prop = propOf(facts.shape, grip, contact, at);
   const advice = wayOut(facts.shape, grip, pose, rollRad, facts.anvil, at, rollTargetRad);
   return { type: 'remark', key: SUPPORT_REMARK.propped, everyS: 12, text: hungRemark(advice, prop) };

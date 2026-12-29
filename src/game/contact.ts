@@ -14,14 +14,9 @@ import type { AnvilGeometry } from '../contracts/anvil';
 import type { BilletShape, StrikeRest } from '../contracts/billet';
 import { BILLET } from '../contracts/constants';
 import { SUPPORT_KINDS, type BarContact, type BarPose, type SupportKind } from '../contracts/handling';
+import { isBent, newSpine } from '../contracts/spine';
 import type { Grip } from '../contracts/workpiece';
-import { heldBar, heldPoint, isBent, newSpine } from './spine';
-
-/**
- * Base game: a pose may also lay the bar across the anvil, its free end away from the smith, to bend it over the horn or
- * a long edge. `x` and `z` are then where the held end's axis meets the anvil's length, and how near the smith it is.
- */
-export type Lay = BarPose & { across?: boolean };
+import { heldBar, heldPoint } from './spine';
 
 const N = BILLET.stations;
 const R = BILLET.radial;
@@ -73,7 +68,7 @@ const mids = new Float64Array(N);
 export function strikeSupport(
   shape: Readonly<BilletShape>,
   grip: Readonly<Grip>,
-  pose: Readonly<Lay>,
+  pose: Readonly<BarPose>,
   contact: Readonly<BarContact>,
   at: number,
 ): StrikeSupport {
@@ -359,7 +354,7 @@ type Visit = (station: number, sample: number, x: number, z: number, rise: numbe
 
 /** Visits every point of station `i` that can touch: the slab's ends and middle (samples 0..SAMPLES−1), and where
  * it crosses the end of a surface; at each, the outline's points and its underside over each surface breakpoint. */
-function visitStation(i: number, pose: Readonly<Lay>, anvil: AnvilGeometry, cos: number, sin: number, visit: Visit) {
+function visitStation(i: number, pose: Readonly<BarPose>, anvil: AnvilGeometry, cos: number, sin: number, visit: Visit) {
   const sec = sections[i]!;
   // A tilted underside can dip over a corner between the regular samples, hence the crossings.
   along.length = 0;
@@ -388,7 +383,7 @@ function visitStation(i: number, pose: Readonly<Lay>, anvil: AnvilGeometry, cos:
   }
 }
 
-function eachPoint(pose: Readonly<Lay>, anvil: AnvilGeometry, visit: Visit) {
+function eachPoint(pose: Readonly<BarPose>, anvil: AnvilGeometry, visit: Visit) {
   const cos = Math.cos(pose.tiltRad), sin = Math.sin(pose.tiltRad);
   for (let i = 0; i < N; i++) visitStation(i, pose, anvil, cos, sin, visit);
 }
@@ -420,7 +415,7 @@ const order = Array.from({ length: N }, (_, i) => i);
  * are visited in falling order of that bound and the rest skipped once it cannot beat what is already needed.
  * The answer is exactly that of visiting them all.
  */
-function restOn(pose: Readonly<Lay>, anvil: AnvilGeometry): number {
+function restOn(pose: Readonly<BarPose>, anvil: AnvilGeometry): number {
   const cos = Math.cos(pose.tiltRad), sin = Math.sin(pose.tiltRad);
   for (let i = 0; i < N; i++) {
     const sec = sections[i]!;
@@ -456,10 +451,10 @@ const spot = [0, 0, 0];
 const placed = { x: 0, z: 0, rise: 0 };
 
 /** A bar that does not lie straight along the anvil goes the long way round: point by point, wherever they are. */
-const goesOwnWay = (shape: Readonly<BilletShape>, pose: Readonly<Lay>): boolean => pose.across === true || isBent(shape);
+const goesOwnWay = (shape: Readonly<BilletShape>, pose: Readonly<BarPose>): boolean => pose.across === true || isBent(shape);
 
 /** A point of the held bar on the anvil: `rise` is its height over the tong axis at the held end. */
-function place([x, y, z]: readonly number[], pose: Readonly<Lay>): typeof placed {
+function place([x, y, z]: readonly number[], pose: Readonly<BarPose>): typeof placed {
   const cos = Math.cos(pose.tiltRad), sin = Math.sin(pose.tiltRad);
   const along = x! * cos + y! * sin;
   placed.x = pose.across ? pose.x + z! : pose.x + along;
@@ -469,7 +464,7 @@ function place([x, y, z]: readonly number[], pose: Readonly<Lay>): typeof placed
 }
 
 /** Visits every outline point of every slab, at five places along it. Needs `sections`. */
-function eachPathPoint(shape: Readonly<BilletShape>, grip: Readonly<Grip>, pose: Readonly<Lay>, rollRad: number, visit: Visit): void {
+function eachPathPoint(shape: Readonly<BilletShape>, grip: Readonly<Grip>, pose: Readonly<BarPose>, rollRad: number, visit: Visit): void {
   heldBar(shape, grip, rollRad, held);
   for (let i = 0; i < N; i++) {
     const ou = shape.offset[2 * i]!, ov = shape.offset[2 * i + 1]!;
@@ -481,7 +476,7 @@ function eachPathPoint(shape: Readonly<BilletShape>, grip: Readonly<Grip>, pose:
   }
 }
 
-function restOnPath(shape: Readonly<BilletShape>, grip: Readonly<Grip>, pose: Readonly<Lay>, rollRad: number, anvil: AnvilGeometry): number {
+function restOnPath(shape: Readonly<BilletShape>, grip: Readonly<Grip>, pose: Readonly<BarPose>, rollRad: number, anvil: AnvilGeometry): number {
   let need = -Infinity, plane = -Infinity;
   eachPathPoint(shape, grip, pose, rollRad, (_i, _k, x, z, rise) => {
     plane = Math.max(plane, -rise);
@@ -491,7 +486,7 @@ function restOnPath(shape: Readonly<BilletShape>, grip: Readonly<Grip>, pose: Re
 }
 
 /** The outline point of station `i` at (vertical, lateral) in the rolled section, halfway along its slab or at `along01`. */
-function pathSpot(shape: Readonly<BilletShape>, grip: Readonly<Grip>, pose: Readonly<Lay>, rollRad: number, i: number, vertical: number, lateral: number, along01 = 0.5): typeof placed {
+function pathSpot(shape: Readonly<BilletShape>, grip: Readonly<Grip>, pose: Readonly<BarPose>, rollRad: number, i: number, vertical: number, lateral: number, along01 = 0.5): typeof placed {
   heldBar(shape, grip, rollRad, held);
   const c = Math.cos(rollRad), s = Math.sin(rollRad), f = grip.end === 'tip' ? -1 : 1;
   return place(heldPoint(held, shape, i, along01, f * (lateral * c - vertical * s), vertical * c + lateral * s, spot), pose);
@@ -501,7 +496,7 @@ function pathSpot(shape: Readonly<BilletShape>, grip: Readonly<Grip>, pose: Read
 export function restHeight(
   shape: Readonly<BilletShape>,
   grip: Readonly<Grip>,
-  pose: Readonly<Lay>,
+  pose: Readonly<BarPose>,
   rollRad: number,
   anvil: AnvilGeometry,
 ): number {
@@ -518,7 +513,7 @@ export function restHeight(
 export function solveContact(
   shape: Readonly<BilletShape>,
   grip: Readonly<Grip>,
-  pose: Readonly<Lay>,
+  pose: Readonly<BarPose>,
   rollRad: number,
   anvil: AnvilGeometry,
   out: BarContact = newContact(),
@@ -602,7 +597,7 @@ export function solveContact(
 export function surfaceAcross(
   shape: Readonly<BilletShape>,
   grip: Readonly<Grip>,
-  pose: Readonly<Lay>,
+  pose: Readonly<BarPose>,
   rollRad: number,
   anvil: AnvilGeometry,
   contact: Readonly<BarContact>,
@@ -655,7 +650,7 @@ export function surfaceAcross(
 export function patchAcross(
   shape: Readonly<BilletShape>,
   grip: Readonly<Grip>,
-  pose: Readonly<Lay>,
+  pose: Readonly<BarPose>,
   rollRad: number,
   anvil: AnvilGeometry,
   contact: Readonly<BarContact>,
@@ -693,7 +688,7 @@ export function patchAcross(
 export function surfaceUnder(
   shape: Readonly<BilletShape>,
   grip: Readonly<Grip>,
-  pose: Readonly<Lay>,
+  pose: Readonly<BarPose>,
   rollRad: number,
   contact: Readonly<BarContact>,
 ): number[] {
@@ -719,7 +714,7 @@ export function surfaceUnder(
 export function pointOnBar(
   shape: Readonly<BilletShape>,
   grip: Readonly<Grip>,
-  pose: Readonly<Lay>,
+  pose: Readonly<BarPose>,
   rollRad: number,
   heldY: number,
   atM: number,

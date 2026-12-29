@@ -24,18 +24,12 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FINISH, MAX_HOLES } from '../contracts/workpiece';
 import type { BilletMeshBuffers } from '../contracts/billet';
-import type { BilletView, CreateBilletView, HoleView } from '../contracts/world';
+import type { BilletView, CreateBilletView } from '../contracts/world';
 import { BILLET, TEMP_K } from '../contracts/constants';
 import { blackbodyGlsl, createBlackbodyLUT } from './blackbody';
 import { FINISH_LOOK, finishLadderGlsl, ladderArgs } from './finishLook';
 import { createEdgeScratch, fillEdgeFactors } from './damageLook';
 import { bumpGlsl, noiseGlsl } from './glsl';
-
-/** Base game: an oval hole. `along` is the way along the bar where it lies, unit, and `longM` half its length that way. */
-export interface OvalView extends HoleView {
-  along?: readonly [number, number, number];
-  longM?: number;
-}
 
 /** `BilletMeshBuffers.vertexEdge` value of an end-cap vertex. */
 const CAP_EDGE = 255;
@@ -470,7 +464,7 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
         bore.geometry = hole.through ? boreGeometry : floorGeometry;
         bore.position.set(...hole.entry);
         bore.quaternion.setFromUnitVectors(UP, axisVec.set(...hole.axis).normalize());
-        const { along, longM = hole.radiusM } = hole as OvalView;
+        const { along, longM = hole.radiusM } = hole;
         uniforms.uHoleLong.value[h]!.set(...(along ?? [1, 0, 0]), hole.radiusM / longM);
         if (along) bore.quaternion.setFromRotationMatrix(turn.makeBasis(alongVec.set(...along), axisVec, crossVec.crossVectors(alongVec, axisVec)));
         bore.scale.set(along ? longM : hole.radiusM, Math.max(1e-5, hole.depthM), hole.radiusM);

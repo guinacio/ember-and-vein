@@ -2,10 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { FINISHED_HEARTH, RUINED_HEARTH, type HearthCurve } from '../src/contracts/building';
 import { SIM, STOCK } from '../src/contracts/constants';
-import type { SimCommand } from '../src/contracts/sim';
+import type { SimCommand, SimRestore } from '../src/contracts/sim';
 import { forge } from '../src/forge';
 import { ironHardness } from '../src/forge/chemistry';
-import { createSimCore, type IronRestore } from '../src/sim/simCore';
+import { createSimCore } from '../src/sim/simCore';
 
 const geometry = forge.summarize(forge.createStock(STOCK));
 const N = geometry.ds.length;
@@ -23,7 +23,7 @@ const run = (sim: ReturnType<typeof core>, seconds: number) => {
 const hotBar = (tempK: number, iron = {}): SimCommand => {
   const all = (value: number) => new Float32Array(N).fill(value);
   const { phases } = core().snapshot();
-  const state: IronRestore = {
+  const state: SimRestore = {
     geometry, carbonPct: 0.7, hearth: { lit: true, fire01: 1, bedK: 1600, plateK: 500 }, ...iron,
     bar: { surfaceK: all(tempK), coreK: all(tempK), scale01: all(0), workHardening: all(0), crack: all(0), burn: all(0) },
     phases: { ...phases, austenite: all(tempK > 1050 ? 1 : 0), peakAustenite: all(tempK > 1050 ? 1 : 0) },

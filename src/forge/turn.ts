@@ -12,10 +12,11 @@
  * the blow then lifts the tongs and springs the bar, and nothing stays bent.
  */
 import type { BilletMaterialState, BilletShape, StrikeRest } from '../contracts/billet';
+import { newSpine, spineOf } from '../contracts/spine';
 import { plasticMomentNm, type Hinge } from './bend';
 import { projectRange } from './section';
 import { meanArea, N, stationCentres } from './shape';
-import { newSpine, spineOf, upAt } from './spine';
+import { upAt } from './spine';
 import { STRIKE, SUPPORT } from './tuning';
 
 export const TURN = {
@@ -39,8 +40,7 @@ export const TURN = {
   from: 0.45,
 } as const;
 
-/** What the bar rests on, with the curve of the edge or horn that a bend follows (m). Without it, an edge. */
-export type BendRest = StrikeRest & { radiusM?: number };
+/** The curve a bend follows over an edge (m), where `StrikeRest.radiusM` names none. */
 const EDGE_RADIUS_M = 0.007;
 
 export interface Turned {
@@ -69,7 +69,7 @@ export function squareShare(shape: Readonly<BilletShape>, i: number, held: Strik
  * held end.
  */
 export function turnBar(
-  shape: BilletShape, state: BilletMaterialState, rest: Readonly<BendRest>, gaps: Float64Array, aim: number,
+  shape: BilletShape, state: BilletMaterialState, rest: Readonly<StrikeRest>, gaps: Float64Array, aim: number,
   nu: number, nv: number, energyJ: number, carbonPct: number,
 ): Turned {
   const nothing: Turned = { hinges: [], bendJ: 0, downM: 0 };

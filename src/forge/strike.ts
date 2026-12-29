@@ -36,6 +36,7 @@
 import type { BilletMaterialState, BilletShape, StrikeInput, StrikeRest, StrikeResult } from '../contracts/billet';
 import { forgeFloorK } from '../contracts/constants';
 import { SUPPORT_KINDS } from '../contracts/handling';
+import { isBent } from '../contracts/spine';
 import { setDown, type Hinge } from './bend';
 import { causeOf, chemistryFactor, impactCrack } from './chemistry';
 import { dieOf, dieSpread, frictionHill } from './dies';
@@ -43,7 +44,6 @@ import { stationFlowPa, strikeStrainRate } from './flow';
 import { bendDamage, damageOf, ductility, tension } from './fracture';
 import { projectRange } from './section';
 import { N, R, at, meanArea, minWidth, recentre, stationCentres } from './shape';
-import { isBent } from './spine';
 import { curl, squareShare, turnBar } from './turn';
 import { HAMMERS, PART, STRIKE, SUPPORT } from './tuning';
 

@@ -10,7 +10,7 @@ import type { SimRestore } from '../../contracts/sim';
 import { forge } from '../../forge';
 import { parseSave } from '../../game/save';
 import { ironHardness } from '../../forge/chemistry';
-import { createSimCore, type IronRestore } from '../../sim/simCore';
+import { createSimCore } from '../../sim/simCore';
 import { soundPiece } from '../../game/pieceFacts';
 import { atRest } from '../stations/history';
 import type { SimClient } from '../simClient';
@@ -52,7 +52,7 @@ export function readForge({ version, data }: SavedPart): SavedForge {
  * A bar as its item kept it, after `hours` in still air. The heat core works it out, so a bar put down red has gone soft
  * by the time it is picked up, and not hard as a cold bar full of austenite would.
  */
-function restored(rest: Readonly<PieceAtRest>, hours: number, store: WorkpieceStore): Omit<IronRestore, 'hearth'> {
+function restored(rest: Readonly<PieceAtRest>, hours: number, store: WorkpieceStore): Omit<SimRestore, 'hearth'> {
   const { composition, shape } = store.piece();
   const geometry = forge.summarize(shape), carbonPct = store.carbonPct();
   const made = { geometry, carbonPct, bar: rest.bar, ...(rest.phases ? { phases: rest.phases } : {}), ...ironHardness(composition) };
@@ -101,7 +101,7 @@ export function createSmithySide({ items, hoursNow, store, sim, live: first, col
         const state = restored(item.rest, hoursNow() - item.rest.atH, store);
         sim.send({
           type: 'restore',
-          state: { ...state, hearth } as IronRestore,
+          state: { ...state, hearth },
         });
         taken();
         return moved;

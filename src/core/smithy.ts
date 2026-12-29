@@ -9,7 +9,7 @@ import { SITE } from '../contracts/site';
 import type { Provides } from '../contracts/building';
 import type { Stance } from '../contracts/place';
 import type { SaveGame, SaveStore } from '../contracts/save';
-import type { SimRestore, SimSnapshot } from '../contracts/sim';
+import type { SimSnapshot } from '../contracts/sim';
 import type { StationEffect, StationId } from '../contracts/station';
 import type { InteractableId, SmithyWorld } from '../contracts/world';
 import type { PieceLocation } from '../contracts/workpiece';
@@ -370,7 +370,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
   const geometry = forge.summarize(store.piece().shape);
   // A save's geometry and carbon are derived from its piece, so they are rebuilt rather than trusted.
   sim.send(saved
-    ? { type: 'restore', state: { ...saved.sim, geometry, carbonPct: store.carbonPct(), ...ironHardness(store.piece().composition) } as SimRestore }
+    ? { type: 'restore', state: { ...saved.sim, geometry, carbonPct: store.carbonPct(), ...ironHardness(store.piece().composition) } }
     : { type: 'reset', geometry, carbonPct: store.carbonPct() });
 
   const flush = () => autosave.flush();

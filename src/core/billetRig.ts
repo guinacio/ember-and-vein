@@ -8,13 +8,14 @@
 import * as THREE from 'three';
 import type { BilletShape } from '../contracts/billet';
 import { BILLET, IMMERSION_FROM, OIL_REACH_M, PLATE_CONTACT_M, STOCK, TEMP_K } from '../contracts/constants';
+import type { BarPose } from '../contracts/handling';
 import type { SimSnapshot } from '../contracts/sim';
+import { isBent, newSpine, spineOf } from '../contracts/spine';
 import type { SmithyWorld } from '../contracts/world';
 import type { Grip, PieceLocation } from '../contracts/workpiece';
 import { forge } from '../forge';
 import { sectionCentre, sectionScale } from '../forge/shape';
-import { isBent, newSpine, spineOf } from '../forge/spine';
-import { pointOnBar, solveContact, type Lay } from '../game/contact';
+import { pointOnBar, solveContact } from '../game/contact';
 import { fromHeld } from '../game/grip';
 import { drawnHoles, drawnShape } from './barLook';
 import { ANVIL_HOME } from '../game/pose';
@@ -52,7 +53,7 @@ function straightenAt(bar: THREE.Object3D, shape: Readonly<BilletShape>, atM: nu
 /** Where the hand holds the bar this frame, beyond its location. */
 export interface Hold {
   /** On the anvil: the resolved pose and the tong end's height from the contact solver. */
-  anvil?: { pose: Lay; heldY: number };
+  anvil?: { pose: BarPose; heldY: number };
   /**
    * In the hearth: how far the bar is drawn back from where the hearth anchor rests it (m); below 0 a short bar goes
    * deeper (`hearthRigDrawM`, docs/18 H2).
@@ -64,14 +65,14 @@ export interface Hold {
 
 /** The middle of slab `i`, from the tang (m). */
 const midOf = (shape: Readonly<BilletShape>, i: number): number => shape.ds.subarray(0, i).reduce((a, b) => a + b, 0) + shape.ds[i]! / 2;
-const LEVEL: Readonly<Lay> = { x: 0, z: 0, tiltRad: 0 };
+const LEVEL: Readonly<BarPose> = { x: 0, z: 0, tiltRad: 0 };
 
 /** The parts of the bar's transform, shared with tests that check it against the contact solver. */
 export function poseBarParts(
   parts: { root: THREE.Object3D; roll: THREE.Object3D; bar: THREE.Object3D },
   origin: THREE.Vector3,
   base: THREE.Quaternion,
-  anvil: { pose: Lay; heldY: number },
+  anvil: { pose: BarPose; heldY: number },
   rollRad: number,
   tip: boolean,
   lengthM: number,

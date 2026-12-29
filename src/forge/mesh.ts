@@ -11,8 +11,8 @@
  * seen from outside.
  */
 import type { BilletMeshBuffers, BilletShape } from '../contracts/billet';
+import { isBent, newSpine, spineOf } from '../contracts/spine';
 import { N, R, at, sectionCentre } from './shape';
-import { isBent, newSpine, spineOf } from './spine';
 import { MESH } from './tuning';
 
 export const RINGS = N + 2;

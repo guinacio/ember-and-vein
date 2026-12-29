@@ -49,12 +49,6 @@ const RESTORE_CLAMP: Record<PhaseField, (x: number) => number> = {
 };
 
 /**
- * What a Journey's bar is restored from. `phosphorusHV` is the hardness phosphorus gives its iron (`forge/chemistry.ts`):
- * the contract's `SimRestore` has carbon only, so it rides along until that has a place for it.
- */
-export type IronRestore = SimRestore & { phosphorusHV?: number };
-
-/**
  * The engine behind the SimCore contract. Exported for tests that need to inspect or seed state;
  * the app should use `createSimCore()`.
  */
@@ -166,7 +160,7 @@ export class SimEngine implements SimCore {
   }
 
   /** Resume a saved bar and hearth. Bad arrays leave that field at a fresh bar's value. */
-  private restore(state: IronRestore): void {
+  private restore(state: SimRestore): void {
     const bar = createBar(state.geometry, state.carbonPct);
     const fit = (values: Float32Array | undefined, clampTo: (x: number) => number, out: Float64Array) => {
       if (!(values instanceof Float32Array) || values.length !== bar.n) return;
