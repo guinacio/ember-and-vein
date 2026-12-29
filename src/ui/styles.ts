@@ -152,6 +152,11 @@ ${ADVICE_CSS}
   display: grid; grid-template-columns: repeat(2, max-content); justify-content: center; align-items: start;
   gap: 1.3em 3.2em; font-size: clamp(9px, min(1.45vh, 0.85vw), 13.5px);
 }
+/* A Journey has seven groups to Free forge's four: they fill three columns, and take no more height. */
+.ev-hud .ev-controls[data-mode='journey'] {
+  display: block; columns: 3; column-gap: 2.4em; font-size: clamp(9px, min(1.45vh, 0.78vw), 13px);
+}
+.ev-hud .ev-controls[data-mode='journey'] dl { break-inside: avoid; margin-bottom: 1.3em; }
 .ev-hud .ev-controls h2 {
   grid-column: 1 / -1; color: ${BRASS};
   font-weight: 400; font-style: italic; font-size: 1.1em; margin-bottom: 0.3em;

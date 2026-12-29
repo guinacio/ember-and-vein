@@ -35,6 +35,7 @@ export const createHud: CreateHud = (root) => {
 
   const modes = modesPanel(doc);
   const settings = settingsPanel(doc);
+  const title = titleCard(doc, modes.node, settings.node);
   const panel = element(doc, 'div', 'ev-anvil');
   const result = element(doc, 'div', 'ev-result');
   result.hidden = true;
@@ -87,7 +88,7 @@ export const createHud: CreateHud = (root) => {
     prompt,
     remarkLine,
     captionLine,
-    titleCard(doc, modes.node, settings.node),
+    title.node,
     debug,
   );
   root.append(hud);
@@ -463,7 +464,10 @@ export const createHud: CreateHud = (root) => {
     }, null),
 
     setSettings: (current, callback) => settings.set(current, callback),
-    setModes: (current, onChoose) => modes.set(current, onChoose),
+    setModes(current, onChoose) {
+      modes.set(current, onChoose);
+      title.show(current);
+    },
 
     setTitleVisible: onChange<boolean>((visible) => {
       hud.classList.toggle('ev-title-open', visible);
