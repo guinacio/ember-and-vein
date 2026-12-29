@@ -35,6 +35,20 @@ describe('claim 10: what opens which ground', () => {
     expect([...bench.bodies.all.values()].filter((body) => body.block).length).toBeGreaterThan(10);
     expect(ironIn(bench)).toBe(0);
   });
+  /** Twenty-four blows close beside the cracks of one block of the old face: whether any of them opened one. */
+  it.each([['ground at the wheel', 0.0007, true], ['only just too thick', 0.0017, false], ['only drawn out at the anvil', 0.0034, false]] as const)('a pick %s: what it does to the joints of the old face', (_, radiusM, opens) => {
+    const bench = openBench();
+    const spots = [[0.78, 5.38], [0.61, 5.32], [0.79, 4.94], [0.93, 5.18], [0.6, 5.09]] as const;
+    let started = 0;
+    for (let i = 0; i < 24; i++) {
+      const [y, z] = spots[i % spots.length]!, seen = lookAt(bench, [19.1, y, z], [1, 0, 0])!;
+      const open = () => bench.mass.touch(seen.block).contacts.reduce((sum, one) => sum + (one.other ? bench.mass.opened(seen.block, one) : 0), 0);
+      const was = open();
+      blow(bench, { type: 'blow', at: seen.at, dir: [1, 0, 0], energyJ: 90, edge: { ...EDGES.salvagedPick, radiusM } });
+      started += Number(bench.mass.blocks(seen.block.cell).includes(seen.block) && open() > was + 1e-6);
+    }
+    expect(started > 0).toBe(opens);
+  });
   it('blows on the middle of a sound face of ironstone only chip it; its cracks, the drill and the wedges bring it out', () => {
     let tried = 0, won = 0;
     for (const y of [0.5, 0.8, 1.1, 1.4]) for (const z of [4.2, 4.5, 4.8, 5.1]) {

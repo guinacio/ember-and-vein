@@ -1,6 +1,6 @@
 # 19 · The base game: mining and crafting
 
-**Status** — Decisions 1 to 16 were made by the user on 2026-12-28. The user gave the go-ahead the same day. Waves 0 and 1 are done: all six tracks went through the gate below and are merged into `base-game`, the last on 2026-12-29. Wave 2, playing it from the ruin to the blade, has begun. There is a [visual companion](./19_base_game_plan.html).
+**Status** — Decisions 1 to 16 were made by the user on 2026-12-28. The user gave the go-ahead the same day. Waves 0 and 1 are done: all six tracks went through the gate below and are merged into `base-game`, the last on 2026-12-29. In wave 2 a scripted player has gone from the ruin to the hung blade (`npm run journey`), and the first ten minutes were built anew. What is left before `main` is a person who plays a Journey to its end. There is a [visual companion](./19_base_game_plan.html).
 
 The request: "finish the base game to have the mining + crafting part, keeping the authenticity and simulation/reality style for the mining. Crafting could be a bit simpler, although not very basic", built by cloud agents.
 

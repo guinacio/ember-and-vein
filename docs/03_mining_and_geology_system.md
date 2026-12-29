@@ -123,7 +123,7 @@ A flake, a turned edge and a mushroomed head are visible on the piece and stay u
 Hold and release to swing, as at the anvil. The pick bites where it lands:
 
 - in clay, peat and shale it removes ground quickly
-- in jointed rock it chips edges and opens joints, and is best used to clear the soft band **under** or **beside** a block
+- in jointed rock it chips edges and opens joints, and is best used to clear the soft band **under** or **beside** a block. In limestone that takes a point from the wheel: one that was only drawn out at the anvil bounces off, and says so
 - into a clean face of good rock it bounces, sparks on quartz, and dulls
 
 Smashing ore straight on turns much of it to dust, which chokes the bloomery. A block that comes out whole is worth about three times as much ore as one that was beaten apart.

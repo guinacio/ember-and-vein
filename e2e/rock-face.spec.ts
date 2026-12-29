@@ -1,5 +1,6 @@
 /** The real hill in the browser: sounded, worked with the pick and the bar until a block comes out of the old face. */
 import { expect, test, watchErrors, type Page } from './fixtures';
+import { changeSave } from './journey-save';
 
 interface State { place: string; pose: { x: number; y: number; z: number }; hands: { id: number } | null; rockReady: boolean; happened: string[]; rockNear: { chunks: number; bodies: number } }
 interface Item { id: number; name?: string; thing?: string }
@@ -52,6 +53,9 @@ const aim = (page: Page, y: number, z: number) => {
 test('the old face: tap it, open its cracks with the pick, and lever a block out', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/?mode=journey');
+  await enter(page);
+  // As the ruin leaves it the pick is too round to bite, and drawn out it is still too thick for limestone. This one has been to the wheel as well.
+  await changeSave(page, { piece: 'Pick', thin: { at01: 0.8, from: 1, to: 0.04 } });
   await enter(page);
   // Both tools go to the face: the bar first, and it is laid down on the way.
   await take(page, (item) => item.thing === 'pryBar');

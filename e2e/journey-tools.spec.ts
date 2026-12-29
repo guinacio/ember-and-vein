@@ -1,5 +1,6 @@
 /** The Journey in the browser: its first ten minutes from the title card to the first ore, one trial at the gate, and the way between the two games. */
 import { expect, test, watchErrors, type Page } from './fixtures';
+import { changeSave } from './journey-save';
 
 interface Item { id: number; kind: string; name?: string; stuff?: string; handle?: { wood: string; loose01: number }; where: { at: string } }
 interface State {
@@ -160,7 +161,7 @@ test('the first ten minutes: the letter, the hearth cleared and lit, the pick dr
     await expect.poll(async () => (await state(page)).location).toBe('held');
     // The end by the tongs stays hot for a while: it is laid on the floor, and is cold in the morning.
     await ev(page, 'put', { x: 1.4, z: 0.6, yaw: Math.PI, pitch: 0.4 });
-    await expect(page.getByText('lay the bar down')).toBeVisible();
+    await expect(page.getByText('lay the pick down')).toBeVisible();
     await press(page, 'e');
     await expect.poll(async () => (await state(page)).live).toBeNull();
     expect(await pointM(page), 'the point is thinner than it was').toBeLessThan(bluntM - 0.001);
@@ -196,43 +197,10 @@ test('the first ten minutes: the letter, the hearth cleared and lit, the pick dr
  * player would have forged since are written into it; everything after that is played.
  */
 async function laterSave(page: Page, phosphorus: number) {
-  await page.evaluate(() => document.exitPointerLock());
-  await expect.poll(() => page.evaluate((p) => new Promise<boolean>((resolve) => {
-    const opening = indexedDB.open('ember-and-vein');
-    opening.onsuccess = () => {
-      const db = opening.result;
-      const store = db.transaction('saves', 'readwrite').objectStore('saves');
-      const get = store.get('journey');
-      get.onsuccess = () => {
-        const save = get.result;
-        if (!save) { db.close(); return resolve(false); }
-        save.parts.journey.data.known.seen.smelted = 1;
-        const bar = save.parts.items.data.items.find((item: { name?: string }) => item.name === 'Bar');
-        bar.name = 'Wedge';
-        bar.piece.composition = { c: 0.08, s: 0.01, p, slag: 1.5 };
-        const { ds, section } = bar.piece.shape as { ds: Float32Array; section: Float32Array };
-        let was = 0, is = 0;
-        const area = (i: number) => {
-          let a = 0;
-          for (let j = 0; j < 16; j++) {
-            const k = (i * 16 + j) * 2, n = (i * 16 + ((j + 1) % 16)) * 2;
-            a += (section[k]! * section[n + 1]! - section[n]! * section[k + 1]!) / 2;
-          }
-          return a * ds[i]!;
-        };
-        for (let i = 0; i < ds.length; i++) was += area(i);
-        // Half the length, and an even taper from the head to 4 mm.
-        for (let i = 0; i < ds.length; i++) {
-          ds[i]! /= 2;
-          for (let j = 0; j < 16; j++) section[(i * 16 + j) * 2 + 1]! *= 0.92 - 0.75 * (i / ds.length);
-        }
-        for (let i = 0; i < ds.length; i++) is += area(i);
-        save.parts.items.data.out.forge = (save.parts.items.data.out.forge ?? 0) + (was - is) * 7850;
-        store.put(save, 'journey').onsuccess = () => { db.close(); resolve(true); };
-      };
-    };
-  }), phosphorus)).toBe(true);
-  await page.reload();
+  // Half the length of the bar, and an even taper from the head to 4 mm.
+  await changeSave(page, {
+    piece: 'Bar', name: 'Wedge', composition: { c: 0.08, s: 0.01, p: phosphorus, slag: 1.5 }, length01: 0.5, thin: { at01: 0, from: 0.92, to: 0.17 }, seen: ['smelted'],
+  });
   await enter(page);
 }
 
