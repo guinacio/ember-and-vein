@@ -15,6 +15,8 @@ export interface StrokeWork {
   use(): void;
   /** Every frame, with the piece in the hands as it is drawn. */
   pose(look: THREE.Object3D | null, windup01: number, frame: AreaFrame): void;
+  /** The player has left the world in the middle of it, just before the game is saved. */
+  paused?(): void;
   /** The work is over, or was broken off. */
   ended(): void;
 }
@@ -32,7 +34,10 @@ export function strokeActivity(host: AreaHost, work: StrokeWork): Activity {
       look?.removeFromParent();
       work.ended();
     },
-    release: () => void (heldS = null),
+    release() {
+      heldS = null;
+      work.paused?.();
+    },
     step({ dtS }) {
       const { input } = host;
       if (input.pressed('KeyE')) return work.use();

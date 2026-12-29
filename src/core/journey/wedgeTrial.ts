@@ -6,6 +6,7 @@ import type { CreateRockCore, RockEvent, Vec3 } from '../../contracts/rock';
 import { NO_WEAR, type Beat, type Trial } from '../../game/journey/trials';
 import type { ToolEdge, ToolWear } from '../../contracts/tool';
 import { strikeTool, type StruckBody } from '../../game/tools/struck';
+import { addWear } from '../../game/tools/wear';
 
 /** Alden's own drill made the holes. */
 const DRILL: ToolEdge = { hardnessHV: 620, toughness01: 0.6, radiusM: 0.0004, angleRad: 1.2, widthM: 0.026, massKg: 1.3 };
@@ -20,13 +21,8 @@ const MOST_BLOWS = 40;
 /** A head spread by more than this gets a word (m). */
 const SPREAD_M = 3e-4;
 
-export interface WedgeTrial extends Trial {
-  /** Everything the piece has suffered so far. */
-  wear(): ToolWear;
-}
-
 /** `edge`: the wedge as the rock meets it. `body`: as the sledge does. */
-export function wedgeTrial(create: CreateRockCore, edge: ToolEdge, body: StruckBody): WedgeTrial {
+export function wedgeTrial(create: CreateRockCore, edge: ToolEdge, body: StruckBody): Trial {
   const core = create({ scene: 'block', drillGain: 8 });
   const run = (ticks = 1): RockEvent[] => {
     for (let i = 0; i < ticks; i++) core.step();
@@ -63,40 +59,41 @@ export function wedgeTrial(create: CreateRockCore, edge: ToolEdge, body: StruckB
   run();
 
   let blows = 0, deepest01 = 0;
-  const total: ToolWear = { ...NO_WEAR };
+  /** What this blow did to the wedge, and all of them so far. */
+  let blow: ToolWear = NO_WEAR, total: ToolWear = NO_WEAR;
   const suffer = (wear: ToolWear) => {
-    total.dullM += wear.dullM;
-    total.chipM += wear.chipM;
-    total.bendRad += wear.bendRad;
-    total.mushroomM += wear.mushroomM;
-    if (wear.broke) total.broke = wear.broke;
+    blow = addWear(blow, wear);
+    total = addWear(total, wear);
+  };
+  const strike = (energyJ: number): Beat => {
+    blows++;
+    suffer(strikeTool(body, energyJ));
+    if (total.broke === 'body') return { sound: 'crack', moved: deepest01, text: 'It snaps off level with the stone.', end: { how: 'snapped' } };
+    if (total.broke === 'head') return { sound: 'crack', moved: deepest01, text: 'A piece flies off the head.', end: { how: 'headBroke' } };
+    const hole = holes[blows % holes.length];
+    let split = false;
+    if (hole !== undefined && body.drives01 > 0) {
+      core.handle({ type: 'tapWedge', hole, energyJ: energyJ * body.drives01 });
+      for (const event of run(4)) {
+        if (event.type === 'wedged') {
+          deepest01 = Math.max(deepest01, event.load01);
+          suffer(event.wear);
+        }
+        split ||= event.type === 'split';
+      }
+    }
+    if (total.broke) return { sound: 'crack', moved: deepest01, text: 'It breaks in the stone.', end: { how: 'snapped' } };
+    if (Math.abs(total.bendRad) > 0.15) return { sound: 'thud', moved: deepest01, text: 'It leans over and stays there.', end: { how: 'bent' } };
+    if (split) return { sound: 'crack', moved: 1, text: 'A crack runs from hole to hole, and the block falls in two.', end: { how: total.mushroomM > SPREAD_M ? 'heldButSpread' : 'held' } };
+    if (blows >= MOST_BLOWS) return { sound: 'thud', moved: deepest01, text: 'It jumps back out of the hole each time.', end: { how: 'blunt' } };
+    return { sound: body.drives01 > 0.2 ? 'strike' : 'thud', moved: deepest01, ...(body.drives01 <= 0.2 && blows === 3 ? { text: 'It bounces.' } : {}) };
   };
   return {
-    wear: () => total,
     prompt: () => 'Hold and let go — strike the wedge',
-    act(power01): Beat {
-      const energyJ = SLEDGE_J.least + (SLEDGE_J.most - SLEDGE_J.least) * power01;
-      blows++;
-      suffer(strikeTool(body, energyJ));
-      if (total.broke === 'body') return { sound: 'crack', moved: deepest01, text: 'It snaps off level with the stone.', end: { how: 'snapped' } };
-      if (total.broke === 'head') return { sound: 'crack', moved: deepest01, text: 'A piece flies off the head.', end: { how: 'headBroke' } };
-      const hole = holes[blows % holes.length];
-      let split = false;
-      if (hole !== undefined && body.drives01 > 0) {
-        core.handle({ type: 'tapWedge', hole, energyJ: energyJ * body.drives01 });
-        for (const event of run(4)) {
-          if (event.type === 'wedged') {
-            deepest01 = Math.max(deepest01, event.load01);
-            suffer(event.wear);
-          }
-          split ||= event.type === 'split';
-        }
-      }
-      if (total.broke) return { sound: 'crack', moved: deepest01, text: 'It breaks in the stone.', end: { how: 'snapped' } };
-      if (Math.abs(total.bendRad) > 0.15) return { sound: 'thud', moved: deepest01, text: 'It leans over and stays there.', end: { how: 'bent' } };
-      if (split) return { sound: 'crack', moved: 1, text: 'A crack runs from hole to hole, and the block falls in two.', end: { how: total.mushroomM > SPREAD_M ? 'heldButSpread' : 'held' } };
-      if (blows >= MOST_BLOWS) return { sound: 'thud', moved: deepest01, text: 'It jumps back out of the hole each time.', end: { how: 'blunt' } };
-      return { sound: body.drives01 > 0.2 ? 'strike' : 'thud', moved: deepest01, ...(body.drives01 <= 0.2 && blows === 3 ? { text: 'It bounces.' } : {}) };
+    act(power01) {
+      blow = NO_WEAR;
+      const beat = strike(SLEDGE_J.least + (SLEDGE_J.most - SLEDGE_J.least) * power01);
+      return { ...beat, wear: blow };
     },
   };
 }

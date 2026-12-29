@@ -36,6 +36,8 @@ export interface Beat {
   sound: TrialSound;
   /** How far the thing in the picture has moved: the cut's depth, the gate's swing, the spring's bend, the wedge's way in. */
   moved: number;
+  /** What the act did to the piece, which keeps it whether the trial is played to its end or not. */
+  wear?: ToolWear;
   end?: { how: Outcome; damage?: Damage };
 }
 

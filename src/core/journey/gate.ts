@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { NewItem, PartItem, PieceItem } from '../../contracts/item';
 import { COMMISSION, comesOn, meantFor, type CommissionId } from '../../game/journey/commissions';
-import { hingeTrial, hookTrial, passes, springTrial, type Beat, type Trial } from '../../game/journey/trials';
+import { hingeTrial, hookTrial, passes, springTrial, type Beat, type Outcome, type Trial } from '../../game/journey/trials';
 import { struckBody, struckPart } from '../../game/tools/struck';
 import { createRockCore } from '../../rock';
 import { GATE, type JourneyProps } from '../../world/journey';
@@ -13,7 +13,7 @@ import { play } from './sounds';
 import type { JourneyState } from './state';
 import { strokeActivity } from './strokes';
 import type { Tools } from './tools';
-import { wedgeTrial, type WedgeTrial } from './wedgeTrial';
+import { wedgeTrial } from './wedgeTrial';
 
 export interface Gate {
   fixture: Fixture;
@@ -52,14 +52,13 @@ export function createGate(host: AreaHost, props: JourneyProps, tools: Tools, st
     return id && { item, id };
   };
 
-  const settle = (id: CommissionId, itemId: number, trial: Trial, { how, damage }: NonNullable<Beat['end']>) => {
+  /** The owner has seen how it ended. */
+  const conclude = (id: CommissionId, itemId: number, how: Outcome) => {
     const { who, answers, gifts } = COMMISSION[id];
     const commission = of(id);
     commission.tries.push(how);
     const item = items.get(itemId);
     if (item?.kind === 'piece') items.change(itemId, { record: { ...item.record, uses: { ...item.record.uses, trial: (item.record.uses.trial ?? 0) + 1 } } });
-    if ('wear' in trial) tools.wear(itemId, (trial as WedgeTrial).wear());
-    if (damage) tools.damage(itemId, damage);
     host.say(`${who}: “${answers[how] ?? ''}”`);
     if (!passes(how)) return;
     commission.stage = 'done';
@@ -83,8 +82,10 @@ export function createGate(host: AreaHost, props: JourneyProps, tools: Tools, st
     return { mara: hookTrial, miller: hingeTrial, corin: springTrial }[id](reading(item));
   };
 
-  const begin = (id: CommissionId, item: Readonly<PieceItem | PartItem>) => {
-    const trial = trialOf(id, item);
+  const begin = (id: CommissionId, itemId: number) => {
+    // It is tried as it is, with the last blows it struck in the hill.
+    tools.settle(itemId);
+    const trial = trialOf(id, items.get(itemId) as Readonly<PieceItem | PartItem>);
     const stand = props.stand(id)!;
     stand.over(false);
     stand.pose(0, 0);
@@ -98,6 +99,9 @@ export function createGate(host: AreaHost, props: JourneyProps, tools: Tools, st
         if (beat?.end) return host.end();
         beat = trial.act(power01);
         play(host.audio(), beat.sound);
+        // The piece has it from here on, whether the player sees the trial through or takes the piece back.
+        if (beat.wear) tools.wear(itemId, beat.wear);
+        if (beat.end?.damage) tools.damage(itemId, beat.end.damage);
         if (beat.text) host.say(beat.text);
         if (beat.end) stand.over(passes(beat.end.how));
       },
@@ -111,9 +115,11 @@ export function createGate(host: AreaHost, props: JourneyProps, tools: Tools, st
         look.position.set(0, 0, 0);
         look.quaternion.copy(new THREE.Quaternion());
       },
+      paused: () => tools.settle(itemId),
       ended() {
         props.stand(null);
-        if (beat?.end) settle(id, item.id, trial, beat.end);
+        tools.settle(itemId);
+        if (beat?.end) conclude(id, itemId, beat.end.how);
       },
     });
     if (!host.begin(activity)) props.stand(null);
@@ -139,7 +145,7 @@ export function createGate(host: AreaHost, props: JourneyProps, tools: Tools, st
           return read();
         }
         const offer = offered();
-        if (offer) begin(offer.id, offer.item);
+        if (offer) begin(offer.id, offer.item.id);
       },
     },
     morning(n) {

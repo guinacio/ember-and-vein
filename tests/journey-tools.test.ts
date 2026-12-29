@@ -11,7 +11,7 @@ import { called, edgeAt, nameFor, workingEnd } from '../src/game/tools/edge';
 import { feel, fitted, handleWood, loosened, startFitting, stroke, tryOn, wedged } from '../src/game/tools/handle';
 import { coldShort, toughness01 } from '../src/game/tools/strength';
 import { strikeTool, struckBody } from '../src/game/tools/struck';
-import { endHalfM, wearWords, wornShape } from '../src/game/tools/wear';
+import { endHalfM, wearWords, wornShape, type EndState } from '../src/game/tools/wear';
 import { createSimCore } from '../src/sim/simCore';
 import { startingItems } from '../src/core/journey/start';
 import type { PieceItem } from '../src/contracts/item';
@@ -197,10 +197,17 @@ describe('wear', () => {
   });
 
   it('is said when it is worth a word, once', () => {
-    expect(wearWords(0.002, 0.0021, { ...NONE, dullM: 1e-4 })).toBeNull();
-    expect(wearWords(0.0029, 0.0031, { ...NONE, dullM: 2e-4 })).toMatchObject({ how: 'dulled' });
-    expect(wearWords(0.0031, 0.0032, { ...NONE, dullM: 1e-4 })).toBeNull();
-    expect(wearWords(0.002, 0.002, { ...NONE, broke: 'body' })).toMatchObject({ how: 'snapped' });
+    const words = (from: Partial<EndState>, to: Partial<EndState>, wear: Partial<ToolWear> = {}) =>
+      wearWords({ halfM: 0.002, bentRad: 0, ...from }, { halfM: 0.002, bentRad: 0, ...to }, { ...NONE, ...wear });
+    expect(words({ halfM: 0.002 }, { halfM: 0.0021 })).toBeNull();
+    expect(words({ halfM: 0.0029 }, { halfM: 0.0031 })).toMatchObject({ how: 'dulled' });
+    expect(words({ halfM: 0.0031 }, { halfM: 0.0032 })).toBeNull();
+    expect(words({}, {}, { chipM: 1e-3 })).toMatchObject({ how: 'chipped', text: expect.stringContaining('too brittle') });
+    // A bend is said when it has added up, and once more when it is bad.
+    expect(words({ bentRad: 0.01 }, { bentRad: 0.018 }, { bendRad: 0.008 })).toBeNull();
+    expect(words({ bentRad: 0.018 }, { bentRad: 0.026 }, { bendRad: 0.008 })).toMatchObject({ how: 'bent', text: 'It has taken a bend.' });
+    expect(words({ bentRad: 0.03 }, { bentRad: 0.038 }, { bendRad: 0.008 })).toBeNull();
+    expect(words({ bentRad: 0.145 }, { bentRad: 0.155 }, { bendRad: 0.01 })?.text).toContain('badly bent');
   });
 
   it('the salvaged pick can always be drawn out sharp again: hammering brings back what dulling took', () => {

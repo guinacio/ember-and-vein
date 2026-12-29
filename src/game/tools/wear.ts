@@ -70,8 +70,29 @@ export function wornShape(shape: Readonly<BilletShape>, end: PieceEnd, wear: Too
   // A lost flake leaves about its own half behind as bluntness.
   blunt(next, end, wear.dullM + wear.chipM / 2);
   blunt(next, end === 'tip' ? 'tang' : 'tip', wear.mushroomM / 2);
-  return bentShape(next, end === 'tip' ? N - 4 : 4, wear.bendRad);
+  return bentShape(next, bendsAt(end), wear.bendRad);
 }
+
+/** A little behind its working end, where the rock lets go of it, a tool gives. */
+const bendsAt = (end: PieceEnd): number => (end === 'tip' ? N - 4 : 4);
+
+/** What shows of use at a working end. */
+export interface EndState {
+  /** Half its thickness: how round the edge is (m). */
+  halfM: number;
+  /** The bend that has added up behind it, the way it is thin (rad). */
+  bentRad: number;
+}
+export function endState(shape: Readonly<BilletShape>, end: PieceEnd): EndState {
+  const at = bendsAt(end), { thin } = outlineOf(shape.section, at);
+  return { halfM: endHalfM(shape, end), bentRad: shape.bend ? Math.abs(shape.bend[2 * at]! * thin[1] + shape.bend[2 * at + 1]! * thin[0]) : 0 };
+}
+
+/** What two blows did, as if one had done it all. */
+export const addWear = (a: Readonly<ToolWear>, b: Readonly<ToolWear>): ToolWear => {
+  const broke = b.broke ?? a.broke;
+  return { dullM: a.dullM + b.dullM, chipM: a.chipM + b.chipM, bendRad: a.bendRad + b.bendRad, mushroomM: a.mushroomM + b.mushroomM, ...(broke ? { broke } : {}) };
+};
 
 /** The shape with a station bent the way it gives: about its thin side. */
 export function bentShape(shape: Readonly<BilletShape>, station: number, rad: number): BilletShape {
@@ -94,13 +115,17 @@ export function wornPart(quality: PartQuality, wear: ToolWear): PartQuality {
   return lost > 0 ? { ...quality, fit01: Math.max(0, quality.fit01 - lost) } : quality;
 }
 
-/** What the player sees of an edge, when a blow has taken it past a mark. Null: nothing new. */
-export function wearWords(beforeM: number, afterM: number, wear: ToolWear): { text: string; how: 'dulled' | 'chipped' | 'bent' | 'snapped' | 'headSpread' } | null {
-  if (wear.broke) return { text: wear.broke === 'head' ? 'A piece of the head flew off.' : wear.broke === 'edge' ? 'The edge has broken off.' : 'It has snapped.', how: 'snapped' };
-  if (wear.chipM > 2e-4) return { text: 'A flake is gone from the edge.', how: 'chipped' };
-  if (Math.abs(wear.bendRad) > 0.02) return { text: 'It has taken a bend.', how: 'bent' };
-  for (const [m, text] of [[0.0045, 'The point has rolled over. It hardly bites.'], [0.003, 'The edge is blunt.']] as const) {
-    if (beforeM < m && afterM >= m) return { text, how: 'dulled' };
-  }
+export const BROKE_WORDS: Readonly<Record<NonNullable<ToolWear['broke']>, string>> = {
+  head: 'A piece of the head flew off.', edge: 'The edge has broken off.', body: 'It has snapped.',
+};
+/** The worst first. A tool gets there by one hard blow or by a hundred that bend it a hair each. */
+const BENT = [[0.15, 'It is badly bent. It wants straightening at the anvil.'], [0.02, 'It has taken a bend.']] as const;
+const DULLED = [[0.0045, 'The point has rolled over. It hardly bites.'], [0.003, 'The edge is blunt.']] as const;
+
+/** What the player sees of a tool, when `wear` has taken it past a mark. Null: nothing new. */
+export function wearWords(before: EndState, after: EndState, wear: ToolWear): { text: string; how: 'dulled' | 'chipped' | 'bent' | 'headSpread' } | null {
+  if (wear.chipM > 2e-4) return { text: 'A flake is gone from the edge. It is too brittle for this.', how: 'chipped' };
+  for (const [rad, text] of BENT) if (before.bentRad < rad && after.bentRad >= rad) return { text, how: 'bent' };
+  for (const [m, text] of DULLED) if (before.halfM < m && after.halfM >= m) return { text, how: 'dulled' };
   return wear.mushroomM > 2e-4 ? { text: 'The head is spreading.', how: 'headSpread' } : null;
 }

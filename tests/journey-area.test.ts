@@ -217,10 +217,86 @@ describe('a tool in use', () => {
     const before = tools.edgeOf(get(id))!;
     expect(before.hardnessHV).toBeGreaterThan(600);
     for (let i = 0; i < 10; i++) tools.wear(id, { ...none, dullM: 1e-4 });
+    rig.seconds(11);
     const after = tools.edgeOf(get(id))!;
     expect(after.radiusM - before.radiusM).toBeCloseTo(1e-3, 4);
     expect(rig.said).toContain('The edge is blunt.');
     expect(rig.state().notes).toContain('dulled');
+    balanced();
+  });
+
+  /** Changes of an item, as the looks and the save hear of them. */
+  const writes = (id: number) => {
+    const seen: string[] = [];
+    items().subscribe(({ type, item }) => { if (item.id === id && type !== 'moved') seen.push(type); });
+    return seen;
+  };
+
+  it('gathers what nobody can see, and writes the piece and its handle at once', () => {
+    open();
+    const { tools } = other.host!;
+    const { id } = pick();
+    rig.use(`item:${id}`);
+    rig.frame();
+    const before = { edge: tools.edgeOf(pick())!, loose01: pick().handle!.loose01 };
+    const seen = writes(id);
+    const look = other.host!.look(pick());
+    // A blow about every 1.2 s, for half a minute, as in the hill.
+    for (let i = 0; i < 25; i++) {
+      tools.wear(id, { ...none, dullM: 1.6e-6, bendRad: 1e-4 });
+      rig.seconds(1.2);
+      if (i === 5) expect(other.host!.look(pick()), 'the same thing to draw').toBe(look);
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(seen.length).toBeLessThanOrEqual(3);
+    // What is still in the hand's memory is written when the tool is laid down.
+    items().move(id, { at: 'floor', place: 'smithy', pose: { x: 1, y: 0, z: 1, yaw: 0 } });
+    rig.frame();
+    expect(tools.edgeOf(pick())!.radiusM - before.edge.radiusM).toBeCloseTo(25 * 1.6e-6, 7);
+    expect(pick().handle!.loose01).toBeGreaterThan(before.loose01 + 25 / 900);
+    const { length } = seen;
+    rig.seconds(15);
+    expect(seen).toHaveLength(length);
+    balanced();
+  });
+
+  it('is not touched by a blow that did nothing to it', () => {
+    open();
+    const id = hold(drill());
+    const seen = writes(id);
+    for (let i = 0; i < 20; i++) {
+      other.host!.tools.wear(id, none);
+      rig.seconds(1);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it('that bends a hair with each blow is said to be bent once it is, and once more when it is bad', () => {
+    open();
+    const id = hold(drill());
+    /** After how many blows each was said. */
+    const said: Record<string, number[]> = { 'taken a bend': [], 'badly bent': [] };
+    for (let blow = 1; blow <= 25; blow++) {
+      const { length } = rig.said;
+      other.host!.tools.wear(id, { ...none, bendRad: 0.01 });
+      rig.seconds(1.2);
+      for (const line of rig.said.slice(length)) for (const text in said) if (line.includes(text)) said[text]!.push(blow);
+    }
+    // Single precision may put a mark one blow later.
+    expect([[2], [3]]).toContainEqual(said['taken a bend']);
+    expect([[15], [16]]).toContainEqual(said['badly bent']);
+    expect(rig.state().happened).toContain('toolFailed');
+    rig.seconds(11);
+    expect(get(id).piece.shape.bend!.reduce((a, b) => a + b, 0)).toBeCloseTo(0.25, 5);
+  });
+
+  it('a chip is written and said at once', () => {
+    open();
+    const id = hold(drill());
+    const kg = items().massKg(get(id));
+    other.host!.tools.wear(id, { ...none, chipM: 1e-3 });
+    expect(items().massKg(get(id))).toBeLessThan(kg);
+    expect(rig.said.at(-1)).toContain('A flake is gone');
     balanced();
   });
 
@@ -255,6 +331,7 @@ describe('a tool in use', () => {
     expect(rig.state().happened).toContain('toolFailed');
     // It still dulls and bends.
     tools.wear(id, { ...none, dullM: 1e-3, bendRad: 0.1, broke: 'body' });
+    rig.seconds(11);
     expect(tools.edgeOf(get(id))!.radiusM).toBeGreaterThan(0.003);
     balanced();
   });
@@ -280,6 +357,7 @@ describe('a tool in use', () => {
     const { tools } = other.host!;
     tools.wear(id, { ...none, dullM: 1e-4 });
     expect(items().get(id)).toMatchObject({ count: 3 });
+    rig.seconds(11);
     expect(tools.edgeOf(items().get(id)!)!.radiusM).toBeGreaterThan(0.0011);
     tools.wear(id, { ...none, broke: 'body' });
     expect(items().get(id)).toMatchObject({ count: 2 });
@@ -539,19 +617,46 @@ describe('a commission', () => {
     expect(rig.journey.items.all().length).toBeGreaterThan(5);
   });
 
-  it('can be broken off, and then nothing has happened', () => {
-    open();
-    smelted();
-    parcel('alden');
-    close();
-    const id = hold(RIGHT.alden());
+  it('can be broken off: it does not count as a try, and the piece keeps what the blows did to it', async () => {
+    await allOpen();
+    // It leans a little with each blow of the sledge.
+    const id = hold(RIGHT.alden({ outline: [[0, 0.024, 0.012], [1, 0.024, 0.003]] }));
+    const fresh = items().get(id) as PieceItem;
+    const bentRad = () => Math.abs((items().get(id) as PieceItem).piece.shape.bend?.reduce((a, b) => a + b, 0) ?? 0);
     rig.use('gate');
-    rig.swing();
+    rig.swing(0.1);
     rig.press('KeyE');
     rig.frame(2);
     expect(rig.state().work).toBeNull();
     expect(commission('alden').tries).toEqual([]);
     expect(items().inHands()?.id).toBe(id);
+    expect(items().get(id), 'it is not as it was').not.toEqual(fresh);
+    const lean = bentRad();
+
+    // And when the player leaves the world in the middle of one, it is in the save.
+    rig.use('gate');
+    rig.swing(0.1);
+    const saved = await rig.leaveAndSave();
+    rig.close();
+    open({ saved });
+    const back = items().get(id) as PieceItem;
+    expect(back.where.at).toBe('hands');
+    expect(back.piece.shape.section).not.toEqual(fresh.piece.shape.section);
+    expect(bentRad()).toBeGreaterThanOrEqual(lean);
+    balanced();
+  });
+
+  it('that ended is in the piece before the player steps back', async () => {
+    await allOpen();
+    const id = hold(RIGHT.alden({ iron: { c: 0.06, s: 0.02, p: 0.28, slag: 2 } }));
+    const kg = items().massKg(items().get(id)!);
+    rig.use('gate');
+    for (let i = 0; i < 50 && !String(rig.hud.setPrompt).includes('step back'); i++) rig.swing(0.7);
+    const saved = await rig.leaveAndSave();
+    rig.close();
+    open({ saved });
+    expect(items().massKg(items().get(id)!)).toBeLessThan(kg * 0.8);
+    balanced();
   });
 
   it('all four can be done one after another, and then the blade hangs over the hearth', async () => {

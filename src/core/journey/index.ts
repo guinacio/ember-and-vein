@@ -199,6 +199,8 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       if (what.type === 'hung') hungUp.add(what.item);
     },
     update({ active, timeS }) {
+      if (active) tools.tick(timeS);
+      else tools.settle();
       if (forged.size) nameForged();
       for (const id of hungUp) hung(id);
       hungUp.clear();
