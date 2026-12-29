@@ -1,4 +1,4 @@
-/** The block where a head gets its handle (docs/05 §6.3): what lies near it to make one of, and the work itself. */
+/** The block (docs/05 §6): a head gets its handle here, and the first of a set gets its fellows. */
 import * as THREE from 'three';
 import type { HeapItem, Item, PieceItem, TimberItem } from '../../contracts/item';
 import type { Handle } from '../../contracts/tool';
@@ -6,6 +6,7 @@ import { cooled, hottestK } from '../../game/items/cooling';
 import { feel, fitted, handleWood, isGreen, startFitting, stroke, tryOn, wedged, type Fitting, type Wood } from '../../game/tools/handle';
 import { BLOCK, type JourneyProps } from '../../world/journey';
 import type { Activity, AreaHost, Fixture } from '../areas/area';
+import { createSets } from './sets';
 import { play } from './sounds';
 import { strokeActivity } from './strokes';
 
@@ -28,6 +29,7 @@ export const asPole = ({ wood, moisture01 }: Handle): Omit<TimberItem, 'id' | 'w
 
 export function handleBlock(host: AreaHost, props: JourneyProps): Fixture {
   const { items } = host;
+  const sets = createSets(host);
   const near = ({ where }: Readonly<Item>): boolean =>
     where.at === 'floor' && where.place === 'smithy' && Math.hypot(where.pose.x - BLOCK.x, where.pose.z - BLOCK.z) < NEAR_M;
   /** The best wood at hand: an old handle, then dry ash, then what there is. */
@@ -106,12 +108,14 @@ export function handleBlock(host: AreaHost, props: JourneyProps): Fixture {
       const piece = held();
       if (!piece) return null;
       if (piece.handle) return piece.handle.loose01 >= PLAY ? 'E — wedge the head tight' : null;
-      return handleKind(piece) ? (findWood() ? 'E — fit a handle' : 'It wants a handle   ·   lay ash or a stick of firewood by the block') : null;
+      return handleKind(piece) ? (findWood() ? 'E — fit a handle' : 'It wants a handle   ·   lay ash or a stick of firewood by the block') : sets.prompt(piece);
     },
     use() {
       const piece = held();
       const kind = piece && handleKind(piece);
-      if (!piece || !kind) return;
+      if (!piece) return;
+      if (!kind && !piece.handle) return sets.make(piece);
+      if (!kind) return;
       if (hottestK(cooled(piece.rest, host.clock.atH)) > TOO_HOT_K) return host.say('It would char the wood. Let it cool.');
       if (piece.handle) {
         const handle = wedged(piece.handle);

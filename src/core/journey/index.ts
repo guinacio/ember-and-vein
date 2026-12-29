@@ -6,7 +6,9 @@ import { notTheBlade } from '../../game/journey/ending';
 import { noted } from '../../game/journey/known';
 import { nameFor } from '../../game/tools/edge';
 import { createLedgerBook } from '../../ui/ledger';
+import { cooled, hottestK } from '../../game/items/cooling';
 import { BLOCK, createJourneyProps, PEGS } from '../../world/journey';
+import { thingLook } from '../../world/journey/things';
 import type { AreaHost, Fixture, JourneyArea } from '../areas/area';
 import { createGate } from './gate';
 import { asPole, handleBlock } from './handles';
@@ -20,6 +22,9 @@ import { createTools } from './tools';
 const POST_AFTER_S = 5;
 /** A player who has not looked behind them by now is told of the letter (s of play). */
 const LETTER_AFTER_S = 25;
+const COOL_EVERY_S = 3;
+/** Cooler than this (K), nothing shows. */
+const GLOWS_K = 650;
 /** Where a bar at the forge has the hands, whatever the runner thinks. */
 const AT_WORK = ['anvil', 'vise', 'grindstone', 'held'];
 
@@ -147,6 +152,19 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
     host.say('The handle chars and falls away.');
   };
 
+  /**
+   * A piece that lies about is drawn as hot as its record says, and the record is only brought up to the clock when it goes
+   * back to the forge. Until then it would glow for ever, so it is brought up to the clock while it can be seen to be warm.
+   */
+  let cooledAtS = 0;
+  const coolLying = (timeS: number) => {
+    if (timeS < cooledAtS + COOL_EVERY_S) return;
+    cooledAtS = timeS;
+    for (const item of items.all()) {
+      if (item.kind === 'piece' && item.where.at !== 'live' && clock.atH > item.rest.atH && hottestK(item.rest) > GLOWS_K) items.change(item.id, { rest: cooled(item.rest, clock.atH) });
+    }
+  };
+
   const happened: Happening[] = [];
   /** Something to say a little later: when, and what. */
   let later: { atS: number; text: string } | null = state.letterRead ? null : { atS: LETTER_AFTER_S, text: 'Somebody has nailed a letter to the wall by the door.' };
@@ -156,6 +174,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
     fixtures: () => fixtures,
     colliders: () => props.colliders,
     tools,
+    look: (item) => (item.kind === 'thing' ? thingLook(item.thing) : null),
     happened(what) {
       happened.push(what);
       if (happened.length > 50) happened.shift();
@@ -173,6 +192,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       if (forged.size) nameForged();
       if (!active) return;
       burnHandle();
+      coolLying(timeS);
       if (host.input.pressed('Tab') && !wasOpen) openLedger();
       wasOpen = ledger.shown() !== null;
       const morning = morningsAt(clock.atH);

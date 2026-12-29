@@ -133,6 +133,19 @@ describe('the first morning', () => {
   });
 });
 
+it('a hot piece that is laid down stops glowing as the clock passes', () => {
+  open();
+  const made = make({ lengthM: 0.3, outline: [[0, 0.024, 0.024], [1, 0.024, 0.024]] });
+  made.rest.bar.surfaceK.fill(1300);
+  const put = items().add({ ...made, where: { at: 'floor', place: 'smithy', pose: { x: 1.4, y: 0, z: 0, yaw: 0 } } }, 'gift');
+  const hottest = () => Math.max(...(items().get(put.ok ? put.id : 0) as PieceItem).rest.bar.surfaceK);
+  rig.seconds(10);
+  expect(hottest()).toBeLessThan(1250);
+  rig.use('cot');
+  rig.seconds(4);
+  expect(hottest()).toBeLessThan(300);
+});
+
 describe('a tool in use', () => {
   const none = { dullM: 0, chipM: 0, bendRad: 0, mushroomM: 0 };
   const drill = () => make({ name: 'Drill', lengthM: 0.3, outline: [[0, 0.024, 0.024], [0.8, 0.022, 0.022], [1, 0.028, 0.005]], iron: STEEL, hv: 600 });
@@ -188,6 +201,44 @@ describe('a tool in use', () => {
     expect(tools.edgeOf(items().get(id)!)!.radiusM).toBeGreaterThan(0.0011);
     tools.wear(id, { ...none, broke: 'body' });
     expect(items().get(id)).toMatchObject({ count: 2 });
+    balanced();
+  });
+});
+
+describe('a set', () => {
+  const first = (p: number) => {
+    const made = RIGHT.alden({ iron: { c: 0.1, s: 0.01, p, slag: 2 } });
+    made.piece.status.worked = true;
+    return made;
+  };
+
+  it('is made to match its first piece, in hardness, chemistry and shape, and costs a bar and two hours', () => {
+    open();
+    rig.use('hearth');
+    rig.seconds(2);
+    hold(first(0.2));
+    const bars = () => items().all().filter((item) => item.kind === 'piece' && item.name === 'Bar').length;
+    const [before, atH] = [bars(), rig.journey.hoursNow()];
+    const edge = other.host!.tools.edgeOf(items().inHands()!)!;
+    rig.use('block');
+    const set = items().inHands();
+    expect(set).toMatchObject({ kind: 'part', part: 'wedge', count: 3, quality: { p: 0.2, slag: 2, c: 0.1 } });
+    expect(set!.kind === 'part' && set!.quality.hardnessHV).toBeCloseTo(edge.hardnessHV, 6);
+    expect(other.host!.tools.miningTool(set!)).toBe('wedge');
+    expect(bars()).toBe(before - 1);
+    expect(rig.journey.hoursNow() - atH).toBeCloseTo(2, 0);
+    balanced();
+  });
+
+  it('without a fire or a bar is no set', () => {
+    open();
+    const id = hold(first(0.05));
+    rig.use('block');
+    expect(rig.said.at(-1)).toContain('wants a fire');
+    expect(items().inHands()?.id).toBe(id);
+    for (const item of items().all()) if (item.kind === 'piece' && item.name === 'Bar') items().remove(item.id, 'lost');
+    rig.use('block');
+    expect(items().inHands()).toMatchObject({ kind: 'part', count: 1 });
     balanced();
   });
 });

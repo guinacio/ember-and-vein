@@ -45,7 +45,7 @@ export const STAND = { x: -2.3, z: 9.6 } as const;
 export const PEGS = { x: (HEARTH.minX + HEARTH.maxX) / 2, y: 2.02, z: HEARTH.maxZ + 0.02 } as const;
 
 const wood = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.92 });
-const OAK = wood(0x5a4632), LARCH = wood(0x7a6040), STONE = new THREE.MeshStandardMaterial({ color: 0x9a917f, roughness: 0.95 });
+const OAK = wood(0x46341f), LARCH = wood(0x7a6040), STONE = new THREE.MeshStandardMaterial({ color: 0x9a917f, roughness: 0.95 });
 const IRON = new THREE.MeshStandardMaterial({ color: 0x3a3836, roughness: 0.6, metalness: 0.6 });
 const PAPER = new THREE.MeshStandardMaterial({ color: 0xdfd3ba, roughness: 1 });
 const CLOTH = new THREE.MeshStandardMaterial({ color: 0x6d6250, roughness: 1 });
