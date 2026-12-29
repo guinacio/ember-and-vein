@@ -132,7 +132,7 @@ export function createGate(host: AreaHost, props: JourneyProps, tools: Tools, st
         const waiting = come();
         if (waiting) {
           waiting.stage = 'open';
-          props.parcel(false);
+          props.parcel(come() !== undefined);
           const { broken } = COMMISSION[waiting.id];
           const parcel = lay(oldPiece({ name: broken, ...BROKEN[waiting.id]() }, host.clock.atH, { at: 'hands' }));
           if (parcel !== undefined) waiting.parcel = parcel;

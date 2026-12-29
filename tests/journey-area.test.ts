@@ -100,6 +100,20 @@ describe('the first morning', () => {
     expect(rig.journey.hoursNow()).toBeGreaterThan(at);
   });
 
+  it('the letter stays on its nail while the hands are too full to open it', () => {
+    open();
+    const { id } = items().all().find((item) => item.kind === 'piece' && item.name === 'Bar')!;
+    expect(other.host!.forge.take(id).ok).toBe(true);
+    rig.frame(2);
+    rig.use('letter');
+    expect(rig.said.at(-1)).toContain('Your hands are full');
+    expect(book()).toBeNull();
+    other.host!.forge.putAway({ at: 'holder', holder: 'rack', slot: 0 });
+    rig.frame(2);
+    rig.use('letter');
+    expect(book()).toMatchObject({ section: 'letters', entry: 'first' });
+  });
+
   it('the pick\'s head slips off for the fire, and goes back on at the block', () => {
     open();
     const { id } = pick();
@@ -412,6 +426,28 @@ describe('a commission', () => {
     expect(commission('alden')).toEqual({ stage: 'open', tries: ['snapped'] });
     expect(items().massKg(items().get(id)!)).toBeCloseTo(kg, 9);
     expect((items().get(id) as PieceItem).rest.bar.crack.every((c) => c === 0)).toBe(true);
+  });
+
+  it('that came while another waited still lies at the gate when that one is opened', () => {
+    open();
+    smelted();
+    rig.journey.happen({ type: 'split', tools: [], massKg: 100 } as never);
+    for (let i = 0; i < 5; i++) rig.use('cot');
+    expect([commission('alden').stage, commission('mara').stage]).toEqual(['come', 'come']);
+    const lying = () => {
+      const gate = rig.journey.fixtures('smithy').find((one) => one.id === 'gate')!.object;
+      return gate.children.some((child) => child.name === 'parcel' && child.visible);
+    };
+    expect(lying()).toBe(true);
+    rig.walkTo(1.4, 1.2);
+    rig.use('gate');
+    close();
+    expect(commission('alden').stage).toBe('open');
+    expect(lying()).toBe(true);
+    rig.use('gate');
+    close();
+    expect(commission('mara').stage).toBe('open');
+    expect(lying()).toBe(false);
   });
 
   it('leaves a set in a spring and an opened bend in a hinge, each the way it was bent', async () => {

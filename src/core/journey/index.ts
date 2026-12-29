@@ -41,10 +41,14 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
   if (root) window.addEventListener('keydown', (event) => { if (event.code === 'Tab' && host.input.active()) event.preventDefault(); });
   /** The book was open a frame ago: the key that closed it is still down. */
   let wasOpen = false;
-  const openLedger = (at?: 'letters') => {
-    if (AT_WORK.includes(host.forge.live()?.location ?? '')) return host.say('Your hands are full. Put the bar down first.');
+  /** Says why when it cannot, and whether it did. */
+  const openLedger = (at?: 'letters'): boolean => {
+    if (AT_WORK.includes(host.forge.live()?.location ?? '')) {
+      host.say('Your hands are full. Put the bar down first.');
+      return false;
+    }
     if (at) ledger.openAt(at);
-    host.begin(ledger);
+    return host.begin(ledger);
   };
 
   /** The head is off its handle, which is then a stick like any other. */
@@ -57,7 +61,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
     const { x, y, z, yaw } = host.player;
     if (item?.kind === 'piece' && item.handle) strip(id, item.handle, { x, y, z, yaw });
   });
-  const gate = createGate(host, props, tools, state, () => openLedger('letters'));
+  const gate = createGate(host, props, tools, state, () => void openLedger('letters'));
 
   // ---- the pegs over the hearth
   /** The workshop's own pegs, once it has them. */
@@ -90,9 +94,10 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       id: 'letter', place: 'smithy', object: props.letter,
       prompt: () => (state.letterRead ? null : 'E — read the letter'),
       use() {
+        // The book opens at it, so it has to be in there already. If the hands are too full, it stays on its nail.
         state.letterRead = true;
-        props.letter.visible = false;
-        openLedger('letters');
+        state.letterRead = openLedger('letters');
+        props.letter.visible = !state.letterRead;
       },
     },
     handleBlock(host, props),

@@ -167,6 +167,7 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
     ...[0.35, 0.7, 1.02].map((y) => box(0.04, 0.09, maxZ - minZ - 0.16, LARCH, x, y, (minZ + maxZ) / 2)),
     box(0.24, 0.22, 0.3, LARCH, x + 0.05, 1.4, minZ), box(0.3, 0.03, 0.36, OAK, x + 0.05, 1.525, minZ),
   ]).add(parcel);
+  parcel.name = 'parcel';
   parcel.visible = false;
 
   const pegs = merged([-1, 1].map((side) => {
