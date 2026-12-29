@@ -204,17 +204,22 @@ describe('what the mine leaves out of a picture', () => {
       }
     }
   });
-  it('is the shadow of all but the largest part of a found tool', () => {
-    for (const thing of ['hammer', 'sledge', 'pryBar', 'compass']) {
-      const sizes: [bulk: number, shadow: boolean][] = [];
-      foundTool(thing)!.traverse((part) => {
-        if (!(part instanceof THREE.Mesh)) return;
-        const size = new THREE.Box3().setFromObject(part).getSize(new THREE.Vector3());
-        sizes.push([size.length(), part.castShadow]);
-      });
-      sizes.sort((a, b) => b[0] - a[0]);
-      expect(sizes.map(([, shadow]) => shadow), thing).toEqual(sizes.map((_, i) => i === 0));
+  it('is the shadow of a part of a found tool that another part throws already', () => {
+    for (const [thing, shadows] of [['hammer', 2], ['sledge', 2], ['pryBar', 1], ['compass', 1]] as const) {
+      const tool = foundTool(thing)!, parts: THREE.Mesh[] = [];
+      tool.traverse((part) => void (part instanceof THREE.Mesh && parts.push(part)));
+      const boxOf = (part: THREE.Mesh) => new THREE.Box3().setFromObject(part);
+      const thrown = parts.filter((part) => part.castShadow).map((part) => boxOf(part).expandByScalar(0.002));
+      expect(thrown, thing).toHaveLength(shadows);
+      for (const part of parts) expect(thrown.some((shadow) => shadow.containsBox(boxOf(part))), `${thing}: ${parts.indexOf(part)}`).toBe(true);
     }
+  });
+  it('is no more than its own space round the parts of a long tool: what lies beside the handle can be aimed at', () => {
+    foundTool('sledge')!.traverse((part) => {
+      if (!(part instanceof THREE.Mesh)) return;
+      const { x, z } = new THREE.Box3().setFromObject(part).getSize(new THREE.Vector3());
+      expect(Math.min(x, z)).toBeLessThan(0.07);
+    });
   });
   it('is the shadow of rock far from the lamp, and of none in daylight', () => {
     const core = createRockCore({ scene: 'hill', drillGain: 1 });
