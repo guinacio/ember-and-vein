@@ -111,10 +111,12 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
   const weigh = (list: readonly Readonly<Item>[]) => list.reduce((kg, item) => kg + items.massKg(item), 0);
   const basketOn = () => items.all().some((item) => item.where.at === 'back');
 
+  /** It goes into the tongs: the hand does not bear it yet. */
+  const warm = (item: Readonly<Item>) => item.kind === 'piece' && !item.handle && hottestK(cooled(item.rest, host.clock.atH)) > HANDS_BEAR_K;
   const take = (id: ItemId) => {
     const item = items.get(id);
     if (!item) return;
-    if (item.kind === 'piece' && !item.handle && hottestK(cooled(item.rest, host.clock.atH)) > HANDS_BEAR_K) return tell(host.forge.take(id));
+    if (warm(item)) return tell(host.forge.take(id));
     if (item.kind === 'thing' && items.move(id, { at: 'back' }).ok) return host.say('V — put what you hold in the basket, or take it out. Shift + V — set the basket down.', 'basket', 600);
     if (item.kind === 'heap' && items.massKg(item) > CARRY.basketKg) return tell(items.split(id, { massKg: CARRY.basketKg }, { at: 'hands' }));
     // In a bin its look was a level.
@@ -145,6 +147,7 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
       if (held && item.where.at === 'barrow') return null;
       if (held?.kind === 'heap' && item.kind === 'heap' && held.stuff === item.stuff) return `E — add to the ${the(item)}`;
       if (full()) return null;
+      if (warm(item)) return `Too warm for the hand   ·   E — take the ${the(item)} in the tongs`;
       return item.kind === 'heap' && item.massKg > CARRY.basketKg ? `E — take an armful of ${the(item)}` : `E — pick up the ${the(item)}`;
     },
     use() {

@@ -8,7 +8,7 @@ import type { AreaHost, CreateArea } from '../src/core/areas/area';
 import { eyeOf } from '../src/core/areas/pieceLook';
 import { STAND } from '../src/world/journey';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
-import { drawnK, drawnTo, make, RIGHT, STEEL } from './helpers/madePieces';
+import { drawnK, drawnTo, make, pickHead, RIGHT, STEEL } from './helpers/madePieces';
 import { EDGES } from './helpers/rockBench';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -237,6 +237,28 @@ it('a hot piece that is laid down stops glowing as the clock passes', () => {
   rig.frame(2);
   expect(hottest()).toBeLessThan(300);
   expect(items().get(lying.id), 'it is as it was put down, for whoever asks what has become of it').toBe(lying);
+});
+
+it('a piece too warm for the hand says that it goes into the tongs, and at the block why nothing is done with it', () => {
+  open();
+  const { handle: _handle, ...head } = pickHead(0.008, 520);
+  head.rest.bar.surfaceK.fill(400);
+  const put = items().add({ ...head, where: { at: 'floor', place: 'smithy', pose: { x: 1.4, y: 0, z: 0, yaw: 0 } } }, 'gift');
+  const id = put.ok ? put.id : 0;
+  rig.standAt(`item:${id}`);
+  expect(rig.hud.setPrompt).toMatch(/^Too warm for the hand .* in the tongs$/);
+  rig.press('KeyE');
+  rig.frame(2);
+  expect(items().get(id)!.where.at).toBe('live');
+  rig.standAt('block');
+  expect(rig.hud.setPrompt).toMatch(/^It is too warm for this yet   ·   lay it down to cool/);
+  expect(other.host!.forge.putAway({ at: 'floor', place: 'smithy', pose: { x: 1.4, y: 0, z: 0, yaw: 0 } }).ok).toBe(true);
+  rig.seconds(90);
+  rig.standAt(`item:${id}`);
+  expect(rig.hud.setPrompt).toBe('E — pick up the pick');
+  rig.press('KeyE');
+  rig.frame(2);
+  expect(items().inHands()?.id).toBe(id);
 });
 
 it('a crank worked to its guide is a crank when it comes from the anvil, and no bar for the next set', () => {

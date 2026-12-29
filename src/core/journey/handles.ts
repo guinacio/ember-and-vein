@@ -56,6 +56,13 @@ export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools): 
     return item?.kind === 'piece' ? item : null;
   };
 
+  /** Nothing is done here with what the tongs hold, and why. */
+  const inTongs = (): string | null => {
+    const live = host.forge.live(), item = live?.location === 'held' ? items.get(live.id) : undefined;
+    if (!live || item?.kind !== 'piece' || !(handleKind(item) || isFirst(item))) return null;
+    return live.hottestK > TOO_HOT_K ? 'It is too warm for this yet   ·   lay it down to cool' : 'Lay it down, and take it up in the hand';
+  };
+
   const fit = (kind: Handle['kind'], first: Wood): Activity => {
     let state: Fitting = startFitting(kind, first);
     const say = (text: string) => host.say(text);
@@ -116,7 +123,7 @@ export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools): 
     id: 'block', place: 'smithy', object: props.block,
     prompt() {
       const piece = held();
-      if (!piece) return null;
+      if (!piece) return inTongs();
       if (piece.handle) return piece.handle.loose01 >= PLAY ? 'E — wedge the head tight' : null;
       return handleKind(piece) ? (findWood() ? 'E — fit a handle' : 'It wants a handle   ·   lay ash or a stick of firewood by the block') : sets.prompt(piece);
     },
