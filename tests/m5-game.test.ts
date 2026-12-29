@@ -310,4 +310,16 @@ describe('settings', () => {
     expect(sent.at(-1)).toEqual({ type: 'settings', heatGain: 1, realDamage: true });
     expect(shown).toEqual({ heatingPace: 'realistic', realDamage: true });
   });
+
+  it('tells a worker that joins later where the settings stand, and every change after that', () => {
+    const first: SimCommand[] = [], second: SimCommand[] = [];
+    let change: (next: GameSettings) => void = () => {};
+    const settings = createSettings({ setSettings: (_current, onChange) => void (change = onChange) }, { send: (c) => void first.push(c) });
+    change({ heatingPace: 'realistic', realDamage: false });
+    settings.follow({ send: (c) => void second.push(c) });
+    expect(second).toEqual([{ type: 'settings', heatGain: 1, realDamage: false }]);
+    change({ heatingPace: 'realistic', realDamage: true });
+    expect(second.at(-1)).toEqual({ type: 'settings', heatGain: 1, realDamage: true });
+    expect(first).toHaveLength(3);
+  });
 });
