@@ -13,7 +13,9 @@ import { forge } from '../src/forge';
 import { cooled, hottestK } from '../src/game/items/cooling';
 import { createClock, untilMorning } from '../src/game/journey/clock';
 import { SimEngine } from '../src/sim/simCore';
-import { createJourneyProps } from '../src/world/journey';
+import { createSmithy } from '../src/world';
+import { createJourneyProps, type TrialId } from '../src/world/journey';
+import { roomOf } from '../src/world/workshop/room';
 import { place, run } from './helpers/heatTreat';
 import { asItem, drawnK, make } from './helpers/madePieces';
 
@@ -177,23 +179,43 @@ describe('the props of the smithy', () => {
     return new Set(Array.from({ length: colour.count }, (_, i) => new THREE.Color().fromBufferAttribute(colour as THREE.BufferAttribute, i).getHexString()));
   };
 
+  const built = () => {
+    const { scene } = createSmithy(), props = createJourneyProps(scene);
+    return { props, all: scene.getObjectByName('journey')!, mats: roomOf(scene).mats };
+  };
+
   it('are one draw each, and only what stands on the ground casts a shadow', () => {
-    const scene = new THREE.Scene();
-    const props = createJourneyProps(scene);
-    expect(drawn(scene)).toHaveLength(5);
-    expect(drawn(scene).filter((mesh) => mesh.castShadow)).toHaveLength(2);
-    for (const [prop, stuffs, casts] of [[props.cot, 3, true], [props.block, 2, true], [props.gate, 2, false], [props.letter, 2, false]] as const) {
+    const { props, all, mats } = built();
+    expect(drawn(all)).toHaveLength(5);
+    expect(drawn(all).filter((mesh) => mesh.castShadow)).toHaveLength(2);
+    for (const [prop, casts] of [[props.cot, true], [props.block, true], [props.gate, false], [props.letter, false]] as const) {
       const [mesh, ...more] = drawn(prop);
       expect(more).toEqual([]);
-      expect(colours(mesh!).size).toBe(stuffs);
       expect(mesh!.castShadow).toBe(casts);
     }
-    expect(new Set(drawn(scene).map(({ material }) => material)).size).toBe(1);
+    // What is of wood alone has the room's own; what is of several stuffs is painted, all with one material.
+    expect(drawn(props.block)[0]!.material).toBe(mats.oak);
+    expect(drawn(props.gate)[0]!.material).toBe(mats.timber);
+    expect(drawn(props.cot)[0]!.material).toBe(drawn(props.letter)[0]!.material);
+    expect([props.cot, props.letter].map((prop) => colours(drawn(prop)[0]!).size)).toEqual([3, 2]);
     // What comes and goes is a mesh of its own.
     props.parcel(true);
     expect(drawn(props.gate)).toHaveLength(2);
     props.stick(1.2);
     expect(drawn(props.block)).toHaveLength(2);
+  });
+
+  it('try a piece on a stand of the room\'s own wood, stone and iron, in three draws at the most', () => {
+    const { props, all, mats } = built(), others = new Set(drawn(all));
+    const stuff = (mesh: THREE.Mesh) => Object.entries(mats).find(([, material]) => material === mesh.material)?.[0];
+    const stuffs = (id: TrialId) => {
+      props.stand(id);
+      return drawn(all).filter((mesh) => !others.has(mesh)).map(stuff).sort();
+    };
+    expect(stuffs('alden')).toEqual(['hearthStone', 'hearthStone']);
+    expect(stuffs('mara')).toEqual(['oak', 'timber']);
+    expect(stuffs('miller')).toEqual(['iron', 'oak', 'timber']);
+    expect(stuffs('corin')).toEqual(['iron', 'oak']);
   });
 });
 

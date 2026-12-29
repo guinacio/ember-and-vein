@@ -20,7 +20,8 @@ export interface Spot {
 const v3 = (x: number, y: number, z: number) => new Vector3(x, y, z);
 /** The room's textures are smoked and old. What is new is brighter than they are: paler stone, yellower wood (docs/02 §1). Clay takes the red out of the leather it is drawn with. */
 export const NEW_OAK = new Color(1.75, 1.42, 1.02), NEW_LARCH = new Color(2.15, 1.7, 1.15), YARD_WOOD = new Color(1.5, 1.45, 1.36);
-const OLD_WOOD = 0x8b8078, CLAY = new Color(1.9, 3.5, 5.4), BRICK = new Color(2.6, 3.9, 4.6), FRESH_STONE = new Color(1.6, 1.46, 1.24), BARK = new Color(1.25, 1.12, 0.98);
+export const FRESH_STONE = new Color(1.6, 1.46, 1.24);
+const OLD_WOOD = 0x8b8078, CLAY = new Color(1.9, 3.5, 5.4), BRICK = new Color(2.6, 3.9, 4.6), BARK = new Color(1.25, 1.12, 0.98);
 
 /** A stone of a wall that was laid today: cleaner than the old ones, and cheap to draw. */
 const stone = (batch: PartBatch, rng: Rng, w: number, h: number, d: number, at: [number, number, number], yaw = 0, tint: Color | number = FRESH_STONE) =>
