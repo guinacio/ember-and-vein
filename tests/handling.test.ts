@@ -16,7 +16,7 @@ import { DISCARD_ASK, DISCARD_CONFIRM_S, discardPrompt, stepDiscard } from '../s
 import { maxBiteM, TANG_GRIP } from '../src/game/grip';
 import { HAMMERING, newHammer } from '../src/game/hammering';
 import {
-  fitHearthDraw, HEARTH_HELD_M, HEARTH_MIN_DEPTH_M, hearthDrawFor, hearthRigDrawM, isSquare, JAW_CLEAR_M, lengthInFireM, maxHearthDrawM, quarterTurnsOf,
+  fitHearthDraw, HEARTH_HELD_M, HEARTH_MIN_DEPTH_M, hearthDrawFor, hearthRigDrawM, isSquareRoll, JAW_CLEAR_M, lengthInFireM, maxHearthDrawM, quarterTurnsOf,
   restingHands, rollBy, settleRoll, slideInHearth, snapQuarter,
 } from '../src/game/hands';
 import { ANVIL_HOME, canHold, REACH, resolvePose, strain, type PoseContext } from '../src/game/pose';
@@ -90,7 +90,7 @@ describe('pose resolver', () => {
 describe('hands', () => {
   it('rolls continuously; Q squares, then turns a quarter', () => {
     const rolled = rollBy(restingHands, .3);
-    expect(isSquare(rolled)).toBe(false);
+    expect(isSquareRoll(rolled.rollTargetRad)).toBe(false);
     const squared = snapQuarter(rolled);
     expect(squared.rollTargetRad).toBe(0);
     expect(snapQuarter(squared).rollTargetRad).toBeCloseTo(Math.PI / 2, 12);
@@ -716,7 +716,7 @@ describe('anvil rule: blows use the pose as shown', () => {
     expect(strikeMovesMetal('air')).toBe(false);
     const out = blow(state);
     expect(out.effects[0]).toMatchObject({ type: 'strike', blow: { energyJ: 0 } });
-    expect(out.effects[1]).toMatchObject({ key: 'unsupported', text: expect.stringContaining('no anvil to work against') });
+    expect(out.effects[1]).toMatchObject({ key: 'unsupported', text: 'Nothing under the bar there — hold A to slide it back over the face.' });
   });
 
   it('a station at no gap is touching even if the rest of the bar is not', () => {

@@ -44,7 +44,11 @@ export function guideBounds(pattern: Pattern, i: number, sin: number, cos: numbe
   return { min: -radius, max: radius };
 }
 
-export function dimensions(shape: BilletShape, i: number) {
+/** A section in metres. `spansOf` and `targetOf` write theirs into one each, so measuring a bar allocates nothing. */
+interface Spans { width: number; height: number }
+const spansHere: Spans = { width: 0, height: 0 };
+
+function spansOf(shape: BilletShape, i: number): Readonly<Spans> {
   // A clipped corner may no longer lie at either extreme.
   let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
   for (let j = 0; j < R; j++) {
@@ -55,8 +59,12 @@ export function dimensions(shape: BilletShape, i: number) {
     bottom = Math.min(v, bottom);
     top = Math.max(v, top);
   }
-  return { width: right-left, height: top-bottom };
+  spansHere.width = right-left;
+  spansHere.height = top-bottom;
+  return spansHere;
 }
+
+export const dimensions = (shape: BilletShape, i: number): Spans => ({ ...spansOf(shape, i) });
 
 /**
  * What a hammer can draw this station to. A station keeps its volume (area times length) and may draw out only to
@@ -66,13 +74,21 @@ export function dimensions(shape: BilletShape, i: number) {
  * the minimum) and takes the floor area in width, so it agrees with the guide drawn on the strip and with the blade
  * beside it: the Knife's tip is 17.6 by 8.2 mm, next to a station asking for 19.9 by 8.7 mm.
  */
-export function reachableTarget(shape: BilletShape, pattern: Pattern, i: number, floorAreaM2?: number) {
-  const guide = profile(pattern, i);
-  const floorArea = floorAreaM2 ?? (sectionArea(shape.section, i) * shape.ds[i]! / Math.max(STRIKE.maxStationM, shape.ds[i]!));
+export const reachableTarget = (shape: BilletShape, pattern: Pattern, i: number): Spans & { unreachable: boolean } =>
+  ({ ...targetOf(profile(pattern, i), floorAreaOf(shape, i)) });
+
+const floorAreaOf = (shape: BilletShape, i: number): number =>
+  sectionArea(shape.section, i) * shape.ds[i]! / Math.max(STRIKE.maxStationM, shape.ds[i]!);
+
+const targetHere = { width: 0, height: 0, unreachable: false };
+function targetOf(guide: Readonly<Spans>, floorArea: number): Readonly<typeof targetHere> {
   let width = Math.max(guide.width, STRIKE.minThicknessM);
   const height = Math.max(guide.height, STRIKE.minThicknessM);
   if (width * height < floorArea) width = floorArea / height;
-  return { width, height, unreachable: width > guide.width * (1 + 1e-9) || height > guide.height * (1 + 1e-9) };
+  targetHere.width = width;
+  targetHere.height = height;
+  targetHere.unreachable = width > guide.width * (1 + 1e-9) || height > guide.height * (1 + 1e-9);
+  return targetHere;
 }
 
 /** The floor area of fresh stock, which the fit's scale is measured against so it does not drift as the bar is worked. */
@@ -106,39 +122,47 @@ export function compareStation(shape: BilletShape, pattern: Pattern, i: number):
   };
 }
 
-/** Log distance from the current section to the reachable target (the larger of each axis and the area). */
-export function difference(shape: BilletShape, pattern: Pattern, i: number, floorAreaM2?: number) {
-  const current = dimensions(shape, i);
-  const target = reachableTarget(shape, pattern, i, floorAreaM2);
-  const u = Math.log(target.width / current.width);
-  const v = Math.log(target.height / current.height);
-  return Math.max(Math.abs(u), Math.abs(v), Math.abs(u + v));
+/** Log distance from one section to another: the larger of each axis and the area. */
+const logDistance = (u: number, v: number) => Math.max(Math.abs(u), Math.abs(v), Math.abs(u + v));
+
+/** A guide's sections, and the whole distance from fresh stock to them: the same for every bar, so worked out once. */
+const guides = new Map<Pattern, { sections: Spans[]; total: number }>();
+function guideOf(pattern: Pattern) {
+  let guide = guides.get(pattern);
+  if (!guide) {
+    guide = { sections: Array.from({ length: N }, (_, i) => profile(pattern, i)), total: 0 };
+    for (let i = start + 1; i < N; i++) {
+      const wanted = targetOf(guide.sections[i]!, STOCK_FLOOR_M2);
+      guide.total += Math.max(Math.abs(Math.log(wanted.width / STOCK.widthM)), Math.abs(Math.log(wanted.height / STOCK.thicknessM)),
+        Math.abs(Math.log(wanted.width * wanted.height / (STOCK.widthM * STOCK.thicknessM))));
+    }
+    guides.set(pattern, guide);
+  }
+  return guide;
 }
+
+const measured = { fit: 0, squaredError: 0 };
 
 /**
- * How much of the work toward the guide is done, 0..1, over the stations the guide scores. Only what a hammer can
- * reach counts: where the guide is finer than that, the target is the nearest reachable section.
+ * How near a bar is to its guide, over the stations the guide scores, in one pass that allocates nothing: the anvil
+ * measures a bar for every blow it tries (`core/stations/coach.ts`). The object is written again by the next call.
+ *
+ * - `fit`: how much of the work toward the guide is done, 0..1. Only what a hammer can reach counts: where the guide is
+ *   finer than that, the target is the nearest reachable section.
+ * - `squaredError`: the mean of the squared log errors of both spans: smooth where the fit has corners.
  */
-export function fit(shape: BilletShape, pattern: Pattern) {
-  let remaining = 0;
-  let total = 0;
+export function measure(shape: BilletShape, pattern: Pattern): Readonly<typeof measured> {
+  const { sections, total } = guideOf(pattern);
+  let remaining = 0, squares = 0;
   for (let i = start + 1; i < N; i++) {
-    const target = reachableTarget(shape, pattern, i, STOCK_FLOOR_M2);
-    total += Math.max(Math.abs(Math.log(target.width / STOCK.widthM)), Math.abs(Math.log(target.height / STOCK.thicknessM)),
-      Math.abs(Math.log(target.width * target.height / (STOCK.widthM * STOCK.thicknessM))));
-    remaining += difference(shape, pattern, i);
+    const current = spansOf(shape, i), wanted = targetOf(sections[i]!, floorAreaOf(shape, i));
+    const u = Math.log(wanted.width / current.width), v = Math.log(wanted.height / current.height);
+    remaining += logDistance(u, v);
+    squares += u * u + v * v;
   }
-  return Math.max(0, 1 - remaining / total);
+  measured.fit = Math.max(0, 1 - remaining / total);
+  measured.squaredError = squares / (N - 1 - start);
+  return measured;
 }
 
-/** The mean over the guide's stations of the squared log errors of both spans: smooth where the fit has corners. */
-export function squaredError(shape: BilletShape, pattern: Pattern): number {
-  let sum = 0;
-  for (let i = start + 1; i < N; i++) {
-    const current = dimensions(shape, i);
-    const target = reachableTarget(shape, pattern, i);
-    const u = Math.log(target.width / current.width), v = Math.log(target.height / current.height);
-    sum += u * u + v * v;
-  }
-  return sum / (N - 1 - start);
-}
+export const fit = (shape: BilletShape, pattern: Pattern): number => measure(shape, pattern).fit;

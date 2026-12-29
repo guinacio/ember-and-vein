@@ -62,6 +62,7 @@ function rig(shape: BilletShape, guide: Pattern | null, tempK = 1300) {
   }, { roam: idle('roam'), anvil, inspect: idle('inspect'), vise: idle('vise'), grindstone: idle('grindstone') },
   { station: 'anvil', lit: true });
   let dx = 0;
+  let timeS = 0;
   let pressed = new Set<string>();
   const input = {
     pressed: (code: string) => pressed.has(code), held: () => false, down: () => false, look: () => ({ dx, dy: 0 }),
@@ -70,14 +71,17 @@ function rig(shape: BilletShape, guide: Pattern | null, tempK = 1300) {
   };
   const camera = new PerspectiveCamera();
   const frame = (): StationFrame => ({
-    dtS: 1 / 60, timeS: 0, active: true, input: input as never, camera, target: null,
+    dtS: 1 / 60, timeS, active: true, input: input as never, camera, target: null,
     piece: store.piece(), location: store.location(), lit: true, snapshot,
   });
   const tick = (keys: string[] = []) => {
     pressed = new Set(keys);
     effects.apply(anvil.step(frame()).effects, frame);
+    hands.settle(1 / 60);
     anvil.pose(frame());
     dx = 0;
+    timeS += 1 / 60;
+    return anvil.hud(frame()).anvil?.advice;
   };
   anvil.reset(store.piece());
   anvil.enter(frame(), 'roam');
@@ -90,7 +94,11 @@ function rig(shape: BilletShape, guide: Pattern | null, tempK = 1300) {
       tick();
       expect(aim()).toBeCloseTo(atM, 9);
     },
-    advice: () => anvil.hud(frame()).anvil?.advice,
+    /** The line once the hand has stood still for as long as the trial blows take (`core/stations/coach.ts`). */
+    advice() {
+      for (let n = 0; n < 120; n++) tick();
+      return tick();
+    },
   };
 }
 

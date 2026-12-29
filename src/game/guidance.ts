@@ -10,6 +10,7 @@ import { GUIDE_MARKS, type GuideMark } from '../contracts/presentation';
 import type { PieceLocation } from '../contracts/workpiece';
 import type { Lie } from './lie';
 import type { HammerDie, PowerKey } from './hammering';
+import type { SlideKey } from './prop';
 
 /** The numbers for one station; mirrors `StationCompare` in the forge. */
 export interface GuideNumbers {
@@ -82,14 +83,9 @@ export function heatTier(tempK: number, carbonPct: number, was: HeatTier = 'ok')
 export type StruckAxis = 'thickness' | 'width';
 
 export interface AdviceFacts {
-  numbers: GuideNumbers;
+  /** Null at the handle, which lies outside the guide. */
+  numbers: GuideNumbers | null;
   struck: StruckAxis;
-  /**
-   * How the bar lies at the aim as struck now (`lieOf`), as the strip's title says it: the words "flat" and "edge"
-   * name the face that is up, not the guide's axis. Null for a section near square, where the guide's thickness is
-   * struck flat and its width on edge. Omitted, null.
-   */
-  lie?: Lie | null;
   /** The die in the hammer hand: what R has cycled to. */
   hammer: HammerDie;
   heat: HeatTier;
@@ -100,7 +96,7 @@ export interface AdviceFacts {
    * Omitted, the aim station's own, from `numbers`.
    */
   webM?: number;
-  /** What the trial blows found (round 6 F8). Read only at a working heat, away from a parting web. */
+  /** What the trial blows found. Read only at a working heat, away from a parting web. */
   coaching: Coaching;
 }
 
@@ -162,27 +158,52 @@ export const HEAT_ADVICE: Record<Exclude<HeatTier, 'ok'>, string> = {
 /** Said after a blow below the steel's forging heat (`StrikeResult.cold`), keyed `cold`, at most every 8 s. */
 export const COLD_BLOW_REMARK = 'A dead clink. Too cold: it moves little and may crack — back to the coals.';
 
-const FLIP: Record<Lie, Lie> = { flat: 'edge', edge: 'flat' };
-const STRIKE: Record<Lie, string> = { flat: 'strike flat', edge: 'strike the edge' };
+/**
+ * The side of the bar that is up, in the strip title's words (`lieOf`): the face, whichever axis of the guide that is. A
+ * section near square has none, and there the guide's thickness is struck flat and its width on edge.
+ */
+export const sideUp = (lie: Lie | null, struck: StruckAxis): Lie => lie ?? (struck === 'thickness' ? 'flat' : 'edge');
 
-/** What trying every blow on a copy of the bar found (`core/stations/coach.ts`, round 6 F8). */
-export interface Coaching {
-  /** The blow to strike at the aim: the die, whether the bar is turned a quarter first, and the power key. */
-  blow: { die: HammerDie; turned: boolean; power: PowerKey } | null;
-  /** Where to move the aim instead, toward the free end (m; below 0, toward the tongs). Null with no `blow`: nowhere. */
-  moveM: number | null;
+const STRIKE: Record<Lie, string> = { flat: 'strike flat', edge: 'strike the edge' };
+/** One press of Q squares a bar that is off square, and only the next one turns it: the coach counts them (`game/hands.ts`). */
+const TURNS = ['', 'Q', 'Q twice', 'Q three times'] as const;
+
+/** A blow found worth striking at the aim, and what the hand has to do first. */
+export interface CoachedBlow {
+  die: HammerDie;
+  power: PowerKey;
+  /** Presses of Q before it. */
+  quarters: 0 | 1 | 2 | 3;
+  /** The side of the bar that is up after them (`sideUp`). */
+  lie: Lie;
+}
+
+/** What trying the blows on a copy of the bar found (`core/stations/coach.ts`, round 6 F8). */
+export type Coaching =
+  /** Nothing yet: the hand is moving, or the blows are still being tried. The numbers at the aim stand alone. */
+  | { do: 'look' }
+  | ({ do: 'strike' } & CoachedBlow)
+  /** The aim is off the anvil, and a blow there is worth striking once these words are followed (`offAnvil`). */
+  | { do: 'lay'; words: string }
+  | ({ do: 'go' } & BetterSpot)
+  /** No blow anywhere brings the bar nearer. `over` and `short`: metal stands over the guide somewhere, or is missing. */
+  | { do: 'done'; over: boolean; short: boolean };
+
+/** Where there is more to do than at the aim. */
+export interface BetterSpot {
+  /** How far to move the aim toward the free end (m); below 0, toward the tongs. */
+  moveM: number;
   /** That place is in the tongs' jaws: the other end has to be held to get at it. */
   underTongs: boolean;
-  /** The bar has to be laid on the anvil first: as it hangs, no blow here brings it nearer. */
-  lay: boolean;
+  /** No anvil is under it as the bar lies: the key that slides it back over the face. */
+  slide: SlideKey | null;
 }
 
 /** The steps from the hand as it is to the blow found, in the order the keys are pressed. */
-function stepsTo({ die, turned, power }: NonNullable<Coaching['blow']>, facts: AdviceFacts): string {
+function stepsTo({ die, quarters, power, lie }: Readonly<CoachedBlow>, facts: Readonly<AdviceFacts>): string {
   const press = pressesTo(facts.hammer, die);
   const dieWords = { face: 'the face', peenAcross: 'the peen across the bar', peenAlong: 'the peen along the bar' }[die];
-  const lie = facts.lie ? (turned ? FLIP[facts.lie] : facts.lie) : (facts.struck === 'thickness') !== turned ? 'flat' : 'edge';
-  return [turned ? 'Q' : '', press && `${press} for ${dieWords}`, power === (facts.power ?? 3) ? '' : `press ${power}`]
+  return [TURNS[quarters], press && `${press} for ${dieWords}`, power === (facts.power ?? 3) ? '' : `press ${power}`]
     .filter(Boolean).concat(STRIKE[lie]).join(', then ');
 }
 
@@ -195,30 +216,47 @@ function errorWords(n: GuideNumbers): string {
   return said.length ? `${said.join(', ')} here` : 'On the guide here';
 }
 
-/** Said when no blow anywhere brings the bar nearer its guide. */
-export const AS_NEAR_AS_IT_GETS = 'As near the guide as the hammer gets it: the rest is cut or ground at the bench';
+/** Said when no blow anywhere brings the bar nearer its guide, and what to do about the rest of it (`doneAdvice`). */
+export const AS_NEAR_AS_IT_GETS = 'As near the guide as the hammer gets it';
 
-/** Where to move the aim (m toward the free end; below 0, toward the tongs), after what there is to say of this spot. */
-export const moveAdvice = (here: string, moveM: number, underTongs = false): string => underTongs
-  ? `${here}: the most to do is in the tongs' jaws. Take the other end in them (tap G)`
-  : `${here}: the most to do is ${Math.max(1, Math.round(Math.abs(moveM) * 100))} cm toward the ${moveM > 0 ? 'free end' : 'tongs'}`;
+/** The last line goes by what is left: the bench takes metal off, and nothing puts any back. */
+export function doneAdvice({ over, short }: { over: boolean; short: boolean }): string {
+  const bench = over ? `${AS_NEAR_AS_IT_GETS}: what stands over is cut or ground at the bench` : AS_NEAR_AS_IT_GETS;
+  return short ? `${bench}. Where it is too thin or too narrow it is past the guide, and nothing puts that metal back` : bench;
+}
+
+/** Where to move the aim, after what there is to say of this spot. */
+export function moveAdvice(here: string, { moveM, underTongs, slide }: Readonly<BetterSpot>): string {
+  if (underTongs) return `${here}: the most to do is in the tongs' jaws. Take the other end in them (tap G)`;
+  const where = `${here}: the most to do is ${Math.max(1, Math.round(Math.abs(moveM) * 100))} cm toward the ${moveM > 0 ? 'free end' : 'tongs'}`;
+  return slide ? `${where}. Hold ${slide} to slide it back over the face` : where;
+}
 
 /**
- * The line for the station at the aim, or null when there is nothing to say (the handle, which lies outside the
- * guide: `facts` is null). Too cold comes first: a blow there moves nothing, so nothing else is worth saying. Then
- * the parting warning under a narrow die, since the cooling band is where a smith strikes fast and a hot web parts
- * (review of strike v2 C, item 3). Then the cooling words, and otherwise the guide's advice.
+ * The line for the station at the aim, or null when there is nothing to say. At the handle, outside the guide, only
+ * where the work is. Too cold comes first: a blow there moves nothing, so nothing else is worth saying. Then the parting
+ * warning under a narrow die, since the cooling band is where a smith strikes fast and a hot web parts (review of strike
+ * v2 C, item 3). Then the cooling words, and otherwise the guide's advice.
  */
-export function adviceFor(facts: AdviceFacts | null): string | null {
-  if (!facts) return null;
+export function adviceFor(facts: Readonly<AdviceFacts>): string | null {
+  const { numbers: n, struck, hammer, coaching } = facts;
+  if (!n) {
+    if (coaching.do === 'go') return moveAdvice('Outside the guide', coaching);
+    // Nothing found on a bar gone cold says nothing about the guide.
+    return coaching.do === 'done' && facts.heat === 'ok' ? doneAdvice(coaching) : null;
+  }
   if (facts.heat === 'cold') return HEAT_ADVICE.cold;
-  const { numbers: n, struck, hammer, coaching: { blow, moveM, underTongs } } = facts;
   // The section along the blow: the guide's thickness flat, its width on edge. Under the peen, near the parting web.
   const along = struck === 'thickness' ? n.targetThicknessM + n.thicknessErrM : n.targetWidthM + n.widthErrM;
   if (partingNear(hammer, facts.webM ?? along, facts.power)) return PARTING_ADVICE;
   if (facts.heat === 'cooling') return HEAT_ADVICE.cooling;
-  if (blow) return `${errorWords(n)}: ${stepsTo(blow, facts)}`;
-  return moveM === null ? AS_NEAR_AS_IT_GETS : moveAdvice('Leave it here', moveM, underTongs);
+  switch (coaching.do) {
+    case 'look': return errorWords(n);
+    case 'strike': return `${errorWords(n)}: ${stepsTo(coaching, facts)}`;
+    case 'lay': return coaching.words;
+    case 'go': return moveAdvice('Leave it here', coaching);
+    case 'done': return doneAdvice(coaching);
+  }
 }
 
 /** The status word a mark gives the heat line, so the mark and the label cannot drift apart. */

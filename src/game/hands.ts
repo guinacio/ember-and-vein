@@ -55,15 +55,16 @@ export const quarterTurnsOf = (state: HandsState): number => Math.round(state.ro
 /** A roll (rad) that lies on a quarter turn: Q turns such a bar a quarter, and only squares any other. */
 export const isSquareRoll = (rad: number): boolean => Math.abs(rad - Math.round(rad / QUARTER) * QUARTER) <= SQUARE_RAD;
 
-/** The asked-for roll lies on a quarter turn. */
-export const isSquare = (state: HandsState): boolean => isSquareRoll(state.rollTargetRad);
+/** The roll one press of Q leads to: the nearest quarter turn, or a quarter further from a bar that is square already. */
+export const quarterFrom = (rad: number): number => (Math.round(rad / QUARTER) + (isSquareRoll(rad) ? 1 : 0)) * QUARTER;
+/** The quarter turn nearest a roll: where X puts it. */
+export const squareRoll = (rad: number): number => Math.round(rad / QUARTER) * QUARTER;
 
 /** Q: square the bar to the nearest quarter turn; when it already is, turn it a quarter further. */
-export const snapQuarter = (state: HandsState): HandsState =>
-  ({ ...state, rollTargetRad: (quarterTurnsOf(state) + (isSquare(state) ? 1 : 0)) * QUARTER });
+export const snapQuarter = (state: HandsState): HandsState => ({ ...state, rollTargetRad: quarterFrom(state.rollTargetRad) });
 
 /** Square the bar to the nearest quarter turn. */
-export const squareUp = (state: HandsState): HandsState => ({ ...state, rollTargetRad: quarterTurnsOf(state) * QUARTER });
+export const squareUp = (state: HandsState): HandsState => ({ ...state, rollTargetRad: squareRoll(state.rollTargetRad) });
 
 /** Roll the bar by whole quarter turns from where it is squared. */
 export const turnBar = (state: HandsState, quarters: number): HandsState =>
