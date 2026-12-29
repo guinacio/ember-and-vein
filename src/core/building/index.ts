@@ -1,9 +1,10 @@
 /** The workshop (track W, docs/05): what is built, what it gives, and where things are kept. So far the ruin. */
+import * as THREE from 'three';
 import { RUINED_HEARTH, type Provides } from '../../contracts/building';
-import { RACK } from '../../world/layout';
+import { DOOR, RACK, ROOM } from '../../world/layout';
 import { createYard } from '../../world/yard';
 import type { AreaHost, BuildingArea } from '../areas/area';
-import { createCarry } from './carry';
+import { createCarry, unseenBox } from './carry';
 
 const RUIN: Provides = {
   hearth: RUINED_HEARTH,
@@ -18,15 +19,29 @@ const RUIN: Provides = {
   chimneyM: 0,
 };
 
+/** The front wall, the only one with things in reach on both sides of it. */
+function frontWall(): THREE.Object3D {
+  const [z0, z1] = [ROOM.maxZ, ROOM.maxZ + ROOM.wallT];
+  const wall = new THREE.Group();
+  for (const [x0, x1, y0] of [[ROOM.minX - ROOM.wallT, DOOR.minX, 0], [DOOR.maxX, ROOM.maxX + ROOM.wallT, 0], [DOOR.minX, DOOR.maxX, DOOR.topY]] as const) {
+    wall.add(unseenBox(new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, ROOM.ridgeY, z1))));
+  }
+  return wall;
+}
+
 export function createBuilding(host: AreaHost): BuildingArea {
   const yard = createYard(host.scenes.smithy);
   const carry = createCarry(host, () => RUIN);
+  const wall = frontWall();
   return {
     id: 'building',
     provides: () => RUIN,
+    plans: () => [],
+    startPlan() {},
     fixtures: carry.fixtures,
     colliders: () => yard.colliders,
     elsewhere: () => carry.elsewhere,
+    solid: (place) => (place === 'smithy' ? wall : null),
     update: carry.update,
   };
 }

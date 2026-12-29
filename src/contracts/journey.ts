@@ -59,7 +59,7 @@ export type Happening =
   | { type: 'hung'; item: ItemId; holder: string };
 
 /** The owners of a Journey save's parts. Each has its own version and parser. */
-export const SAVE_PARTS = ['items', 'smithy', 'rock', 'smelting', 'building', 'journey'] as const;
+export const SAVE_PARTS = ['items', 'smithy', 'rock', 'mine', 'smelting', 'building', 'journey'] as const;
 export type SavePartId = (typeof SAVE_PARTS)[number];
 
 export interface SavedPart {
@@ -75,6 +75,8 @@ export interface JourneySave {
   /** ISO 8601 time of the save. */
   savedAt: string;
   atH: number;
+  /** The hour the rock has lived up to. It sleeps while the player is away from it, and catches up when it wakes. */
+  rockAtH: number;
   place: PlaceId;
   stance: Stance;
   /** A part that is missing starts fresh; one its owner cannot read stops the game from saving over this record. */

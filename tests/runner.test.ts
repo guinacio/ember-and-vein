@@ -10,6 +10,7 @@ const VIEW = { position: new THREE.Vector3(), target: new THREE.Vector3(0, 0, -1
 const pick = { id: 1, kind: 'thing', thing: 'sledge', where: { at: 'hands' } } as Readonly<Item>;
 
 let log: string[], pressed: Set<string>, inHands: Readonly<Item> | null, tongsFull: boolean;
+let wall: THREE.Object3D | null;
 let fixtures: Fixture[], runner: Runner, tool: Activity, scenes: Record<'smithy' | 'mine', THREE.Scene>, held: THREE.Object3D;
 let ground: { prompt(): string | null; use(): void } | null;
 
@@ -39,11 +40,12 @@ beforeEach(() => {
   tongsFull = false;
   fixtures = [];
   ground = null;
+  wall = null;
   tool = work('tool');
   held = new THREE.Object3D();
   scenes = { smithy: new THREE.Scene(), mine: new THREE.Scene() };
   const area: Area = {
-    id: 'test', fixtures: () => fixtures, update() {}, inHand: (item) => (item === pick ? tool : null), elsewhere: () => ground,
+    id: 'test', fixtures: () => fixtures, update() {}, inHand: (item) => (item === pick ? tool : null), elsewhere: () => ground, solid: () => wall,
   };
   runner = createRunner({
     areas: [area], input: { pressed: (code) => pressed.has(code) }, camera: new THREE.PerspectiveCamera(), scenes,
@@ -72,6 +74,29 @@ describe('what the reticle rests on', () => {
     expect(frame()).toBe(true);
     expect(frame()).toBe(false);
     expect(log).toEqual(['uses door']);
+  });
+
+  it('is not what stands behind a wall', () => {
+    fixtures = [thing('door')];
+    wall = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 0.1)));
+    wall.position.z = -1;
+    frame();
+    expect(runner.aimed()).toBeNull();
+    pressed.add('KeyE');
+    expect(frame()).toBe(false);
+    wall.position.z = -1.8;
+    frame();
+    expect(runner.aimed()?.id, 'before it').toBe('door');
+  });
+
+  it('is left alone by the E that a nearer station takes', () => {
+    fixtures = [thing('pick behind the tub')];
+    frame();
+    pressed.add('KeyE');
+    expect(frame(true)).toBe(false);
+    expect(log).toEqual([]);
+    expect(runner.hud('smithy', true)).toBeNull();
+    expect(runner.hud('smithy', false)).toMatchObject({ prompt: 'E — pick behind the tub', reticle: 'active' });
   });
 
   it('gives way to what the place itself has there, and E on nothing goes to the ground', () => {
@@ -151,6 +176,20 @@ describe('what the hands hold', () => {
     inHands = null;
     frame();
     expect(held.parent).toBeNull();
+  });
+
+  it('is not posed again once it has left them, by whatever way', () => {
+    // As a pick's own activity does: it puts the look before the camera itself.
+    tool = work('tool', { posesHands: true, pose: () => void scenes.smithy.add(held) });
+    inHands = pick;
+    frame();
+    expect(held.parent).toBe(scenes.smithy);
+    runner.step(FRAME, 'smithy', false);
+    // To the belt, or into the tongs, after the tool's step.
+    inHands = null;
+    runner.pose(FRAME, 'smithy');
+    expect(held.parent).toBeNull();
+    expect(log.at(-1)).toBe('tool ends');
   });
 
   it('is left to the work that poses it, and to whoever has it afterwards', () => {

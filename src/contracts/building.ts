@@ -29,6 +29,17 @@ export interface SmeltUnit {
   kind: SmeltUnitKind;
   place: PlaceId;
   pose: Omit<Stance, 'pitch'>;
+  /** It is used up, as a clamp is once it has burnt: no unit any more, and free ground to build on again. S calls it. */
+  spent(): void;
+}
+
+/** A build as the ledger shows it: what it is, and what is still missing. */
+export interface Plan {
+  /** The `build` of the `built` happening. */
+  id: string;
+  name: string;
+  state: 'open' | 'begun' | 'done';
+  needs: readonly { what: string; unit: 'kg' | 'pieces'; want: number; have: number }[];
 }
 
 /** Where things can be put down in order: a rack, a shelf, a bin, a hook, the pegs over the hearth. */

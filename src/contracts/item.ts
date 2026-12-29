@@ -211,7 +211,7 @@ export interface ItemStore {
   merge(id: ItemId, into: ItemId, amount?: Amount): Done;
   /**
    * Replaces facts about an item (a roasted heap, a handle, a record). `id`, `kind` and `where` stay. If its mass falls,
-   * say where the rest went. It can never rise.
+   * say where the rest went. It can never rise, but for a handle fitted to a piece, which is booked in from `build`.
    */
   change(id: ItemId, patch: Partial<NewItem>, lost?: MassSink): Done;
   /** Takes it out of the world. */

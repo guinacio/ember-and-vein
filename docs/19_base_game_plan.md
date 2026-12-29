@@ -98,7 +98,7 @@ Each track also owns `tests/<track>-*.test.ts` and `e2e/<track>-*.spec.ts`, with
 | **J** | `save` and `settings` in `core/` and `game/`; `core/mode`, `core/areas/journeySaves`; `ui/settings`, `ui/modes` |
 | **Lead** | Everything else: `src/contracts/`, `src/core/areas/`, `src/game/items/`, `world/adit`, `main`; `core/` `engine`, `place`, `input`, `presence`, `readouts`, `debugHook`, `wheel`; the shared parts of `world/`, `render/`, `audio/` and `ui/`; `tests/boundaries.test.ts`, `tests/helpers/journeyRig.ts`, `tests/journey.test.ts`, `e2e/fixtures.ts`, `e2e/journey.spec.ts`, `package.json`, `README.md`, the docs |
 
-The skeleton leaves a place in the lead's files for every track. `src/rock/` and `src/game/mining/` hold stand-ins that R replaces and deletes; `tests/helpers/rockRules.ts` is R's from then on.
+The skeleton leaves a place in the lead's files for every track. `src/rock/` and `src/game/mining/` hold stand-ins that R replaces and deletes; `tests/helpers/rockRules.ts` is R's from then on. S adds one line to `tests/helpers/journeyRig.ts`: its worker, in `WORKERS`.
 
 **Where tracks meet**, one side owns the rule and the other uses it through the contract:
 
@@ -110,12 +110,16 @@ The skeleton leaves a place in the lead's files for every track. `src/rock/` and
 | The bog cut in the yard | Part of R's hill. M draws it and runs its digging, as in the mine. W leaves the bank free and builds the ground up to it |
 | A forged piece used on rock | J turns the piece into an edge and wear back into changes to the piece (`ToolsPort`). R knows only edges |
 | A furnace, clamp or pit | W owns the steps to build it. S owns how it works and how it looks at work |
+| A clamp that has burnt | S says so with `SmeltUnit.spent()`. W then takes it off its list, and the ground can be built on again |
+| Plans in the ledger | W owns the builds and what each still lacks (`plans()`), and begins one when asked (`startPlan`). J shows them, with the drawings |
 | Time | J owns the clock and rest, and calls `advance(hours)` on every slow job. S and W own their jobs |
 | A tool's shape | A draws the guide at the anvil. J writes its page in the ledger, and what makes it good or bad in use |
 | Timber in the mine | W owns sawing and the steps to set it. R owns what it holds up. M draws it in place |
 | A bar from a bloom | S hands over a `Workpiece` with its composition. A owns what the composition does to it |
-| The hearth's heat | W turns masonry into a hearth curve and a draught (`Provides`). The smithy already sends both to the sim; A makes the sim obey them, and `rest` too |
-| A bar's own history | A counts it at the stations (`PieceRecord`), emits what happened at the anvil, and gives a cut-off end back as a scrap item. Today the end is lost |
+| The hearth's heat | W turns masonry into a hearth curve and a draught (`Provides`). The smithy already sends both to the sim; A makes the sim obey them, and `rest` too. S and W read the fire as it is from `host.forge.fire()`: for a reheat, and for the fuel it burns |
+| The lamp | M owns the flame, and tells the rock where the player is, how tall they stand and whether the lamp burns |
+| Handles | J fits one with `items.change(id, { handle })`, after it has taken the wood out of the world as `build` |
+| A bar's own history | A counts it at the stations (`PieceRecord`), emits what happened at the anvil (`journey.happen`), and gives a cut-off end back as a scrap item. Today the end is lost |
 | What happened | Every track emits happenings. J alone turns them into notes, records and letters |
 
 **No new dependency** without asking. The game has one runtime dependency, `three`.

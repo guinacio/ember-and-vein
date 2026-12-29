@@ -21,7 +21,7 @@ import type { Saves } from './save';
 import { createSettings } from './settings';
 import { createSmithyPlace, type ForgeSaves } from './smithy';
 
-export type JourneyStart = Pick<JourneyOptions, 'saved' | 'canSave' | 'rock'> & { saves: Pick<Saves<JourneySave>, 'save' | 'clear'> };
+export type JourneyStart = Pick<JourneyOptions, 'saved' | 'canSave'> & { saves: Pick<Saves<JourneySave>, 'save' | 'clear'> };
 
 export interface EngineOptions {
   /** The game to play, with its save. */

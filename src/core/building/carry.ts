@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Holder, Provides } from '../../contracts/building';
 import { CARRY, type Done, type Item, type Where } from '../../contracts/item';
 import type { PlaceId } from '../../contracts/place';
+import { SITE } from '../../contracts/site';
 import { cooled, hottestK } from '../../game/items/cooling';
 import { itemName } from '../../game/items/store';
 import type { AreaHost, Fixture } from '../areas/area';
@@ -16,14 +17,36 @@ const SET_DOWN_AHEAD_M = 0.7;
 /** The reticle finds a thing this far outside it (m): a bar on the ground is two fingers thick. */
 const EASY_M = 0.04;
 
+const CUBE = new THREE.BoxGeometry(1, 1, 1);
+const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
+/** A box that nobody sees and the reticle rests on. They all share one shape and one material, so none is ever freed. */
+export function unseenBox(box: THREE.Box3): THREE.Mesh {
+  const mesh = new THREE.Mesh(CUBE, UNSEEN);
+  box.getSize(mesh.scale);
+  box.getCenter(mesh.position);
+  return mesh;
+}
+/** A box round each part of a look, a little larger than it: one round all of it would hide what lies beside a long handle. */
+function easyTarget(look: THREE.Object3D): THREE.Object3D {
+  const target = new THREE.Group();
+  look.updateWorldMatrix(true, true);
+  look.traverse((part) => {
+    if (!(part instanceof THREE.Mesh)) return;
+    part.geometry.computeBoundingBox();
+    target.add(unseenBox(part.geometry.boundingBox!.clone().applyMatrix4(part.matrixWorld).expandByScalar(EASY_M)));
+  });
+  return target;
+}
+
 const the = (item: Readonly<Item>) => itemName(item).toLowerCase();
 
 export function createCarry(host: AreaHost, provides: () => Provides) {
   const { items } = host;
   const layers = { smithy: new THREE.Group(), mine: new THREE.Group() };
   for (const place of ['smithy', 'mine'] as const) host.scenes[place].add(layers[place]);
-  const unseen = new THREE.MeshBasicMaterial({ visible: false });
   let fixtures: Fixture[] = [];
+  /** The ground under each heap: what is set down there could not be found again. */
+  let heaps: { place: PlaceId; ground: THREE.Box3 }[] = [];
   let stale = true;
   let shown: Provides | null = null;
   items.subscribe(() => void (stale = true));
@@ -66,16 +89,11 @@ export function createCarry(host: AreaHost, provides: () => Provides) {
       else take(item.id);
     },
   });
-  /** An unseen box for the reticle to rest on. */
-  const target = (box: THREE.Box3): THREE.Mesh => {
-    const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
-    return new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z).translate(centre.x, centre.y, centre.z), unseen);
-  };
   const holderFixture = (holder: Holder): Fixture => {
     const box = new THREE.Box3();
     for (const { x, y, z } of holder.slots) box.expandByPoint(new THREE.Vector3(x, y, z));
     box.expandByVector(new THREE.Vector3(0.3, 0.12, 0.15));
-    const object = target(box);
+    const object = unseenBox(box);
     layers[holder.place].add(object);
     return {
       id: `holder:${holder.id}`, place: holder.place, object,
@@ -89,13 +107,12 @@ export function createCarry(host: AreaHost, provides: () => Provides) {
   };
 
   const rebuild = () => {
-    for (const layer of Object.values(layers)) for (const child of [...layer.children]) {
-      child.removeFromParent();
-      if (child instanceof THREE.Mesh && child.material === unseen) child.geometry.dispose();
-    }
+    layers.smithy.clear();
+    layers.mine.clear();
     const { holders } = provides();
     // Things before holders: of two under the reticle the nearer is used, and these lie inside the holder's box.
     fixtures = [];
+    heaps = [];
     for (const item of items.all()) {
       const { where } = item;
       const slot = where.at === 'holder' ? holders.find((one) => one.id === where.holder)?.slots[where.slot] : undefined;
@@ -106,12 +123,13 @@ export function createCarry(host: AreaHost, provides: () => Provides) {
       look.removeFromParent();
       look.position.set(0, 0, 0);
       look.rotation.set(0, 0, 0);
-      const easy = target(new THREE.Box3().setFromObject(look).expandByScalar(EASY_M));
+      const easy = easyTarget(look);
       for (const object of [look, easy]) {
         object.position.set(pose.x, pose.y, pose.z);
         object.rotation.set(pose.roll, pose.yaw, 0, 'YXZ');
         layers[place].add(object);
       }
+      if (item.kind === 'heap' && where.at === 'floor') heaps.push({ place, ground: new THREE.Box3().setFromObject(look) });
       fixtures.push(itemFixture(item, place, easy));
     }
     fixtures.push(...holders.map(holderFixture));
@@ -128,10 +146,14 @@ export function createCarry(host: AreaHost, provides: () => Provides) {
       },
       use() {
         const { x, y, z, yaw } = host.player;
-        const at = { x: x - Math.sin(yaw) * SET_DOWN_AHEAD_M, z: z - Math.cos(yaw) * SET_DOWN_AHEAD_M };
+        const place = host.place();
+        let at = { x: x - Math.sin(yaw) * SET_DOWN_AHEAD_M, z: z - Math.cos(yaw) * SET_DOWN_AHEAD_M };
+        // Past the bend is the other scene, where it would be out of sight: it goes down at the feet.
+        if (place === 'smithy' ? at.x > SITE.bendX : at.x < SITE.bendX) at = { x, z };
         const floorY = host.walk().floorAt(at.x, at.z, y);
-        if (floorY === null || host.walk().blocked(at.x, at.z, floorY, 0.5)) return host.say('There is no room for it there.');
-        tell(put({ at: 'floor', place: host.place(), pose: { ...at, y: floorY, yaw } }));
+        const under = heaps.some(({ place: there, ground }) => there === place && at.x > ground.min.x && at.x < ground.max.x && at.z > ground.min.z && at.z < ground.max.z);
+        if (floorY === null || under || host.walk().blocked(at.x, at.z, floorY, 0.5)) return host.say('There is no room for it there.');
+        tell(put({ at: 'floor', place, pose: { ...at, y: floorY, yaw } }));
       },
     },
     update() {

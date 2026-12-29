@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { TEMP_K } from '../src/contracts/constants';
-import type { HeapItem, PieceAtRest } from '../src/contracts/item';
+import type { HeapItem, Item, PieceAtRest } from '../src/contracts/item';
 import { DAY, JOURNEY_SAVE_VERSION, type JourneySave } from '../src/contracts/journey';
 import { createJourneySaves, readJourney } from '../src/core/areas/journeySaves';
 import { createLooks, plainLook } from '../src/core/areas/looks';
@@ -64,6 +64,28 @@ describe('looks', () => {
     expect(build).toHaveBeenCalledTimes(3);
   });
 
+  it('are freed only when the one that took their place has been drawn', () => {
+    const looks = createLooks(plainLook);
+    const freed = vi.fn();
+    const old = looks.of(heap(10));
+    (old.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.addEventListener('dispose', freed);
+    looks.of(heap(5));
+    looks.sweep();
+    // Here the frame is drawn: were the old material gone, three would drop its shader and compile it again.
+    expect(freed).not.toHaveBeenCalled();
+    looks.sweep();
+    expect(freed).toHaveBeenCalledOnce();
+  });
+
+  it('do not change with the record of a piece', () => {
+    const build = vi.fn(() => new THREE.Group());
+    const looks = createLooks(build);
+    const piece = { id: 1, kind: 'piece', record: { blows: 1 }, where: { at: 'hands' } } as unknown as Item;
+    const first = looks.of(piece);
+    expect(looks.of({ ...piece, record: { blows: 2 } } as Item)).toBe(first);
+    expect(build).toHaveBeenCalledOnce();
+  });
+
   it('stand on the point they are put at', () => {
     for (const item of [heap(10), { id: 2, kind: 'thing', thing: 'sledge', where: { at: 'hands' } }, { id: 3, kind: 'timber', wood: 'oak', form: 'post', lengthM: 2, widthM: 0.12, thicknessM: 0.12, moisture01: 0.2, where: { at: 'hands' } }] as const) {
       const box = new THREE.Box3().setFromObject(plainLook(item));
@@ -74,7 +96,7 @@ describe('looks', () => {
 
 describe('the Journey record', () => {
   const good: JourneySave = {
-    version: JOURNEY_SAVE_VERSION, savedAt: '2026-12-28T00:00:00Z', atH: 7, place: 'mine', stance: { x: 15, y: 0, z: 5, yaw: 0, pitch: 0 },
+    version: JOURNEY_SAVE_VERSION, savedAt: '2026-12-28T00:00:00Z', atH: 7, rockAtH: 6.5, place: 'mine', stance: { x: 15, y: 0, z: 5, yaw: 0, pitch: 0 },
     parts: { items: { version: 1, data: {} } },
   };
   const record = (value: unknown) => ({ read: async () => value, write: vi.fn(async () => {}), clear: vi.fn(async () => {}) }) satisfies RawRecord;
@@ -82,7 +104,7 @@ describe('the Journey record', () => {
   it('reads what it wrote, and nothing that is not one', () => {
     expect(readJourney(good)).toBe(good);
     for (const [what, bad] of Object.entries({
-      nothing: null, list: [], version: { ...good, version: 2 }, clock: { ...good, atH: NaN }, past: { ...good, atH: -1 }, place: { ...good, place: 'moon' },
+      nothing: null, list: [], version: { ...good, version: 2 }, clock: { ...good, atH: NaN }, past: { ...good, atH: -1 }, rock: { ...good, rockAtH: undefined }, place: { ...good, place: 'moon' },
       stance: { ...good, stance: { ...good.stance, y: undefined } }, parts: { ...good, parts: null },
       strangePart: { ...good, parts: { attic: { version: 1, data: 0 } } }, partWithoutVersion: { ...good, parts: { items: { data: 0 } } },
     })) expect(() => readJourney(bad), what).toThrow('cannot be read');

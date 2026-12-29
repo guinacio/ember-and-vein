@@ -55,7 +55,7 @@ src/
 - The yard is part of the smithy's scene, and is seen through the door and window as the valley backdrop is today.
 - Both scenes use the same coordinates. `contracts/site.ts` says where the door, the yard, the bog cut, the adit and the hill are.
 - Walking round the bend in the adit changes the place. Both sides build the same few metres of adit (`world/adit.ts`), so nothing jumps. Tongs with a bar in them stay on the smithy's side.
-- Only the current place is drawn and stepped. The rock worker is awake **wherever the player can reach rock**: in the mine, and at the bog cut in the yard. The rest of the time it sleeps, and catches up on air and fires when it wakes. The fire in the hearth burns on while the player is in the mine.
+- Only the current place is drawn and stepped. The rock worker is awake **wherever the player can reach rock**: in the mine, and at the bog cut in the yard. The rest of the time it sleeps, and catches up on air and fires when it wakes: the save keeps the hour it has lived up to (`rockAtH`). The fire in the hearth burns on while the player is in the mine.
 - The rock's view is a part that moves into whichever scene the player is in.
 
 In the mine the player steps up to 0.3 m, crouches under 1.75 m and fits through gaps 0.7 m wide and 1.2 m high. A `WalkSpace` (`contracts/place.ts`) answers for the floor and for what is in the way.
@@ -69,10 +69,13 @@ In the mine the player steps up to 0.3 m, crouches under 1.75 m and fits through
 | An `Activity` | Work that takes the hands, and the eyes if it has a view of its own. Begun with `host.begin`, over with `host.end` |
 | `elsewhere(place)` | What `E` does on nothing: set down what is held |
 | `colliders()`, `ground()` | What is in the way, and floor that is not level |
+| `solid(place)` | What the reticle cannot reach through: walls, solid rock |
 | `look(item)` | How its items are drawn, in the hands, on a rack and on the ground |
-| `update`, `advance(hours)`, `save()` | What goes on by itself, what a rest does to it, and its part of the save |
+| `update`, `advance(hours)`, `save()` | What goes on by itself, what a rest does to it, and its part of the save. `save()` gives null while a worker of its own is behind, and the whole save waits |
 
-It gets everything else from its `AreaHost`: the scenes, the item store, the clock, the forge and the rock, the tools, what the workshop provides, words and captions, and sound. Areas never see each other. `core/areas/journey.ts` is the only code that knows all of them.
+It gets everything else from its `AreaHost`: the scenes, the item store, the clock, the forge with its fire, the rock, the tools, what the workshop provides and plans, words and captions, and sound. Areas never see each other. `core/areas/journey.ts` is the only code that knows all of them.
+
+**One press of `E` does one thing.** Of a station and a fixture under the reticle, the nearer one is used, and a station that has nothing to do now hides nothing behind it. A bar in the hands counts as one in the tongs, unless another bar is in the forge.
 
 **The smithy's own stations** (roam, anvil, bench, grindstone, inspect) keep their pattern and stay the forge's. A Journey only tells them which stations work, what is in the way, and that a bar comes from the item store.
 
@@ -161,11 +164,11 @@ interface Workpiece {
 | Free forge | `current`, as today | 3, unchanged |
 | Journey | `journey` | its own, from 1 |
 
-A Journey save is a header and **one part for each owner**: `items`, `smithy`, `rock`, `smelting`, `building`, `journey`. Each part has its own version and its own parser, so a track can change its part without touching another's.
+A Journey save is a header and **one part for each owner**: `items`, `smithy`, `rock`, `mine`, `smelting`, `building`, `journey`. Each part has its own version and its own parser, so a track can change its part without touching another's.
 
 - The rock saves only what was changed. A hill with 500 worked blocks takes under 200 KB.
 - All parts come from the same moment. The save waits until every worker has handled every command sent, as the sim already does.
-- A part that cannot be read stops the save from being overwritten. The player is told, and the save is kept. Free forge still **deletes** a save it cannot read (`checked()` in `core/save.ts`). J changes that: the bad save is set aside under another key.
+- A part that cannot be read stops the save from being overwritten. The player is told, and the save is kept. The same holds when the store cannot be read at all, and when the rock or its worker breaks in play. Free forge still **deletes** a save it cannot read (`checked()` in `core/save.ts`). J changes that: the bad save is set aside under another key.
 - Autosave as today, and at every rest.
 
 ## 11. Performance

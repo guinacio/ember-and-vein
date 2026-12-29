@@ -36,7 +36,8 @@ export const QUENCHES: readonly BilletLocation[] = ['tub', 'oil'];
 /** Where the piece puts the smith in station focus, and which station that is. */
 export const FOCUS_STATION: Partial<Record<BilletLocation, StationId>> = { anvil: 'anvil', vise: 'vise', grindstone: 'grindstone' };
 
-function actionFor(state: SessionState, target: InteractableId | null): SessionAction | null {
+/** What `E` does with the reticle on `target`, or null. */
+export function actionFor(state: SessionState, target: InteractableId | null): SessionAction | null {
   // In station focus the only thing to do with the bar is lift it off.
   if (state.location === 'anvil') return { type: 'take', from: 'anvil' };
   if (state.location === 'vise' || state.location === 'grindstone') return { type: 'take', from: state.location };

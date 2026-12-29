@@ -76,13 +76,21 @@ export function dispose(look: THREE.Object3D): void {
   });
 }
 
-/** One look for each item, built when first asked for and again when anything but its place has changed. */
+/** One look for each item, built when first asked for and again when anything but its place and its record has changed. */
 export function createLooks(build: (item: Readonly<Item>) => THREE.Object3D) {
   const kept = new Map<number, { item: Readonly<Item>; look: THREE.Object3D }>();
+  /** Looks out of use, freed only once the ones that replaced them have been drawn: else their shader is compiled again. */
+  let retired: THREE.Object3D[] = [];
+  let drawnOver: THREE.Object3D[] = [];
+  const retire = (look: THREE.Object3D) => {
+    look.removeFromParent();
+    retired.push(look);
+  };
   const same = (a: Readonly<Item>, b: Readonly<Item>) => {
     if (a === b) return true;
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
     keys.delete('where');
+    keys.delete('record');
     return [...keys].every((key) => (a as unknown as Record<string, unknown>)[key] === (b as unknown as Record<string, unknown>)[key]);
   };
   return {
@@ -92,15 +100,21 @@ export function createLooks(build: (item: Readonly<Item>) => THREE.Object3D) {
         old.item = item;
         return old.look;
       }
-      if (old) dispose(old.look);
+      if (old) retire(old.look);
       const look = build(item);
       kept.set(item.id, { item, look });
       return look;
     },
     forget(id: number) {
       const old = kept.get(id);
-      if (old) dispose(old.look);
+      if (old) retire(old.look);
       kept.delete(id);
+    },
+    /** Once a frame. */
+    sweep() {
+      drawnOver.forEach(dispose);
+      drawnOver = retired;
+      retired = [];
     },
   };
 }

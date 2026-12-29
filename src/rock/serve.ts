@@ -16,7 +16,9 @@ export type RockReply =
   | { type: 'tick'; snapshot: RockSnapshot; events: RockEvent[] }
   | { type: 'saved'; id: number; save: RockSave }
   /** The core threw. The hill is then as it was in the last tick, and must not be saved over. */
-  | { type: 'failed'; why: string };
+  | { type: 'failed'; why: string }
+  /** The worker itself is gone, or never started. */
+  | { type: 'dead'; why: string };
 
 /** Most ticks run for one stretch of time; beyond this, it is dropped rather than caught up with. */
 const MAX_TICKS = 5;
@@ -58,6 +60,8 @@ export function serveRock(create: CreateRockCore, send: (reply: RockReply, trans
           case 'awake':
             awake = request.on;
             owedS = 0;
+            // No tick will carry the answer to what it was told since the last one.
+            if (core && !awake) publish();
             break;
           case 'save':
             if (core) send({ type: 'saved', id: request.id, save: core.save() }, []);

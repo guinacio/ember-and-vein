@@ -1,8 +1,8 @@
 /** The main thread's handle on the rock, and the rules of walking on what it reports. */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BODY } from '../src/contracts/place';
 import { ROCK, type CreateRockCore, type RockEvent, type RockSnapshot } from '../src/contracts/rock';
-import { createRockClient, type RockPort } from '../src/core/rockClient';
+import { createRockClient, rockWorker, type RockPort } from '../src/core/rockClient';
 import { chunkId, rockWalk } from '../src/core/rockWalk';
 import { createRockCore } from '../src/rock';
 import { serveRock, type RockReply } from '../src/rock/serve';
@@ -40,6 +40,17 @@ describe('the rock client', () => {
     deliver();
     expect(client.settled()).toBe(true);
     expect(heard.filter((event) => event.type === 'heard').map((event) => event.seq)).toEqual([asleep, awake]);
+  });
+
+  it('is answered when it falls asleep, for what it was told since the last tick', () => {
+    const { client, deliver } = connect();
+    deliver();
+    client.setAwake(true);
+    client.send(tap);
+    client.setAwake(false);
+    deliver();
+    expect(client.awake()).toBe(false);
+    expect(client.settled(), 'else the Journey is not saved until the player is back at the hill').toBe(true);
   });
 
   it('counts time only while awake, and drops what it cannot catch up with', () => {
@@ -82,10 +93,33 @@ describe('the rock client', () => {
     const { client, deliver } = connect((options) => ({ ...createRockCore(options), handle() { throw new Error('a stone in the works'); } }));
     deliver();
     client.send(tap);
+    expect(client.failed()).toBe(false);
     deliver();
+    expect(client.failed()).toBe(true);
     expect(client.settled()).toBe(false);
     await expect(client.save()).rejects.toThrow('a stone in the works');
     error.mockRestore();
+  });
+
+  describe('with a worker that never starts', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('has failed, with or without a saved hill, and does not call the save unreadable', () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      let worker: { onerror: ((event: object) => void) | null } | null = null;
+      vi.stubGlobal('Worker', class {
+        onerror = null;
+        constructor() { worker = this; }
+        postMessage() {}
+      });
+      for (const saved of [undefined, { version: 1, data: null }]) {
+        const client = createRockClient(rockWorker(), HILL, saved);
+        worker!.onerror!({});
+        expect(client.failed()).toBe(true);
+        expect(client.readable()).toBe(true);
+      }
+      error.mockRestore();
+    });
   });
 });
 

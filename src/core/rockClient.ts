@@ -36,7 +36,10 @@ export interface RockClient {
   near(): NearRock;
   /** A new listener first hears `changed` with every chunk there is, so a view can be built at any time. */
   subscribe(listener: RockListener): () => void;
+  /** The rock broke, or its worker did: it answers nothing any more, and the last save must stay. */
+  failed(): boolean;
   /** Awake, the rock's clock runs. Asleep, it only does what it is told. */
+  awake(): boolean;
   setAwake(on: boolean): void;
   /** Every command has been handled and its events heard. */
   settled(): boolean;
@@ -57,8 +60,9 @@ const NOTHING: NearRock = {
 
 export function rockWorker(): RockPort {
   const worker = new Worker(new URL('../rock/rock.worker.ts', import.meta.url), { type: 'module' });
-  worker.onerror = (event) => console.error('Rock worker failed:', event.message);
-  return worker as RockPort;
+  const port = worker as RockPort;
+  worker.onerror = (event) => port.onmessage?.({ data: { type: 'dead', why: event.message || 'its worker did not start' } });
+  return port;
 }
 
 export function createRockClient(port: RockPort, options: RockOptions, saved?: RockSave): RockClient {
@@ -73,6 +77,13 @@ export function createRockClient(port: RockPort, options: RockOptions, saved?: R
   let failed: Error | null = null;
   let readable = true;
   let awake = false;
+
+  const fail = (why: string) => {
+    failed = new Error(`The rock failed: ${why}`);
+    console.error(failed);
+    for (const { reject } of waiting.values()) reject(failed);
+    waiting.clear();
+  };
 
   port.onmessage = ({ data: reply }) => {
     switch (reply.type) {
@@ -106,10 +117,10 @@ export function createRockClient(port: RockPort, options: RockOptions, saved?: R
           port.postMessage({ type: 'start', options });
           break;
         }
-        failed = new Error(`The rock failed: ${reply.why}`);
-        console.error(failed);
-        for (const { reject } of waiting.values()) reject(failed);
-        waiting.clear();
+        fail(reply.why);
+        break;
+      case 'dead':
+        fail(reply.why);
         break;
     }
   };
@@ -128,6 +139,8 @@ export function createRockClient(port: RockPort, options: RockOptions, saved?: R
       if (hello) listener.changed?.({ ...near, handled, chunks: [...chunks.values()], dropped: [], bodies: [...near.bodies], holes: [...near.holes] });
       return () => listeners.delete(listener);
     },
+    failed: () => failed !== null,
+    awake: () => awake,
     setAwake(on) {
       if (on === awake) return;
       awake = on;

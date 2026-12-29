@@ -36,6 +36,25 @@ const balanced = (s: Store) => {
   expect(s.all().reduce((kg, item) => kg + s.massKg(item), 0)).toBeCloseTo(sum(came) - sum(went), 6);
 };
 
+describe('a handle', () => {
+  it('comes off a piece and goes on another, the same item before and after, its wood in the ledger', () => {
+    const s = store();
+    const id = added(s, { ...bar(), handle: { wood: 'ash', moisture01: 0.12, kind: 'eye', loose01: 0 } } as NewItem);
+    const [whole, handle] = [s.massKg(s.get(id)!), (s.get(id) as PieceItem).handle!];
+    expect(s.change(id, { handle: undefined }).ok, 'the wood has to go somewhere').toBe(false);
+    expect(s.change(id, { handle: undefined }, 'build').ok).toBe(true);
+    expect(s.massKg(s.get(id)!)).toBeLessThan(whole);
+    balanced(s);
+    expect(s.change(id, { handle })).toEqual({ ok: true, id });
+    expect(s.massKg(s.get(id)!)).toBeCloseTo(whole, 9);
+    balanced(s);
+    // It brings its own weight and no more.
+    const longer = { ...newPiece(), shape: forge.createStock({ ...STOCK, lengthM: STOCK.lengthM * 2 }) };
+    const other = added(s, bar());
+    expect(s.change(other, { handle, piece: longer })).toEqual({ ok: false, why: 'Nothing gains mass by itself.' });
+  });
+});
+
 describe('what the hands, belt and basket hold', () => {
   it('hands hold one thing, and not a block of rock', () => {
     const s = store();

@@ -8,13 +8,15 @@ import type { MiningIntent, MiningStep, RockHit } from '../../contracts/mining';
 import { PLANES, type RockChunk, type RockEvent, type Vec3 } from '../../contracts/rock';
 import { SITE } from '../../contracts/site';
 import { STUFF } from '../../contracts/stuff';
-import type { PlaceId } from '../../contracts/place';
+import { BODY, type PlaceId } from '../../contracts/place';
 import { mining } from '../../game/mining';
 import { createRockView } from '../../render/rock';
 import type { Activity, Area, AreaHost, Fixture, Ground } from '../areas/area';
 import { rockWalk } from '../rockWalk';
 
 const REACH_M = 2.2;
+/** The rock hears of the player again after they moved this far (m). */
+const PLAYER_STEP_M = 0.05;
 const LAMP_AT = new THREE.Vector3(-0.3, -0.25, -0.35);
 const TOOL_AT = new THREE.Vector3(0.24, -0.22, -0.5);
 
@@ -134,16 +136,28 @@ export function createMine(host: AreaHost): Area {
     mine: { covers: () => true, walk },
   };
 
+  /** Where the player is, for falls, air and the lamp's flame. */
+  let told: Vec3 | null = null;
+  const tellRock = () => {
+    const { x, y, z } = host.player;
+    if (!rock.awake() || (told && Math.hypot(x - told[0], y - told[1], z - told[2]) < PLAYER_STEP_M)) return;
+    told = [x, y, z];
+    const crouched = host.walk().blocked(x, z, y, BODY.standingM);
+    rock.send({ type: 'player', at: told, heightM: crouched ? BODY.crouchedM : BODY.standingM, lampLit: true });
+  };
+
   return {
     id: 'mine',
     fixtures: () => fixtures,
     ground: (place) => grounds[place],
+    solid: () => view.solid,
     inHand(item) {
       toolItem = item;
       return item && host.tools.miningTool(item) ? dig : null;
     },
     update() {
       if (!listening) listen();
+      tellRock();
       const place = host.place();
       if (view.group.parent !== host.scenes[place]) host.scenes[place].add(view.group);
       const dark = place === 'mine' || host.player.x > SITE.adit.line[0][0];

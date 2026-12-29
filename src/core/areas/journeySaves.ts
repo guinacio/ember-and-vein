@@ -14,7 +14,7 @@ export function readJourney(raw: unknown): JourneySave {
   };
   if (!isObj(raw)) return fail('it is not a record');
   if (raw.version !== JOURNEY_SAVE_VERSION) return fail(`version ${String(raw.version)}`);
-  if (!finite(raw.atH) || raw.atH < 0) return fail('the clock');
+  if (!finite(raw.atH) || raw.atH < 0 || !finite(raw.rockAtH)) return fail('the clock');
   if (raw.place !== 'smithy' && raw.place !== 'mine') return fail('the place');
   const { stance, parts } = raw;
   if (!isObj(stance) || ![stance.x, stance.y, stance.z, stance.yaw, stance.pitch].every(finite)) return fail('where the player stood');

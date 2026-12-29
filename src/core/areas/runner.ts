@@ -3,7 +3,7 @@
  * places run it, so that a door, a pick or a woodpile works the same in the yard and in the mine (`area.ts`).
  */
 import * as THREE from 'three';
-import type { Item } from '../../contracts/item';
+import type { Item, ItemId } from '../../contracts/item';
 import type { PlaceId } from '../../contracts/place';
 import type { Input } from '../input';
 import type { Activity, ActivityHud, Area, AreaFrame, Fixture } from './area';
@@ -37,8 +37,8 @@ export interface Runner {
   /** Leaves the place: work ends, and a tool in the hands is no longer at anything. */
   leave(): void;
   /**
-   * The first half of a frame. `taken`: the reticle rests on something of the place's own, so `E` is not for us. Gives
-   * whether `E` was used.
+   * The first half of a frame. `taken`: `E` does something at the place's own station under the reticle, which is nearer
+   * than any fixture (`aimM`), so it is not for us. Gives whether `E` was used.
    */
   step(frame: AreaFrame, place: PlaceId, taken: boolean): boolean;
   /** After the camera moved: finds what the reticle rests on and poses what the hands hold. */
@@ -55,9 +55,10 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
   let work: Activity | null = null;
   /** The tool in the hands, working while the player walks. */
   let tool: Activity | null = null;
+  /** What was in the hands when the tool was found. */
+  let toolFor: ItemId | null = null;
   let aimed: { fixture: Fixture; distanceM: number } | null = null;
   let held: THREE.Object3D | null = null;
-  let heldIn: THREE.Scene | null = null;
   const raycaster = new THREE.Raycaster();
   const centre = new THREE.Vector2();
 
@@ -74,13 +75,14 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
     }
     return null;
   };
-  const findTool = (place: PlaceId): Activity | null => {
+  const findTool = (place: PlaceId) => {
     const item = inHands();
+    toolFor = item?.id ?? null;
     for (const area of areas) {
       const activity = area.inHand?.(item, place);
-      if (activity) return activity;
+      if (activity) return setTool(activity);
     }
-    return null;
+    setTool(null);
   };
   const aim = (place: PlaceId) => {
     raycaster.setFromCamera(centre, camera);
@@ -92,11 +94,21 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
       const hit = raycaster.intersectObject(fixture.object, true)[0];
       if (hit && fixture.prompt() !== null) aimed = { fixture, distanceM: hit.distance };
     }
+    if (aimed && walled(place, aimed.distanceM)) aimed = null;
   };
-  /** Out of the hands. Whoever has it now may already have put it somewhere else. */
+  /** Something solid stands nearer than this under the reticle. */
+  const walled = (place: PlaceId, withinM: number): boolean => {
+    raycaster.far = withinM;
+    return areas.some((area) => {
+      const solid = area.solid?.(place);
+      solid?.updateWorldMatrix(true, true);
+      return !!solid && raycaster.intersectObject(solid, true).length > 0;
+    });
+  };
+  /** Out of the hands. Whoever has it now may already have put it in a group of their own. */
   const letGo = () => {
-    if (held && held.parent === heldIn) held.removeFromParent();
-    held = heldIn = null;
+    if (held && (held.parent === scenes.smithy || held.parent === scenes.mine)) held.removeFromParent();
+    held = null;
   };
   /** What the hands hold, before the camera, unless the work poses it. */
   const hold = (place: PlaceId) => {
@@ -106,7 +118,6 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
     held = next;
     if (!held || (work ?? tool)?.posesHands) return;
     if (held.parent !== scenes[place]) scenes[place].add(held);
-    heldIn = scenes[place];
     held.visible = true;
     held.position.copy(HELD_AT).applyMatrix4(camera.matrixWorld);
     held.quaternion.copy(camera.quaternion).multiply(HELD_TURN);
@@ -151,12 +162,12 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
       let used = false;
       if (input.pressed('KeyE')) {
         // Asked again now: what the last frame saw may be gone.
-        const does = aimed ? (aimed.fixture.prompt() !== null ? aimed.fixture : null) : taken ? null : elsewhere(place);
+        const does = taken ? null : aimed ? (aimed.fixture.prompt() !== null ? aimed.fixture : null) : elsewhere(place);
         does?.use();
         used = does !== null;
       }
       if (work) return true;
-      setTool(findTool(place));
+      findTool(place);
       tool?.step(frame);
       return used;
     },
@@ -164,6 +175,8 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
       camera.updateMatrixWorld();
       if (work) aimed = null;
       else aim(place);
+      // It left the hands since the tool worked: nobody may pose it there again.
+      if (tool && (inHands()?.id ?? null) !== toolFor) findTool(place);
       hold(place);
       (work ?? tool)?.pose(frame);
     },
@@ -172,11 +185,11 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
     hud(place, taken) {
       if (work) return work.hud();
       const own = tool?.hud() ?? null;
-      const here = aimed ? aimed.fixture.prompt() : taken ? null : elsewhere(place)?.prompt() ?? null;
+      const here = taken ? null : aimed ? aimed.fixture.prompt() : elsewhere(place)?.prompt() ?? null;
       if (!own && here === null) return null;
       return {
         prompt: [here, own?.prompt].filter(Boolean).join('   ·   ') || null,
-        reticle: aimed ? 'active' : own?.reticle ?? 'idle',
+        reticle: aimed && !taken ? 'active' : own?.reticle ?? 'idle',
         charge01: own?.charge01 ?? null,
       };
     },

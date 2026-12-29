@@ -9,7 +9,7 @@ import type { BilletShape } from '../../contracts/billet';
 import type { Holder } from '../../contracts/building';
 import {
   CARRY, type Amount, type Composition, type Done, type HeapItem, type Item, type ItemChange, type ItemId,
-  type ItemStore, type MassSink, type MassSource, type NewItem, type OreMake, type PartItem, type Refusal, type Where,
+  type ItemStore, type MassSink, type MassSource, type NewItem, type OreMake, type PartItem, type PieceItem, type Refusal, type Where,
 } from '../../contracts/item';
 import type { SavedPart } from '../../contracts/journey';
 import { PARTS, STUFF, THINGS, WOODS } from '../../contracts/stuff';
@@ -244,11 +244,14 @@ export function createItemStore(options: ItemStoreOptions, saved?: SavedPart): S
       const next = { ...item, ...patch, id, where: item.where } as Item;
       const why = malformed(next);
       if (why) return refuse(why);
-      const fell = massKg(item) - massKg(next);
+      // A handle fitted to a piece is the one thing that adds mass: whoever fits it has taken the wood out of the world.
+      const fitted = next.kind === 'piece' && next.handle && !(item as PieceItem).handle ? HANDLE_KG : 0;
+      const fell = massKg(item) + fitted - massKg(next);
       const drift = DRIFT * Math.max(1, massKg(item));
       if (fell < -drift) return refuse('Nothing gains mass by itself.');
       if (fell > drift && !lost) return refuse('Say where the missing mass went.');
       put(next);
+      if (fitted) enter('build', fitted);
       // Rounding is booked too, so the ledger still adds up after ten thousand blows.
       if (fell !== 0) leave(lost ?? 'lost', fell);
       tell({ type: 'changed', item: next });

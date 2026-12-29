@@ -63,6 +63,10 @@ export function createSmithySide({ items, hoursNow, store, sim, live: first, col
         const surfaceK = latest()?.surfaceK;
         return { id: live, location: store.location(), hottestK: surfaceK ? Math.max(...surfaceK) : TEMP_K.ambient };
       },
+      fire() {
+        latest();
+        return hearth;
+      },
       take(id): Done {
         const item = items.get(id);
         if (item?.kind !== 'piece') return refuse('Only a bar can go to the forge.');

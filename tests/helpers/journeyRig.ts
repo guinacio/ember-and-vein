@@ -14,11 +14,10 @@ import { createCameraRig } from '../../src/core/cameraRig';
 import { standAtFixture, standAtStation } from '../../src/core/debugHook';
 import { createMinePlace } from '../../src/core/minePlace';
 import type { Host, Place, PlaceFrame } from '../../src/core/place';
-import type { RockPort } from '../../src/core/rockClient';
 import { createSettings } from '../../src/core/settings';
 import { createSmithyPlace } from '../../src/core/smithy';
 import { createRockCore } from '../../src/rock';
-import { serveRock, type RockReply } from '../../src/rock/serve';
+import { serveRock } from '../../src/rock/serve';
 import { createSimCore } from '../../src/sim/simCore';
 import { createSmithy } from '../../src/world';
 import { createMineScene } from '../../src/world/mine';
@@ -26,46 +25,59 @@ import { createMineScene } from '../../src/world/mine';
 export const FRAME_S = 0.05;
 let world: SmithyWorld | null = null;
 
-/** The heat worker in this thread. Call `vi.unstubAllGlobals()` after the test. */
-function simThread() {
-  let deliver = () => {};
-  let elapse = (_s: number) => {};
+/** A worker's end of the game, run in this thread. `reply` is its `postMessage`. */
+interface Served {
+  receive(message: never): void;
+  elapse(seconds: number): void;
+}
+function serveSim(reply: (snapshot: SimSnapshot) => void): Served {
+  const core = createSimCore();
+  let paused = false, owedS = 0;
+  return {
+    receive(message: WorkerMessage) {
+      if (message.type === 'pause') paused = message.paused;
+      else core.handle(message);
+      reply(core.snapshot());
+    },
+    elapse(s) {
+      if (paused) return;
+      for (owedS += s; owedS >= SIM.dt; owedS -= SIM.dt) core.step();
+      reply(core.snapshot());
+    },
+  };
+}
+/** By the worker's file. A track with a worker of its own adds a line here (docs/19). */
+const WORKERS: Readonly<Record<string, (reply: (data: unknown) => void) => Served>> = {
+  'sim.worker': serveSim,
+  'rock.worker': (reply) => serveRock(createRockCore, reply),
+};
+
+/** All the workers in this thread. Call `vi.unstubAllGlobals()` after the test. */
+function threads() {
+  const running: { elapse(s: number): void; deliver(): void }[] = [];
   vi.stubGlobal('Worker', class {
-    onmessage: (event: { data: SimSnapshot }) => void = () => {};
+    onmessage: ((event: { data: unknown }) => void) | null = null;
     onerror = null;
-    core = createSimCore();
-    paused = false;
-    changed = true;
-    owedS = 0;
-    constructor() {
-      deliver = () => {
-        if (this.changed) this.onmessage({ data: this.core.snapshot() });
-        this.changed = false;
-      };
-      elapse = (s) => {
-        if (this.paused) return;
-        for (this.owedS += s; this.owedS >= SIM.dt; this.owedS -= SIM.dt) this.core.step();
-        this.changed = true;
-      };
+    server: Served;
+    constructor(url: URL) {
+      const file = Object.keys(WORKERS).find((name) => String(url).includes(name));
+      if (!file) throw new Error(`journeyRig.ts does not know the worker ${String(url)}`);
+      const replies: unknown[] = [];
+      this.server = WORKERS[file]!((data) => void replies.push(structuredClone(data)));
+      running.push({
+        elapse: this.server.elapse,
+        deliver: () => {
+          for (const data of replies.splice(0)) this.onmessage?.({ data });
+        },
+      });
     }
-    postMessage(message: WorkerMessage) {
-      if (message.type === 'pause') this.paused = message.paused;
-      else this.core.handle(structuredClone(message));
-      this.changed = true;
+    postMessage(message: unknown) {
+      this.server.receive(structuredClone(message) as never);
     }
   });
-  return { deliver: () => deliver(), elapse: (s: number) => elapse(s) };
-}
-
-function rockThread() {
-  const replies: RockReply[] = [];
-  const port: RockPort = { onmessage: null, postMessage: (request) => server.receive(structuredClone(request)) };
-  const server = serveRock(createRockCore, (reply) => void replies.push(structuredClone(reply)));
   return {
-    port, elapse: server.elapse,
-    deliver() {
-      for (const data of replies.splice(0)) port.onmessage?.({ data });
-    },
+    elapse: (s: number) => running.forEach((one) => one.elapse(s)),
+    deliver: () => running.forEach((one) => one.deliver()),
   };
 }
 
@@ -122,7 +134,7 @@ export interface JourneyRig {
 export function openJourney({ saved = null, canSave = true }: { saved?: JourneySave | null; canSave?: boolean } = {}): JourneyRig {
   const smithyWorld = world ??= createSmithy();
   const before = new Set(smithyWorld.scene.children);
-  const sim = simThread(), rock = rockThread();
+  const workers = threads();
   const hud = recorder(), audio = recorder();
   const pressed = new Set<string>(), held = new Set<string>();
   const left = { held: false, pressed: false, released: false }, right = { held: false, pressed: false };
@@ -153,7 +165,7 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
     scenes: { smithy: smithyWorld.scene, mine: mineScene },
     room: { bounds: smithyWorld.walkBounds, colliders: smithyWorld.colliders },
     saves: { save: async (game) => void Object.assign(saves, { written: structuredClone(game), count: saves.count + 1 }) },
-    saved: structuredClone(saved), canSave: () => canSave, rock: rock.port,
+    saved: structuredClone(saved), canSave: () => canSave,
   });
   const smithy = createSmithyPlace(host, { world: smithyWorld, journey });
   const places: Record<PlaceId, Place> = { smithy, mine: createMinePlace(host, mineScene, journey) };
@@ -167,10 +179,8 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
       held.clear();
       left.held = left.pressed = right.held = right.pressed = false;
     }
-    sim.elapse(FRAME_S);
-    rock.elapse(FRAME_S);
-    sim.deliver();
-    rock.deliver();
+    workers.elapse(FRAME_S);
+    workers.deliver();
     timeS += FRAME_S;
     const now: PlaceFrame = { dtS: FRAME_S, timeS, active, showDebug: false };
     current.step(now);
@@ -248,13 +258,14 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
       frame(2);
     },
     async leaveAndSave() {
+      // One asked for earlier may be written first. The clock stands still out here, so the one made now has this hour.
       const { count } = saves;
-      for (let i = 0; i < 40 && saves.count === count; i++) {
+      const done = () => saves.count > count && saves.written?.atH === journey.hoursNow();
+      for (let i = 0; i < 40 && !done(); i++) {
         frame(1, false);
-        await Promise.resolve();
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
-      if (saves.count === count) throw new Error('The Journey was not saved');
+      if (!done()) throw new Error('The Journey was not saved');
       return structuredClone(saves.written!);
     },
     close() {

@@ -16,7 +16,7 @@
  * Lead-owned and frozen with the contracts: a track fills in its own `index.ts` and leaves this file alone.
  */
 import type * as THREE from 'three';
-import type { Holder, Provides } from '../../contracts/building';
+import type { Holder, Plan, Provides } from '../../contracts/building';
 import type { Done, Item, ItemId, ItemStore, Where } from '../../contracts/item';
 import type { Clock, Happening, SavedPart } from '../../contracts/journey';
 import type { MiningTool } from '../../contracts/mining';
@@ -99,14 +99,22 @@ export interface Area {
   inHand?(item: Readonly<Item> | null, place: PlaceId): Activity | null;
   /** What `E` does while the reticle rests on nothing that can be used: set down what the hands hold. */
   elsewhere?(place: PlaceId): Pick<Fixture, 'prompt' | 'use'> | null;
-  /** How an item of this area's looks. Null: not mine. Asked once for each new item object, so it may build. */
+  /** What the reticle cannot reach through: walls, solid rock. Asked while something that can be used is under it. */
+  solid?(place: PlaceId): THREE.Object3D | null;
+  /**
+   * How an item of this area's looks. Null: not mine. It may build: it is asked again only when something about the item
+   * other than its place and its record has changed.
+   */
   look?(item: Readonly<Item>): THREE.Object3D | null;
   /** Everything that goes on by itself: what moves, sounds, grows or drips. */
   update(frame: AreaFrame): void;
   /** Hours of the day passed at once. One call of 9 must end as nine of 1 do. */
   advance?(hours: number): void;
-  /** Plain data and typed arrays. Called with every other owner's, so they are from one moment. */
-  save?(): SavedPart;
+  /**
+   * Plain data and typed arrays. Called with every other owner's, so they are from one moment. Null: this area's worker has
+   * commands still to handle, and the whole save waits for it.
+   */
+  save?(): SavedPart | null;
   /** This area's keys in `__ev.state()`, for browser tests. */
   debugState?(): Record<string, unknown>;
 }
@@ -115,6 +123,9 @@ export interface Area {
 export interface BuildingArea extends Area {
   /** The same object until something is finished. */
   provides(): Provides;
+  plans(): readonly Plan[];
+  /** The player chose it in the ledger: begin it, or let them say where it goes. Says why when it cannot be. */
+  startPlan(id: string): void;
 }
 
 /** J's area, which also knows what a tool is and hears what happened. */
@@ -136,6 +147,8 @@ export type CreateArea<A extends Area = Area> = (host: AreaHost, saved?: SavedPa
 export interface ForgePort {
   /** Null: the forge is empty. */
   live(): { id: ItemId; location: PieceLocation; hottestK: number } | null;
+  /** The hearth's fire as it is, wherever the player is. The bed is hotter than its embers alone while it is blown. */
+  fire(): { lit: boolean; fire01: number; bedK: number };
   /** A piece at rest goes into the tongs, as hot as the clock has left it. Needs free hands and an empty forge. */
   take(id: ItemId): Done;
   /** The bar in the tongs goes to a rack, the floor, a belt. Its heat and structure are kept with it. */
@@ -175,6 +188,9 @@ export interface AreaHost {
   readonly tools: ToolsPort;
   provides(): Provides;
   holder(id: string): Holder | undefined;
+  /** For the ledger. */
+  plans(): readonly Plan[];
+  startPlan(id: string): void;
 
   /** Something a person standing there would notice (`Happening`). */
   happen(what: Happening): void;
