@@ -60,8 +60,6 @@ const WEDGE_M = 0.05;
 const MORTAR: readonly Need[] = [{ stuff: 'quicklime', kg: 5 }, { stuff: 'sand', kg: 15 }];
 /** Two of water to five of burnt lime stay in it. */
 const MORTAR_KG = 22;
-/** The rock tells only of props near the player. One that is gone from this near (m) was knocked out; the others were left behind. */
-const AT_HAND_M = 3;
 const firewood = (massKg: number): NewItem => ({ kind: 'heap', stuff: 'cordwood', massKg, where: { at: 'hands' } });
 
 export function createWorks(host: AreaHost, { supply, state, barrow, sound, changed }: WorksPorts) {
@@ -253,8 +251,6 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
   };
   /** Stood and wedged, until the rock has answered: the timber that comes back when it will not hold there. */
   const asked = new Map<number, { id: number; parts: NewItem[] }>();
-  /** The props near the player, as the rock last told of them. */
-  let near: readonly PropSpec[] = [];
   /** Takes the timber of a prop out of the books. */
   const fallen = (id: number): NewItem[] | null => {
     const i = state.stood.findIndex((one) => one.id === id);
@@ -267,24 +263,19 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
   };
   host.rock.subscribe({
     event(event) {
-      if (event.type === 'propBroke') {
-        fallen(event.id);
-        near = near.filter(({ id }) => id !== event.id);
-      }
+      if (event.type === 'propBroke') fallen(event.id);
+      if (event.type === 'propOut') knockedOut(event.prop);
       const post = event.type === 'refused' && event.seq !== undefined ? asked.get(event.seq) : undefined;
       if (!post) return;
       asked.delete(event.seq!);
       supply.layDown(post.parts, host.player, 'build');
     },
-    changed({ handled, props }) {
+    changed({ handled }) {
       for (const [seq, post] of asked) if (seq <= handled) {
         asked.delete(seq);
         state.stood.push(post);
         host.caption('The timber rings tight.');
       }
-      const gone = near.filter(({ id }) => !props.some((one) => one.id === id));
-      near = props;
-      for (const prop of gone) if (Math.hypot(prop.at[0] - host.player.x, prop.at[2] - host.player.z) < AT_HAND_M) knockedOut(prop);
     },
   });
   let holding: TimberItem | null = null;

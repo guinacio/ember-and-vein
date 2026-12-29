@@ -105,6 +105,8 @@ export type RockEvent = { tick: number; seq?: number } & (
   | { type: 'fell'; at: Vec3; massKg: number; hitPlayer: boolean }
   | { type: 'propCreaks'; id: number; load01: number }
   | { type: 'propBroke'; id: number }
+  /** The player knocked it out, and its timber is whole. */
+  | { type: 'propOut'; prop: PropSpec }
   | { type: 'fireOut'; at: Vec3 }
   /** Bodies and heaps taken: what the item store may now add. */
   | { type: 'taken'; body: number; kg: Readonly<Record<string, number>> }

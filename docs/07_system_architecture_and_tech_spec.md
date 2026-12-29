@@ -95,7 +95,7 @@ The one thing that passes between systems. `contracts/item.ts` has the types and
 
 - **Commands** say what was done to the rock, in physical terms: a blow at a point, with a direction, an energy and an edge; a turn of the drill; a tap on a wedge; a push with the bar; a prop set; a fire lit; a tap to listen.
 - **Events** say what happened: chipped, jammed, sparked, split, came free, landed, warned, fell, and what the tap sounded like.
-- **Nothing that belongs to the player vanishes without a word.** Every hole that goes is named once: in `split` if its wedge did the work, else in `holesLost`, whose `at` is where a wedge that stood in it lies now. `split.beside` is true when the block parted next to a crack and not along it.
+- **Nothing that belongs to the player vanishes without a word.** Every hole that goes is named once: in `split` if its wedge did the work, else in `holesLost`, whose `at` is where a wedge that stood in it lies now. `split.beside` is true when the block parted next to a crack and not along it. A prop that is knocked out comes in `propOut`, as it was set, so that whoever stood it there can give its timber back; one that breaks comes in `propBroke`.
 - **A roof speaks to a player who could walk under it.** `roof` comes for each stretch of bad roof within 10 m, in the space that is joined to the player's, and `at` is where that stretch hangs nearest to them. What comes down together is one `fell`. Earth that slides from a bank is no roof and has no word of its own.
 - **The rock knows nothing of tools, only of edges.** `game/tools` turns a piece into a `ToolEdge`, and turns the `ToolWear` in the event back into changes to the piece.
 

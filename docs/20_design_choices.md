@@ -215,6 +215,20 @@ Numbers follow the order in which things were decided. Anything here can be reve
 | 170 | A lamp hung in the mine can light a fire within two metres | Only the lamp in your hand | You need both hands for the wood | Low |
 | 171 | A lamp you drop keeps burning, and nothing is said | It goes out | No punishment out of sight | Low |
 | 172 | How far a drill has gone is written into its history when it leaves your hand, and a hole does not remember its drill | Save both at every turn | Only the drill's own record can lose by it | Medium |
+| 173 | A pick can start no crack in sound beds, however sharp it is kept, so the way to the first iron needs the drill and wedges | A little stronger, between clay and sound rock | At that strength a pick from the grindstone still did it without the drill | Low |
+| 174 | A crack that is already open all through is no line for a wedge | Let it part again | It parted for ever, and the hole was wasted | Low |
+| 175 | A prop or set you knock out is whole timber again and lies where it stood. The first miners' sets too. One that breaks gives nothing | Firewood; or nothing at all | Timber is a day's work, and moving a set is what miners did | Low |
+| 176 | A wedge of clean iron bends a little with every blow that is too hard for it | It never bends | Clean iron gives, it does not break | Low |
+| 177 | A wedge whose rock broke away lies in the heap, or on the block that fell, wherever that is | Always where you struck | You find it where it went | Low |
+| 178 | What comes down together is one fall, and one that hits you lands as rubble | A fall for each block, as whole blocks | One accident, one word for it, and hands can clear rubble | Low |
+| 179 | Earth that slides, and ledges with less than 1.2 m under them, are no roof: they fall without warning and hit nobody | Every ledge is a roof | Nobody stands there, and warnings must mean something | Low |
+| 180 | A failing roof speaks at most once a second. Grit that only trickles is heard when nothing worse is | All of them at once | You must be able to tell them apart | Low |
+| 181 | A tap on earth knocks if there is ore within 40 cm. Otherwise soft ground swallows it | Soft ground always swallows it | Sounding the bog is how its ore is found | Low |
+| 182 | A quick tap on a prop does nothing, only a real blow knocks it out | It knocks it out | Nobody should bring a roof down by listening | Low |
+| 183 | A hill saved by an earlier version of the mine is started afresh, and you are told | Convert it | The hill is cut into other blocks now | Medium |
+| 184 | The world stands still while the ledger is open, as it does behind the title card | Only the clock stops, and the fire burns on | Nobody should burn a bar by reading | Low |
+| 185 | The miller brings sixty kilos of firebrick | A cloth that makes the bellows hold air better | Nothing in the game could use the cloth, and firebrick is what a furnace eats | Low |
+| 186 | The oil, the files and the saw blades of the old iron box are not things you carry | A thing for each | They would only lie about. They are there once the pot and the bench are mended | Low |
 
 ## Chosen by the track agents
 
