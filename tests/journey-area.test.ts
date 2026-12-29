@@ -280,6 +280,26 @@ describe('a commission', () => {
     balanced();
   });
 
+  it('the broken tool is iron like any other once it has been forged again', () => {
+    open();
+    smelted();
+    parcel('alden');
+    close();
+    const { id } = items().all().find((item) => item.kind === 'piece' && item.name === "Alden's wedge")!;
+    const { piece } = items().get(id) as PieceItem;
+    items().change(id, { piece: { ...piece, status: { ...piece.status, worked: true } } });
+    rig.use(`item:${id}`);
+    expect(() => rig.use('gate')).toThrow('Nowhere to use');
+    rig.use('hearth');
+    if (rig.state().live !== id) rig.use('hearth');
+    expect(rig.state().live).toBe(id);
+    rig.use('holder:rack');
+    rig.frame(2);
+    const { name } = items().get(id) as PieceItem;
+    expect(name).not.toContain('Alden');
+    expect(rig.journey.items.all().length).toBeGreaterThan(5);
+  });
+
   it('can be broken off, and then nothing has happened', () => {
     open();
     smelted();

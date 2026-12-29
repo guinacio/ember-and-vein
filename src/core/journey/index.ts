@@ -130,6 +130,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       if (item?.kind !== 'piece' || item.where.at === 'live') continue;
       const { guide, status } = item.piece;
       if (!status.worked) continue;
+      gate.reforged(id);
       const shape = nameFor(reading(item), item.name);
       const name = shape !== 'Bar' && shape !== 'Pick' && guide ? guide : shape;
       if (name !== item.name) items.change(id, { name });
@@ -166,8 +167,10 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
   };
 
   const happened: Happening[] = [];
-  /** Something to say a little later: when, and what. */
-  let later: { atS: number; text: string } | null = state.letterRead ? null : { atS: LETTER_AFTER_S, text: 'Somebody has nailed a letter to the wall by the door.' };
+  /** Something to say a little later, unless it has been seen to by then. */
+  let later: { atS: number; text: string; seen?: () => boolean } | null = {
+    atS: LETTER_AFTER_S, text: 'Somebody has nailed a letter to the wall by the door.', seen: () => state.letterRead,
+  };
 
   return {
     id: 'journey',
@@ -201,7 +204,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
         if (gate.morning(morning)) later = { atS: timeS + POST_AFTER_S, text: 'There is a parcel at the gate.' };
       }
       if (later && timeS >= later.atS) {
-        if (later.atS !== LETTER_AFTER_S || !state.letterRead) host.say(later.text);
+        if (!later.seen?.()) host.say(later.text);
         later = null;
       }
     },

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { FloorBox } from '../../contracts/world';
 import { HEARTH } from '../layout';
+import { merged } from './merge';
 
 export type TrialId = 'alden' | 'mara' | 'miller' | 'corin';
 
@@ -71,8 +72,9 @@ const holder = (x: number, y: number, z: number, roll = 0) => {
 
 function makeCot(): THREE.Group {
   const [l, w] = [COT.maxX - COT.minX, COT.maxZ - COT.minZ];
-  const cot = group(box(l, 0.06, w, OAK, 0, 0.3, 0), box(l - 0.08, 0.09, w - 0.06, CLOTH, 0, 0.375, 0), box(0.3, 0.07, w - 0.16, PAPER, -l / 2 + 0.2, 0.45, 0));
-  for (const x of [-1, 1]) for (const z of [-1, 1]) cot.add(box(0.07, 0.3, 0.07, OAK, x * (l / 2 - 0.05), 0.15, z * (w / 2 - 0.05)));
+  const parts = [box(l, 0.06, w, OAK, 0, 0.3, 0), box(l - 0.08, 0.09, w - 0.06, CLOTH, 0, 0.375, 0), box(0.3, 0.07, w - 0.16, PAPER, -l / 2 + 0.2, 0.45, 0)];
+  for (const x of [-1, 1]) for (const z of [-1, 1]) parts.push(box(0.07, 0.3, 0.07, OAK, x * (l / 2 - 0.05), 0.15, z * (w / 2 - 0.05)));
+  const cot = merged(parts);
   cot.position.set((COT.minX + COT.maxX) / 2, 0, (COT.minZ + COT.maxZ) / 2);
   return cot;
 }
@@ -146,7 +148,7 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
 
   const round = rod(BLOCK.radius, BLOCK.topY, OAK, BLOCK.radius * 0.92);
   round.position.y = BLOCK.topY / 2;
-  const block = group(round, box(0.05, 0.1, 0.24, IRON, -0.13, BLOCK.topY + 0.05, 0));
+  const block = merged([round, box(0.05, 0.1, 0.24, IRON, -0.13, BLOCK.topY + 0.05, 0)]);
   block.position.set(BLOCK.x, 0, BLOCK.z);
   const stick = rod(0.017, 0.7, LARCH, 0.015);
   stick.rotation.x = Math.PI / 2 - 0.12;
@@ -160,14 +162,14 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
 
   const { x, minZ, maxZ } = GATE;
   const parcel = box(0.34, 0.16, 0.22, CLOTH, x + 0.28, 0.08, minZ + 0.1);
-  const gate = group(
+  const gate = merged([
     ...[minZ, maxZ].map((z) => box(0.14, 1.3, 0.14, OAK, x, 0.65, z)),
     ...[0.35, 0.7, 1.02].map((y) => box(0.04, 0.09, maxZ - minZ - 0.16, LARCH, x, y, (minZ + maxZ) / 2)),
-    box(0.24, 0.22, 0.3, LARCH, x + 0.05, 1.4, minZ), box(0.3, 0.03, 0.36, OAK, x + 0.05, 1.525, minZ), parcel,
-  );
+    box(0.24, 0.22, 0.3, LARCH, x + 0.05, 1.4, minZ), box(0.3, 0.03, 0.36, OAK, x + 0.05, 1.525, minZ),
+  ]).add(parcel);
   parcel.visible = false;
 
-  const pegs = group(...[-1, 1].map((side) => {
+  const pegs = merged([-1, 1].map((side) => {
     const peg = rod(0.012, 0.12, OAK);
     peg.rotation.x = Math.PI / 2 - 0.2;
     peg.position.set(side * 0.1, 0, 0.05);

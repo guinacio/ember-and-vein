@@ -21,6 +21,8 @@ export interface Gate {
   morning(n: number): boolean;
   /** The player has a thing in the hands: is it one of the broken ones? */
   lookedAt(id: number): void;
+  /** A piece came out of the forge changed: a broken one is then iron like any other. */
+  reforged(id: number): void;
 }
 
 /** `read`: opens the ledger at the letters. */
@@ -152,6 +154,9 @@ export function createGate(host: AreaHost, props: JourneyProps, tools: Tools, st
       if (!one || one.looked) return;
       one.looked = true;
       host.say(COMMISSION[one.id].seen);
+    },
+    reforged(id) {
+      for (const one of state.commissions) if (one.parcel === id) delete one.parcel;
     },
   };
 }
