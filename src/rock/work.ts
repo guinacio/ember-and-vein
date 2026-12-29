@@ -132,7 +132,7 @@ function beat(world: World, body: Body, at: Vec3, energyJ: number, edge: Command
   }
   chipped({});
   breakBody(world, body, { n: axis, d, kind: 'broken', bond: layer.tensile });
-  world.tell({ type: 'split', at, normal: turned(body.turn, axis), plane: 'broken', holes: [], clean: false, ...by });
+  world.tell({ type: 'split', at, normal: turned(body.turn, axis), plane: 'broken', beside: false, holes: [], clean: false, ...by });
 }
 
 /** Breaks a loose block in two. Pieces that are square and light enough are building stone. */
@@ -330,7 +330,7 @@ function part(world: World, hole: Hole, { holes, plane, cracks }: Line, seq?: nu
   const rock = rockOf(world, hole)!;
   const normal = rock.body ? turned(rock.body.turn, plane.n) : plane.n;
   const clean = plane.kind !== 'broken';
-  world.tell({ type: 'split', at, normal, plane: plane.kind, holes: ids, clean, ...by });
+  world.tell({ type: 'split', at, normal, plane: plane.kind, beside: clean && cracks === null, holes: ids, clean, ...by });
   if (cracks) {
     for (const one of ids) world.holes.delete(one);
     for (const one of cracks) world.mass.open(one.block, one.plane, 1);

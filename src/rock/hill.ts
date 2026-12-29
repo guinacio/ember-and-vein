@@ -40,7 +40,7 @@ export interface Layer {
 }
 
 export const LAYERS: readonly Layer[] = [
-  { id: 'bog', waste: 'clay', ore: { stuff: 'bogIron', share: [0.1, 0.22] }, dust01: 0, bedM: [0.16, 0.2], jointM: [0.26, 0.36], bedBond: 2e3, jointBond: [2e3, 3e3],
+  { id: 'bog', waste: 'peat', ore: { stuff: 'bogIron', share: [0.1, 0.22] }, dust01: 0, bedM: [0.16, 0.2], jointM: [0.26, 0.36], bedBond: 2e3, jointBond: [2e3, 3e3],
     clay01: 0.1, tensile: 2e4, bite: 6e4, roof: 5e3, grainHV: 60, quartz01: 0, soft: true, ringHz: 620 },
   { id: 'bogCrust', waste: 'clay', ore: { stuff: 'bogIron', share: [0.4, 0.55] }, dust01: 0, bedM: [0.14, 0.18], jointM: [0.24, 0.34], bedBond: 4e3, jointBond: [6e3, 1e4],
     clay01: 0.2, tensile: 1e5, bite: 3e5, roof: 1e4, grainHV: 150, quartz01: 0, soft: true, ringHz: 640 },

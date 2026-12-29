@@ -2,7 +2,7 @@
  * What has come loose (docs/03 §2.3): blocks that fall, tip, slide and settle, and heaps of rubble. A block at rest
  * stands still for good, unless what it lies on is taken away. No physics library: a body meets the rock at its corners.
  */
-import type { RockBody, Vec3 } from '../contracts/rock';
+import { ROCK, type RockBody, type Vec3 } from '../contracts/rock';
 import { STUFF } from '../contracts/stuff';
 import { kgOf, massOf, sumKg, type Block, type RockMass } from './mass';
 import { contains, cornersOf, middleOf, rayInto, reach, type Face, type Solid } from './solid';
@@ -14,8 +14,6 @@ const STEPS = 5;
 const LONGEST_S = 6;
 /** Heaps this close run into one (m). */
 const HEAP_M = 0.5;
-/** Rise of a heap's side for each metre along. */
-const HEAP_SLOPE = 0.5;
 
 export interface Body {
   id: number;
@@ -44,8 +42,8 @@ export const kgOfBody = (body: Body) => sumKg(body.kg);
 export const heapShape = (kg: Readonly<Record<string, number>>) => {
   let volume = 0;
   for (const [stuff, mass] of Object.entries(kg)) volume += mass / (STUFF[stuff]?.heapDensity ?? 1500);
-  const radiusM = Math.cbrt((3 * volume) / (Math.PI * HEAP_SLOPE));
-  return { radiusM, heightM: radiusM * HEAP_SLOPE };
+  const radiusM = Math.cbrt((3 * volume) / (Math.PI * ROCK.heapSlope));
+  return { radiusM, heightM: radiusM * ROCK.heapSlope };
 };
 /** No point of a block is further than this from its centre. */
 const sizeOf = ({ solid }: Block) => length(sub(solid.max, solid.min)) * 0.65;
@@ -269,7 +267,7 @@ export const reportBody = (body: Body): Omit<RockBody, 'mesh'> => ({
 });
 export const heapHeightAt = (body: Body, x: number, z: number): number => {
   const { radiusM, heightM } = heapShape(body.kg);
-  return clamp(heightM - Math.hypot(x - body.at[0], z - body.at[2]) * HEAP_SLOPE, 0, Math.max(0, heightM)) * Number(radiusM > 0);
+  return clamp(heightM - Math.hypot(x - body.at[0], z - body.at[2]) * ROCK.heapSlope, 0, Math.max(0, heightM)) * Number(radiusM > 0);
 };
 export const solidOfBody = (body: Body): Solid => {
   const { solid } = body.block!;

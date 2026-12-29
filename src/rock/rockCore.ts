@@ -296,7 +296,7 @@ export const createRock: CreateRockCore = (options, savedRock) => {
       }
       for (const id of shapes.keys()) if (!bodies.all.has(id)) shapes.delete(id);
       return {
-        tick, handled, chunks, dropped, bodies: told,
+        tick, handled, chunks, opens: [], dropped, bodies: told,
         holes: [...world.holes.values()].map((hole) => ({
           id: hole.id, ...holeInWorld(world, hole), depthM: hole.depthM, radiusM: hole.radiusM, wedge: hole.wedge && { load01: hole.wedge.load01, bentRad: hole.wedge.bentRad },
         })).filter((hole) => near(hole.at)),
