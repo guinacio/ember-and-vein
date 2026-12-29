@@ -8,7 +8,7 @@ import type { ToolWear } from '../../contracts/tool';
 import type { PieceEnd, PieceReading, PieceStation } from '../tools/reading';
 import { fromEnd, turned, turnOf } from '../tools/reading';
 import { otherEnd, workingEnd } from '../tools/edge';
-import { slagBond, toughness01, yieldPa, yieldStrain } from '../tools/strength';
+import { breaking, slagBond, toughness01, yieldPa, yieldStrain } from '../tools/strength';
 
 /** How a piece came through. The owner's words and what is wrong with it follow from this. */
 export type Outcome =
@@ -165,8 +165,9 @@ const SPRING_RAD = Math.PI / 6;
 const CLAMPED = 0.25;
 /** It has to come back to within this (rad): 1 degree. */
 const TRUE_RAD = Math.PI / 180;
-/** Strain at which sound tough steel breaks, and at which clean iron parts along its layers. */
+/** Strain at which hard steel breaks, times what is left of its toughness. Tougher iron only bends. */
 const BREAKS_AT = 0.012;
+/** Strain at which it parts along its layers, with one percent of slag between them. With none there are no layers. */
 const PARTS_AT = 0.008;
 
 export interface Sprung {
@@ -197,7 +198,7 @@ export function spring(reading: PieceReading, rad: number, held: PieceEnd = othe
     const strain = (curve * one.thickM) / 2;
     const yields = yieldStrain(one.hv);
     if (strain > yields) setRad += (curve * (1 - yields / strain)) * one.ds;
-    const breaks = strain / (BREAKS_AT * toughness01(one)), parts = strain / (PARTS_AT * slagBond(one.slag) ** 2);
+    const breaks = strain / (BREAKS_AT * breaking(toughness01(one))), parts = (strain * one.slag) / PARTS_AT;
     if (Math.max(breaks, parts) > Math.max(1, most)) {
       most = Math.max(breaks, parts);
       how = breaks >= parts ? 'springSnapped' : 'splitAlong';

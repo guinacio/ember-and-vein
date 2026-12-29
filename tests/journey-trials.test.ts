@@ -1,7 +1,7 @@
 /** The four trials (docs/06 §3.1 and §9.3): the right piece passes, the old flaw fails, by the laws the mine and the anvil use. */
 import { describe, expect, it } from 'vitest';
 import type { PieceItem } from '../src/contracts/item';
-import { reading } from '../src/core/journey/pieces';
+import { BROKEN, reading } from '../src/core/journey/pieces';
 import { wedgeTrial } from '../src/core/journey/wedgeTrial';
 import { COMMISSION, COMMISSIONS, comesOn, meantFor, startCommissions } from '../src/game/journey/commissions';
 import { hingeTrial, hookTrial, passes, spring, springTrial, type Beat, type Trial } from '../src/game/journey/trials';
@@ -144,7 +144,23 @@ describe('other ways to be wrong', () => {
     expect(how('miller', { outline: [[0, 0.034, 0.005], [1, 0.02, 0.005]] }), 'too thin').toBe('opened');
     expect(how('miller', { eye: { acrossM: 0.009 } }), 'one thin cheek').toBe('tore');
     expect(how('corin', { hv: 830 }), 'never tempered').toBe('springSnapped');
-    expect(how('corin', { lengthM: 0.25, outline: [[0, 0.02, 0.009], [1, 0.02, 0.008]] }), 'too thick for its length').not.toBe('held');
+    const thick = { lengthM: 0.25, outline: [[0, 0.02, 0.009], [1, 0.02, 0.008]] } as const;
+    expect(how('corin', thick), 'too thick for its length').toBe('springSnapped');
+    expect(how('corin', { ...thick, hv: 250, iron: { ...STEEL, slag: 0 } }), 'and softer').toBe('tookSet');
+  });
+
+  it('a spring opens in leaves only where there is slag between them', () => {
+    const thick = { lengthM: 0.3, outline: [[0, 0.02, 0.004], [1, 0.02, 0.0035]] } as const;
+    const clean = [115, 250, 380, 450, 600].map((hv) => how('corin', { ...thick, hv, iron: { ...STEEL, slag: 0 } }));
+    expect(clean, 'too thick: soft iron stays bent, and only hard iron snaps').toEqual(['tookSet', 'tookSet', 'tookSet', 'tookSet', 'springSnapped']);
+    expect(how('corin', { iron: { ...STEEL, slag: 0 } })).toBe('held');
+    expect([1, 2, 4, 6].map((slag) => how('corin', { iron: { ...STEEL, slag } }))).toEqual(['held', 'splitAlong', 'splitAlong', 'splitAlong']);
+  });
+
+  it('a good copy of the spring that broke would do', () => {
+    const { shape } = BROKEN.corin();
+    const copy = asItem(RIGHT.corin());
+    expect(play(trials.corin({ ...copy, piece: { ...copy.piece, shape } })).end.how).toBe('held');
   });
 
   it('a hook with both sides sharp is one whichever way it curves', () => {

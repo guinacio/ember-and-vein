@@ -97,7 +97,7 @@ export const COMMISSION: Readonly<Record<CommissionId, Commission>> = {
       held: 'It has struck every hour since, and at night I am sorry I asked.',
       tookSet: 'It did not come back straight. It is too soft, or too thick for its length.',
       splitAlong: 'It opened in leaves, as the old one did.',
-      springSnapped: 'It snapped like glass. It is hard enough, and too hard.',
+      springSnapped: 'It snapped like glass. It is too hard, or too thick for its length.',
     },
     gifts: [{ kind: 'thing', thing: 'graver' }, { kind: 'thing', thing: 'touchmarkBlank' }],
     page: 'A graver and a blank. People should know whose work they are holding.',

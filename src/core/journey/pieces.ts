@@ -180,5 +180,5 @@ export const BROKEN: Readonly<Record<'alden' | 'mara' | 'miller' | 'corin', () =
     eyes: [{ station: 4, along01: 0.5, axisRad: Math.PI / 2, acrossM: 0, lengthM: 0.016, widthM: 0.014, depth01: 1 }],
     crack: (i) => (i >= 31 && i <= 36 ? 0.85 : 0),
   }),
-  corin: () => ({ shape: shaped(0.3, [[0, 0.02, 0.004], [1, 0.02, 0.0035]]), composition: { c: 0.35, s: 0.02, p: 0.04, slag: 6.5 }, crack: (i) => (i > 14 ? 0.75 : 0.1) }),
+  corin: () => ({ shape: shaped(0.42, [[0, 0.02, 0.004], [1, 0.02, 0.0035]]), composition: { c: 0.35, s: 0.02, p: 0.04, slag: 6.5 }, crack: (i) => (i > 14 ? 0.75 : 0.1) }),
 };
