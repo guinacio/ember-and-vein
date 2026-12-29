@@ -394,6 +394,14 @@ The user asked for a reason to explore the workshop, one attainable repair, a vi
 | 328 | The old lining is dull | A damp shine | Shining boards read as plastic | Low |
 | 329 | A chip in the south wall beside the lining is left | Fill it, which changes the rock | It is only seen when looked for, and the rock is the same in every Journey | Low |
 
+## After the last look
+
+| # | Chosen | Other options considered | Why this one | Cost to change |
+| --- | --- | --- | --- | --- |
+| 330 | A handful of charcoal on the hearth is said to be too little, and a fold in the coals of a hearth without charcoal is not sent for a taller chimney | Say how many kilograms lie there; say nothing until it is ash | A scripted player fed the last crumbs of a heap, had no other warning, and was told to rebuild the chimney | Low |
+| 331 | While the pick cools in the tub you are told to look about you | Shorten the wait of nearly a minute; let the rest go in while it glows | The steel would harden all through and snap. The minute is the best moment to see the workshop | Low |
+| 332 | The daylight inside the door fades with the distance, not with its square, and stands 20 cm lower. In both games | Leave it; a wider, weaker lamp out in the yard | It burnt a white spot into the lintel and the jambs. The rest of the room keeps its light | Low |
+
 ## Chosen by the track agents
 
 Each track's agent kept its own list, copied here from its pull request. Where a review changed one later, the note under the table says so.

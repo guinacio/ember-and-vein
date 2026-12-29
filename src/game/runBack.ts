@@ -83,7 +83,7 @@ export function reachedRemark({ oxide01 }: EndReading, to: TemperColour): string
 export type TheRest = 'in' | 'follows' | 'stays';
 const STILL_GLOWS: Readonly<Record<TheRest, string>> = {
   in: ' What still glowed behind it is hard now too.',
-  follows: ' Leave it there until the glow behind it is out, and the rest goes in by itself.',
+  follows: ' Leave it there and look about you: once the glow behind it is out, the rest goes in by itself.',
   stays: ' Leave it there until the glow behind it is out.',
 };
 

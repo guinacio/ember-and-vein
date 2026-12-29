@@ -382,7 +382,7 @@ describe('the tip alone hardened, and drawn by the heat behind it', () => {
     expect(shown.length).toBeLessThan(30);
     rig.press('KeyE');
     rig.frame(3);
-    expect(rig.said.at(-1)).toBe('Stopped at bronze: hard, and no longer brittle. Leave it there until the glow behind it is out, and the rest goes in by itself.');
+    expect(rig.said.at(-1)).toBe('Stopped at bronze: hard, and no longer brittle. Leave it there and look about you: once the glow behind it is out, the rest goes in by itself.');
     said('The glow behind it is out, and all of it goes in to cool.', 120);
     rig.seconds(12);
     out();
