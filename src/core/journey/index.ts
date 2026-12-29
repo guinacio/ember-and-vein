@@ -6,7 +6,6 @@ import { notTheBlade } from '../../game/journey/ending';
 import { noted } from '../../game/journey/known';
 import { BLADES } from '../../game/tools/edge';
 import { createLedgerBook } from '../../ui/ledger';
-import { cooled, hottestK } from '../../game/items/cooling';
 import { BLOCK, createJourneyProps, PEGS } from '../../world/journey';
 import { thingLook } from '../../world/journey/things';
 import type { AreaHost, Fixture, JourneyArea } from '../areas/area';
@@ -23,9 +22,6 @@ import { createTools } from './tools';
 const POST_AFTER_S = 5;
 /** A player who has not looked behind them by now is told of the letter (s of play). */
 const LETTER_AFTER_S = 25;
-const COOL_EVERY_S = 3;
-/** Cooler than this (K), nothing shows. */
-const GLOWS_K = 650;
 /** Where a bar at the forge has the hands, whatever the runner thinks. */
 const AT_WORK = ['anvil', 'vise', 'grindstone', 'held'];
 
@@ -74,7 +70,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
   const hung = (id: number) => {
     const item = items.get(id);
     if (item?.kind !== 'piece' || state.endedAtH !== null) return;
-    const why = notTheBlade(item.name, item.piece.origin, compositionOf(item.piece), reading(item));
+    const why = notTheBlade(item.name, item.piece.origin, compositionOf(item.piece), reading(item, clock.atH));
     if (why) return host.say(why);
     state.endedAtH = clock.atH;
     play(host.audio(), 'done');
@@ -117,7 +113,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
   ];
 
   // ---- what happens to pieces
-  const naming = createNaming(items, state);
+  const naming = createNaming(host, state);
   /** Pieces hung on the pegs, to be judged once they have their names: the forge writes what a piece is after it has moved. */
   const hungUp = new Set<number>();
   items.subscribe(({ type, item }) => {
@@ -136,19 +132,6 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
     if (item?.kind !== 'piece' || !item.handle) return;
     items.change(item.id, { handle: undefined }, 'fire');
     host.say('The handle chars and falls away.');
-  };
-
-  /**
-   * A piece that lies about is drawn as hot as its record says, and the record is only brought up to the clock when it goes
-   * back to the forge. Until then it would glow for ever, so it is brought up to the clock while it can be seen to be warm.
-   */
-  let cooledAtS = 0;
-  const coolLying = (timeS: number) => {
-    if (timeS < cooledAtS + COOL_EVERY_S) return;
-    cooledAtS = timeS;
-    for (const item of items.all()) {
-      if (item.kind === 'piece' && item.where.at !== 'live' && clock.atH > item.rest.atH && hottestK(item.rest) > GLOWS_K) items.change(item.id, { rest: cooled(item.rest, clock.atH) });
-    }
   };
 
   const happened: Happening[] = [];
@@ -184,7 +167,6 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       hungUp.clear();
       if (!active) return;
       burnHandle();
-      coolLying(timeS);
       if (host.input.pressed('Tab') && !wasOpen) openLedger();
       wasOpen = ledger.shown() !== null;
       const morning = morningsAt(clock.atH);

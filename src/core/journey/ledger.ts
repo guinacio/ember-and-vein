@@ -19,10 +19,10 @@ export const factsOf = (item: Readonly<PieceItem>): PieceFacts =>
   ({ record: item.record, origin: item.piece.origin, composition: compositionOf(item.piece), handle: item.handle });
 
 /** The page of a piece: its story, and the numbers overleaf. */
-export function pageOf(item: Readonly<PieceItem>, massKg: number): { lines: RecordLine[]; numbers: string[] } {
+export function pageOf({ items, clock }: Pick<AreaHost, 'items' | 'clock'>, item: Readonly<PieceItem>): { lines: RecordLine[]; numbers: string[] } {
   const facts = factsOf(item);
-  const hv = Math.max(...reading(item).stations.map((one) => one.hv));
-  return { lines: recordLines(facts), numbers: recordNumbers(facts, forge.lengthM(item.piece.shape), massKg, { hv, hrc: hvToHrc(hv) }) };
+  const hv = Math.max(...reading(item, clock.atH).stations.map((one) => one.hv));
+  return { lines: recordLines(facts), numbers: recordNumbers(facts, forge.lengthM(item.piece.shape), items.massKg(item), { hv, hrc: hvToHrc(hv) }) };
 }
 
 const cap = (text: string) => text[0]!.toUpperCase() + text.slice(1);
@@ -40,7 +40,7 @@ function letterPage({ id, stage, tries, looked }: CommissionState): LedgerEntry 
   };
 }
 
-export function sections(state: JourneyState, host: Pick<AreaHost, 'items' | 'plans'>): LedgerSection[] {
+export function sections(state: JourneyState, host: Pick<AreaHost, 'items' | 'clock' | 'plans'>): LedgerSection[] {
   const { known, commissions, made, letterRead, endedAtH } = state;
   const open = commissions.filter((one) => one.stage === 'open' || one.stage === 'done');
   const letters: LedgerEntry[] = [
@@ -67,7 +67,7 @@ export function sections(state: JourneyState, host: Pick<AreaHost, 'items' | 'pl
   ];
   const pieces: LedgerEntry[] = [...made].reverse().flatMap(({ id, name, nth: n, gone }): LedgerEntry[] => {
     const item = host.items.get(id);
-    const page = gone ?? (item?.kind === 'piece' ? pageOf(item, host.items.massKg(item)) : null);
+    const page = gone ?? (item?.kind === 'piece' ? pageOf(host, item) : null);
     if (!page) return [];
     return [{
       id: `piece:${id}`, title: `${name}, the ${nth(n)}`, done: gone !== undefined,

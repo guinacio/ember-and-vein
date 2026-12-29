@@ -15,7 +15,7 @@ import { createClock, untilMorning } from '../src/game/journey/clock';
 import { SimEngine } from '../src/sim/simCore';
 import { createJourneyProps } from '../src/world/journey';
 import { place, run } from './helpers/heatTreat';
-import { asItem, make } from './helpers/madePieces';
+import { asItem, drawnK, make } from './helpers/madePieces';
 
 describe('the clock', () => {
   it('starts on the first morning, passes ten minutes of the day for each minute of play, and never goes back', () => {
@@ -122,19 +122,14 @@ describe('looks', () => {
     const { rest, ...bar } = asItem(make({ lengthM: 0.3, outline: [[0, 0.02, 0.01], [1, 0.02, 0.01]] }));
     const item = { ...bar, rest: { atH, bar: { ...rest.bar, surfaceK: rest.bar.surfaceK.map(() => 1200), coreK: rest.bar.coreK.map(() => 1200) } } };
     const look = looks.of(item);
-    const drawnK = () => {
-      let hottest = 0;
-      look.traverse((part) => { if (part instanceof THREE.Mesh) for (const k of part.geometry.getAttribute('aTempK')?.array ?? []) hottest = Math.max(hottest, k); });
-      return hottest;
-    };
-    expect(drawnK()).toBe(1200);
+    expect(drawnK(look)).toBe(1200);
     atH += 0.2 * DAY.hoursPerRealS;
     looks.sweep();
-    expect(drawnK(), 'not every frame').toBe(1200);
+    expect(drawnK(look), 'not every frame').toBe(1200);
     atH += 60 * DAY.hoursPerRealS;
     looks.sweep();
-    expect(drawnK()).toBeCloseTo(hottestK(cooled(item.rest, atH)), 0);
-    expect(drawnK(), 'nothing of it shows by then').toBeLessThan(650);
+    expect(drawnK(look)).toBeCloseTo(hottestK(cooled(item.rest, atH)), 0);
+    expect(drawnK(look), 'nothing of it shows by then').toBeLessThan(650);
     expect(looks.of(item), 'one look all the while').toBe(look);
   });
 

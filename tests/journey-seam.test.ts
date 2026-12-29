@@ -4,12 +4,11 @@ import type { SavedPart } from '../src/contracts/journey';
 import { BILLET } from '../src/contracts/constants';
 import type { PieceItem } from '../src/contracts/item';
 import type { AreaHost, BuildingArea, CreateArea } from '../src/core/areas/area';
-import { reading } from '../src/core/journey/pieces';
 import { fit } from '../src/forge/patterns';
 import { called, nameFor } from '../src/game/tools/edge';
 import { createPhases, PHASE_FIELDS } from '../src/sim/phases';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
-import { asItem, make, STEEL } from './helpers/madePieces';
+import { asItem, make, reading, STEEL } from './helpers/madePieces';
 
 const smelting = vi.hoisted(() => ({ host: null as AreaHost | null, part: null as SavedPart | null }));
 const mine = vi.hoisted(() => ({ part: undefined as SavedPart | undefined, from: undefined as SavedPart | undefined }));

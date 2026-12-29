@@ -80,7 +80,7 @@ export function createSets(host: AreaHost): Sets {
       if (!plan || plan.count === 0) return;
       const { part, count, bar, leftKg, iron, mix, origin } = plan;
       if (forges(plan) && !host.forge.fire().lit) return host.say('It wants a fire in the hearth.');
-      const quality = firstOf(reading(madeOf(item, iron)), part, fit(item.piece.shape, item.piece.guide ?? 'Strap'));
+      const quality = firstOf(reading(madeOf(item, iron), host.clock.atH), part, fit(item.piece.shape, item.piece.guide ?? 'Strap'));
       items.remove(item.id, 'forge');
       if (bar) items.remove(bar.id, 'forge');
       items.add({ kind: 'part', part, count, quality, where: { at: 'hands' } }, 'forge');

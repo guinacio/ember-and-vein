@@ -4,18 +4,19 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Composition, PieceItem } from '../src/contracts/item';
-import { reading } from '../src/core/journey/pieces';
+import { reading as readAt } from '../src/core/journey/pieces';
 import { wedgeTrial } from '../src/core/journey/wedgeTrial';
+import { atRest } from '../src/core/stations/history';
 import { fit } from '../src/forge/patterns';
 import { forge } from '../src/forge';
 import { hingeTrial, hookTrial, springTrial, type Trial } from '../src/game/journey/trials';
 import { called, edgeAt, nameFor, workingEnd } from '../src/game/tools/edge';
 import { struckBody } from '../src/game/tools/struck';
 import { createRockCore } from '../src/rock';
-import type { SimEngine } from '../src/sim/simCore';
-import { coolIn, lightFire, soak, temperTo } from './helpers/heatTreat';
+import { SimEngine } from '../src/sim/simCore';
+import { coolIn, lightFire, place, run, soak, temperTo } from './helpers/heatTreat';
 import { smith } from './helpers/journeySmith';
-import { ground } from './helpers/madePieces';
+import { asItem, ground, reading, RIGHT } from './helpers/madePieces';
 
 /** Clean iron, and the salvage the player starts with. */
 const IRONS: readonly (readonly [string, Composition])[] = [
@@ -66,6 +67,19 @@ describe('made by the rules of the anvil, and taken to its trial', () => {
       expect(named(item)).toBe('Strap hinge');
       expect(end(hingeTrial(reading(item)))).toBe('held');
     });
+
+  it('a thin hinge laid down red has gone soft by the time it is hung, and opens; it is never tried as the steel it was in the fire', () => {
+    const item = asItem(RIGHT.miller({ outline: [[0, 0.034, 0.0046], [1, 0.026, 0.0046]] }));
+    const sim = new SimEngine();
+    sim.handle({ type: 'reset', geometry: forge.summarize(item.piece.shape), carbonPct: 0.1 });
+    for (const shell of [sim.bar.surfaceK, sim.bar.coreK]) shell.fill(1250);
+    place(sim, 'air');
+    run(sim, 1);
+    const red = { piece: item.piece, rest: atRest(sim.snapshot(), 10) };
+    expect(end(hingeTrial(readAt(red, 10.5)))).toBe('opened');
+    expect(end(hingeTrial(readAt({ ...red, rest: { ...red.rest, atH: 10.5 } }, 10.5))), 'as it was put down it would have held').toBe('held');
+    expect(readAt(red, 13), 'one reading for as long as it lies cold').toBe(readAt(red, 40));
+  });
 
   /** Drawn, bent on its edge round the horn, ground on one side, hardened in oil and tempered. */
   const hook = (rollRad: number) => {

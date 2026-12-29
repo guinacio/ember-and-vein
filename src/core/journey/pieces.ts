@@ -8,6 +8,7 @@ import { forge } from '../../forge';
 import { ironHardness } from '../../forge/chemistry';
 import { readPiece, type PieceReading } from '../../game/tools/reading';
 import { createPhases, hvCoarse, PHASE_FIELDS, stationHV, type PhaseState } from '../../sim/phases';
+import { rested } from '../areas/resting';
 import { atRest, endPiece } from '../stations/history';
 import { newPiece } from '../workpiece';
 
@@ -20,19 +21,27 @@ const IRON_KG_M3 = 7850;
 export const compositionOf = ({ composition, steel }: Readonly<Workpiece>): Composition =>
   composition ?? { c: STEELS[steel].carbonPct, s: 0, p: 0, slag: 0 };
 
-const readings = new WeakMap<object, PieceReading>();
-/** Read from the shape, the structure and the make-up. The same object for the same piece. */
-export function reading(item: Readonly<Pick<PieceItem, 'piece' | 'rest'>>): PieceReading {
+const MINUTE_H = 1 / 60;
+/** By then the hottest bar is as cold as the room (h). */
+const COLD_AFTER_H = 2;
+const readings = new WeakMap<object, { minute: number; read: PieceReading }>();
+/**
+ * Read from the shape, the make-up and the structure it has at this hour, for a bar that was put down red is another
+ * steel a few minutes later. The same object for the same piece, once it is cold.
+ */
+export function reading(item: Readonly<Pick<PieceItem, 'piece' | 'rest'>>, atH: number): PieceReading {
+  const { piece } = item;
+  const minute = Math.round(Math.min(COLD_AFTER_H, Math.max(0, atH - item.rest.atH)) / MINUTE_H);
   const kept = readings.get(item);
-  if (kept) return kept;
-  const { piece, rest } = item;
+  if (kept?.minute === minute) return kept.read;
+  const rest = rested(item, item.rest.atH + minute * MINUTE_H);
   const composition = compositionOf(piece);
   // As the heat core reads a bar in the forge: phosphorus hardens the part that no quench did.
   const { phosphorusHV = 0 } = ironHardness(composition);
   const hv = Array.from({ length: N }, (_, i) =>
     (rest.phases ? stationHV(rest.phases as unknown as PhaseState, i, composition.c, phosphorusHV) : hvCoarse(composition.c) + phosphorusHV));
   const read = readPiece({ shape: piece.shape, rest, eyes: piece.eyes, composition, hv });
-  readings.set(item, read);
+  readings.set(item, { minute, read });
   return read;
 }
 

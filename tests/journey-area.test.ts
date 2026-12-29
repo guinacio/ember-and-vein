@@ -5,7 +5,7 @@ import type { JourneySave } from '../src/contracts/journey';
 import { DEFAULT_SETTINGS } from '../src/contracts/settings';
 import type { AreaHost, CreateArea } from '../src/core/areas/area';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
-import { drawnTo, make, RIGHT, STEEL } from './helpers/madePieces';
+import { drawnK, drawnTo, make, RIGHT, STEEL } from './helpers/madePieces';
 
 vi.setConfig({ testTimeout: 60_000 });
 /** An empty area in another track's place, to ask the ports as that track does. */
@@ -183,12 +183,14 @@ it('a hot piece that is laid down stops glowing as the clock passes', () => {
   const made = make({ lengthM: 0.3, outline: [[0, 0.024, 0.024], [1, 0.024, 0.024]] });
   made.rest.bar.surfaceK.fill(1300);
   const put = items().add({ ...made, where: { at: 'floor', place: 'smithy', pose: { x: 1.4, y: 0, z: 0, yaw: 0 } } }, 'gift');
-  const hottest = () => Math.max(...(items().get(put.ok ? put.id : 0) as PieceItem).rest.bar.surfaceK);
+  const lying = items().get(put.ok ? put.id : 0) as PieceItem;
+  const hottest = () => drawnK(other.host!.look(lying));
   rig.seconds(10);
   expect(hottest()).toBeLessThan(1250);
   rig.use('cot');
-  rig.seconds(4);
+  rig.frame(2);
   expect(hottest()).toBeLessThan(300);
+  expect(items().get(lying.id), 'it is as it was put down, for whoever asks what has become of it').toBe(lying);
 });
 
 it('a crank worked to its guide is a crank when it comes from the anvil, and no bar for the next set', () => {

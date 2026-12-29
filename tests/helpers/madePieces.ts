@@ -1,9 +1,10 @@
 /** Pieces a player could have made, for the tests of the Journey: a shape, a make-up and a hardness, without the hours at the anvil. */
+import * as THREE from 'three';
 import type { Pattern } from '../../src/contracts/billet';
 import { BILLET } from '../../src/contracts/constants';
 import type { Composition, NewItem, Origin, PieceItem } from '../../src/contracts/item';
 import type { Eye } from '../../src/contracts/workpiece';
-import { oldPiece, shaped, type Outline } from '../../src/core/journey/pieces';
+import { oldPiece, reading as readAt, shaped, type Outline } from '../../src/core/journey/pieces';
 import { forge } from '../../src/forge';
 import { abrade, flatWidth, MEET_FLAT_M, toolNormal, workedEdge } from '../../src/forge/bench';
 import { profile } from '../../src/forge/patterns';
@@ -82,6 +83,18 @@ export function ground(item: PieceItem, tiltDeg: number): PieceItem {
     }
   }
   return { ...item, piece: { ...item.piece, shape } };
+}
+
+/** What a tool rule sees of a piece, long after it was put down. */
+export const reading = (item: Pick<PieceItem, 'piece' | 'rest'>) => readAt(item, item.rest.atH + 24);
+
+/** The hottest a look is painted (K). */
+export function drawnK(look: THREE.Object3D): number {
+  let hottest = 0;
+  look.traverse((part) => {
+    if (part instanceof THREE.Mesh) for (const k of part.geometry.getAttribute('aTempK')?.array ?? []) hottest = Math.max(hottest, k);
+  });
+  return hottest;
 }
 
 export const asItem = (made: Extract<NewItem, { kind: 'piece' }>, id = 1): PieceItem => ({ ...made, id });

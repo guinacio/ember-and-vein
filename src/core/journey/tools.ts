@@ -25,11 +25,11 @@ export function createTools(host: AreaHost, headOff: (id: ItemId) => void): Tool
   const edgeOf = (item: Readonly<Item>): ToolEdge | null => {
     if (item.kind === 'thing') return THINGS[item.thing]?.edge ?? FACES[item.thing] ?? null;
     if (item.kind !== 'piece' && item.kind !== 'part') return null;
-    const kept = edges.get(item);
+    const read = item.kind === 'piece' ? reading(item, host.clock.atH) : null;
+    const kept = edges.get(read ?? item);
     if (kept) return kept;
-    const read = item.kind === 'piece' ? reading(item) : null;
     const edge = item.kind === 'part' ? partEdge(item.quality, items.massKg(item) / item.count) : edgeAt(read!, workingEnd(read!), items.massKg(item));
-    edges.set(item, edge);
+    edges.set(read ?? item, edge);
     return edge;
   };
 

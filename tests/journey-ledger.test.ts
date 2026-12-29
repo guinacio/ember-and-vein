@@ -8,8 +8,7 @@ import { ENDING, FIRST_LETTER, TOOL_PAGES } from '../src/game/journey/pages';
 import { recordLines, type PieceFacts } from '../src/game/journey/record';
 import { COMMISSION, COMMISSIONS } from '../src/game/journey/commissions';
 import { notTheBlade } from '../src/game/journey/ending';
-import { reading } from '../src/core/journey/pieces';
-import { asItem, CLEAN, make, STEEL } from './helpers/madePieces';
+import { asItem, CLEAN, make, reading, STEEL } from './helpers/madePieces';
 
 /** One of every happening there is, and the variants that read differently. */
 const ALL: Happening[] = [

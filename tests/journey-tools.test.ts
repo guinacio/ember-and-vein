@@ -4,7 +4,7 @@ import type { ToolWear } from '../src/contracts/tool';
 import type { Hole } from '../src/contracts/workpiece';
 import { holeAtM, isThrough, locate, throughDepthM } from '../src/game/holes';
 import { forge } from '../src/forge';
-import { broken, reading } from '../src/core/journey/pieces';
+import { broken } from '../src/core/journey/pieces';
 import { TOOL_PATTERNS } from '../src/contracts/billet';
 import { fit } from '../src/forge/patterns';
 import { called, edgeAt, nameFor, workingEnd } from '../src/game/tools/edge';
@@ -17,7 +17,7 @@ import { hvToHrc } from '../src/sim/phases';
 import { createSimCore } from '../src/sim/simCore';
 import { startingItems } from '../src/core/journey/start';
 import type { PieceItem } from '../src/contracts/item';
-import { asItem, CLEAN, drawnTo, make, RIGHT, STEEL, type Make } from './helpers/madePieces';
+import { asItem, CLEAN, drawnTo, make, type Make, reading, RIGHT, STEEL } from './helpers/madePieces';
 
 const DRILL = [[0, 0.024, 0.024], [0.8, 0.022, 0.022], [1, 0.028, 0.004]] as const;
 const drill = (more = {}) => asItem(make({ name: 'Drill', lengthM: 0.3, outline: DRILL, iron: STEEL, ...more }));

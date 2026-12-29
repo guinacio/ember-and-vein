@@ -65,7 +65,7 @@ export function createGate(host: AreaHost, props: JourneyProps, tools: Tools, st
     const given = items.get(itemId);
     if (given?.kind === 'piece') {
       const made = state.made.find((one) => one.id === itemId);
-      if (made) made.gone = { to: who, ...pageOf(given, items.massKg(given)) };
+      if (made) made.gone = { to: who, ...pageOf(host, given) };
       items.remove(itemId, 'commission');
     } else if (given?.kind === 'part') {
       if (given.count > 1) items.change(itemId, { count: given.count - 1 }, 'commission');
@@ -77,9 +77,9 @@ export function createGate(host: AreaHost, props: JourneyProps, tools: Tools, st
 
   const trialOf = (id: CommissionId, item: Readonly<PieceItem | PartItem>): Trial => {
     if (id === 'alden' || item.kind === 'part') {
-      return wedgeTrial(createRockCore, tools.edgeOf(item)!, item.kind === 'part' ? struckPart(item.quality) : struckBody(reading(item)));
+      return wedgeTrial(createRockCore, tools.edgeOf(item)!, item.kind === 'part' ? struckPart(item.quality) : struckBody(reading(item, host.clock.atH)));
     }
-    return { mara: hookTrial, miller: hingeTrial, corin: springTrial }[id](reading(item));
+    return { mara: hookTrial, miller: hingeTrial, corin: springTrial }[id](reading(item, host.clock.atH));
   };
 
   const begin = (id: CommissionId, itemId: number) => {

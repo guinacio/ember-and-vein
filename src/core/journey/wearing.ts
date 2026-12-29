@@ -60,7 +60,7 @@ export function createWearing(host: AreaHost, headOff: (id: ItemId) => void): We
       const quality = wornPart(tool.quality, wear);
       return { change: quality === tool.quality ? null : { quality }, words: null, loose: null };
     }
-    const end = workingEnd(reading(tool));
+    const end = workingEnd(reading(tool, host.clock.atH));
     const { piece, handle: was } = tool;
     const shape = wornShape(piece.shape, end, wear);
     let handle = was;
@@ -137,7 +137,7 @@ export function createWearing(host: AreaHost, headOff: (id: ItemId) => void): We
       if (less.ok) drop({ kind: 'heap', stuff: 'scrap', massKg: each, iron: { c, s, p, slag } });
       return;
     }
-    const read = reading(tool), end = workingEnd(read), { length } = read.stations;
+    const read = reading(tool, host.clock.atH), end = workingEnd(read), { length } = read.stations;
     if (wear.broke === 'edge') return patch(tool, wornShape(tool.piece.shape, end, { ...wear, chipM: CHIP_OFF_M }));
     const off = wear.broke === 'head' ? within(read, otherEnd(end), CHIP_OFF_M).length : Math.round(length / 2);
     breakAt(tool, end === 'tip' ? off : length - off);

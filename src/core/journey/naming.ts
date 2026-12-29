@@ -1,7 +1,8 @@
 /** What the player's own pieces are called, and which of its kind each is: their pages in the ledger (docs/06 §4.1). */
-import type { ItemId, ItemStore, PieceItem } from '../../contracts/item';
+import type { ItemId, PieceItem } from '../../contracts/item';
 import { fit } from '../../forge/patterns';
 import { called, nameFor } from '../../game/tools/edge';
+import type { AreaHost } from '../areas/area';
 import { reading } from './pieces';
 import type { JourneyState, Made } from './state';
 
@@ -16,7 +17,7 @@ export interface Naming {
   settle(reforged: (id: ItemId) => void): void;
 }
 
-export function createNaming(items: ItemStore, state: Pick<JourneyState, 'made'>): Naming {
+export function createNaming({ items, clock }: Pick<AreaHost, 'items' | 'clock'>, state: Pick<JourneyState, 'made'>): Naming {
   const pageOf = (id: ItemId): Made | undefined => state.made.find((one) => one.id === id);
   /** Out of the forge since the last frame. */
   const forged = new Set<ItemId>();
@@ -53,7 +54,7 @@ export function createNaming(items: ItemStore, state: Pick<JourneyState, 'made'>
         // Only heated, or parted and not struck since: it is still what it was.
         if (pageOf(id)?.worked === workOn(item)) continue;
         const { guide, shape } = item.piece;
-        const name = called(nameFor(reading(item), item.name), guide, guide ? fit(shape, guide) : 0);
+        const name = called(nameFor(reading(item, clock.atH), item.name), guide, guide ? fit(shape, guide) : 0);
         if (name === item.name) enter(item);
         else items.change(id, { name });
       }

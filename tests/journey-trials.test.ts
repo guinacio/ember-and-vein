@@ -1,7 +1,7 @@
 /** The four trials (docs/06 §3.1 and §9.3): the right piece passes, the old flaw fails, by the laws the mine and the anvil use. */
 import { describe, expect, it } from 'vitest';
 import type { PieceItem } from '../src/contracts/item';
-import { BROKEN, reading } from '../src/core/journey/pieces';
+import { BROKEN } from '../src/core/journey/pieces';
 import { wedgeTrial } from '../src/core/journey/wedgeTrial';
 import { COMMISSION, COMMISSIONS, comesOn, meantFor, startCommissions } from '../src/game/journey/commissions';
 import { hingeTrial, hookTrial, passes, spring, springTrial, type Beat, type Trial } from '../src/game/journey/trials';
@@ -9,7 +9,7 @@ import { edgeAt, nameFor, partEdge, workingEnd } from '../src/game/tools/edge';
 import { firstOf } from '../src/game/tools/sets';
 import { struckBody, struckPart } from '../src/game/tools/struck';
 import { createRockCore } from '../src/rock';
-import { asItem, CLEAN, ground, make, RIGHT, STEEL, type Make } from './helpers/madePieces';
+import { asItem, CLEAN, ground, make, type Make, reading, RIGHT, STEEL } from './helpers/madePieces';
 
 const trials: Readonly<Record<keyof typeof RIGHT, (item: PieceItem) => Trial>> = {
   alden: (item) => { const read = reading(item); return wedgeTrial(createRockCore, edgeAt(read, workingEnd(read), 0.4), struckBody(read)); },

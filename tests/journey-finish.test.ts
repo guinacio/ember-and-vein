@@ -11,11 +11,12 @@ import type { PieceItem } from '../src/contracts/item';
 import { SITE } from '../src/contracts/site';
 import { THINGS } from '../src/contracts/stuff';
 import { forge } from '../src/forge';
-import { broken, reading } from '../src/core/journey/pieces';
+import { broken } from '../src/core/journey/pieces';
 import { startingItems } from '../src/core/journey/start';
 import { COMMISSIONS, comesOn, startCommissions } from '../src/game/journey/commissions';
 import { MINING_THINGS, nameFor } from '../src/game/tools/edge';
 import { createRockCore } from '../src/rock';
+import { reading } from './helpers/madePieces';
 
 // ---------------------------------------------------------------- the model
 
