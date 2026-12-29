@@ -219,3 +219,16 @@ describe('what the player meets', () => {
     }
   });
 });
+
+it('a prop that is knocked out is told of once, as it was set, and by the command that did it', () => {
+  const core = createRock(HILL);
+  stand(core, AT_FACE);
+  const old = core.snapshot().props.find(({ id }) => id === -2)!;
+  core.handle({ type: 'knockProp', id: -2 }, 5);
+  core.handle({ type: 'knockProp', id: -2 }, 6);
+  const { load01: _, ...spec } = old;
+  const said = core.events().filter(({ type }) => type === 'propOut' || type === 'refused');
+  expect(said).toMatchObject([{ type: 'propOut', seq: 5 }, { type: 'refused', seq: 6 }]);
+  expect((said[0] as { prop: unknown }).prop).toEqual(spec);
+  expect(core.snapshot().props.some(({ id }) => id === -2)).toBe(false);
+});

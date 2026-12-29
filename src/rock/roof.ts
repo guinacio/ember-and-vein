@@ -277,6 +277,8 @@ export function createRoof(world: World, saved?: SavedRoof): Roof {
       catchUp(Infinity, Infinity);
       const stood = new Set([...hanging].filter(([, one]) => one.safety < 1).map(([block]) => block));
       props.delete(id);
+      const { load01: _load, strainedS: _strained, ...spec } = prop;
+      world.tell({ type: 'propOut', prop: spec, ...bySeq(seq) });
       lookRound([prop.at], PROP_FELT_M);
       // The one exception to the warning: the player took away what held it.
       const due = weakest([...hanging.values()].filter((one) => !one.clod && one.safety < 1 && !stood.has(one.block.id)));
