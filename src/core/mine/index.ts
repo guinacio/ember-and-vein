@@ -109,7 +109,10 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
         eye.jolt(0.7);
         air.puff(event.at, event.normal, 0.45);
         air.chips(event.at, event.normal, 10);
-        host.happen({ type: 'split', plane: event.plane === 'broken' ? 'across' : event.plane === 'cut' ? 'beside' : 'along', clean: event.clean, tools: [...drillLog.parted(event.holes), ...wedgesOut(event.holes, event.at)] });
+        host.happen({ type: 'split', plane: event.plane === 'broken' ? 'across' : event.beside ? 'beside' : 'along', clean: event.clean, tools: [...drillLog.parted(event.holes), ...wedgesOut(event.holes, event.at, 1)] });
+        break;
+      case 'holesLost':
+        holesLost(event.holes, event.at);
         break;
       case 'freed':
         air.puff(event.at, DOWN, 0.15);
@@ -142,21 +145,18 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
         break;
     }
   };
-  /** The rock has let go of its wedges: they fall at its foot, as one set again if they are alike. */
-  const wedgesOut = (holes: readonly number[], at: Vec3): number[] => {
-    const { items } = host;
-    const out: number[] = [];
-    for (const hole of holes) {
-      const id = kit.now().wedges.get(hole);
-      if (id === undefined) continue;
-      out.push(id);
-      const y = host.walk().floorAt(player.x, player.z, player.y) ?? player.y;
-      const [x, z] = [(at[0] + player.x) / 2, (at[2] + player.z) / 2];
-      if (!out.slice(0, -1).some((other) => items.get(other) && items.merge(id, other).ok)) {
-        items.move(id, { at: 'floor', place: host.place(), pose: { x: x + 0.1 * out.length, y: host.walk().floorAt(x, z, y) ?? y, z, yaw: out.length } });
-      }
-    }
+  /** The rock has let go of its wedges: they fall this far before it, on the player's side, clear of what came down. */
+  const wedgesOut = (holes: readonly number[], [x, y, z]: Vec3, outM: number) => {
+    const out = kit.wedgesIn(holes), [dx, dz] = [player.x - x, player.z - z];
+    const part = Math.min(0.5, outM / Math.hypot(dx, dz));
+    kit.drop(out, [x + dx * part, y, z + dz * part]);
     return out;
+  };
+  /** Half a hole holds no wedge (docs/20, 111). */
+  const holesLost = (holes: readonly number[], at: Vec3) => {
+    const out = wedgesOut(holes, at, 0.35);
+    const gone = holes.length > 1 ? 'Your drill holes went with the rock they were in' : 'Your drill hole went with the rock it was in';
+    host.say(out.length > 1 ? `${gone}. The wedges lie at its foot.` : out.length ? `${gone}. The wedge lies at its foot.` : `${gone}.`);
   };
 
   let listening = false;

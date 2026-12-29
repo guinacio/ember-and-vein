@@ -2,7 +2,7 @@
 import type * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NewItem, Where } from '../src/contracts/item';
-import type { JourneySave } from '../src/contracts/journey';
+import type { Happening, JourneySave } from '../src/contracts/journey';
 import type { RockEvent } from '../src/contracts/rock';
 import { SITE } from '../src/contracts/site';
 import type { Activity } from '../src/core/areas/area';
@@ -11,10 +11,22 @@ import { TOO_WIDE, UNDER_IT, dugOut } from './helpers/dugOut';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
 
 vi.setConfig({ testTimeout: 60_000 });
-const { rock, scenes } = vi.hoisted(() => ({
+const { rock, scenes, told } = vi.hoisted(() => ({
   rock: { listeners: [] as RockListener[], air: null as NearRock['air'] | null },
   scenes: { mine: null as THREE.Scene | null },
+  /** What the ledger was told. */
+  told: [] as Happening[],
 }));
+vi.mock('../src/core/journey', async (actual) => {
+  const real = await actual<typeof import('../src/core/journey')>();
+  return {
+    ...real,
+    createJourneyArea: (...args: Parameters<typeof real.createJourneyArea>) => {
+      const area = real.createJourneyArea(...args);
+      return { ...area, happened: (what: Happening) => void (told.push(what), area.happened(what)) };
+    },
+  };
+});
 vi.mock('../src/world/mine', async (actual) => {
   const real = await actual<typeof import('../src/world/mine')>();
   return { ...real, createMineScene: () => (scenes.mine = real.createMineScene()) };
@@ -336,7 +348,7 @@ describe('the way out', () => {
     rig.hold('KeyW');
     rig.seconds(4);
     rig.hold();
-    expect(rig.said.at(-1)).toContain('No way out');
+    expect(rig.said.filter((line) => BAD.test(line)).at(-1)).toContain('No way out');
     rig.press('Space');
     rig.seconds(5);
     expect(rig.state()).toMatchObject({ place: 'smithy', black: false });
@@ -388,19 +400,59 @@ describe('a pit', () => {
   });
 });
 
+it('rock that parts is written down as it went: along the crack, through the block beside it, or across the grain', () => {
+  open();
+  toFace();
+  told.length = 0;
+  const split = { type: 'split', at: [20.2, 1.4, 5.2], normal: [0, 1, 0], holes: [], clean: true };
+  says({ ...split, plane: 'bed', beside: false });
+  says({ ...split, plane: 'bed', beside: true });
+  says({ ...split, plane: 'broken', beside: false, clean: false });
+  expect(told.flatMap((what) => (what.type === 'split' ? [what.plane] : []))).toEqual(['along', 'beside', 'across']);
+});
+
 describe('a wedge in the rock', () => {
-  it('drops where it stood when its hole goes with the rock round it', () => {
+  const quality = { hardnessHV: 200, toughness01: 0.8, fit01: 1, c: 0.1, s: 0.02, p: 0.1, slag: 2 };
+  const edge = { hardnessHV: 650, toughness01: 0.8, radiusM: 0.0005, angleRad: 1.2, widthM: 0.03, massKg: 2 };
+  const holes = () => rig.rock.near().holes;
+
+  it('comes back as it was, once and with a word, when a blow takes the rock its hole was in', () => {
     open();
-    const quality = { hardnessHV: 200, toughness01: 0.8, fit01: 1, c: 0.1, s: 0.02, p: 0.1, slag: 2 };
+    toFace();
+    const at = [20.2, 1.5, 5.1] as const, dir = [1, 0, 0] as const;
+    for (let i = 0; i < 200 && !(holes()[0]?.depthM! > 0.13); i++) {
+      rig.rock.send({ type: 'drill', hole: holes()[0]?.id ?? null, at, dir, energyJ: 45, turnRad: 0.4, edge, wet: true });
+      rig.frame();
+    }
+    const { id } = holes()[0]!;
+    rig.rock.send({ type: 'setWedge', hole: id, edge });
+    const wedge = give({ kind: 'part', part: 'wedge', count: 1, quality, where: { at: 'away', why: `wedge:${id}` } });
+    rig.frame(3);
+    expect(items().get(wedge)!.where.at).toBe('away');
+    for (let i = 0; i < 40 && holes().length; i++) {
+      rig.rock.send({ type: 'blow', at: [at[0] + 0.02 * i, at[1], at[2]], dir, energyJ: 2500, edge });
+      rig.frame(2);
+    }
+    expect(items().get(wedge)).toMatchObject({ kind: 'part', part: 'wedge', count: 1, where: { at: 'floor', place: 'mine' } });
+    expect(rig.said.filter((line) => line.includes('went with the rock'))).toEqual(['Your drill hole went with the rock it was in. The wedge lies at its foot.']);
+    rig.standAt(`item:${wedge}`);
+    rig.press('KeyE');
+    rig.frame();
+    expect(items().inHands()?.id).toBe(wedge);
+  });
+
+  it('that broke lies before its hole, and one set by hand is not dropped before the rock has it', () => {
+    open();
     const wedge = give({ kind: 'part', part: 'wedge', count: 1, quality, where: { at: 'away', why: 'wedge:41' } });
     toFace();
     const hole = { id: 41, at: [20.1, 1.3, 5.2] as const, dir: [1, 0, 0] as const, depthM: 0.1, radiusM: 0.014, wedge: { load01: 0.4, bentRad: 0 } };
-    const tells = (holes: object[]) => rock.listeners.forEach((listener) => listener.changed?.({
-      tick: 1, handled: 1e6, chunks: [], dropped: [], bodies: [], holes, props: [], fires: [], dust: [], drips: [], air: { oxygen: 20.9, smoke01: 0, draught: [0, 0, 0] }, needleYaw: 0,
+    const tells = (seen: object[]) => rock.listeners.forEach((listener) => listener.changed?.({
+      tick: 1, handled: 1e6, chunks: [], opens: [], dropped: [], bodies: [], holes: seen, props: [], fires: [], dust: [], drips: [], air: { oxygen: 20.9, smoke01: 0, draught: [0, 0, 0] }, needleYaw: 0,
     } as never));
     tells([hole]);
-    expect(items().get(wedge)!.where.at).toBe('away');
     tells([]);
+    expect(items().get(wedge)!.where.at, 'out of the rock\'s sight it still stands').toBe('away');
+    tells([{ ...hole, wedge: null }]);
     expect(items().get(wedge)!.where).toMatchObject({ at: 'floor', place: 'mine', pose: { x: 20.1, z: 5.2 } });
   });
 });

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Item, ItemId } from '../../contracts/item';
 import type { MiningIntent, MiningStep, MiningTool, RockHit } from '../../contracts/mining';
-import type { RockCommand, RockEvent, RockSnapshot, Vec3 } from '../../contracts/rock';
+import type { RockCommand, RockEvent, RockSnapshot } from '../../contracts/rock';
 import type { ToolEdge } from '../../contracts/tool';
 import { mining } from '../../game/mining';
 import { IN_HAND } from '../../world/mine';
@@ -27,8 +27,6 @@ export interface Stroke {
 /** Strokes are answered within a tick or two; more than this are never open. */
 const OPEN_MOST = 64;
 const FULL_J = 90;
-/** The rock tells of every hole within this distance (m), and some way beyond. */
-const KNOWS_M = 10;
 
 export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
   const { rock, items, camera } = host;
@@ -58,8 +56,6 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
   };
   /** Wedges on their way in, by the command that sets them, until the rock has handled it. */
   const setting = new Map<number, { id: ItemId; hole: number }>();
-  /** Where each wedged hole was last seen, so that a wedge can be found when its hole is gone. */
-  const wedgedAt = new Map<number, Vec3>();
 
   const send = (command: RockCommand, stroke: Stroke | null) => {
     const seq = rock.send(command);
@@ -258,22 +254,11 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
       }
       return stroke;
     },
-    /**
-     * No wedge is lost: one whose hole has gone with its rock, or that broke out of it, drops where it stood. `split` gives
-     * back its own before this is asked.
-     */
+    /** One that broke out of its hole lies before it. What goes with its rock comes in `split` and `holesLost`. */
     changed({ handled, holes }: Pick<RockSnapshot, 'handled' | 'holes'>) {
       for (const seq of setting.keys()) if (seq <= handled) setting.delete(seq);
-      for (const [hole, id] of kit.now().wedges) {
-        const stands = holes.find((one) => one.id === hole);
-        if (stands?.wedge) wedgedAt.set(hole, stands.at);
-        if (stands?.wedge || [...setting.values()].some((one) => one.hole === hole)) continue;
-        const at = stands?.at ?? wedgedAt.get(hole);
-        // Far off, the rock does not tell of it.
-        if (!at || Math.hypot(at[0] - host.player.x, at[2] - host.player.z) > KNOWS_M) continue;
-        const y = host.walk().floorAt(at[0], at[2], at[1]) ?? host.player.y;
-        items.move(id, { at: 'floor', place: host.place(), pose: { x: at[0], y, z: at[2], yaw: hole } });
-        wedgedAt.delete(hole);
+      for (const { id, at, wedge } of holes) {
+        if (!wedge && ![...setting.values()].some(({ hole }) => hole === id)) kit.drop(kit.wedgesIn([id]), at);
       }
     },
     caption: (event: RockEvent) => mining.caption(event),

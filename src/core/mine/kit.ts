@@ -1,6 +1,8 @@
 /** What the player has with them, kept up to date as items change hands, so that no frame searches the store. */
 import { CARRY, type Item, type ItemId, type Where } from '../../contracts/item';
 import type { MiningTool } from '../../contracts/mining';
+import type { Vec3 } from '../../contracts/rock';
+import { SITE } from '../../contracts/site';
 import type { AreaHost } from '../areas/area';
 import type { Aim } from './aim';
 
@@ -56,6 +58,13 @@ export function createKit(host: AreaHost, aim: Aim) {
     items.move(id, atFeet());
   };
 
+  /** Down on the ground under a spot in the hill, in whichever scene that is: parts that are alike as one set. */
+  const drop = (ids: readonly ItemId[], [x, y, z]: Vec3) => ids.forEach((id, i) => {
+    if (ids.slice(0, i).some((other) => items.get(other) && items.merge(id, other).ok)) return;
+    const pose = { x: x + 0.1 * i, y: host.walk().floorAt(x + 0.1 * i, z, y) ?? y, z, yaw: i };
+    items.move(id, { at: 'floor', place: x < SITE.bendX ? 'smithy' : 'mine', pose });
+  });
+
   /** What is in the hands makes room: a small tool goes to the belt, a long one down beside the player. */
   const stow = (held: Readonly<Item>): boolean => {
     if (!toolOf(held)) {
@@ -92,7 +101,9 @@ export function createKit(host: AreaHost, aim: Aim) {
   };
 
   return {
-    now, atFeet, receive, list,
+    now, atFeet, receive, drop, list,
+    /** The wedges that stand in these holes. */
+    wedgesIn: (holes: readonly number[]): ItemId[] => holes.flatMap((hole) => now().wedges.get(hole) ?? []),
     /** The hammer that strikes a drill or a wedge: on the belt, or in the hands. */
     hammer(): Readonly<Item> | null {
       const { belt, hands } = now();
