@@ -9,12 +9,8 @@ import type { Ground } from './area';
 const NONE: readonly FloorBox[] = [];
 /** Regions reach this far into each other, so that a body can pass from one to the next. */
 const LAP_M = 2 * PLAYER.radius + 0.1;
-/**
- * How far off the middle of the adit a body can be in its old lining (m). It keeps a hand's breadth off the boards: the rock's
- * own walls behind them are up to 5 cm nearer on the slanting leg, and whoever came round the bend along the lining stood in
- * them on the other side, where the scenes change places.
- */
-export const LINED_ROOM_M = SITE.adit.widthM / 2 - PLAYER.radius - 0.07;
+/** How far off the middle of the adit a body can be in its old lining (m), on both sides of the bend. */
+export const LINED_ROOM_M = SITE.adit.widthM / 2 - PLAYER.radius;
 
 /**
  * `colliders` stand on the level floor everywhere. `grounds` are the parts whose floor is not level: the bog cut. A body

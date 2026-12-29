@@ -59,19 +59,25 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
   // ---- the ground
   const inRock = rockWalk(() => rock.near().chunks);
   let posts: { x: number; z: number; y0: number; y1: number; r: number }[] = [];
+  const atPost: WalkSpace['blocked'] = (x, z, y, heightM) => {
+    for (const post of posts) {
+      if (y + heightM > post.y0 && y < post.y1 && (x - post.x) ** 2 + (z - post.z) ** 2 < (post.r + PLAYER.radius) ** 2) return true;
+    }
+    return false;
+  };
   const walk: WalkSpace = {
     floorAt: inRock.floorAt,
-    blocked(x, z, y, heightM) {
-      for (const post of posts) {
-        if (y + heightM > post.y0 && y < post.y1 && (x - post.x) ** 2 + (z - post.z) ** 2 < (post.r + PLAYER.radius) ** 2) return true;
-      }
-      return inRock.blocked(x, z, y, heightM);
-    },
+    blocked: (x, z, y, heightM) => atPost(x, z, y, heightM) || inRock.blocked(x, z, y, heightM),
   };
+  /**
+   * In the lined part its boards alone are in the way. The rock's walls behind them are up to 5 cm nearer on the slanting leg,
+   * and whoever came round the bend along the boards stood in them where the scenes change places.
+   */
+  const lined: WalkSpace['blocked'] = (x, z, y, heightM) => behindLining(x, z) || atPost(x, z, y, heightM);
   const { bog } = SITE;
   const grounds: Record<PlaceId, Ground> = {
     smithy: { covers: (x, z) => x > bog.minX && x < bog.maxX && z > bog.minZ && z < bog.maxZ, walk },
-    mine: { covers: () => true, walk: { floorAt: walk.floorAt, blocked: (x, z, y, heightM) => behindLining(x, z) || walk.blocked(x, z, y, heightM) } },
+    mine: { covers: () => true, walk: { floorAt: walk.floorAt, blocked: (x, z, y, heightM) => (x < SITE.adit.linedToX ? lined : walk.blocked)(x, z, y, heightM) } },
   };
   const strewn = createStrewn(host, aim, kit, { floorAt: walk.floorAt, covers: ({ place, pose }) => grounds[place].covers(pose.x, pose.z) });
 

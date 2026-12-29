@@ -53,7 +53,7 @@ So one clamp is one smelt and an evening at the forge. A starting stock of 30 kg
 
 Roasting shows itself: white steam (none from magnetite, which holds no water), then a sharp yellow-blue haze while sulphur burns off, then clear shimmer. Stopped in the haze, sulphur stays. Too hot, above about 1150 K, the ore fuses and locks the rest in.
 
-Before it is lit, the pit says what its wood is good for: too little to heat the load through, as much as it needs, or so much that the ore would run together. For ore that is about 15 to 25 kg, whatever the load; for lime and brick it is about the weight of what is burnt.
+Before it is lit, the pit says what its wood is good for: too little to heat the load through, as much as it needs, or so much that the ore would run together. For ore broken to walnut size that is about 20 to 30 kg, whatever the load. Lumps as they were dug take just about 30, a little short of what would fuse them. For lime and brick it is about the weight of what is burnt.
 
 Waste rock matters because it leaves the furnace as slag, and **each kilogram of silica takes nearly two of iron with it.** Crushed limestone, a scoop for every seven of ore, takes the iron's place. Too much stiffens the slag.
 

@@ -356,6 +356,40 @@ The user asked for a reason to explore the workshop, one attainable repair, a vi
 | 304 | The wheel tells of a high spot once, where the bar has rested on it for half a second. In both games | With every pass, as before; only on the stats line | Its numbers change as the bar moves, so along a sweep it was a new remark several times a second | Low |
 | 305 | The advice line counts how straight a blow leaves the bar, and so has it turned over from time to time. In both games | Only fit to the guide, as before; let it stop a blow too, and then the line gave up early now and then | Struck on the same edge every time, a narrow tip walked sideways: 31 mm on the blade that ends a Journey. Sections alone never show it. A tenth more blows, and over a hundred runs every guide was finished | Low |
 
+## After the last review
+
+| # | Chosen | Other options considered | Why this one | Cost to change |
+| --- | --- | --- | --- | --- |
+| 306 | A tool that has not left the tongs yet is drawn to the colour its guide wants | Give it its name at the anvil, at once; bronze for whatever has no name | A piece is named when it is put down, so a new drill was called at bronze right after the anvil had asked for golden straw | Low |
+| 307 | The close view (`I`) names the colours of a hardened end and calls the one that is wanted | Nothing there, as before; leave the close view when the colour comes | That is where one looks at colours | Low |
+| 308 | A colour that comes unseen is called by what the end shows by then: "Purple already, past bronze" | Call the wanted one anyway, as before; say nothing | "Bronze" over a blue end sent the smith to a wrong temper. Past blue nothing is called: such an end is mostly on its way to be forged | Low |
+| 309 | Steel of 0.3 % carbon is drawn by its colours like any other, and is then "tough, though a file still bites it" | Leave it out of tempering; send it back to the fire, as before | The anvil had asked for it, and the tub then called it as soft as it went in | Low |
+| 310 | Only in water does the rest of a tool go in by itself. In the oil it stays out, and nothing is promised | Let it go in there too | Oil is slow: with the end alone under, the glow behind lasts for minutes | Low |
+| 311 | The roast pit judges its wood by burning it in thought, on the ore that lies there | Fixed weights, as before; weights by the size of the lumps | Broken ore wants 20 to 30 kg, unbroken only just 30, and ore that has been on the fire before something else again. One rule cannot come to differ from the other | Low |
+| 312 | At the stump a cold fold is told of the hearth when the hearth is to blame | Always "blow at a quicker beat", as before | In the ruin no beat brings a welding heat | Low |
+| 313 | What the pick's end wants is said five seconds after where its handle went | Both at once, as before; the end's line first | The second line wiped out the first, and the handle is what three players never found | Low |
+| 314 | In a Journey a blocked step looks for a way round, up to 40 cm to either side, the nearer side first, and never over an edge. Free forge walks as before | Stand still, as before; turn the step by fixed angles | Against a prop, or a wall that ran askew to the map, the player stood still. Fixed angles did not get round a post hit squarely | Low |
+| 315 | In the old adit only its boards are in a body's way, on both sides of the bend | A narrower adit; move whoever stands in the rock | The rock behind the boards is up to 5 cm nearer on the slanting leg, and whoever followed them round the bend came out inside it. Narrower, it let no barrow through | Low |
+
+## The look, after the first pictures of all of it
+
+| # | Chosen | Other options considered | Why this one | Cost to change |
+| --- | --- | --- | --- | --- |
+| 316 | The lamp's light falls off softly near by, and it is held lower | A dimmer lamp near walls; the light apart from the lamp; the eye's exposure | A wall at arm's length was a white patch | Low |
+| 317 | Rock in the mine has a baked pattern of chips on it | Noise worked out in the shader; a photograph | It looked like cloth. The pattern costs less than noise, and a photograph repeats | Medium |
+| 318 | The cliff over the yard is one picture, its parts shifted and joined softly | A second picture; six-sided tiles; joins along the clefts | Its repeats showed from the gate. It has its own picture now: about 10 MB of texture in a Journey | Low |
+| 319 | Rows of painted trees stand behind the real ones | Real ground out there; higher ground that hides it | The backdrop hung down in stripes | Low |
+| 320 | The bog has an edge of turf that creeps in 0 to 40 cm, dull rust, dark wet hollows and yellowish sedge | Shining pools; a ring of mud | It was a brown rectangle on the grass | Low |
+| 321 | The stream's banks wander by some 15 cm, and it runs on down the slope | Cut it off at the fence | It was a blue ribbon that ended | Low |
+| 322 | The cot has an undyed brown wool blanket with red stripes over a striped tick | Woven cloth as a texture, two or three draws | It has to be seen as a bed from the door. This is one draw | Low |
+| 323 | The label of what is under the reticle is bold, in mixed case, also in Free forge | Larger capitals; text outside the canvas | It could not be read on a bright floor | Low |
+| 324 | The dressing stone is a boulder with a brown stain | A slab on a base; a red stain | It looked like a bird bath, and red read as blood | Low |
+| 325 | At the bend one sees the real drift from the yard, by daylight that follows the hour and is half as strong there | A slanted board before it; a longer lining; darkness; the whole yard drawn again behind | There was a black hole with loose shapes in it | Medium |
+| 326 | A heap is a mound with loose pieces on it, also in the hands | Smaller loads; hold them lower | Charcoal, peat and ore were one green lump that hid the view | Low |
+| 327 | The grit of the rock fades in by how large it is on the screen | A finer texture, eight times the memory; a flatter surface everywhere | It shimmered from afar | Low |
+| 328 | The old lining is dull | A damp shine | Shining boards read as plastic | Low |
+| 329 | A chip in the south wall beside the lining is left | Fill it, which changes the rock | It is only seen when looked for, and the rock is the same in every Journey | Low |
+
 ## Chosen by the track agents
 
 Each track's agent kept its own list, copied here from its pull request. Where a review changed one later, the note under the table says so.
