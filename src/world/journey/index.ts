@@ -168,7 +168,7 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
   const parcel = box(0.34, 0.16, 0.22, CLOTH, x0 + 0.42, 0.08, z + 0.3);
   // The posts and the rails are the yard's own (`world/yard`): the reticle rests on the space they fill.
   const target = new THREE.Mesh(new THREE.BoxGeometry(wide + 0.2, 1.3, 0.16).translate(x0 + wide / 2, 0.65, z), new THREE.MeshBasicMaterial({ visible: false }));
-  const gate = still([box(0.3, 0.22, 0.24, LARCH, x0, 1.36, z + 0.02), box(0.36, 0.03, 0.3, OAK, x0, 1.485, z + 0.02)]).add(parcel, target);
+  const gate = still([box(0.3, 0.22, 0.24, LARCH, x0, 1.36, z + 0.02), box(0.36, 0.03, 0.3, OAK, x0, 1.485, z + 0.02)], false).add(parcel, target);
   parcel.name = 'parcel';
   parcel.visible = false;
 

@@ -2,11 +2,11 @@
  * Timber that lies about, on the ground, the trestles or a rack: in each scene one mesh for every form and wood, however
  * many pieces there are. In the hands or on the barrow a piece moves by itself, and has a look of its own (`looks.ts`).
  */
-import { Box3, Euler, Group, InstancedMesh, Matrix4, Quaternion, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
+import { Box3, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Object3D } from 'three';
 import type { TimberItem } from '../../contracts/item';
 import type { PlaceId } from '../../contracts/place';
 import { isRound, timberColour, timberShape } from './looks';
-import { drawnFirst } from './warm';
+import { drawnFirst, noShape } from './warm';
 
 export interface Resting {
   item: Readonly<TimberItem>;
@@ -39,9 +39,17 @@ export function createTimberPiles(scenes: Readonly<Record<PlaceId, Object3D>>, m
     return mesh;
   };
   const some: TimberItem = { id: 0, kind: 'timber', form: 'post', wood: 'larch', lengthM: 1, widthM: 0.1, thicknessM: 0.1, moisture01: 0, where: { at: 'hands' } };
-  // What comes later stands where the first one did: which shaders are needed also depends on what is drawn before and after.
+  // All shadows are drawn with one material, which takes another shader after a pile, and one of two: for what has a texture
+  // and for what has none. Both are made here, so whatever comes to stand after a pile finds its own.
   const layers = { smithy: new Group(), mine: new Group() };
-  for (const place of ['smithy', 'mine'] as const) scenes[place].add(layers[place].add(drawnFirst(meshOf(some, 1))));
+  for (const place of ['smithy', 'mine'] as const) {
+    for (const after of [material, new MeshStandardMaterial()]) {
+      const single = drawnFirst(new Mesh(noShape(), after));
+      single.castShadow = true;
+      layers[place].add(drawnFirst(meshOf(some, 1)), single);
+    }
+    scenes[place].add(layers[place]);
+  }
 
   const m = new Matrix4(), q = new Quaternion(), at = new Vector3(), size = new Vector3();
   return {

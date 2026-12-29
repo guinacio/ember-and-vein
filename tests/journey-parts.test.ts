@@ -181,8 +181,8 @@ describe('the props of the smithy', () => {
     const scene = new THREE.Scene();
     const props = createJourneyProps(scene);
     expect(drawn(scene)).toHaveLength(4);
-    expect(drawn(scene).filter((mesh) => mesh.castShadow)).toHaveLength(3);
-    for (const [prop, stuffs, casts] of [[props.cot, 3, true], [props.block, 2, true], [props.gate, 2, true], [props.letter, 2, false]] as const) {
+    expect(drawn(scene).filter((mesh) => mesh.castShadow)).toHaveLength(2);
+    for (const [prop, stuffs, casts] of [[props.cot, 3, true], [props.block, 2, true], [props.gate, 2, false], [props.letter, 2, false]] as const) {
       const [mesh, ...more] = drawn(prop);
       expect(more).toEqual([]);
       expect(colours(mesh!).size).toBe(stuffs);

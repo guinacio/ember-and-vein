@@ -15,9 +15,11 @@ const STONE = 0x5f5a52, WOOD = 0x6b5236, IRON = 0x4a4744;
 /** The origin is the middle of the underside, so it can be set down where it is told. */
 export function plainLook(item: Readonly<Item>): THREE.Object3D {
   const group = new THREE.Group();
-  const add = (mesh: THREE.Mesh, y: number) => {
+  /** What is as small as a hand throws no shadow that is worth drawing it twice more. */
+  const add = (mesh: THREE.Mesh, y: number, casts = true) => {
     mesh.position.y = y;
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.castShadow = casts;
+    mesh.receiveShadow = true;
     group.add(mesh);
   };
   switch (item.kind) {
@@ -38,11 +40,12 @@ export function plainLook(item: Readonly<Item>): THREE.Object3D {
     }
     case 'piece': return pieceLook(item);
     case 'part':
-      add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 0.06), plain(IRON, 0.5)), 0.015);
+      add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 0.06), plain(IRON, 0.5)), 0.015, false);
       break;
     case 'thing': {
-      const [l, h, w] = THINGS[item.thing]?.size === 'long' ? [0.9, 0.05, 0.05] : THINGS[item.thing]?.size === 'worn' ? [0.45, 0.35, 0.35] : [0.22, 0.05, 0.05];
-      add(new THREE.Mesh(new THREE.BoxGeometry(l, h, w), plain(THINGS[item.thing]?.size === 'worn' ? WOOD : IRON, 0.2)), h! / 2);
+      const size = THINGS[item.thing]?.size ?? 'small';
+      const [l, h, w] = size === 'long' ? [0.9, 0.05, 0.05] : size === 'worn' ? [0.45, 0.35, 0.35] : [0.22, 0.05, 0.05];
+      add(new THREE.Mesh(new THREE.BoxGeometry(l, h, w), plain(size === 'worn' ? WOOD : IRON, 0.2)), h! / 2, size !== 'small');
       break;
     }
   }
