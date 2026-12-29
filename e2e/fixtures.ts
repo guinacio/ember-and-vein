@@ -3,6 +3,8 @@ import { test as base, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { software } from '../playwright.config';
 
+export { software };
+
 /**
  * Without a GPU: draw a small picture, and rarely, so the game itself keeps real time. The browser's own scale is not
  * used for this, because Chromium then multiplies every wheel step.

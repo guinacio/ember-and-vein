@@ -27,6 +27,8 @@ const executablePath = process.env.EV_E2E_CHROMIUM
 export default defineConfig({
   testDir: 'e2e',
   timeout: 300_000,
+  // One frame can take seconds to draw on the CPU, the first above all.
+  expect: { timeout: software ? 20_000 : 5_000 },
   workers: 1,
   reporter: 'list',
   use: {

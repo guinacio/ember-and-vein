@@ -282,6 +282,8 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
   await key('f');
   await expect.poll(() => state(page)).toMatchObject({ finished:false, volumeM3:edited.volumeM3 });
   await key('f');
+  // Only finished work takes a grip, and on a slow machine both keys could fall in one frame.
+  await expect.poll(() => state(page)).toMatchObject({ finished:true });
   await key('h');
   await expect.poll(() => state(page)).toMatchObject({ finished:true, grip:true });
   await scrap(page);

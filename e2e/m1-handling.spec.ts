@@ -1,5 +1,5 @@
 /** M1 free handling at the anvil, played with real keys, mouse and wheel (docs/12). */
-import { expect, test, watchErrors, type Page } from './fixtures';
+import { expect, software, test, watchErrors, type Page } from './fixtures';
 
 type Station = 'hearth' | 'bellows' | 'anvil' | 'tub' | 'rack';
 
@@ -283,8 +283,11 @@ test('a tip turned over is knocked down onto the face, then forged', async ({ pa
   await expect(page.locator('.ev-remark')).toContainText(/the blow (sets|bends) the tip down/i);
   let gap = (await probe(page))!.aim!.clearanceM;
   expect(gap, 'the tip has come down').toBeLessThan(lifted.aim!.clearanceM - 0.002);
+  // A hot tip is down within 4 blows. Drawn on the CPU, the swings lag while the bar cools in real time, and a colder
+  // tip bends less at each blow.
+  const mostBlows = software ? 10 : 4;
   let blows = 1;
-  for (; gap >= 0.001 && blows < 4; blows++) {
+  for (; gap >= 0.001 && blows < mostBlows; blows++) {
     await strike(page);
     await page.waitForTimeout(200);
     gap = (await probe(page))!.aim!.clearanceM;
