@@ -424,7 +424,7 @@ describe('saving', () => {
     expect(rig.state().live).toBe(bar.id);
     const saved = await rig.leaveAndSave();
     // Each track adds a part of its own.
-    expect(Object.keys(saved.parts)).toEqual(expect.arrayContaining(['items', 'rock', 'smithy']));
+    expect(Object.keys(saved.parts)).toEqual(expect.arrayContaining(['building', 'items', 'rock', 'smelting', 'smithy']));
     const was = { items: structuredClone(items().all()), atH: rig.journey.hoursNow(), player: { ...rig.player } };
     rig.close();
     open({ saved });
