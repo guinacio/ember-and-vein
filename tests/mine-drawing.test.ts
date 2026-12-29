@@ -85,6 +85,15 @@ it('a long drift with all that a miner leaves in it is drawn in under 160 calls'
   for (const x of [26.9, 27.1]) wedgeAt(x, 1.4);
   rig.frame(2);
   calls['two wedges'] = draw();
+  // Sets across the drift, one behind the other and all within the picture, where no stone lies in the way of a post.
+  const stood = () => rig.rock.near().props.filter(({ id }) => id > 0).length;
+  for (let x = 25.8; x > 20.5 && stood() < 3; x -= 0.4) {
+    if (rig.rock.near().props.some(({ at: [other] }) => Math.abs(other - x) < 1)) continue;
+    rig.rock.send({ type: 'setProp', prop: { id: Math.round(x * 10), at: [x, 0, 5.2], yaw: Math.PI / 2, kind: 'set', heightM: 1.9, widthM: 1.5, thicknessM: 0.16, wood: 'larch', moisture01: 0.2, tight01: 0.8 } });
+    rig.frame(3);
+  }
+  calls['three sets'] = draw();
+  expect(stood()).toBe(3);
   expect(rig.rock.near().holes.filter((hole) => hole.wedge)).toHaveLength(2);
   expect(rig.rock.near().fires).toHaveLength(1);
   expect(Math.max(...Object.values(calls)), JSON.stringify(calls)).toBeLessThan(160);
