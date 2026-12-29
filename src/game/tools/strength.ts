@@ -26,18 +26,26 @@ const YIELD_PA_PER_HV = 2.6e6;
 export const yieldPa = (hv: number): number => YIELD_PA_PER_HV * hv;
 export const yieldStrain = (hv: number): number => yieldPa(hv) / YOUNGS_PA;
 
-/** What phosphorus leaves of the toughness of cold iron: 0.95 at 0.04 %, two thirds at 0.12 %, a quarter at 0.30 %. */
-export const coldShort = (p: number): number => 1 / (1 + (Math.max(0, p) / 0.17) ** 2);
+/** What phosphorus leaves of the toughness of cold iron: 0.97 at 0.04 %, three quarters at 0.12 %, a third at 0.30 %. */
+export const coldShort = (p: number): number => 1 / (1 + (Math.max(0, p) / 0.225) ** 2);
 
 /** What slag leaves of the strength across the grain: none at 8 %. */
 export const slagBond = (slag: number): number => clamp01(1 - Math.max(0, slag) / 8);
 
-/**
- * How much of a hard blow the iron takes, 0 glass to 1 soft clean iron, at the cold of a mine or a morning. Hardness
- * costs toughness: a tempered drill keeps about half, a quenched and untempered one a tenth.
- */
+/** Toughness left by hardness (HV): steel keeps most of it to a straw temper, and loses the rest quickly above that. */
+const BY_HARDNESS = [[200, 1], [600, 0.6], [820, 0.08]] as const;
+function byHardness(hv: number): number {
+  let [h0, t0]: readonly [number, number] = BY_HARDNESS[0];
+  if (hv <= h0) return t0;
+  for (const [h1, t1] of BY_HARDNESS) {
+    if (hv <= h1) return t0 + ((t1 - t0) * (hv - h0)) / (h1 - h0);
+    [h0, t0] = [h1, t1];
+  }
+  return t0;
+}
+
+/** How much of a hard blow the iron takes, 0 glass to 1 soft clean iron, at the cold of a mine or a morning. */
 export function toughness01({ hv, grain, crack, burn, p }: Metal): number {
-  const hard = 1 - 0.93 * clamp01((hv - 200) / 600);
   const sound = (1 - clamp01(crack)) ** 2 * (1 - clamp01(burn)) ** 2;
-  return clamp01((hard * coldShort(p) * sound) / (1 + 0.3 * Math.max(0, grain - 1)));
+  return clamp01((byHardness(hv) * coldShort(p) * sound) / (1 + 0.3 * Math.max(0, grain - 1)));
 }

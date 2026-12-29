@@ -22,6 +22,8 @@ const pick: OldPiece = {
   name: 'Pick',
   shape: shaped(0.42, [[0, 0.02, 0.016], [0.3, 0.026, 0.024], [0.42, 0.036, 0.026], [0.54, 0.026, 0.024], [0.9, 0.015, 0.014], [1, 0.013, 0.011]]),
   composition: { c: 0.45, s: 0.012, p: 0.03, slag: 1.2 },
+  // Somebody hardened its ends once, and years of sharpening have used most of that up.
+  hv: (t) => 160 + 100 * Math.abs(2 * t - 1),
   eyes: [{ station: 20, along01: 0, axisRad: Math.PI / 2, acrossM: 0, lengthM: 0.032, widthM: 0.018, depth01: 1 }],
 };
 const bar = (lengthM: number): OldPiece => ({ name: 'Bar', shape: shaped(lengthM, [[0, 0.024, 0.024], [1, 0.024, 0.024]]), composition: { ...OLD_IRON }, origin: before });

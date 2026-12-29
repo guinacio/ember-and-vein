@@ -16,8 +16,8 @@ export interface StruckBody {
   drives01: number;
 }
 
-/** Work to break soft clean iron across (J/m²). */
-const BREAK_J_M2 = 8e5;
+/** Work to break soft clean iron across (J/m²): a sound wedge stands a little over a full blow of 90 J. */
+const BREAK_J_M2 = 3.7e5;
 /** Share of the plastic work a body stores before it stays bent. */
 const BEND_SHARE = 0.2;
 
@@ -59,6 +59,6 @@ export function strikeTool(body: StruckBody, energyJ: number): ToolWear {
   if (body.headHV > 500 && energyJ > 400 * body.headToughness01) return { ...wear, broke: 'head' };
   if (energyJ > body.bendsJ) wear.bendRad = Math.min(0.5, (0.1 * energyJ) / body.bendsJ);
   // The spread is the blow's work over what the head's iron resists with.
-  wear.mushroomM = (0.02 * energyJ) / (yieldPa(body.headHV) * Math.max(1e-5, body.headAreaM2));
+  wear.mushroomM = (0.03 * energyJ) / (yieldPa(body.headHV) * Math.max(1e-5, body.headAreaM2));
   return wear;
 }

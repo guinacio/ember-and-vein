@@ -65,9 +65,9 @@ describe('the edge of a piece', () => {
   it('phosphorus makes plain iron harder, and brittle in the cold', () => {
     const clean = edge(drill({ iron: CLEAN })), bog = edge(drill({ iron: { ...CLEAN, p: 0.25 } }));
     expect(bog.hardnessHV - clean.hardnessHV).toBeCloseTo(88, 0);
-    expect(bog.toughness01).toBeLessThan(clean.toughness01 / 2);
+    expect(bog.toughness01).toBeLessThan(clean.toughness01 * 0.55);
     expect(coldShort(0.03)).toBeGreaterThan(0.95);
-    expect(coldShort(0.3)).toBeLessThan(0.3);
+    expect(coldShort(0.3)).toBeLessThan(0.4);
   });
 
   it('a crack, burning and coarse grain cost toughness and nothing gives it back', () => {
@@ -149,9 +149,9 @@ describe('wear', () => {
 describe('a struck tool', () => {
   it('snaps when a blow is more than that piece can take, and not from a count of blows', () => {
     const bog = struckBody(reading(asItem(RIGHT.alden({ iron: { ...CLEAN, p: 0.25 } }))));
-    for (let i = 0; i < 500; i++) expect(strikeTool(bog, 40).broke).toBeUndefined();
-    expect(strikeTool(bog, 150).broke).toBe('body');
-    expect(strikeTool(struckBody(reading(asItem(RIGHT.alden()))), 150).broke).toBeUndefined();
+    for (let i = 0; i < 500; i++) expect(strikeTool(bog, 30).broke).toBeUndefined();
+    expect(strikeTool(bog, 90).broke).toBe('body');
+    expect(strikeTool(struckBody(reading(asItem(RIGHT.alden()))), 90).broke).toBeUndefined();
   });
 
   it('a hard head throws a chip, a soft one spreads', () => {

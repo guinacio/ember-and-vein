@@ -8,7 +8,7 @@ import { forge } from '../../forge';
 import { sever } from '../../forge/sever';
 import { readPiece, type PieceReading } from '../../game/tools/reading';
 import { PHOSPHORUS_HV } from '../../game/tools/strength';
-import { hvCoarse, stationHV, type PhaseState } from '../../sim/phases';
+import { createPhases, hvCoarse, PHASE_FIELDS, stationHV, type PhaseState } from '../../sim/phases';
 import { newPiece } from '../workpiece';
 
 const N = BILLET.stations;
@@ -121,10 +121,19 @@ export interface OldPiece {
   eyes?: Eye[];
   /** Crack by station, for a piece that failed. */
   crack?: (i: number) => number;
+  /** Hardness by place, 0 the tang to 1 the tip (HV, before what phosphorus adds). Left out: as soft as it cooled. */
+  hv?: (t: number) => number;
 }
 
-/** A piece that has lain cold for years: soft as it cooled, scaled all over. */
-export function oldPiece({ name, shape, composition, origin, eyes, crack = () => 0 }: OldPiece, atH: number, where: Where): Extract<NewItem, { kind: 'piece' }> {
+/** A structure of this hardness, as a file would find it. */
+function hardened(carbonPct: number, hv: (t: number) => number): SteelPhases {
+  const phases = createPhases(N, carbonPct);
+  phases.softHV.forEach((_, i) => void (phases.softHV[i] = hv((i + 0.5) / N)));
+  return Object.fromEntries(PHASE_FIELDS.map((key) => [key, Float32Array.from(phases[key])])) as unknown as SteelPhases;
+}
+
+/** A piece that has lain cold for years, scaled all over. */
+export function oldPiece({ name, shape, composition, origin, eyes, crack = () => 0, hv }: OldPiece, atH: number, where: Where): Extract<NewItem, { kind: 'piece' }> {
   const all = (value: number) => new Float32Array(N).fill(value);
   const record: PieceRecord = { blows: 0, heats: 0, hottestK: TEMP_K.ambient, quenches: [], dressings: 0, uses: {} };
   return {
@@ -132,6 +141,7 @@ export function oldPiece({ name, shape, composition, origin, eyes, crack = () =>
     piece: { ...newPiece(), shape, composition, ...(origin ? { origin } : {}), ...(eyes ? { eyes } : {}) },
     rest: {
       atH,
+      ...(hv ? { phases: hardened(composition.c, hv) } : {}),
       bar: {
         surfaceK: all(TEMP_K.ambient), coreK: all(TEMP_K.ambient), scale01: all(0.6), workHardening: all(0),
         crack: Float32Array.from({ length: N }, (_, i) => crack(i)), burn: all(0),

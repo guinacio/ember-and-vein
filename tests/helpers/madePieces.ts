@@ -1,10 +1,8 @@
 /** Pieces a player could have made, for the tests of the Journey: a shape, a make-up and a hardness, without the hours at the anvil. */
 import { BILLET } from '../../src/contracts/constants';
 import type { Composition, NewItem, Origin, PieceItem } from '../../src/contracts/item';
-import type { SteelPhases } from '../../src/contracts/sim';
 import type { Eye } from '../../src/contracts/workpiece';
 import { oldPiece, shaped, type Outline } from '../../src/core/journey/pieces';
-import { createPhases, PHASE_FIELDS } from '../../src/sim/phases';
 
 const N = BILLET.stations;
 export const CLEAN: Composition = { c: 0.1, s: 0.01, p: 0.03, slag: 1 };
@@ -29,16 +27,10 @@ export function make({ name = 'Bar', lengthM, outline, iron = CLEAN, hv, bend, e
   const shape = shaped(lengthM, outline);
   if (bevelRad) for (let i = N >> 1; i < N; i++) bevel(shape.section, i, bevelRad);
   if (bend) shape.bend = Float32Array.from({ length: 2 * N }, (_, k) => (k % 2 && k >> 1 >= bend.from && k >> 1 < bend.to ? bend.rad / (bend.to - bend.from) : 0));
-  const item = oldPiece({
-    name, shape, composition: iron, ...(crack ? { crack } : {}), ...(origin ? { origin } : {}),
+  return oldPiece({
+    name, shape, composition: iron, ...(crack ? { crack } : {}), ...(origin ? { origin } : {}), ...(hv === undefined ? {} : { hv: typeof hv === 'number' ? () => hv : hv }),
     ...(eye ? { eyes: [{ station: 4, along01: 0.5, axisRad: Math.PI / 2, acrossM: 0, lengthM: 0.016, widthM: 0.014, depth01: 1, ...eye }] } : {}),
   }, 6, { at: 'hands' });
-  if (hv !== undefined) {
-    const phases = createPhases(N, iron.c);
-    phases.softHV.forEach((_, i) => void (phases.softHV[i] = typeof hv === 'number' ? hv : hv((i + 0.5) / N)));
-    item.rest = { ...item.rest, phases: Object.fromEntries(PHASE_FIELDS.map((key) => [key, Float32Array.from(phases[key])])) as unknown as SteelPhases };
-  }
-  return item;
 }
 
 /** Turns the right half of a rectangular outline into an edge: a wedge whose point is `rad` wide. */

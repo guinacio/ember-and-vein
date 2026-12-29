@@ -13,12 +13,12 @@ const DRILL_J = 40;
 const HOLE_M = 0.1;
 /** The holes stand this far to each side of the middle (m). */
 const APART_M = 0.1;
-/** A quarryman's sledge: even his short blows are heavy. */
-const SLEDGE_J = { least: 110, most: 170 } as const;
+/** A quarryman's blows: his short ones are as heavy as a full one with the hand hammer. */
+const SLEDGE_J = { least: 50, most: 90 } as const;
 /** After this many blows without a split, the wedge is not going in. */
 const MOST_BLOWS = 40;
 /** A head spread by more than this gets a word (m). */
-const SPREAD_M = 4e-4;
+const SPREAD_M = 3e-4;
 
 export interface WedgeTrial extends Trial {
   /** Everything the piece has suffered so far. */
