@@ -8,6 +8,7 @@ import type { BenchBuild } from '../bench';
 import type { DuskLights } from '../lighting';
 import type { SmithyMaterials } from '../materials';
 import type { SmithyTextures } from '../textures';
+import type { PaintedLight } from './painted';
 import type { Parts } from './parts';
 
 export interface Room {
@@ -19,6 +20,8 @@ export interface Room {
   lights: DuskLights;
   sky: Mesh<Mesh['geometry'], ShaderMaterial>;
   showStation: BenchBuild['showStation'];
+  /** The light painted into its surfaces, once a Journey has taken it over. */
+  painted?: PaintedLight;
   /** The oil pot and the temper plate, by the names of their meshes. */
   scene: Object3D;
 }

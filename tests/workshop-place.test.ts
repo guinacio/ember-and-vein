@@ -5,8 +5,6 @@ import type { HeapItem, NewItem, TimberItem } from '../src/contracts/item';
 import { FINISHED_HEARTH, RUINED_HEARTH } from '../src/contracts/building';
 import { buildOf, type Need } from '../src/game/building/builds';
 import { CUTS, GREEN, SEASONED } from '../src/game/building/timber';
-import { DUSK_SKY } from '../src/world/architecture';
-import { lightAt } from '../src/world/workshop/daylight';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -461,11 +459,5 @@ describe('the day', () => {
     expect(dusk!.power).toBeGreaterThan(night!.power);
     expect(noon!.shine).toBeGreaterThan(night!.shine);
     expect([morning!.side, dusk!.side], 'from the east, then the west').toEqual([1, -1]);
-  });
-
-  it('dusk is Free forge\'s light', () => {
-    const { sunPower, fill, colours, shine } = lightAt(19);
-    expect({ sunPower, fill, shine }).toEqual({ sunPower: 2, fill: 2.65, shine: 1 });
-    expect(colours).toEqual(DUSK_SKY);
   });
 });

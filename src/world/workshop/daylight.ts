@@ -4,6 +4,7 @@
  */
 import { Color, Vector3, type Fog, type Scene } from 'three';
 import { DUSK_SKY, skyUniform, type SkyColours } from '../architecture';
+import { turnWithTheDay } from './painted';
 import type { Room } from './room';
 
 type Rgb = readonly [number, number, number];
@@ -20,31 +21,33 @@ interface Light {
   fog: Rgb;
   /** Of the room's own reflections, against dusk. */
   shine: number;
+  /** Of the light painted on its walls: the sun's, and the sky's. */
+  painted: readonly [sun: number, sky: number];
   colours: SkyColours;
 }
 
 const hex = (value: number): Rgb => new Color(value).toArray() as [number, number, number];
 
 const DUSK: Light = {
-  sky: hex(0x939da9), ground: hex(0x9e8977), fill: 2.65, sun: hex(0xffb775), sunPower: 2, spill: hex(0x9cb9dc), spillPower: 1, fog: hex(0x1a2130), shine: 1,
+  sky: hex(0x939da9), ground: hex(0x9e8977), fill: 2.65, sun: hex(0xffb775), sunPower: 2, spill: hex(0x9cb9dc), spillPower: 1, fog: hex(0x1a2130), shine: 1, painted: [1, 1],
   colours: DUSK_SKY,
 };
 const MORNING: Light = {
-  sky: hex(0xb4bfca), ground: hex(0x94887c), fill: 3.7, sun: hex(0xffc4a0), sunPower: 2.8, spill: hex(0xb8cce0), spillPower: 1.2, fog: hex(0x69737d), shine: 1.1,
+  sky: hex(0xb4bfca), ground: hex(0x94887c), fill: 3.7, sun: hex(0xffc4a0), sunPower: 2.8, spill: hex(0xb8cce0), spillPower: 1.2, fog: hex(0x69737d), shine: 1.1, painted: [0.9, 1.25],
   colours: {
     zenith: [.13, .2, .33], high: [.24, .33, .46], horizon: [.55, .6, .65], sunward: [.7, .5, .4], glow: [.2, .11, .07], cloud: [.35, .37, .42], cloudLit: [.68, .52, .46],
     hills: [1.25, 1.25, 1.25], stars: [0, 0, 0],
   },
 };
 const NOON: Light = {
-  sky: hex(0xc3d0de), ground: hex(0x9a9082), fill: 4.3, sun: hex(0xfff1dc), sunPower: 4.2, spill: hex(0xcfdcea), spillPower: 1.4, fog: hex(0x8493a1), shine: 1.35,
+  sky: hex(0xc3d0de), ground: hex(0x9a9082), fill: 4.3, sun: hex(0xfff1dc), sunPower: 4.2, spill: hex(0xcfdcea), spillPower: 1.4, fog: hex(0x8493a1), shine: 1.35, painted: [0.35, 1.7],
   colours: {
     zenith: [.09, .2, .42], high: [.2, .35, .58], horizon: [.55, .66, .75], sunward: [.62, .68, .72], glow: [.05, .05, .04], cloud: [.5, .54, .6], cloudLit: [.72, .73, .74],
     hills: [1.6, 1.6, 1.55], stars: [0, 0, 0],
   },
 };
 const NIGHT: Light = {
-  sky: hex(0x5f7696), ground: hex(0x4a4a50), fill: 0.95, sun: hex(0x8ea8d2), sunPower: 0.4, spill: hex(0x7f9ccb), spillPower: 0.4, fog: hex(0x0a0e17), shine: 0.35,
+  sky: hex(0x5f7696), ground: hex(0x4a4a50), fill: 1.4, sun: hex(0x8ea8d2), sunPower: 0.6, spill: hex(0x7f9ccb), spillPower: 0.5, fog: hex(0x0a0e17), shine: 0.4, painted: [0, 0.2],
   colours: {
     zenith: [.004, .007, .018], high: [.009, .015, .034], horizon: [.03, .044, .075], sunward: [.03, .044, .075], glow: [0, 0, 0], cloud: [.012, .015, .025], cloudLit: [.02, .025, .04],
     hills: [.12, .14, .2], stars: [.8, .87, 1],
@@ -80,7 +83,7 @@ export function lightAt(hour: number): Light {
     sky: mix3(a.sky, b.sky, t), ground: mix3(a.ground, b.ground, t), fill: mix(a.fill, b.fill, t),
     sun: mix3(a.sun, b.sun, t), sunPower: mix(a.sunPower, b.sunPower, t) * turning,
     spill: mix3(a.spill, b.spill, t), spillPower: mix(a.spillPower, b.spillPower, t),
-    fog: mix3(a.fog, b.fog, t), shine: mix(a.shine, b.shine, t),
+    fog: mix3(a.fog, b.fog, t), shine: mix(a.shine, b.shine, t), painted: [mix(a.painted[0], b.painted[0], t), mix(a.painted[1], b.painted[1], t)],
     colours: Object.fromEntries((Object.keys(DUSK_SKY) as (keyof SkyColours)[]).map((name) => [name, mix3(a.colours[name], b.colours[name], t)])) as SkyColours,
   };
 }
@@ -93,14 +96,15 @@ const SHADOW_STEP_M = 2;
 export function createDaylight(room: Room, scene: Scene) {
   const { hemi, sun, doorFill, windowFill } = room.lights;
   const door = doorFill.intensity, window = windowFill.intensity;
-  let shownH = NaN, shine = 1;
+  const painted = room.painted ??= turnWithTheDay(room.mats);
+  let shownH = NaN, shine = 1, lit: Light['painted'] = [1, 1];
   const dir = new Vector3();
   const target = sun.target.position;
   return {
     /** For tooling. */
     sun: () => ({ power: sun.intensity, colour: sun.color.getHexString() }),
     /** Every frame, after the smithy set its own reflections. */
-    update(hour: number, player: { x: number; z: number }) {
+    update(hour: number, player: { x: number; z: number }, roofOpen: boolean) {
       if (!(Math.abs(hour - shownH) < STEP_H)) {
         shownH = hour;
         const light = lightAt(hour);
@@ -115,11 +119,15 @@ export function createDaylight(room: Room, scene: Scene) {
         }
         (scene.fog as Fog).color.setRGB(...light.fog);
         shine = light.shine;
+        lit = light.painted;
         dir.copy(sunAt(hour));
         const { uniforms } = room.sky.material;
         uniforms.uSunDir!.value.copy(dir);
         for (const [name, rgb] of Object.entries(light.colours)) uniforms[skyUniform(name)]!.value.set(...rgb);
       }
+      painted.uPaintedSun.value = roofOpen ? lit[0] : 0;
+      painted.uPaintedRoof.value = roofOpen ? lit[1] : 0;
+      painted.uPaintedSky.value = lit[1];
       const step = (v: number) => Math.round(v / SHADOW_STEP_M) * SHADOW_STEP_M;
       target.set(step(player.x), 0, step(player.z));
       sun.position.copy(target).addScaledVector(dir, 12);
