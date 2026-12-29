@@ -61,11 +61,10 @@ const outside = () => {
 /** Works the furnace as its flame, its slag and its stack ask, until the ore is through, and breaks it open. */
 function burn(oreKg = 20) {
   const shaft = () => smelting().shafts.bloomery;
-  let beat = 0, charged = 0, turn = 0, pressedS = 0;
+  let beat = 0, charged = 0, turn = 0;
   const step = (blow: boolean) => {
     beat += 0.05;
     rig.left(blow && beat % 1.1 < 0.35);
-    if (blow && beat % 1.1 < 0.35) pressedS += 0.05;
     rig.frame();
   };
   rig.standAt('smelt:bloomery');
@@ -104,7 +103,7 @@ function burn(oreKg = 20) {
   rig.seconds(1.4);
   rig.hold();
   rig.frame(3);
-  return { minutes: ((rig.journey.hoursNow() - began) * 6), pressedS };
+  return { minutes: (rig.journey.hoursNow() - began) * 6 };
 }
 /** Tapped shut, then hit harder, turned after every third blow, and beaten out long. */
 function beat(until: (lump: ReturnType<typeof lumpOf>) => boolean, mostBlows = 80) {
@@ -170,17 +169,16 @@ describe('dressing ore', () => {
     rig.use('smelt:dressingStone');
     expect(rig.state().work).toBe('dress');
     expect(items().inHands()).toBeNull();
-    const stone = () => rig.host.cameraRig.camera && pieces();
     for (let spread = 0; spread < 4 && rig.state().work; spread++) {
       for (let i = 0; i < 12; i++) {
-        const lump = stone().find((one) => one.is === 'lump');
+        const lump = pieces().find((one) => one.is === 'lump');
         if (!lump) break;
         rig.lookAt(...lump.at);
         rig.swing(0.4);
         rig.frame(8);
       }
       for (let i = 0; i < 20; i++) {
-        const waste = stone().find((one) => one.is === 'pale' || one.is === 'brass');
+        const waste = pieces().find((one) => one.is === 'pale' || one.is === 'brass');
         if (!waste) break;
         rig.lookAt(...waste.at);
         rig.right(true);

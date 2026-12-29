@@ -68,7 +68,7 @@ interface Burn { flow?: number; coalScoop?: number; oreScoop?: number; limeEvery
 function smelt(heap: Heap, { flow = 0.68, coalScoop = 2, oreScoop = 1.5, limeEvery = 0, oreKg = 20, tap = true, stuff = 'hematite', dry = true, endFlow = 0.6 }: Burn = {}) {
   const core = createSmeltCore();
   const unit = 'f';
-  const put = { coal: 0, ore: 0, lime: 0, slag: 0, s: 0 };
+  const put = { coal: 0, ore: 0, lime: 0 };
   const tell = (command: SmeltCommand) => core.handle(command);
   const shaft = (): Shaft => core.snapshot().state.shafts[unit]!;
   const events: SmeltEvent[] = [];
