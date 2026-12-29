@@ -10,6 +10,7 @@ import type { PlaceId } from '../../contracts/place';
 import { ROCK } from '../../contracts/rock';
 import type { Hint } from '../../contracts/presentation';
 import { SITE } from '../../contracts/site';
+import { asideOf } from '../../game/items/aside';
 import { cooled, HANDS_BEAR_K, hottestK } from '../../game/items/cooling';
 import { fitsBasket, isSmall, itemName } from '../../game/items/store';
 import type { BinSize } from '../../game/building/builds';
@@ -142,13 +143,19 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
   const weigh = (list: readonly Readonly<Item>[]) => list.reduce((kg, item) => kg + items.massKg(item), 0);
   const basketOn = () => items.all().some((item) => item.where.at === 'back');
 
+  /** It needs no hand, and there is room for it where it goes. */
+  const besides = (item: Readonly<Item>) => {
+    const aside = asideOf(item);
+    return aside && !(aside.to.at === 'back' && basketOn()) ? aside : null;
+  };
   /** It goes into the tongs: the hand does not bear it yet. */
   const warm = (item: Readonly<Item>) => item.kind === 'piece' && !item.handle && hottestK(cooled(item.rest, host.clock.atH)) > HANDS_BEAR_K;
   const take = (id: ItemId) => {
     const item = items.get(id);
     if (!item) return;
     if (warm(item)) return tell(host.forge.take(id));
-    if (item.kind === 'thing' && items.move(id, { at: 'back' }).ok) return host.say('V — put what you hold in the basket, or take it out. Shift + V — set the basket down.', 'basket', 600);
+    const aside = besides(item);
+    if (aside && items.move(id, aside.to).ok) return host.say(aside.said, `aside:${item.id}`, aside.everyS);
     if (item.kind === 'heap' && items.massKg(item) > CARRY.basketKg) return tell(items.split(id, { massKg: CARRY.basketKg }, { at: 'hands' }));
     // In a bin its look was a level.
     host.look(item).scale.setScalar(1);
@@ -177,13 +184,15 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
       // With full hands the whole barrow takes what they hold.
       if (held && item.where.at === 'barrow') return null;
       if (held?.kind === 'heap' && item.kind === 'heap' && held.stuff === item.stuff) return `E — add to the ${the(item)}`;
+      const aside = full() ? besides(item) : null;
+      if (aside) return `E — take the ${the(item)} ${aside.how}`;
       if (full()) return null;
       if (warm(item)) return `Too warm for the hand   ·   ${host.forge.live() ? 'there is a bar in the forge already' : `E — take the ${the(item)} in the tongs`}`;
       return item.kind === 'heap' && item.massKg > CARRY.basketKg ? `E — take an armful of ${the(item)}` : `E — pick up the ${the(item)}`;
     },
     use() {
       const held = items.inHands();
-      if (!held) return void take(item.id);
+      if (!held || besides(item)) return void take(item.id);
       // What is seen in a bin is its level, and the bin has only so much room.
       const holder = item.where.at === 'holder' ? host.holder(item.where.holder) : undefined;
       tell(holder ? supply.store(held, holder) : items.merge(held.id, item.id));

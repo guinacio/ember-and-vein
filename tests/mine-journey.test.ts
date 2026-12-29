@@ -72,6 +72,25 @@ describe('the lamp', () => {
     expect(items().inHands()?.id).toBe(pick().id);
   });
 
+  it('is taken off its nail on the way out, with the pick in the hand', () => {
+    open();
+    items().move(pick().id, { at: 'hands' });
+    rig.standAt(`item:${thing('lamp').id}`);
+    expect(rig.hud.setPrompt).toContain('E — take the lamp in the other hand');
+    rig.press('KeyE');
+    rig.frame(2);
+    expect(lamp()).toEqual({ carried: true, lit: true });
+    expect(items().inHands()?.id).toBe(pick().id);
+    // The basket goes on the back, and a second one does not.
+    const basket = thing('basket');
+    rig.standAt(`item:${basket.id}`);
+    expect(rig.hud.setPrompt).toContain('E — take the basket on your back');
+    rig.press('KeyE');
+    rig.frame(2);
+    expect(thing('basket').where.at).toBe('back');
+    expect(items().inHands()?.id).toBe(pick().id);
+  });
+
   it('hangs on the rock with L, lights it from there, and is taken back', async () => {
     open();
     rig.use(`item:${thing('lamp').id}`);
