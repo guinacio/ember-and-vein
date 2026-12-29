@@ -1,8 +1,8 @@
 /** What the reticle rests on in the rock, within a tool's reach: a face, a crack, a loose block, a drill hole, a prop. */
 import * as THREE from 'three';
 import type { RockHit } from '../../contracts/mining';
-import { PLANES, type RockChunk, type Vec3 } from '../../contracts/rock';
-import type { RockView } from '../../render/rock';
+import { PLANES, ROCK, type RockChunk, type RockSnapshot, type Vec3 } from '../../contracts/rock';
+import { truly, type RockView } from '../../render/rock';
 import { feetOf } from '../../world/mine';
 import type { AreaHost } from '../areas/area';
 
@@ -31,27 +31,9 @@ export function createAim(host: AreaHost, view: RockView) {
   const raycaster = new THREE.Raycaster();
   const centre = new THREE.Vector2();
   const [corner, a, b] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  const line = new THREE.Line3();
 
-  /** How far a hit lies from the nearest crack round the face of its block (m). */
-  const crackM = ({ object, faceIndex, point }: THREE.Intersection): number => {
-    const { blocks, planes } = object.userData.chunk as RockChunk;
-    const { geometry } = object as THREE.Mesh;
-    const edge = geometry.getAttribute('edge'), position = geometry.getAttribute('position');
-    const own = (t: number) => t >= 0 && t < planes.length && blocks[t] === blocks[faceIndex!] && planes[t] === planes[faceIndex!];
-    let least = Infinity;
-    const measure = (t: number) => {
-      for (let k = 0; k < 3; k++) {
-        // A side that is no outline is as far from all three corners as can be (`render/rock/shapes.ts`).
-        if (edge.getComponent(t * 3 + k, k) >= 1) continue;
-        line.set(a.fromBufferAttribute(position, t * 3 + (k + 1) % 3), b.fromBufferAttribute(position, t * 3 + (k + 2) % 3));
-        least = Math.min(least, line.closestPointToPoint(point, true, corner).distanceTo(point));
-      }
-    };
-    for (let t = faceIndex!; own(t); t--) measure(t);
-    for (let t = faceIndex! + 1; own(t); t++) measure(t);
-    return least;
-  };
+  /** Where each hole is seen, as long as neither it nor the rock has changed. */
+  const seats = new Map<number, Vec3>();
 
   const along = (from: THREE.Vector3, dir: THREE.Vector3, farM: number): THREE.Intersection | null => {
     raycaster.set(from, dir);
@@ -62,6 +44,27 @@ export function createAim(host: AreaHost, view: RockView) {
   return {
     /** The rock along any line, for hanging a lamp or finding the face behind a pile of wood. */
     along,
+    /** The true place of what a line met: what the core is told. */
+    truly: (hit: THREE.Intersection): THREE.Vector3 => truly(hit)?.at ?? hit.point,
+    /** Where a true place on the rock is seen: the drawn rock that a line along `dir` meets there. */
+    seen(at: Vec3, dir: Vec3): Vec3 {
+      const into = b.fromArray(dir).normalize(), from = a.fromArray(at).addScaledVector(into, -ROCK.reliefM);
+      raycaster.set(from, into);
+      raycaster.far = 2 * ROCK.reliefM;
+      const hit = raycaster.intersectObject(view.group, true).find(({ object }) => !object.userData.heap);
+      return hit ? tuple(hit.point) : at;
+    },
+    /** The rock changed: looks again where the holes in it are seen. */
+    seat(holes: RockSnapshot['holes']): RockSnapshot['holes'] {
+      seats.clear();
+      return holes.map((hole) => {
+        const at = this.seen(hole.at, hole.dir);
+        seats.set(hole.id, at);
+        return { ...hole, at };
+      });
+    },
+    /** Where the mouth of a hole is seen. */
+    mouth: ({ id, at }: Pick<RockSnapshot['holes'][number], 'id' | 'at'>): Vec3 => seats.get(id) ?? at,
     /** Whether the eye has a clear line to a point, past the rock and all that lies loose. */
     sees(at: Readonly<{ x: number; y: number; z: number }>): boolean {
       const to = a.set(at.x, at.y, at.z).sub(camera.position), farM = to.length();
@@ -70,8 +73,8 @@ export function createAim(host: AreaHost, view: RockView) {
       return raycaster.intersectObject(view.group, true).length === 0;
     },
     /** A point so far out before what the reticle rests on, or in a narrow place the middle of it. */
-    before({ at, normal }: RockHit, outM: number): Vec3 {
-      const out = a.fromArray(normal), from = b.fromArray(at).addScaledVector(out, 0.01);
+    before({ at, seen = at, normal }: RockHit, outM: number): Vec3 {
+      const out = a.fromArray(normal), from = b.fromArray(seen).addScaledVector(out, 0.01);
       const roomM = along(from, out, outM * 2)?.distance ?? Infinity;
       return tuple(from.addScaledVector(out, Math.min(outM, roomM / 2)));
     },
@@ -87,9 +90,10 @@ export function createAim(host: AreaHost, view: RockView) {
       let distanceM = hit?.distance ?? REACH_M;
       const { holes, props } = rock.near();
       let on: RockHit['on'] | null = null;
-      let point = hit?.point;
+      const own = hit && truly(hit);
+      let point = own?.at ?? hit?.point, seen = hit?.point;
       for (const { id, at, dir, radiusM, wedge } of holes) {
-        corner.fromArray(at);
+        corner.fromArray(seats.get(id) ?? at);
         if (corner.distanceTo(origin) > REACH_M + 0.2) continue;
         const { alongM, besideM } = passes(origin, direction, a.fromArray(dir).multiplyScalar(wedge ? -STANDS_OUT_M : -0.01).add(corner), corner);
         if (besideM > radiusM + HOLE_EASY_M || alongM > distanceM + 0.06) continue;
@@ -97,6 +101,7 @@ export function createAim(host: AreaHost, view: RockView) {
         distanceM = Math.min(distanceM, alongM);
         on = { is: 'hole', hole: id, wedged: wedge !== null };
         point = new THREE.Vector3().fromArray(at);
+        seen = corner.clone();
       }
       if (!on) for (const prop of props) {
         const { id, at, heightM, thicknessM } = prop;
@@ -106,19 +111,19 @@ export function createAim(host: AreaHost, view: RockView) {
           if (besideM > thicknessM / 2 || alongM > distanceM) continue;
           distanceM = alongM;
           on = { is: 'prop', prop: id };
-          point = direction.clone().multiplyScalar(alongM).add(origin);
+          seen = point = direction.clone().multiplyScalar(alongM).add(origin);
         }
       }
-      if (!point) return null;
+      if (!point || !seen) return null;
       const hello = rock.hello();
       const face = hit?.face;
       const { body, chunk, shape, massKg } = (hit?.object.userData ?? {}) as { body?: number; chunk?: RockChunk; shape?: RockChunk; massKg?: number };
       const data = chunk ?? shape;
       const vertex = (face?.a ?? 0) * 4;
-      if (!on && cracks && hit && body === undefined && crackM(hit) < CRACK_M) on = { is: 'crack' };
+      if (!on && cracks && hit && body === undefined && own && own.crackM < CRACK_M) on = { is: 'crack' };
       return {
-        at: tuple(point), dir: tuple(direction), distanceM,
-        normal: face ? tuple(face.normal.clone().applyQuaternion(hit!.object.quaternion)) : tuple(direction.clone().negate()),
+        at: tuple(point), seen: tuple(seen), dir: tuple(direction), distanceM,
+        normal: own ? tuple(own.normal) : face ? tuple(face.normal.clone().applyQuaternion(hit!.object.quaternion)) : tuple(direction.clone().negate()),
         layer: hello?.layers[data?.ground[vertex] ?? 0] ?? '', plane: PLANES[data?.planes[hit?.faceIndex ?? 0] ?? 0]!,
         ore01: (data?.ground[vertex + 1] ?? 0) / 255, wet01: (data?.ground[vertex + 2] ?? 0) / 255,
         on: on ?? (body === undefined ? { is: 'rock' } : { is: 'body', body, massKg: massKg ?? 0 }),

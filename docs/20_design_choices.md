@@ -402,6 +402,17 @@ The user asked for a reason to explore the workshop, one attainable repair, a vi
 | 331 | While the pick cools in the tub you are told to look about you | Shorten the wait of nearly a minute; let the rest go in while it glows | The steel would harden all through and snap. The minute is the best moment to see the workshop | Low |
 | 332 | The daylight inside the door fades with the distance, not with its square, and stands 20 cm lower. In both games | Leave it; a wider, weaker lamp out in the yard | It burnt a white spot into the lintel and the jambs. The rest of the room keeps its light | Low |
 
+## Joining two looks of the mine's rock
+
+A cloud agent gave the rock relief (M21 to M25, pull request #24) while the lead gave its surface chips (the chapter before). Both were good, and they met in the same files.
+
+| # | Chosen | Other options considered | Why this one | Cost to change |
+| --- | --- | --- | --- | --- |
+| 333 | The shape is the cloud agent's: relief, wandering joints, cracks that gape as far as they are open. The surface is the lead's: chips baked into a texture, light that does not burn out near the flame, the bog's skin, heaps with a mound under them | Only the relief, with its simpler surface; only the chips, on flat blocks | Flat blocks still read as tiles from far off, and relief without chips looked like clay from close by | Medium |
+| 334 | The drawn groove round every block is gone. A tight joint is a hair, lost here and there | Keep the groove beside the new cracks | Two marks for one thing, and the groove was the part that looked laid by hand | Low |
+| 335 | Relief begins 20 cm past the end of the old lining | Right at the bend, where the simulation's rock starts | The rock is cut off at the lining's edge, and an edge that stood out there could be looked behind | Low |
+| 336 | The sharp edge of a block crumbles only where no other block touches it | Let every edge crumble, and close what opens with more triangles | Through a few such corners one looked out of the hill | Low |
+
 ## Chosen by the track agents
 
 Each track's agent kept its own list, copied here from its pull request. Where a review changed one later, the note under the table says so.
@@ -519,8 +530,13 @@ Each track's agent kept its own list, copied here from its pull request. Where a
 | M18 | Wedges drop at the foot of the split as one set | Back into the hand | They really fall, and one press picks them up | Low |
 | M19 | The hill's old sets and any props block the way | Walk through them | They are solid. Beside a prop there is still room to pass | Low |
 | M20 | The view jolts with blows, landings and the roof. *Steady view* turns this off, but keeps the smooth rise over steps | No movement at all | Weight is felt, and steps without smoothing are harsher | Low |
+| M21 | Relief is drawn on top of the flat blocks. The rock core does not know of it | Rough blocks in the core; or only a rougher texture | Fracture, weight and falls stay as they were tested. A texture alone cannot break an outline | Medium |
+| M22 | Drawn rock stands out of its true face, up to 45 cm at the very most, and never behind it | Around the true face, in and out | There are no gaps between blocks. The price is that a drift looks a little narrower than it walks | Medium |
+| M23 | A crack gapes only as far as the core says it is open | Some gape and some do not, for the look | You see what your blows have done | Low |
+| M24 | The old lined adit, the bog and the earth keep their plain shapes | Relief everywhere | Fieldstone and boards hide the rock there, and earth has no blocks | Low |
+| M25 | A lamp whose rock goes slides off what bulges below it as it falls | Straight down | It would end up inside the rock | Low |
 
-*Changed later:* M3, `L` takes a hanging lamp back at once. M14, who is shut in is told so only when there is no way out (166, 167). M18, a wedge lies where its rock went (177, 197). See also 115, 116, 129, 165 to 172 and 197 to 200.
+*Changed later:* M7, a crack now gapes by how far it is open (M23). M3, `L` takes a hanging lamp back at once. M14, who is shut in is told so only when there is no way out (166, 167). M18, a wedge lies where its rock went (177, 197). See also 115, 116, 129, 165 to 172 and 197 to 200.
 
 ### The anvil, first part: the round 6 fixes (#22)
 

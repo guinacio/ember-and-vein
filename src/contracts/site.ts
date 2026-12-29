@@ -36,3 +36,7 @@ export const SITE = {
    */
   bendX: 13.8,
 } as const;
+
+const { line: [, [beforeX, beforeZ], [turnX, turnZ]], widthM } = SITE.adit;
+/** The lining is cut aslant where the drift goes straight on: its south wall runs on to here (x). */
+export const LINING_ENDS_X = turnX + (widthM / 2) * Math.tan(Math.atan2(beforeZ - turnZ, turnX - beforeX) / 2);

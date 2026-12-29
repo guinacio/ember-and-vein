@@ -16,8 +16,6 @@ export const BED_UP = new Vector3(Math.sin(0.2094) / Math.SQRT2, Math.cos(0.2094
 const { bog } = SITE;
 /** Longest distance to an edge that is kept (m); farther is as good as none. */
 export const EDGE_FAR_M = 4;
-/** From the bottom of a crack up its side to the flat of the face, as `rock/mesh.ts` breaks it (m). */
-const RIM_M = 0.0154;
 
 const FORM = { band: 0, lump: 1, stain: 2 } as const;
 const rows = GROUND_IDS.map((id) => GROUNDS[id]);
@@ -31,7 +29,7 @@ attribute vec4 ground;
 attribute vec4 edge;
 varying vec3 vRest;
 varying vec3 vGround;
-varying float vDeep;
+varying vec2 vEdge;
 flat varying int vRow;
 flat varying int vPlane;
 flat varying float vTone;`;
@@ -40,16 +38,15 @@ const vertexBody = /* glsl */ `
 vRest = rest;
 vRow = int(ground.x + .5);
 vGround = ground.yzw / 255.;
-int kind = int(edge.w * 65535. + .5);
-vPlane = kind & 7;
-vTone = float((kind >> 3) & 31) / 31.;
-vDeep = float(kind >> 8) / 255.;`;
+vEdge = vec2(edge.x * ${EDGE_FAR_M.toFixed(1)}, edge.y);
+vPlane = int(edge.z * 65535. + .5);
+vTone = edge.w * 65535. / 31.;`;
 
 const fragmentHead = /* glsl */ `
 #include <common>
 varying vec3 vRest;
 varying vec3 vGround;
-varying float vDeep;
+varying vec2 vEdge;
 flat varying int vRow;
 flat varying int vPlane;
 flat varying float vTone;
@@ -107,8 +104,8 @@ Rock rockAt(vec3 p) {
   rock.colour = mix(rock.colour, vec3(.37, .36, .33), vein);
   // An old face is dull with dust and lamp soot; a fresh break is paler and cleaner.
   rock.colour *= mix(.78 + .2 * broad.b, 1.15, fresh);
-  // No two blocks weathered quite alike.
-  rock.colour *= (.8 + .4 * vTone) * (.78 + .44 * smoothstep(.32, .68, bedTone));
+  // No two blocks weathered quite alike, though hardly to be told apart: a wall of clear tones looks laid by hand.
+  rock.colour *= (.92 + .16 * vTone) * (.78 + .44 * smoothstep(.32, .68, bedTone));
   rock.rough = surf.x + (fine.g - .5) * .2 - (bed ? .06 : 0.);
   rock.metal = 0.;
   rock.glint = max(surf.w * (.35 + .65 * fresh), vein * .8);
@@ -119,12 +116,19 @@ Rock rockAt(vec3 p) {
     // Turned over, it is all crumbs.
     if (broken) rock.height += (1. - abs(ev_vnoise(p * 47.) * 2. - 1.)) * .005 + ev_vnoise(p * 110.) * .002;
   } else {
+    // Here the stone runs to grey, there to ochre.
+    rock.colour *= mix(vec3(.94, 1., 1.06), vec3(1.08, .99, .87), smoothstep(.34, .66, broad.g));
     // A bed parts smoothly, an old joint has weathered, and a fresh break is all chips.
     float rugged = broken ? 1.35 : bed ? .5 : cut ? 1. : .8;
     rock.slope = (large.xyz * .32 + small.xyz * (.12 + .26 * smoothstep(.4, .62, broad.r))) * rugged;
     rock.height = (fine.r - .5) * .003 + vein * .004 + band * surf.y * (bed ? 0. : .0012);
-    // Walls that were dressed with a pick long ago are all hollows and ridges.
-    if (cut) rock.height += ev_vnoise(p * vec3(2.9, 3.7, 2.9)) * .05;
+    if (cut) {
+      // Where a pick has been, a hundred years ago: short furrows, slanting down, in patches.
+      vec3 stroke = vec3(dot(p, vec3(.62, .52, .59)), dot(p, vec3(-.35, .85, -.39)), dot(p, vec3(.7, -.03, -.71)));
+      float furrow = smoothstep(.66, .8, ev_vnoise(stroke * vec3(38., 5.5, 38.))) * smoothstep(.42, .6, mid.r);
+      rock.height -= furrow * .006;
+      rock.colour *= 1. + .16 * furrow;
+    }
   }
 
   float share = vGround.x;
@@ -166,13 +170,17 @@ Rock rockAt(vec3 p) {
     rock.height *= 1. - .6 * pool;
   }
 
-  // Between two blocks: a crack, here a hair and there open, whose sides have crumbled. Out of it no light comes back.
-  float gapes = smoothstep(.36, .68, texture(uNoise, p * .57 + .3).g);
-  float off = (1. - vDeep) * ${RIM_M.toFixed(4)} + (chip - .5) * .006 + (fine.g - .5) * .005;
-  float crack = vDeep > .02 ? 1. - smoothstep(0., .0022, off - .0012 - .0055 * gapes * gapes) : 0.;
-  rock.colour *= 1. - .92 * crack;
-  rock.rough = mix(rock.rough, 1., crack);
-  rock.height -= .004 * crack;
+  // Between two blocks: a tight joint is a hair, lost here and there. One that the rock says is open is a dark gap, whose sides
+  // have crumbled. Out of it no light comes back.
+  if (!earth) {
+    float off = vEdge.x + (chip - .5) * .006 + (fine.g - .5) * .005;
+    float gapes = vEdge.y * (.7 + .3 * smoothstep(.36, .68, texture(uNoise, p * .57 + .3).g));
+    float hair = .36 * smoothstep(.4, .62, mid.r) * (1. - smoothstep(.0004, .003, off));
+    float crack = max(hair, .92 * smoothstep(0., .2, gapes) * (1. - smoothstep(0., .0022, off - .0012 - .009 * gapes)));
+    rock.colour *= 1. - crack;
+    rock.rough = mix(rock.rough, 1., crack);
+    rock.height -= .004 * crack;
+  }
 
   float heat = vGround.z;
   if (heat > .01) {
@@ -224,8 +232,9 @@ export function createRockMaterial(): MeshStandardMaterial {
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = max(rock.metal, rock.glint * .6);')
       .replace('#include <normal_fragment_maps>', /* glsl */ `
 vec3 pixelX = dFdx(vRest), pixelY = dFdy(vRest);
-// A crack finer than a pixel has no slope that could be told from its neighbours'.
-normal = normalize(mix(ev_tilt(-vViewPosition, normal, vec2(dFdx(rock.height) + dot(rock.slope, pixelX), dFdy(rock.height) + dot(rock.slope, pixelY))), normal, smoothstep(.2, .6, fwidth(vDeep))));
+// Seen along the face, slopes this small would only flicker.
+float told = mix(.3, 1., smoothstep(.05, .5, abs(dot(normal, normalize(vViewPosition)))));
+normal = ev_tilt(-vViewPosition, normal, vec2(dFdx(rock.height) + dot(rock.slope, pixelX), dFdy(rock.height) + dot(rock.slope, pixelY)) * told);
 normal = normalize(normal + rock.glint * rock.grain * 1.6);`);
   };
   material.customProgramCacheKey = () => 'rock';

@@ -85,6 +85,9 @@ export function cutBlock(block: Block, plane: Plane, id = block.id): Block | nul
 }
 export const saveBlock = (b: Block): SavedBlock => [b.id, b.cell.key, b.piece, [...b.cuts], [...b.open], b.heat01, b.owedM3];
 
+/** A crack is drawn a third, two thirds or all open, so that not every scratch draws a chunk anew. */
+export const gapeOf = (open01: number): number => Math.floor(open01 * 3 + 0.05) / 3;
+
 /** Marks a solid's cells in a chunk's grid. */
 export function mark(open: Uint8Array, [cx, cy, cz]: Vec3, solid: Solid, isOpen: boolean): void {
   const from = [cx * N, cy * N, cz * N] as const;
@@ -285,9 +288,12 @@ export function createMass(hill: Hill, saved?: { blocks: [number, SavedBlock[]][
     },
     opened: (block, { face, other, plane }) => (other ? Math.max(block.open[face.plane]!, plane < 0 ? 0 : other.open[plane]!) : 0),
     open(block, plane, to01) {
-      if (block.open[plane]! >= to01) return;
+      const was = block.open[plane]!;
+      if (was >= to01) return;
       block.open[plane] = Math.min(1, to01);
       mass.keep(block);
+      // A crack is seen to open.
+      if (gapeOf(block.open[plane]!) !== gapeOf(was)) for (const key of chunksOf(block.solid.min, block.solid.max)) dirty.add(key);
     },
     keep: (block) => void changed.set(block.cell.key, mass.blocks(block.cell)),
     replace(block, by) {

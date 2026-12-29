@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { WalkSpace } from '../src/contracts/place';
-import { PLANES } from '../src/contracts/rock';
-import { SITE } from '../src/contracts/site';
+import { ROCK, type RockChunk } from '../src/contracts/rock';
+import { LINING_ENDS_X, SITE } from '../src/contracts/site';
 import { createAim, passes } from '../src/core/mine/aim';
 import { AIR, bodyIn, flameIn } from '../src/core/mine/breath';
 import { onRock, newPose } from '../src/core/mine/grips';
@@ -15,10 +15,10 @@ import { land, letFall, newSwing, stepSwing } from '../src/core/mine/swing';
 import { CLIMB_M, ledgeAhead, shutIn } from '../src/core/mine/ways';
 import { GROUND_IDS, layerLook, layerRow, stuffRow } from '../src/render/rock/grounds';
 import { flameFalloff, nearFlame, underRock } from '../src/render/glsl';
-import { createRockView } from '../src/render/rock';
+import { createRockView, truly } from '../src/render/rock';
 import { createRockMaterial, createTimberMaterial } from '../src/render/rock/material';
 import { rockChips } from '../src/render/rock/noise';
-import { grooves, heapBuffers, outline, OWN_ROWS, rockGeometry } from '../src/render/rock/shapes';
+import { heapBuffers, OWN_ROWS, rockGeometry } from '../src/render/rock/shapes';
 import { heapShape } from '../src/rock/bodies';
 import { buildAdit } from '../src/world/adit';
 import { addMineLights, createFittings, createLampModel, createMineScene, foundTool, setDay } from '../src/world/mine';
@@ -380,52 +380,114 @@ describe('picking a face of rock', () => {
   });
 });
 
-describe('how rock is drawn', () => {
-  /** A square face of a block, side `m`, as two triangles; `block` and `plane` are theirs. */
-  const square = (m: number, atX: number) => [[0, 0], [m, 0], [m, m], [0, 0], [m, m], [0, m]].flatMap(([x, y]) => [atX + x!, y!, 0]);
-  const flat = (positions: number[], blocks: number[]) => ({
-    positions: new Float32Array(positions), normals: new Float32Array(positions.map((_, i) => (i % 3 === 2 ? 1 : 0))), ground: new Uint8Array((positions.length / 3) * 4),
-    planes: new Uint8Array(blocks.length).fill(PLANES.indexOf('bed')), blocks: new Uint32Array(blocks),
-  });
-  const nearest = (edges: Uint16Array, triangle: number, weights: readonly number[]) =>
-    Math.min(...[0, 1, 2].map((k) => weights.reduce((sum, w, corner) => sum + w * edges[(triangle * 3 + corner) * 4 + k]!, 0))) * 4 / 65535;
-
-  it('outlines the face of a block and not the triangles it is cut into', () => {
-    const edges = outline(flat(square(0.4, 0), [7, 7]));
-    // The middle of the square lies on the diagonal, and 0.2 m from every side.
-    expect(nearest(edges, 0, [0.5, 0, 0.5])).toBeCloseTo(0.2, 3);
-    expect(nearest(edges, 0, [0.5, 0.5, 0]), 'on the side itself').toBeCloseTo(0, 3);
-    expect(edges[3]! & 7).toBe(PLANES.indexOf('bed'));
-  });
-  it('shows the joint between two blocks that lie flush', () => {
-    const edges = outline(flat([...square(0.4, 0), ...square(0.4, 0.4)], [7, 7, 8, 8]));
-    expect(nearest(edges, 0, [0, 0.5, 0.5])).toBeCloseTo(0, 3);
-    const whole = outline(flat([...square(0.4, 0), ...square(0.4, 0.4)], [7, 7, 7, 7]));
-    expect(nearest(whole, 0, [0, 0.5, 0.5]), 'one block has none there').toBeGreaterThan(0.1);
-  });
-  it('draws no line where one chunk ends and the next begins', () => {
-    const edges = outline({ ...flat(square(0.4, 3.6), [7, 7]), key: [0, 0, 0] });
-    expect(nearest(edges, 0, [0, 0.5, 0.5]), 'at x = 4').toBeGreaterThan(0.1);
-  });
-  it('knows from the core\'s rims how deep in a crack each corner lies, and lights a rim beside a crack as the face', () => {
+describe('the relief on the rock', () => {
+  const edge = { hardnessHV: 650, toughness01: 0.8, radiusM: 0.0005, angleRad: 0.7, widthM: 0.03, massKg: 2 };
+  /** The drift as somebody at its old face has it, a block or two knocked out of it. */
+  const drift = () => {
     const core = createRockCore({ scene: 'hill', drillGain: 1 });
-    core.handle({ type: 'player', at: [19, 0, 5.2], heightM: 1.75, lampLit: true });
-    const chunk = core.snapshot().chunks.find(({ planes, positions }) => planes.length > 400 && positions[0]! > 16)!;
-    const deep = grooves(chunk), lit = rockGeometry(chunk, OWN_ROWS).getAttribute('normal').array;
-    expect(deep[0]).toBe(0);
-    let bottoms = 0, leaning = 0;
-    for (let t = 0; t < chunk.planes.length; t++) {
-      const corners = [...deep.subarray(t * 3, t * 3 + 3)];
-      if (Math.max(...corners) < 250) continue;
-      bottoms++;
-      // The flat it belongs to is the last triangle before it that lies in no crack.
-      let flat = t;
-      while (Math.max(deep[flat * 3]!, deep[flat * 3 + 1]!, deep[flat * 3 + 2]!) > 0) flat--;
-      if ([0, 1, 2].reduce((sum, k) => sum + lit[flat * 9 + k]! * lit[t * 9 + k]!, 0) < 0.995) leaning++;
-    }
-    expect(bottoms / chunk.planes.length).toBeGreaterThan(0.2);
-    expect(leaning).toBe(0);
+    core.handle({ type: 'player', at: [18.4, 0, 5.2], heightM: 1.75, lampLit: true });
+    for (const y of [0.8, 1.2, 1.5]) for (let i = 0; i < 6; i++) core.handle({ type: 'blow', at: [20.2 + 0.05 * i, y, 5.2], dir: [1, 0, 0], energyJ: 2500, edge });
+    for (let i = 0; i < 80; i++) core.step();
+    const view = createRockView(), snapshot = core.snapshot();
+    view.apply(snapshot, core.hello().layers);
+    view.group.updateMatrixWorld(true);
+    return { core, view, snapshot };
+  };
+  const { view, snapshot } = drift();
+  /** Lines from the middle of the drift every way. */
+  const looks = (count: number) => Array.from({ length: count }, (_, i) => {
+    const y = 1 - (2 * (i + 0.5)) / count, r = Math.sqrt(1 - y * y), turn = i * 2.39996;
+    return new THREE.Ray(new THREE.Vector3(16.6 + (i % 30) * 0.1, 0.6 + (i % 5) * 0.2, 5.2), new THREE.Vector3(Math.cos(turn) * r, y, Math.sin(turn) * r));
   });
+  const eye = new THREE.Raycaster();
+  const meet = (ray: THREE.Ray) => {
+    eye.set(ray.origin, ray.direction);
+    return eye.intersectObject(view.solid, true)[0];
+  };
+
+  it('leaves no gap to look through, wherever one looks, in the old drift and where somebody dug', () => {
+    const core = createRockCore({ scene: 'hill', drillGain: 1 }), dug = createRockView();
+    core.handle({ type: 'player', at: [18.4, 0, 5.2], heightM: 1.75, lampLit: true });
+    for (const y of [0.4, 0.8, 1.2, 1.5, 1.8]) for (let i = 0; i < 14; i++) {
+      for (const [at, dir] of [[[20.2 + 0.05 * i, y, 5.2], [1, 0, 0]], [[18.6 + 0.05 * i, y, 6 + 0.03 * i], [0, 0, 1]], [[17.6 + 0.05 * i, y, 4.4 - 0.03 * i], [0, 0, -1]]] as const) {
+        core.handle({ type: 'blow', at: [...at], dir: [...dir], energyJ: 2500, edge });
+      }
+      for (let k = 0; k < 6; k++) core.step();
+    }
+    dug.apply(core.snapshot(), core.hello().layers);
+    dug.group.updateMatrixWorld(true);
+    // Spread evenly, from anywhere somebody can have their eyes, every way.
+    const spread = (i: number, k: number) => ((i + 0.5) * k) % 1, gaps: string[] = [];
+    for (const [name, { solid }, count] of [['old', view, 60_000], ['dug', dug, 120_000]] as const) for (let i = 0; i < count; i++) {
+      const from = eye.ray.origin.set(16 + 4 * spread(i, 0.7548776662), 0.25 + 1.5 * spread(i, 0.5698402909), 4.7 + spread(i, 0.8191725134));
+      const y = 1 - 2 * spread(i, 0.6710436067), r = Math.sqrt(1 - y * y), turn = 2 * Math.PI * spread(i, 0.5497004779);
+      const way = eye.ray.direction.set(Math.cos(turn) * r, y, Math.sin(turn) * r);
+      if (eye.intersectObject(solid, true).length) continue;
+      // Out through the mouth of the drift there is no rock: the lining stands there, longest in the south.
+      const awayM = Math.min((way.y > 0 ? 2 - from.y : from.y) / Math.abs(way.y), (way.z > 0 ? 6 - from.z : from.z - 4.4) / Math.abs(way.z));
+      if (from.x + way.x * awayM > LINING_ENDS_X) gaps.push(`${name}: from ${from.toArray().map((v) => v.toFixed(3)).join()} towards ${way.toArray().map((v) => v.toFixed(3)).join()}`);
+    }
+    expect(gaps).toEqual([]);
+  });
+  it('tells of every point the block that is seen there, on its true face', () => {
+    let met = 0;
+    for (const ray of looks(1500)) {
+      const hit = meet(ray);
+      if (!hit) continue;
+      met++;
+      const { at, normal, crackM } = truly(hit)!;
+      const chunk = hit.object.userData.chunk as RockChunk;
+      expect(at.distanceTo(hit.point)).toBeLessThan(ROCK.reliefM);
+      expect(normal.length()).toBeCloseTo(1, 5);
+      expect(crackM).toBeGreaterThanOrEqual(0);
+      // All corners of that block's own face lie in one plane with it.
+      const t = hit.faceIndex!;
+      for (let k = 0; k < 9; k += 3) expect(Math.abs(new THREE.Vector3().fromArray(chunk.rest, t * 9 + k).sub(at).dot(normal))).toBeLessThan(1e-3);
+    }
+    expect(met).toBeGreaterThan(1000);
+  });
+  it('is cut off where the lining ends, for the eye and for the shadows, and what is left there is still known for what it is', () => {
+    const cut = view.solid.children.filter((mesh) => ((mesh as THREE.Mesh).geometry.getAttribute('position').array as Float32Array).length > (mesh.userData.chunk as RockChunk).positions.length);
+    expect(cut.length, 'some triangle is cut in two').toBeGreaterThan(0);
+    for (let y = 0.15; y < 1.9; y += 0.07) for (let x = LINING_ENDS_X - 0.25; x < LINING_ENDS_X + 0.3; x += 0.013) {
+      const hit = meet(new THREE.Ray(new THREE.Vector3(x, y, 5.6), new THREE.Vector3(0, 0, 1))), shadow: THREE.Intersection[] = [];
+      for (const mesh of view.solid.children as THREE.Mesh[]) {
+        mesh.onBeforeShadow(...([] as unknown as Parameters<THREE.Mesh['onBeforeShadow']>));
+        THREE.Mesh.prototype.raycast.call(mesh, eye, shadow);
+        mesh.onAfterShadow(...([] as unknown as Parameters<THREE.Mesh['onAfterShadow']>));
+      }
+      const there = x > LINING_ENDS_X, name = `${x.toFixed(3)}, ${y.toFixed(2)}`;
+      expect(hit !== undefined && hit.distance < 0.6, name).toBe(there);
+      expect(shadow.some((one) => one.distance < 0.6), `shadow at ${name}`).toBe(there);
+      if (!there) continue;
+      const { at, normal } = truly(hit!)!;
+      expect(at.distanceTo(hit!.point), name).toBeLessThan(0.1);
+      expect(Math.abs(normal.z), name).toBeGreaterThan(0.9);
+    }
+  });
+  it('is not a box: no wall of the old drift is flat, and the roof comes down to meet the walls', () => {
+    const out = (from: readonly [number, number, number], dir: readonly [number, number, number]) => meet(new THREE.Ray(new THREE.Vector3(...from), new THREE.Vector3(...dir)))!.point;
+    const along = Array.from({ length: 24 }, (_, i) => 16.2 + i * 0.15);
+    const wall = along.map((x) => out([x, 1, 5.2], [0, 0, -1]).z);
+    expect(Math.max(...wall) - Math.min(...wall)).toBeGreaterThan(0.05);
+    const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+    const middle = mean(along.map((x) => out([x, 1, 5.2], [0, 1, 0]).y)), side = mean(along.map((x) => out([x, 1, 4.62], [0, 1, 0]).y));
+    expect(middle - side).toBeGreaterThan(0.04);
+    // It leaves room for a head, and the floor is where one walks.
+    expect(Math.min(...along.map((x) => out([x, 1, 5.2], [0, 1, 0]).y))).toBeGreaterThan(1.8);
+    for (const x of along) expect(Math.abs(out([x, 1, 5.2], [0, -1, 0]).y)).toBeLessThan(0.05);
+  });
+  it('draws a loose block within its true shape', () => {
+    const blocks = snapshot.bodies.filter((body) => body.mesh);
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const { mesh } of blocks) {
+      const [drawn, own] = [mesh!.positions, mesh!.rest].map((list) => new THREE.Box3().setFromArray(list));
+      expect(own!.expandByScalar(0.03).containsBox(drawn!)).toBe(true);
+    }
+  });
+});
+
+describe('how rock is drawn', () => {
   it('is chipped alike from one end of its pattern into the next', () => {
     const { data, width: n } = rockChips().image as { data: Uint8Array; width: number };
     const jump = (x: number, next: number) => {

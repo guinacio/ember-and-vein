@@ -50,8 +50,8 @@ li:first-child { border-top: 0; }
 </head>
 <body>
 <nav><div>
-<input type="search" id="find" placeholder="Search 470 choices" aria-label="Search the choices">
-<select id="where" aria-label="Section"><option value="">Every section</option><option value="lead">The lead's</option><option value="tracks">The track agents'</option><option value="s0">Shape of the game</option><option value="s1">The mine</option><option value="s2">Fire and iron</option><option value="s3">The Journey and its people</option><option value="s4">Look and sound</option><option value="s5">How it is built</option><option value="s6">Settled while building the skeleton</option><option value="s7">Settled while the reviews were being fixed</option><option value="s8">The first ten minutes, after the user asked for them</option><option value="s9">After the last review</option><option value="s10">The look, after the first pictures of all of it</option><option value="s11">After the last look</option><option value="s12">Smelting (#17)</option><option value="s13">The workshop (#20)</option><option value="s14">Rock (#18)</option><option value="s15">The mine (#21)</option><option value="s16">The anvil, first part: the round 6 fixes (#22)</option><option value="s17">The anvil, second part: bends, eyes and chemistry (#23)</option><option value="s18">The Journey (#19)</option></select>
+<input type="search" id="find" placeholder="Search 479 choices" aria-label="Search the choices">
+<select id="where" aria-label="Section"><option value="">Every section</option><option value="lead">The lead's</option><option value="tracks">The track agents'</option><option value="s0">Shape of the game</option><option value="s1">The mine</option><option value="s2">Fire and iron</option><option value="s3">The Journey and its people</option><option value="s4">Look and sound</option><option value="s5">How it is built</option><option value="s6">Settled while building the skeleton</option><option value="s7">Settled while the reviews were being fixed</option><option value="s8">The first ten minutes, after the user asked for them</option><option value="s9">After the last review</option><option value="s10">The look, after the first pictures of all of it</option><option value="s11">After the last look</option><option value="s12">Joining two looks of the mine's rock</option><option value="s13">Smelting (#17)</option><option value="s14">The workshop (#20)</option><option value="s15">Rock (#18)</option><option value="s16">The mine (#21)</option><option value="s17">The anvil, first part: the round 6 fixes (#22)</option><option value="s18">The anvil, second part: bends, eyes and chemistry (#23)</option><option value="s19">The Journey (#19)</option></select>
 <select id="cost" aria-label="Cost to change"><option value="">Any cost to change</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
 <button type="button" id="first" aria-pressed="false">Start here (22)</button>
 <button type="button" id="marked" aria-pressed="false">Marked (0)</button>
@@ -2114,7 +2114,36 @@ li:first-child { border-top: 0; }
 <p><span class="lab">Because</span> It burnt a white spot into the lintel and the jambs. The rest of the room keeps its light</p></div>
 <span class="tag ok">low cost</span></li>
 </ol></section>
-<section data-group="tracks" id="s12">
+<section data-group="lead" id="s12">
+<h2>Joining two looks of the mine's rock <span class="count">4</span></h2>
+<p class="hint">A cloud agent gave the rock relief (M21 to M25, pull request #24) while the lead gave its surface chips (the chapter before). Both were good, and they met in the same files.</p>
+<ol>
+<li id="c333" data-cost="medium">
+<button class="mark" type="button" aria-pressed="false" title="Mark this one to change">333</button>
+<div><p class="chosen">The shape is the cloud agent's: relief, wandering joints, cracks that gape as far as they are open. The surface is the lead's: chips baked into a texture, light that does not burn out near the flame, the bog's skin, heaps with a mound under them</p>
+<p><span class="lab">Instead of</span> Only the relief, with its simpler surface; only the chips, on flat blocks</p>
+<p><span class="lab">Because</span> Flat blocks still read as tiles from far off, and relief without chips looked like clay from close by</p></div>
+<span class="tag warn">medium cost</span></li>
+<li id="c334" data-cost="low">
+<button class="mark" type="button" aria-pressed="false" title="Mark this one to change">334</button>
+<div><p class="chosen">The drawn groove round every block is gone. A tight joint is a hair, lost here and there</p>
+<p><span class="lab">Instead of</span> Keep the groove beside the new cracks</p>
+<p><span class="lab">Because</span> Two marks for one thing, and the groove was the part that looked laid by hand</p></div>
+<span class="tag ok">low cost</span></li>
+<li id="c335" data-cost="low">
+<button class="mark" type="button" aria-pressed="false" title="Mark this one to change">335</button>
+<div><p class="chosen">Relief begins 20 cm past the end of the old lining</p>
+<p><span class="lab">Instead of</span> Right at the bend, where the simulation's rock starts</p>
+<p><span class="lab">Because</span> The rock is cut off at the lining's edge, and an edge that stood out there could be looked behind</p></div>
+<span class="tag ok">low cost</span></li>
+<li id="c336" data-cost="low">
+<button class="mark" type="button" aria-pressed="false" title="Mark this one to change">336</button>
+<div><p class="chosen">The sharp edge of a block crumbles only where no other block touches it</p>
+<p><span class="lab">Instead of</span> Let every edge crumble, and close what opens with more triangles</p>
+<p><span class="lab">Because</span> Through a few such corners one looked out of the hill</p></div>
+<span class="tag ok">low cost</span></li>
+</ol></section>
+<section data-group="tracks" id="s13">
 <h2>Smelting (#17) <span class="count">20</span></h2>
 <p class="hint"><em>Changed later:</em> S16, there is one mortar trough, and it is the workshop's. See also 117 to 125.</p>
 <ol>
@@ -2239,7 +2268,7 @@ li:first-child { border-top: 0; }
 <p><span class="lab">Because</span> As the lead chose for the hill</p></div>
 <span class="tag ok">low cost</span></li>
 </ol></section>
-<section data-group="tracks" id="s13">
+<section data-group="tracks" id="s14">
 <h2>The workshop (#20) <span class="count">33</span></h2>
 <p class="hint"><em>Changed later:</em> W21, the board leaves the wall once the ledger is there (101). W25, a finished unit is drawn by the smelting side (93). See also 102 to 105 and 126 to 128.</p>
 <ol>
@@ -2442,7 +2471,7 @@ li:first-child { border-top: 0; }
 <p><span class="lab">Because</span> The player who hauled the timber gets the set without a menu</p></div>
 <span class="tag ok">low cost</span></li>
 </ol></section>
-<section data-group="tracks" id="s14">
+<section data-group="tracks" id="s15">
 <h2>Rock (#18) <span class="count">15</span></h2>
 <p class="hint"><em>Changed later:</em> R6, a tough iron wedge no longer snaps, it bends (107). See also 110 to 116.</p>
 <ol>
@@ -2537,9 +2566,9 @@ li:first-child { border-top: 0; }
 <p><span class="lab">Because</span> With grooves the bog looked like brick paving</p></div>
 <span class="tag ok">low cost</span></li>
 </ol></section>
-<section data-group="tracks" id="s15">
-<h2>The mine (#21) <span class="count">20</span></h2>
-<p class="hint"><em>Changed later:</em> M3, <code>L</code> takes a hanging lamp back at once. M14, who is shut in is told so only when there is no way out (166, 167). M18, a wedge lies where its rock went (177, 197). See also 115, 116, 129, 165 to 172 and 197 to 200.</p>
+<section data-group="tracks" id="s16">
+<h2>The mine (#21) <span class="count">25</span></h2>
+<p class="hint"><em>Changed later:</em> M7, a crack now gapes by how far it is open (M23). M3, <code>L</code> takes a hanging lamp back at once. M14, who is shut in is told so only when there is no way out (166, 167). M18, a wedge lies where its rock went (177, 197). See also 115, 116, 129, 165 to 172 and 197 to 200.</p>
 <ol>
 <li id="cM1" data-cost="low">
 <button class="mark" type="button" aria-pressed="false" title="Mark this one to change">M1</button>
@@ -2661,8 +2690,38 @@ li:first-child { border-top: 0; }
 <p><span class="lab">Instead of</span> No movement at all</p>
 <p><span class="lab">Because</span> Weight is felt, and steps without smoothing are harsher</p></div>
 <span class="tag ok">low cost</span></li>
+<li id="cM21" data-cost="medium">
+<button class="mark" type="button" aria-pressed="false" title="Mark this one to change">M21</button>
+<div><p class="chosen">Relief is drawn on top of the flat blocks. The rock core does not know of it</p>
+<p><span class="lab">Instead of</span> Rough blocks in the core; or only a rougher texture</p>
+<p><span class="lab">Because</span> Fracture, weight and falls stay as they were tested. A texture alone cannot break an outline</p></div>
+<span class="tag warn">medium cost</span></li>
+<li id="cM22" data-cost="medium">
+<button class="mark" type="button" aria-pressed="false" title="Mark this one to change">M22</button>
+<div><p class="chosen">Drawn rock stands out of its true face, up to 45 cm at the very most, and never behind it</p>
+<p><span class="lab">Instead of</span> Around the true face, in and out</p>
+<p><span class="lab">Because</span> There are no gaps between blocks. The price is that a drift looks a little narrower than it walks</p></div>
+<span class="tag warn">medium cost</span></li>
+<li id="cM23" data-cost="low">
+<button class="mark" type="button" aria-pressed="false" title="Mark this one to change">M23</button>
+<div><p class="chosen">A crack gapes only as far as the core says it is open</p>
+<p><span class="lab">Instead of</span> Some gape and some do not, for the look</p>
+<p><span class="lab">Because</span> You see what your blows have done</p></div>
+<span class="tag ok">low cost</span></li>
+<li id="cM24" data-cost="low">
+<button class="mark" type="button" aria-pressed="false" title="Mark this one to change">M24</button>
+<div><p class="chosen">The old lined adit, the bog and the earth keep their plain shapes</p>
+<p><span class="lab">Instead of</span> Relief everywhere</p>
+<p><span class="lab">Because</span> Fieldstone and boards hide the rock there, and earth has no blocks</p></div>
+<span class="tag ok">low cost</span></li>
+<li id="cM25" data-cost="low">
+<button class="mark" type="button" aria-pressed="false" title="Mark this one to change">M25</button>
+<div><p class="chosen">A lamp whose rock goes slides off what bulges below it as it falls</p>
+<p><span class="lab">Instead of</span> Straight down</p>
+<p><span class="lab">Because</span> It would end up inside the rock</p></div>
+<span class="tag ok">low cost</span></li>
 </ol></section>
-<section data-group="tracks" id="s16">
+<section data-group="tracks" id="s17">
 <h2>The anvil, first part: the round 6 fixes (#22) <span class="count">11</span></h2>
 <p class="hint"><em>Changed later:</em> A2, <code>Q</code> speaks of the tip (99). A7 and A8, the line promises only blows it has tried on the bar as it lies, and sends the smith to a spot once (96 to 98, 132 to 134). A10, what the quench kept is gone by full golden straw and softens with the rest.</p>
 <ol>
@@ -2733,7 +2792,7 @@ li:first-child { border-top: 0; }
 <p><span class="lab">Because</span> A short piece reaches the water without the tongs going in</p></div>
 <span class="tag ok">low cost</span></li>
 </ol></section>
-<section data-group="tracks" id="s17">
+<section data-group="tracks" id="s18">
 <h2>The anvil, second part: bends, eyes and chemistry (#23) <span class="count">18</span></h2>
 <p class="hint"><em>Changed later:</em> see 130 and 131.</p>
 <ol>
@@ -2846,7 +2905,7 @@ li:first-child { border-top: 0; }
 <p><span class="lab">Because</span> A part that near its outline works</p></div>
 <span class="tag ok">low cost</span></li>
 </ol></section>
-<section data-group="tracks" id="s18">
+<section data-group="tracks" id="s19">
 <h2>The Journey (#19) <span class="count">21</span></h2>
 <p class="hint"><em>Changed later:</em> J6, Alden strikes the last blow himself, 150 J (106). J1, wear nobody can see yet is gathered and written every ten seconds. J18, the letter hangs on the hearth now, and the word comes after 15 s (205, 207). J21, the box is on the yard's own gate and the stand is just inside it (192). See also 107 to 109, 135 to 141 and 187 to 196.</p>
 <ol>

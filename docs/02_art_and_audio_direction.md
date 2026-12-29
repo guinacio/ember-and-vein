@@ -66,6 +66,9 @@ The hardest new picture, and the one that sells the game: **a lamp, a wall of re
 
 - The shapes are the simulated blocks. A broken face shows beds, steps and corners because they are there.
 - Edges are slightly broken and catch the lamp. No face is perfectly flat or perfectly smooth.
+- **It must never look like a wall that somebody built.** The core's blocks have flat sides, and drawn as they are they read as tiles. So one block stands out of the wall and the next does not, each leans its own way, its outline wanders, and where wall meets roof the corner is filled and round. Floors are trodden, and much flatter.
+- A crack is a thin, broken line while it is tight, and gapes as it opens. What gapes is what your blows have done.
+- The smithy is the measure. If the rock looks plainer than its walls, the rock is not finished.
 - Fresh breaks are paler and cleaner than old faces, which carry soot and tool marks.
 - The material is drawn in the rock's own directions: bands along the bed, scratches where a pick has been, half a drill hole left in a split face.
 

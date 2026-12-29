@@ -55,7 +55,10 @@ export function rockRules(name: string, create: CreateRockCore): void {
       const { layers } = core.hello();
       for (const chunk of chunks) {
         const vertices = chunk.positions.length / 3;
-        expect(chunk.normals.length).toBe(vertices * 3);
+        for (const three of [chunk.normals, chunk.rest]) expect(three.length).toBe(vertices * 3);
+        for (const one of [chunk.outline, chunk.gapes]) expect(one.length).toBe(vertices);
+        expect(chunk.castsFrom).toBeLessThanOrEqual(chunk.seen);
+        expect(chunk.seen).toBeLessThanOrEqual(chunk.planes.length);
         expect(chunk.ground.length).toBe(vertices * 4);
         expect(chunk.planes.length).toBe(vertices / 3);
         expect(chunk.blocks.length).toBe(vertices / 3);
@@ -63,8 +66,11 @@ export function rockRules(name: string, create: CreateRockCore): void {
         for (let v = 0; v < vertices; v++) {
           if (chunk.ground[v * 4]! >= layers.length) throw new Error(`Layer ${chunk.ground[v * 4]} does not exist`);
           for (let axis = 0; axis < 3; axis++) {
-            const inside = chunk.positions[v * 3 + axis]! - chunk.key[axis]! * ROCK.chunkM;
-            if (inside < -0.01 || inside > ROCK.chunkM + 0.01) throw new Error(`Chunk ${chunk.key.join()} has a vertex outside itself`);
+            const true1 = chunk.rest[v * 3 + axis]!, off = Math.abs(chunk.positions[v * 3 + axis]! - true1);
+            if (off > ROCK.reliefM) throw new Error(`Chunk ${chunk.key.join()} has a vertex drawn ${off} m from its place`);
+            // The triangle's middle lies in the chunk.
+            const t = v - (v % 3), inside = (chunk.rest[t * 3 + axis]! + chunk.rest[t * 3 + 3 + axis]! + chunk.rest[t * 3 + 6 + axis]!) / 3 - chunk.key[axis]! * ROCK.chunkM;
+            if (inside < -0.01 || inside > ROCK.chunkM + 0.01) throw new Error(`Chunk ${chunk.key.join()} has a triangle of another`);
           }
         }
         expect(chunk.planes.every((plane) => plane < PLANES.length)).toBe(true);

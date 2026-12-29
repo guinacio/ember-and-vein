@@ -9,6 +9,7 @@ import type { Vec3 } from '../src/contracts/rock';
 import type { AreaHost } from '../src/core/areas/area';
 import { SITE } from '../src/contracts/site';
 import { PARTS, STUFF, THINGS } from '../src/contracts/stuff';
+import { truly } from '../src/render/rock';
 import { countingPipeline } from './helpers/countingGl';
 import { dugOut } from './helpers/dugOut';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
@@ -49,9 +50,9 @@ const wedgeAt = (nearX: number, y: number) => {
   const rockAt = game.host.scenes.mine.getObjectByName('rock')!, before = holes().length;
   for (let n = 0; n < 12 && holes().length === before; n++) {
     const x = nearX + 0.06 * n;
-    const wall = new THREE.Raycaster(new THREE.Vector3(x, y, 5.2), new THREE.Vector3(0, 0, -1)).intersectObject(rockAt, true)[0]!.point;
+    const wall = new THREE.Raycaster(new THREE.Vector3(x, y, 5.2), new THREE.Vector3(0, 0, -1)).intersectObject(rockAt, true)[0]!, { z } = truly(wall)!.at;
     for (let i = 0; i < 40 && !(holes()[before]?.depthM! > 0.12) && (i < 3 || holes()[before]); i++) {
-      rig.rock.send({ type: 'drill', hole: holes()[before]?.id ?? null, at: [x, y, wall.z], dir: [0, 0, -1], energyJ: 150, turnRad: 0.4, edge, wet: true });
+      rig.rock.send({ type: 'drill', hole: holes()[before]?.id ?? null, at: [x, y, z], dir: [0, 0, -1], energyJ: 150, turnRad: 0.4, edge, wet: true });
       rig.frame(2);
     }
   }

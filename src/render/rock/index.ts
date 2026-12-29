@@ -12,11 +12,12 @@ import { fromLining, heapBuffers, OWN_ROWS, rockGeometry } from './shapes';
 export { layerLook } from './grounds';
 export { BED_UP, createTimberMaterial } from './material';
 export { rockNoise } from './noise';
+export { truly } from './truly';
 
 export interface RockView {
   /** Moved into the scene the player is in. */
   readonly group: THREE.Group;
-  /** Solid rock, for the reticle: a hit's `faceIndex` counts triangles of the chunk in `userData.chunk`. */
+  /** Solid rock, for the reticle: a hit's `faceIndex` counts triangles of the chunk in `userData.chunk`. It is met where it is drawn. */
   readonly solid: THREE.Group;
   /** Each loose piece, for the reticle; `userData.heap` says which are heaps. They are drawn all at once, so these are not visible themselves. */
   readonly bodies: ReadonlyMap<number, THREE.Mesh>;
@@ -76,9 +77,14 @@ export function createRockView(): RockView {
           chunks.delete(id);
           continue;
         }
-        const { geometry, added } = fromLining(rockGeometry(chunk, rowOf)), mesh = solidMesh(geometry);
+        const { geometry, front } = fromLining(rockGeometry(chunk, rowOf), chunk), mesh = solidMesh(geometry);
         mesh.userData.chunk = chunk;
-        mesh.raycast = chunkRaycast(geometry.getAttribute('position').array as Float32Array, chunk.key, added);
+        mesh.raycast = chunkRaycast(geometry.getAttribute('position').array as Float32Array, front, chunk);
+        const all = geometry.getAttribute('position').count, casts = (front.length + chunk.castsFrom) * 3;
+        const forEye = () => geometry.setDrawRange(0, (front.length + chunk.seen) * 3);
+        forEye();
+        mesh.onBeforeShadow = () => geometry.setDrawRange(casts, all - casts);
+        mesh.onAfterShadow = forEye;
         mesh.matrixAutoUpdate = false;
         chunks.set(id, mesh);
         solid.add(mesh);

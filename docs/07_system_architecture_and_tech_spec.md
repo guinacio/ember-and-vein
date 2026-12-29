@@ -105,6 +105,15 @@ The one thing that passes between systems. `contracts/item.ts` has the types and
 
 **Meshes** are made in the worker for 4 m chunks: every block face that touches open space, with edges slightly broken and the layer, ore, damp and heat of the block in the vertices. Buffers are transferred, not copied. A chunk is sent whole in `chunks` only when it looks another way. When only its open space changed, because a heap grew or a prop was set, that alone comes in `opens`. A heap is walked on and drawn as a cone with the slope `ROCK.heapSlope`.
 
+**Relief** (`src/rock/relief.ts`) is how a flat-sided block is drawn as rock. It is a picture and nothing else: blocks, cracks, weights, falls and walking all use the flat sides.
+
+- Drawn rock stands out of its true face by at most `ROCK.reliefM`, mostly far less, and side walls run back behind that face. An edge of a block crumbles only where no other block touches it. So there is no gap between two blocks, whatever each of them does.
+- Every drawn corner carries its true place (`RockChunk.rest`). `truly()` in `render/rock` takes what the eye rests on back to the true face, and that is what the core is told. The other way, `aim.seen` finds where a true place is seen, for holes, tools, chips and dust. **Never send the core a drawn point.**
+- How far a crack gapes comes from the core, in three steps, so a chunk is sent again only when the eye would see a difference.
+- Shadows are thrown by coarser triangles in the same buffers: `seen` and `castsFrom` say which are for the eye and which for the shadow maps.
+- Relief begins 20 cm past the end of the lining (`LINING_ENDS_X`), because `render/rock/shapes.ts` cuts the rock off there. Rock nearer to the yard, and earth, keep the plain shell.
+- What is finer than a hand is not shape but surface: chips, furrows and hairline joints are in the material (`render/rock/material.ts`).
+
 **Loose blocks** use a small rigid drop of our own, in the manner of `world/offcutBody.ts`: fall, tip, slide, settle, then stand still for good. No physics library. After a rest (`advance`) everything has already come to rest.
 
 | Work | Budget |
