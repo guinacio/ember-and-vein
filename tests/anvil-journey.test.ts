@@ -5,6 +5,7 @@ import type { Composition, HeapItem, PieceItem } from '../src/contracts/item';
 import { isBent } from '../src/contracts/spine';
 import type { Workpiece } from '../src/contracts/workpiece';
 import { dimensions, HANDLE_TO, profile } from '../src/forge/patterns';
+import { createSimCore } from '../src/sim/simCore';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -277,6 +278,50 @@ it('the record keeps the blows, the heats, the hottest it was, the quench and th
   rig.seconds(12);
   expect(get(id).record.quenches).toEqual(['water']);
   expect(rig.state().happened).toContain('quenched');
+});
+
+describe('a quench is in the record and the ledger as it was on the screen', () => {
+  const steel: Composition = { c: 0.7, s: 0.01, p: 0.01, slag: 0.5 };
+  const hardened = (id: number) => {
+    rig.press('KeyE');
+    rig.frame(3);
+    expect(rig.said.some((s) => s.startsWith('Hard: about 6')), rig.said.join(' | ')).toBe(true);
+    expect(get(id).record.quenches).toEqual(['water']);
+    expect(rig.journey.live()?.id).toBe(id);
+  };
+
+  it('of a hot bar taken up by hand and plunged at once', () => {
+    const bar = bars()[0]!;
+    const all = new Float32Array(bar.rest.bar.surfaceK.length).fill(1150);
+    const austenite = new Float32Array(all.length).fill(1);
+    const phases = { ...structuredClone(bar.rest.phases ?? createSimCore().snapshot().phases), austenite, peakAustenite: austenite.slice() };
+    items().change(bar.id, {
+      piece: { ...bar.piece, composition: steel },
+      rest: { atH: rig.journey.hoursNow(), phases, bar: { ...bar.rest.bar, surfaceK: all, coreK: all.slice() } },
+    });
+    items().move(bar.id, { at: 'hands' });
+    rig.standAt('tub');
+    rig.press('KeyE');
+    expect(rig.state().location).toBe('tub');
+    rig.seconds(40);
+    expect(rig.state().happened).toEqual(['quenched']);
+    hardened(bar.id);
+  });
+
+  it('of a bar left in the tub while it still hissed', async () => {
+    const id = lay(1200, steel);
+    rig.press('KeyE');
+    rig.frame(2);
+    rig.use('tub');
+    rig.seconds(1);
+    expect(get(id).record.quenches).toEqual([]);
+    const saved = await rig.leaveAndSave();
+    rig.close();
+    open({ saved });
+    rig.seconds(40);
+    expect(rig.state().happened).toEqual(['quenched']);
+    hardened(id);
+  });
 });
 
 it('a steel bar put down red is soft when it is picked up, and not hard as if it had been quenched', () => {

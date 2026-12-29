@@ -109,7 +109,7 @@ const AUSTENITIZED01 = 0.5;
  * less: 0.8 % C keeps at most about 0.17 retained austenite in the oil, 0.11 in the tub. The latest stations of the
  * round-2 knife had already begun to turn in the air and went in at 0.31, so the bar is not `AUSTENITIZED01`.
  */
-const LIVE_AUSTENITE01 = 0.25;
+export const LIVE_AUSTENITE01 = 0.25;
 /** A piece that went in at least this hot (K) was meant to harden. */
 const HOT_ENTRY_K = 900;
 /**
@@ -142,6 +142,16 @@ export const FINISH_BELOW_K = TEMP_K.ambient + 200;
 const HARD_HRC = 50;
 /** Below this the Rockwell C number means little (the scale is extended down for soft steel). */
 const SOFT_HRC = 20;
+
+/** How a quench left the steel. The verdict on the screen and a Journey's ledger both take it from `cameOut`. */
+export type CameOut = 'hard' | 'partly' | 'soft';
+/** `settledHRC` is the hardest of it once cooled on. However hard that is, with a part gone soft it is only partly hardened. */
+export const cameOut = (settledHRC: number, partSoft: boolean): CameOut => {
+  const hrc = Math.round(settledHRC);
+  return hrc < SOFT_HRC ? 'soft' : hrc >= HARD_HRC && !partSoft ? 'hard' : 'partly';
+};
+/** Part of the blade had cooled before it went in, and stayed soft for it. */
+export const partWentSoft = (now: Pick<QuenchNow, 'lateSoftM'>): boolean => now.lateSoftM >= LOST_MIN_M;
 
 export const COOLED_REMARK = 'Part of the blade had cooled below critical heat before it went in — it stayed soft there. Quench straight from the fire.';
 export const LEAVE_IN_REMARK = 'The thick end is still too hot to be hard — leave it in, or it will come out softer.';
@@ -298,7 +308,7 @@ export function quenchVerdict(
   entry: QuenchEntry, now: QuenchNow, steel: SteelPoints, said: ReadonlySet<QuenchVerdictKind> = new Set(), inHand = false,
 ): QuenchVerdict | null {
   if (!entry.hardening || said.has('hard')) return null;
-  if (!said.has('cooled') && now.lateSoftM >= LOST_MIN_M) return { kind: 'cooled', text: COOLED_REMARK };
+  if (!said.has('cooled') && partWentSoft(now)) return { kind: 'cooled', text: COOLED_REMARK };
   const leaveIn = (text: string): QuenchVerdict | null => (inHand ? null : { kind: 'leaveIn', text });
   if (now.hottestK > steel.msK) return leaveIn(entry.thickEnd ? LEAVE_IN_REMARK : LEAVE_IN_EVEN_REMARK);
   const toCome = !(now.settledHRC - now.hardestHRC < TO_COME_HRC);
@@ -307,10 +317,12 @@ export function quenchVerdict(
     return now.settledHRC >= SOFT_HRC ? leaveIn(STILL_HARDENING_REMARK) : null;
   }
   const hrc = Math.round(now.settledHRC);
-  // Part of it already went soft (said as "cooled"), so however hard the rest, it is only partly hardened.
   const cold = toCome ? ' once cold' : '';
-  const text = hrc >= HARD_HRC && !said.has('cooled') ? `Hard: about ${hrc} HRC at the edge${cold}.`
-    : hrc >= SOFT_HRC ? `Only partly hardened: about ${hrc} HRC at its hardest${cold}.` : 'It stayed soft.';
+  const text = {
+    hard: `Hard: about ${hrc} HRC at the edge${cold}.`,
+    partly: `Only partly hardened: about ${hrc} HRC at its hardest${cold}.`,
+    soft: 'It stayed soft.',
+  }[cameOut(now.settledHRC, said.has('cooled'))];
   return { kind: 'hard', text };
 }
 
