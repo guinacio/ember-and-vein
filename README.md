@@ -291,7 +291,7 @@ The [original prototype plan](./PLAN.md) records the first milestone. The roadma
 - [10 · M0 foundation](./docs/10_m0_foundation_plan.md) and [11 · Parallel tracks](./docs/11_parallel_tracks.md)
 - [12 · M1 handling](./docs/12_m1_handling_plan.md), [13 · M5 heat treatment](./docs/13_m5_heat_treatment_plan.md) and [14 · M6 bench tools](./docs/14_m6_bench_tools_plan.md)
 - [15 · Playtest fixes](./docs/15_playtest_fixes_plan.md) ([visual companion](./docs/15_playtest_fixes_plan.html)), [16 · Replay fixes and strike v2](./docs/16_replay_fixes_and_strike_v2_plan.md), [17 · Strike v2 design](./docs/17_strike_v2_design.md) and [18 · Bench and heat follow-ups](./docs/18_bench_and_heat_followups_plan.md)
-- [19 · The base game](./docs/19_base_game_plan.md) ([visual companion](./docs/19_base_game_plan.html)), [20 · Design choices](./docs/20_design_choices.md) and [21 · The six briefs](./docs/21_track_briefs.md)
+- [19 · The base game](./docs/19_base_game_plan.md) ([visual companion](./docs/19_base_game_plan.html)), [20 · Design choices](./docs/20_design_choices.md) ([with a search](./docs/20_design_choices.html)) and [21 · The six briefs](./docs/21_track_briefs.md)
 
 The design documents below describe the base game as it is built. Each says what was left for later.
 

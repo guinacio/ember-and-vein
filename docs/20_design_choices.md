@@ -4,6 +4,10 @@
 
 Numbers follow the order in which things were decided. Anything here can be reversed by the user. **Cost to change** says how hard that is once code exists: *low* is data or text, *medium* is one track's work, *high* reaches several tracks or old saves.
 
+**Start with these** — they shape how the game feels, and are the likeliest to be a matter of taste: 3, 4, 12, 24, 26, 33, 36, 38, 39, 40, 41, 43, 50, 110, 129, 202, 212, 216, 276, 279, 283, 298.
+
+**To read it with a search and filters**, open [20_design_choices.html](./20_design_choices.html). It is made from this file by `node docs/20_design_choices.mjs`.
+
 ## Shape of the game
 
 | # | Chosen | Other options considered | Why this one | Cost to change |
