@@ -20,7 +20,7 @@ import { createJourneyArea } from '../journey';
 import { startingItems } from '../journey/start';
 import { createMine } from '../mine';
 import type { Host } from '../place';
-import { createRockClient, rockWorker, type RockPort } from '../rockClient';
+import { createRockClient, rockWorker, type RockClient, type RockPort } from '../rockClient';
 import { createAutosave, type Autosave, type Saves } from '../save';
 import { createSmelting } from '../smelting';
 import type { Area, AreaFrame, AreaHost, CreateArea, Fixture, ForgePort, Ground } from './area';
@@ -53,6 +53,7 @@ export interface JourneyOptions {
 export interface Journey {
   readonly runner: Runner;
   readonly items: AreaHost['items'];
+  readonly rock: RockClient;
   readonly autosave: Autosave;
   /** Where the player begins. */
   readonly start: { place: PlaceId; at: Stance } | null;
@@ -69,6 +70,8 @@ export interface Journey {
   leave(): void;
   /** Everything of a frame that belongs to no place, after the camera moved. */
   update(frame: AreaFrame, fastSave: boolean): void;
+  /** The bar in the forge. */
+  live(): ReturnType<ForgePort['live']>;
   /** What can be used in a place now, for tooling. */
   fixtures(place: PlaceId): Fixture[];
   state(): Record<string, unknown>;
@@ -269,7 +272,7 @@ export function createJourney(host: Host, options: JourneyOptions): Journey {
   };
 
   return {
-    runner, items, autosave,
+    runner, items, rock, autosave,
     start: saved ? { place: saved.place, at: saved.stance } : null,
     smithySaved: saved?.parts.smithy,
     unreadable,
@@ -306,6 +309,7 @@ export function createJourney(host: Host, options: JourneyOptions): Journey {
       }
       autosave.tick(frame.active, fastSave);
     },
+    live: () => side().forge.live(),
     fixtures: (id) => areas.flatMap((one) => one.fixtures().filter((fixture) => fixture.place === id)),
     state() {
       const hands: Readonly<Item> | null = items.inHands();

@@ -13,6 +13,8 @@ import type { AreaHost, Fixture } from '../areas/area';
 /** Hotter than this (K), a bar is for the tongs. */
 const HANDS_BEAR_K = 330;
 const SET_DOWN_AHEAD_M = 0.7;
+/** The reticle finds a thing this far outside it (m): a bar on the ground is two fingers thick. */
+const EASY_M = 0.04;
 
 const the = (item: Readonly<Item>) => itemName(item).toLowerCase();
 
@@ -64,13 +66,16 @@ export function createCarry(host: AreaHost, provides: () => Provides) {
       else take(item.id);
     },
   });
+  /** An unseen box for the reticle to rest on. */
+  const target = (box: THREE.Box3): THREE.Mesh => {
+    const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+    return new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z).translate(centre.x, centre.y, centre.z), unseen);
+  };
   const holderFixture = (holder: Holder): Fixture => {
     const box = new THREE.Box3();
     for (const { x, y, z } of holder.slots) box.expandByPoint(new THREE.Vector3(x, y, z));
     box.expandByVector(new THREE.Vector3(0.3, 0.12, 0.15));
-    const size = box.getSize(new THREE.Vector3());
-    const object = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), unseen);
-    box.getCenter(object.position);
+    const object = target(box);
     layers[holder.place].add(object);
     return {
       id: `holder:${holder.id}`, place: holder.place, object,
@@ -98,10 +103,16 @@ export function createCarry(host: AreaHost, provides: () => Provides) {
       if (!pose) continue;
       const place = where.at === 'floor' ? where.place : holders.find((one) => where.at === 'holder' && one.id === where.holder)!.place;
       const look = host.look(item);
-      look.position.set(pose.x, pose.y, pose.z);
-      look.rotation.set(pose.roll, pose.yaw, 0, 'YXZ');
-      layers[place].add(look);
-      fixtures.push(itemFixture(item, place, look));
+      look.removeFromParent();
+      look.position.set(0, 0, 0);
+      look.rotation.set(0, 0, 0);
+      const easy = target(new THREE.Box3().setFromObject(look).expandByScalar(EASY_M));
+      for (const object of [look, easy]) {
+        object.position.set(pose.x, pose.y, pose.z);
+        object.rotation.set(pose.roll, pose.yaw, 0, 'YXZ');
+        layers[place].add(object);
+      }
+      fixtures.push(itemFixture(item, place, easy));
     }
     fixtures.push(...holders.map(holderFixture));
   };

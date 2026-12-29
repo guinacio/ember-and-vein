@@ -121,7 +121,10 @@ export interface RockChunk {
   planes: Uint8Array;
   /** Per triangle: a number equal for all faces of one block, for prompts and highlights in development. */
   blocks: Uint32Array;
-  /** One bit for each `openCellM` cell, set where there is no rock: x fastest, then z, then y. */
+  /**
+   * One bit for each `openCellM` cell, set where there is no rock: x fastest, then z, then y. The air over the yard within
+   * a metre of the bog cut counts too, so that a body can stand at its edge; the yard's own ground does not.
+   */
   open: Uint8Array;
 }
 

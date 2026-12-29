@@ -99,6 +99,8 @@ export const createFakeRock: CreateRockCore = (options, saved) => {
     return hill && (inAdit(px, py, pz) || (py > 0 && py < 2.5 && within(px, bog.minX, bog.maxX) && within(pz, bog.minZ, bog.maxZ)));
   };
   const isRock = (x: number, y: number, z: number) => !isOpen(x, y, z) && layerAt(x, y, z) !== null;
+  /** Over the yard there is air too, though nothing is dug there and it has no faces. */
+  const isAir = (x: number, y: number, z: number) => isOpen(x, y, z) || (y >= 0 && layerAt(x, y, z) === null);
   /** Whether a chunk can hold any open space, so that solid rock costs nothing. */
   const touched = new Set<string>();
   const mayBeOpen = (cx: number, cy: number, cz: number): boolean => {
@@ -106,7 +108,7 @@ export const createFakeRock: CreateRockCore = (options, saved) => {
     const from = [cx, cy, cz].map((c) => c * ROCK.chunkM) as [number, number, number];
     const meets = (min: Vec3, max: Vec3) => from.every((v, i) => v < max[i]! && v + ROCK.chunkM > min[i]!);
     const { bog, adit } = SITE;
-    return meets([bog.minX - CELL, bog.floorY - CELL, bog.minZ - CELL], [bog.maxX + CELL, 2.5, bog.maxZ + CELL])
+    return meets([bog.minX - 1, bog.floorY - CELL, bog.minZ - 1], [bog.maxX + 1, 2.5, bog.maxZ + 1])
       || adit.line.slice(1).some(([bx, bz], i) => {
         const [ax, az] = adit.line[i]!;
         return meets([Math.min(ax, bx) - 1, -CELL, Math.min(az, bz) - 1], [Math.max(ax, bx) + 1, adit.heightM + CELL, Math.max(az, bz) + 1]);
@@ -160,7 +162,7 @@ export const createFakeRock: CreateRockCore = (options, saved) => {
     let anyOpen = false;
     for (let j = 0; j < PER_CHUNK; j++) for (let k = 0; k < PER_CHUNK; k++) for (let i = 0; i < PER_CHUNK; i++) {
       const [x, y, z] = [cx * PER_CHUNK + i, cy * PER_CHUNK + j, cz * PER_CHUNK + k];
-      if (isOpen(x, y, z)) {
+      if (isAir(x, y, z)) {
         anyOpen = true;
         for (let b = 0; b < fine; b++) for (let c = 0; c < fine; c++) for (let a = 0; a < fine; a++) {
           const bit = i * fine + a + cells * (k * fine + c + cells * (j * fine + b));

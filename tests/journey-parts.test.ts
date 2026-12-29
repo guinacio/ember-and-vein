@@ -1,0 +1,104 @@
+/** The small parts of a Journey: its clock, a bar cooling on a shelf, how items are drawn, and the save's outside. */
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { TEMP_K } from '../src/contracts/constants';
+import type { HeapItem, PieceAtRest } from '../src/contracts/item';
+import { DAY, JOURNEY_SAVE_VERSION, type JourneySave } from '../src/contracts/journey';
+import { createJourneySaves, readJourney } from '../src/core/areas/journeySaves';
+import { createLooks, plainLook } from '../src/core/areas/looks';
+import { beginLoad, type RawRecord } from '../src/core/save';
+import { cooled, hottestK } from '../src/game/items/cooling';
+import { createClock, untilMorning } from '../src/game/journey/clock';
+
+describe('the clock', () => {
+  it('starts on the first morning, passes ten minutes of the day for each minute of play, and never goes back', () => {
+    const clock = createClock();
+    expect([clock.day, clock.hour, clock.atH]).toEqual([1, DAY.startH, DAY.startH]);
+    clock.run(60);
+    expect(clock.atH - DAY.startH).toBeCloseTo(1 / 6, 9);
+    clock.run(-100);
+    clock.advance(-3);
+    expect(clock.atH - DAY.startH).toBeCloseTo(1 / 6, 9);
+    clock.advance(20);
+    expect([clock.day, Math.floor(clock.hour)]).toEqual([2, 2]);
+  });
+
+  it('rests until the next morning, a whole day when it is morning now', () => {
+    expect(untilMorning({ hour: 22 })).toBe(8);
+    expect(untilMorning({ hour: 3 })).toBe(3);
+    expect(untilMorning({ hour: DAY.wakeH })).toBe(24);
+  });
+});
+
+describe('a piece at rest', () => {
+  const all = (value: number) => new Float32Array(4).fill(value);
+  const hot: PieceAtRest = { atH: 10, bar: { surfaceK: all(1200), coreK: all(1250), scale01: all(0.2), workHardening: all(0.1), crack: all(0), burn: all(0) } };
+
+  it('cools toward the room and never past it, the same in one stretch as in many', () => {
+    const later = cooled(hot, 10.5);
+    expect(hottestK(later)).toBeCloseTo(TEMP_K.ambient + (1200 - TEMP_K.ambient) * Math.exp(-3), 2);
+    let slowly = hot;
+    for (let i = 1; i <= 10; i++) slowly = cooled(slowly, 10 + i * 0.05);
+    expect(hottestK(slowly)).toBeCloseTo(hottestK(later), 1);
+    expect(hottestK(cooled(hot, 1000))).toBeCloseTo(TEMP_K.ambient, 3);
+    expect(cooled(hot, 10), 'no time, no change').toBe(hot);
+    expect(later.bar.scale01).toBe(hot.bar.scale01);
+    expect(hottestK(hot), 'the one that was put down is not touched').toBe(1200);
+  });
+});
+
+describe('looks', () => {
+  const heap = (massKg: number, x = 0): HeapItem => ({ id: 1, kind: 'heap', stuff: 'charcoal', massKg, where: { at: 'floor', place: 'smithy', pose: { x, y: 0, z: 0, yaw: 0 } } });
+
+  it('are kept while only the place changes, and made again when the thing does', () => {
+    const build = vi.fn(plainLook);
+    const looks = createLooks(build);
+    const first = looks.of(heap(10));
+    expect(looks.of(heap(10, 4))).toBe(first);
+    const scene = new THREE.Scene().add(first);
+    const second = looks.of(heap(5));
+    expect(second).not.toBe(first);
+    expect(scene.children, 'the old one is gone from the scene').toEqual([]);
+    looks.forget(1);
+    expect(looks.of(heap(5))).not.toBe(second);
+    expect(build).toHaveBeenCalledTimes(3);
+  });
+
+  it('stand on the point they are put at', () => {
+    for (const item of [heap(10), { id: 2, kind: 'thing', thing: 'sledge', where: { at: 'hands' } }, { id: 3, kind: 'timber', wood: 'oak', form: 'post', lengthM: 2, widthM: 0.12, thicknessM: 0.12, moisture01: 0.2, where: { at: 'hands' } }] as const) {
+      const box = new THREE.Box3().setFromObject(plainLook(item));
+      expect(box.min.y, item.kind).toBeCloseTo(0, 6);
+    }
+  });
+});
+
+describe('the Journey record', () => {
+  const good: JourneySave = {
+    version: JOURNEY_SAVE_VERSION, savedAt: '2026-12-28T00:00:00Z', atH: 7, place: 'mine', stance: { x: 15, y: 0, z: 5, yaw: 0, pitch: 0 },
+    parts: { items: { version: 1, data: {} } },
+  };
+  const record = (value: unknown) => ({ read: async () => value, write: vi.fn(async () => {}), clear: vi.fn(async () => {}) }) satisfies RawRecord;
+
+  it('reads what it wrote, and nothing that is not one', () => {
+    expect(readJourney(good)).toBe(good);
+    for (const [what, bad] of Object.entries({
+      nothing: null, list: [], version: { ...good, version: 2 }, clock: { ...good, atH: NaN }, past: { ...good, atH: -1 }, place: { ...good, place: 'moon' },
+      stance: { ...good, stance: { ...good.stance, y: undefined } }, parts: { ...good, parts: null },
+      strangePart: { ...good, parts: { attic: { version: 1, data: 0 } } }, partWithoutVersion: { ...good, parts: { items: { data: 0 } } },
+    })) expect(() => readJourney(bad), what).toThrow('cannot be read');
+  });
+
+  it('is never cleared or written over when it cannot be read', async () => {
+    const raw = record({ ...good, version: 2 });
+    const { game, writable } = await beginLoad(createJourneySaves(raw)).within(1000);
+    expect(game).toBeNull();
+    expect(writable()).toBe(false);
+    expect(raw.clear).not.toHaveBeenCalled();
+  });
+
+  it('begins a new Journey where there is none, and may then be written', async () => {
+    const { game, writable } = await beginLoad(createJourneySaves(record(undefined))).within(1000);
+    expect(game).toBeNull();
+    expect(writable()).toBe(true);
+  });
+});

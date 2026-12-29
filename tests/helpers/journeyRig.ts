@@ -1,0 +1,270 @@
+/**
+ * A whole Journey without a browser: the real places, areas, item store, clock, rock core and heat core, with the page,
+ * the HUD and the two threads replaced. Time passes only in `frame`, and both workers answer a frame later, as they do in
+ * the game. A track tests its area with this before it opens a browser.
+ */
+import { vi } from 'vitest';
+import type { JourneySave } from '../../src/contracts/journey';
+import type { PlaceId, Stance } from '../../src/contracts/place';
+import { SIM } from '../../src/contracts/constants';
+import type { SimSnapshot, WorkerMessage } from '../../src/contracts/sim';
+import type { InteractableId, SmithyWorld } from '../../src/contracts/world';
+import { createJourney, type Journey } from '../../src/core/areas/journey';
+import { createCameraRig } from '../../src/core/cameraRig';
+import { standAtFixture, standAtStation } from '../../src/core/debugHook';
+import { createMinePlace } from '../../src/core/minePlace';
+import type { Host, Place, PlaceFrame } from '../../src/core/place';
+import type { RockPort } from '../../src/core/rockClient';
+import { createSettings } from '../../src/core/settings';
+import { createSmithyPlace } from '../../src/core/smithy';
+import { createRockCore } from '../../src/rock';
+import { serveRock, type RockReply } from '../../src/rock/serve';
+import { createSimCore } from '../../src/sim/simCore';
+import { createSmithy } from '../../src/world';
+import { createMineScene } from '../../src/world/mine';
+
+export const FRAME_S = 0.05;
+let world: SmithyWorld | null = null;
+
+/** The heat worker in this thread. Call `vi.unstubAllGlobals()` after the test. */
+function simThread() {
+  let deliver = () => {};
+  let elapse = (_s: number) => {};
+  vi.stubGlobal('Worker', class {
+    onmessage: (event: { data: SimSnapshot }) => void = () => {};
+    onerror = null;
+    core = createSimCore();
+    paused = false;
+    changed = true;
+    owedS = 0;
+    constructor() {
+      deliver = () => {
+        if (this.changed) this.onmessage({ data: this.core.snapshot() });
+        this.changed = false;
+      };
+      elapse = (s) => {
+        if (this.paused) return;
+        for (this.owedS += s; this.owedS >= SIM.dt; this.owedS -= SIM.dt) this.core.step();
+        this.changed = true;
+      };
+    }
+    postMessage(message: WorkerMessage) {
+      if (message.type === 'pause') this.paused = message.paused;
+      else this.core.handle(structuredClone(message));
+      this.changed = true;
+    }
+  });
+  return { deliver: () => deliver(), elapse: (s: number) => elapse(s) };
+}
+
+function rockThread() {
+  const replies: RockReply[] = [];
+  const port: RockPort = { onmessage: null, postMessage: (request) => server.receive(structuredClone(request)) };
+  const server = serveRock(createRockCore, (reply) => void replies.push(structuredClone(reply)));
+  return {
+    port, elapse: server.elapse,
+    deliver() {
+      for (const data of replies.splice(0)) port.onmessage?.({ data });
+    },
+  };
+}
+
+/** The last value given to each method of a part of the host, and every line said. */
+function recorder() {
+  const last: Record<string, unknown> = {};
+  const said: string[] = [];
+  const api = new Proxy({}, {
+    get: (_t, key: string) => (value: unknown) => {
+      last[key] = value;
+      if ((key === 'remark' || key === 'caption') && value) said.push(value as string);
+      return key === 'stage' ? null : undefined;
+    },
+  });
+  return { last, said, api };
+}
+
+export interface JourneyRig {
+  journey: Journey;
+  rock: Journey['rock'];
+  host: Host;
+  player: Stance;
+  /** The last value the HUD was given, by method. */
+  hud: Record<string, unknown>;
+  /** Remarks and captions, in order. */
+  said: string[];
+  /** The save as it was last written. */
+  saves: { written: JourneySave | null; count: number };
+  place(): Place;
+  state(): Record<string, unknown>;
+  /** Runs frames. `active` false: the player is on the title card. */
+  frame(count?: number, active?: boolean): void;
+  seconds(s: number): void;
+  /** A key goes down for one frame, which is run. */
+  press(code: string): void;
+  hold(...codes: string[]): void;
+  /** The left button goes down or up, for the next frame on. */
+  left(held: boolean): void;
+  /** Holds the left button this long and lets go. */
+  swing(heldS?: number): void;
+  right(held: boolean): void;
+  /** Turns to a point and walks there. False when something is in the way. */
+  walkTo(x: number, z: number): boolean;
+  lookAt(x: number, y: number, z: number): void;
+  /** Stands before a fixture, or a thing of the smithy's own, with the reticle on it. */
+  standAt(id: string): void;
+  /** Stands there and presses `E`. */
+  use(id: string): void;
+  /** Leaves the world, waits for the save and gives it. */
+  leaveAndSave(): Promise<JourneySave>;
+  close(): void;
+}
+
+export function openJourney({ saved = null, canSave = true }: { saved?: JourneySave | null; canSave?: boolean } = {}): JourneyRig {
+  const smithyWorld = world ??= createSmithy();
+  const before = new Set(smithyWorld.scene.children);
+  const sim = simThread(), rock = rockThread();
+  const hud = recorder(), audio = recorder();
+  const pressed = new Set<string>(), held = new Set<string>();
+  const left = { held: false, pressed: false, released: false }, right = { held: false, pressed: false };
+  const saves: JourneyRig['saves'] = { written: null, count: 0 };
+  let timeS = 0;
+  let wasActive = false;
+  let next: { id: PlaceId; at: Stance } | null = null;
+
+  const host: Host = {
+    input: {
+      active: () => true, forceActive() {}, endFrame() {},
+      held: (code) => held.has(code), pressed: (code) => pressed.has(code), down: (code) => held.has(code) || pressed.has(code),
+      leftHeld: () => left.held, leftPressed: () => left.pressed, leftReleased: () => left.released,
+      rightHeld: () => right.held, rightPressed: () => right.pressed,
+      wheel: () => 0, wheelDelta: () => 0, look: () => ({ dx: 0, dy: 0 }),
+    },
+    hud: hud.api as Host['hud'], audio: audio.api as Host['audio'],
+    settings: createSettings({ setSettings() {} }), cameraRig: createCameraRig(smithyWorld.anvilCamera, 16 / 9),
+    player: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 },
+    renderer: { info: { render: { calls: 0, triangles: 0 } } } as never,
+    timeS: () => timeS, fps: () => 60, quality: () => 'Balanced',
+    go: (id, at) => void (next = { id, at }),
+    remark: (text) => current.remark(text),
+  };
+  const { player } = host;
+  const mineScene = createMineScene();
+  const journey = createJourney(host, {
+    scenes: { smithy: smithyWorld.scene, mine: mineScene },
+    room: { bounds: smithyWorld.walkBounds, colliders: smithyWorld.colliders },
+    saves: { save: async (game) => void Object.assign(saves, { written: structuredClone(game), count: saves.count + 1 }) },
+    saved: structuredClone(saved), canSave: () => canSave, rock: rock.port,
+  });
+  const smithy = createSmithyPlace(host, { world: smithyWorld, journey });
+  const places: Record<PlaceId, Place> = { smithy, mine: createMinePlace(host, mineScene, journey) };
+  let current = places[journey.start?.place ?? 'smithy'];
+  current.enter(journey.start?.at ?? smithy.start);
+
+  /** One frame, in the engine's order. */
+  const run = (active: boolean) => {
+    // As `core/input.ts`: losing the pointer lets go of everything, and no button counts as released.
+    if (!active && wasActive) {
+      held.clear();
+      left.held = left.pressed = right.held = right.pressed = false;
+    }
+    sim.elapse(FRAME_S);
+    rock.elapse(FRAME_S);
+    sim.deliver();
+    rock.deliver();
+    timeS += FRAME_S;
+    const now: PlaceFrame = { dtS: FRAME_S, timeS, active, showDebug: false };
+    current.step(now);
+    if (active !== wasActive) current.presence(active);
+    wasActive = active;
+    current.update(now);
+    for (const scene of [smithyWorld.scene, mineScene]) scene.updateMatrixWorld();
+    pressed.clear();
+    left.pressed = left.released = right.pressed = false;
+    if (!next) return;
+    const to = next;
+    next = null;
+    if (active) current.presence(false);
+    current.leave();
+    current = places[to.id];
+    current.enter(to.at);
+    if (active) current.presence(true);
+  };
+  const frame = (count = 1, active = true) => {
+    for (let i = 0; i < count; i++) run(active);
+  };
+  const lookAt = (x: number, y: number, z: number) => {
+    const eye = host.cameraRig.camera.position;
+    player.yaw = Math.atan2(-(x - player.x), -(z - player.z));
+    player.pitch = Math.atan2(y - eye.y, Math.hypot(x - player.x, z - player.z));
+    frame();
+  };
+
+  const rig: JourneyRig = {
+    journey, rock: journey.rock, host, player, hud: hud.last, said: hud.said, saves, frame, lookAt,
+    place: () => current,
+    state: () => ({ place: current.id, ...current.state() }),
+    seconds: (s) => frame(Math.round(s / FRAME_S)),
+    press(code) {
+      pressed.add(code);
+      frame();
+    },
+    hold(...codes) {
+      held.clear();
+      for (const code of codes) held.add(code);
+    },
+    left: (on) => void Object.assign(left, { held: on, pressed: on, released: !on && left.held }),
+    swing(heldS = 0.8) {
+      rig.left(true);
+      rig.seconds(heldS);
+      rig.left(false);
+      frame();
+    },
+    right(on) {
+      Object.assign(right, { held: on, pressed: on });
+      frame();
+    },
+    walkTo(x, z) {
+      let still = 0;
+      rig.hold('KeyW');
+      while (Math.hypot(x - player.x, z - player.z) > 0.12 && still < 5) {
+        const from = { ...player };
+        player.yaw = Math.atan2(-(x - player.x), -(z - player.z));
+        frame();
+        still = Math.hypot(player.x - from.x, player.z - from.z) < 0.01 ? still + 1 : 0;
+      }
+      rig.hold();
+      return still < 5;
+    },
+    standAt(id) {
+      frame();
+      const station = smithyWorld.interactables.some((one) => one.id === id);
+      const there = station ? standAtStation(host, smithy.internals, id as InteractableId) : standAtFixture(host, journey, current.id, id);
+      if (!there) throw new Error(`Nowhere to use ${id} from. There is: ${journey.fixtures(current.id).map((one) => one.id).join(', ')}`);
+      frame();
+    },
+    use(id) {
+      rig.standAt(id);
+      rig.press('KeyE');
+      frame(2);
+    },
+    async leaveAndSave() {
+      const { count } = saves;
+      for (let i = 0; i < 40 && saves.count === count; i++) {
+        frame(1, false);
+        await Promise.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      if (saves.count === count) throw new Error('The Journey was not saved');
+      return structuredClone(saves.written!);
+    },
+    close() {
+      journey.runner.leave();
+      for (const child of [...smithyWorld.scene.children]) if (!before.has(child)) child.removeFromParent();
+      vi.unstubAllGlobals();
+    },
+  };
+  // The workers start.
+  frame(3, false);
+  frame(3);
+  return rig;
+}

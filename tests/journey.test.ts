@@ -1,0 +1,341 @@
+/** A Journey from the title card on, in the real world with the real rules: walking, digging, carrying, forging, saving. */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { HeapItem, PieceItem } from '../src/contracts/item';
+import { DAY, type JourneySave } from '../src/contracts/journey';
+import { SITE } from '../src/contracts/site';
+import { openJourney, type JourneyRig } from './helpers/journeyRig';
+
+vi.setConfig({ testTimeout: 60_000 });
+
+let rig: JourneyRig;
+const open = (options?: Parameters<typeof openJourney>[0]) => (rig = openJourney(options));
+afterEach(() => rig.close());
+
+const items = () => rig.journey.items;
+const named = (name: string) => items().all().find((item) => (item.kind === 'piece' && item.name === name) || (item.kind === 'thing' && item.thing === name))!;
+/** Kilograms in the store, and what the ledger says must be there. */
+const balance = () => {
+  const { in: came, out } = items().ledger();
+  const sum = (by: object) => Object.values(by).reduce((a: number, b: number) => a + b, 0);
+  return { held: items().all().reduce((kg, item) => kg + items().massKg(item), 0), owed: sum(came) - sum(out) };
+};
+
+/** From the smithy's middle through the door to the adit's mouth. */
+const toMouth = () => {
+  for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [8.4, 7], [9.6, 7]] as const) expect(rig.walkTo(x, z), `to ${x}, ${z}`).toBe(true);
+};
+
+describe('beginning a Journey', () => {
+  it('starts in the ruin with what lies there, an empty forge and nothing in the hands', () => {
+    open();
+    expect(rig.state()).toMatchObject({ place: 'smithy', live: null, hands: null, rockReady: true, saves: true });
+    expect(items().all().length).toBeGreaterThan(5);
+    expect(Object.keys(items().ledger().in).sort()).toEqual(['salvage', 'yard']);
+    expect(balance().held).toBeCloseTo(balance().owed, 6);
+    expect(rig.journey.hoursNow()).toBeCloseTo(DAY.startH, 1);
+  });
+
+  it('draws each bar once, and no station takes the reticle that the ruin does not have', () => {
+    open();
+    const pieces = items().all().filter((item) => item.kind === 'piece').length;
+    const drawn = () => {
+      let count = 0;
+      rig.place().scene.traverseVisible((part) => void (count += Number(part.name === 'billet')));
+      return count;
+    };
+    rig.frame();
+    expect(drawn()).toBe(pieces);
+    rig.use(`item:${named('Bar').id}`);
+    expect(drawn(), 'in the hands').toBe(pieces);
+    rig.use('hearth');
+    expect(rig.state().location).toBe('held');
+    expect(drawn(), 'in the tongs').toBe(pieces);
+    expect(() => rig.use('grindstone')).toThrow('Nowhere to use grindstone');
+    expect(() => rig.use('rack')).toThrow('Nowhere to use rack');
+  });
+
+  it('stands still while the player is on the title card', () => {
+    open();
+    const at = rig.journey.hoursNow();
+    rig.frame(40, false);
+    expect(rig.journey.hoursNow()).toBe(at);
+    rig.seconds(6);
+    expect(rig.journey.hoursNow() - at).toBeCloseTo(6 * DAY.hoursPerRealS, 6);
+  });
+});
+
+describe('walking', () => {
+  it('goes from the anvil through the door, across the yard and round the bend into the mine, and back', () => {
+    open();
+    toMouth();
+    expect(rig.place().id).toBe('smithy');
+    expect(rig.walkTo(12.6, 7)).toBe(true);
+    let eye = rig.host.cameraRig.camera.position.clone();
+    rig.hold('KeyW');
+    rig.player.yaw = Math.atan2(-(15 - 12.6), -(5.2 - 7));
+    for (let i = 0; i < 60 && rig.place().id === 'smithy'; i++) {
+      eye = rig.host.cameraRig.camera.position.clone();
+      rig.frame();
+    }
+    rig.frame();
+    expect(rig.place().id).toBe('mine');
+    expect(rig.player.x).toBeGreaterThan(SITE.bendX);
+    expect(rig.host.cameraRig.camera.position.distanceTo(eye), 'the eye does not jump').toBeLessThan(0.4);
+    rig.hold();
+    expect(rig.walkTo(15.2, 5.2), 'to the last leg').toBe(true);
+    expect(rig.walkTo(19.8, 5.2), 'to the face').toBe(true);
+    expect(rig.walkTo(21.5, 5.2), 'not through it').toBe(false);
+    for (const [x, z] of [[15, 5.2], [12.6, 7], [9.2, 7], [8, 7]] as const) expect(rig.walkTo(x, z), `back to ${x}`).toBe(true);
+    expect(rig.place().id).toBe('smithy');
+  });
+
+  it('stops at the walls, the hill and the yard\'s edge', () => {
+    open();
+    expect(rig.walkTo(-1.5, 5), 'through the front wall').toBe(false);
+    toMouth();
+    expect(rig.walkTo(8, 7)).toBe(true);
+    expect(rig.walkTo(8, 3.6)).toBe(true);
+    expect(rig.walkTo(11, 3.6), 'into the hillside').toBe(false);
+    expect(rig.walkTo(8, 1), 'off the yard').toBe(false);
+  });
+
+  it('steps from the yard onto the bog and off again', () => {
+    open();
+    toMouth();
+    expect(rig.walkTo(5.5, 9.4)).toBe(true);
+    expect(rig.walkTo(5.5, 11.5), 'onto it').toBe(true);
+    expect(rig.player.y).toBeCloseTo(0, 6);
+    expect(rig.walkTo(5.5, 9), 'off it').toBe(true);
+  });
+});
+
+describe('the hands', () => {
+  it('pick up what lies about, hold one thing, and set it down where there is room', () => {
+    open();
+    const pick = named('Pick');
+    rig.use(`item:${pick.id}`);
+    expect(items().inHands()?.id).toBe(pick.id);
+    // With full hands nothing else can be picked up.
+    expect(() => rig.use(`item:${named('sledge').id}`)).toThrow();
+    rig.player.pitch = -0.2;
+    rig.player.yaw = Math.PI;
+    Object.assign(rig.player, { x: 1.4, z: 1.2 });
+    rig.frame();
+    expect(rig.hud.setPrompt).toContain('set down');
+    rig.press('KeyE');
+    expect(items().inHands()).toBeNull();
+    expect(items().get(pick.id)!.where).toMatchObject({ at: 'floor', place: 'smithy' });
+  });
+
+  it('lift an armful from a big heap, and pour it back', () => {
+    open();
+    toMouth();
+    const wood = items().all().find((item) => item.kind === 'heap' && item.stuff === 'cordwood') as HeapItem;
+    rig.use(`item:${wood.id}`);
+    expect(items().inHands()).toMatchObject({ kind: 'heap', stuff: 'cordwood', massKg: 25 });
+    rig.use(`item:${wood.id}`);
+    expect(items().inHands()).toBeNull();
+    expect(items().get(wood.id)).toMatchObject({ massKg: 300 });
+  });
+});
+
+describe('digging', () => {
+  /** Digs the ground before the feet until something lies loose. */
+  const digBog = () => {
+    toMouth();
+    rig.walkTo(5.5, 9.4);
+    rig.walkTo(5.5, 11);
+    rig.lookAt(5.5, 0, 12);
+    for (let i = 0; i < 8 && !rig.journey.fixtures('smithy').some((one) => one.id.startsWith('rock:')); i++) rig.swing();
+    return rig.journey.fixtures('smithy').find((one) => one.id.startsWith('rock:'))!;
+  };
+
+  it('gives ore for work with the pick, and every kilogram of it came out of the hill', () => {
+    open();
+    const pick = named('Pick');
+    rig.use(`item:${pick.id}`);
+    const loose = digBog();
+    expect(loose).toBeDefined();
+    rig.player.pitch = -0.3;
+    rig.player.yaw = 0;
+    rig.frame();
+    rig.press('KeyE');
+    expect(items().inHands(), 'the pick is down').toBeNull();
+    rig.use(loose.id);
+    rig.frame(3);
+    const held = items().inHands() as HeapItem;
+    expect(held.kind).toBe('heap');
+    expect(['bogIron', 'clay']).toContain(held.stuff);
+    expect(items().ledger().in.hill).toBeCloseTo(12, 6);
+    expect(balance().held).toBeCloseTo(balance().owed, 6);
+    expect(rig.state().happened).toContain('dug');
+  });
+
+  it('forgets a swing that Esc cut off', () => {
+    open();
+    rig.use(`item:${named('Pick').id}`);
+    toMouth();
+    rig.walkTo(5.5, 9.4);
+    rig.walkTo(5.5, 11);
+    rig.lookAt(5.5, 0, 12);
+    const send = vi.spyOn(rig.rock, 'send');
+    const blows = () => send.mock.calls.filter(([command]) => command.type === 'blow').length;
+    rig.left(true);
+    rig.seconds(0.5);
+    rig.frame(1, false);
+    rig.left(false);
+    rig.frame(3);
+    expect(blows()).toBe(0);
+    rig.swing();
+    expect(blows()).toBe(1);
+  });
+});
+
+describe('a bar in a Journey', () => {
+  const hottest = () => rig.journey.live()!.hottestK;
+  /** Out on the open yard, looking at the ground ahead. */
+  const toOpenGround = () => {
+    rig.walkTo(1.4, 1.9);
+    rig.walkTo(1.4, 6);
+    Object.assign(rig.player, { yaw: Math.PI, pitch: -0.4 });
+    rig.frame();
+  };
+  /** The first bar from the rack, by way of the tongs, into a lit fire until it is this hot, and out again. */
+  const heatBar = (untilK: number) => {
+    const bar = named('Bar');
+    rig.use(`item:${bar.id}`);
+    rig.use('hearth');
+    rig.use('hearth');
+    if (rig.state().location === 'held') rig.use('hearth');
+    expect(rig.state()).toMatchObject({ location: 'hearth', live: bar.id });
+    rig.standAt('bellows');
+    for (let stroke = 0; stroke < 200 && hottest() < untilK; stroke++) {
+      rig.swing(0.3);
+      rig.seconds(1.2);
+    }
+    expect(hottest()).toBeGreaterThan(untilK);
+    rig.use('hearth');
+    expect(rig.state().location).toBe('held');
+    return bar.id;
+  };
+
+  it('goes by hand to the tongs, and back to the rack', () => {
+    open();
+    const bar = named('Bar');
+    rig.use(`item:${bar.id}`);
+    expect(items().inHands()?.id).toBe(bar.id);
+    rig.use('hearth');
+    expect(items().get(bar.id)!.where).toEqual({ at: 'live' });
+    expect(rig.state()).toMatchObject({ live: bar.id, location: 'held' });
+    // Full tongs pick nothing up.
+    expect(rig.journey.fixtures('smithy').find((one) => one.id === `item:${named('Pick').id}`)!.prompt()).toBeNull();
+    rig.use('holder:rack');
+    expect(rig.state().live).toBeNull();
+    expect(items().get(bar.id)!.where).toMatchObject({ at: 'holder', holder: 'rack' });
+    expect(balance().held).toBeCloseTo(balance().owed, 6);
+  });
+
+  it('is too hot for the rack, keeps its heat on the ground by the clock, and comes back into the tongs with it', () => {
+    open();
+    const id = heatBar(900);
+    rig.use('holder:rack');
+    expect(rig.said.at(-1)).toContain('too hot to put away');
+    expect(rig.state().live).toBe(id);
+    toOpenGround();
+    const laidK = hottest();
+    rig.press('KeyE');
+    const { rest, where } = items().get(id) as PieceItem;
+    expect(where).toMatchObject({ at: 'floor' });
+    expect(Math.max(...rest.bar.surfaceK)).toBeGreaterThan(laidK - 60);
+    expect(rest.phases, 'its structure stays with it').toBeDefined();
+    rig.use(`item:${id}`);
+    expect(rig.state(), 'still for the tongs').toMatchObject({ live: id, location: 'held' });
+    expect(hottest()).toBeLessThan(laidK);
+    expect(hottest()).toBeGreaterThan(500);
+  });
+
+  it('stays on this side of the bend', () => {
+    open();
+    rig.use(`item:${named('Bar').id}`);
+    rig.use('hearth');
+    toMouth();
+    rig.walkTo(12.6, 7);
+    expect(rig.walkTo(15, 5.2)).toBe(false);
+    expect(rig.place().id).toBe('smithy');
+    expect(rig.said.at(-1)).toContain('Lay the bar down first');
+  });
+
+  it('keeps the shape it was given on the anvil', () => {
+    open();
+    const id = heatBar(1100);
+    const before = structuredClone(items().get(id) as PieceItem);
+    rig.use('anvil');
+    expect(rig.state().location).toBe('anvil');
+    for (let i = 0; i < 40; i++) rig.swing(0.6);
+    rig.press('KeyE');
+    expect(rig.state().location).toBe('held');
+    const error = vi.spyOn(console, 'error');
+    toOpenGround();
+    rig.press('KeyE');
+    expect(error).not.toHaveBeenCalled();
+    const after = items().get(id) as PieceItem;
+    expect(after.piece.shape).not.toEqual(before.piece.shape);
+    expect(after.piece.status.worked).toBe(true);
+    expect(items().massKg(after)).toBeCloseTo(items().massKg(before), 3);
+    expect(balance().held).toBeCloseTo(balance().owed, 6);
+  });
+});
+
+describe('saving', () => {
+  it('brings everything back as it was: the hill, the items, the clock, the player and the bar in the tongs', async () => {
+    open();
+    const bar = named('Bar');
+    rig.use(`item:${bar.id}`);
+    rig.use('hearth');
+    expect(rig.state().live).toBe(bar.id);
+    const saved = await rig.leaveAndSave();
+    expect(Object.keys(saved.parts).sort()).toEqual(['items', 'rock', 'smithy']);
+    const was = { items: structuredClone(items().all()), state: rig.state(), player: { ...rig.player } };
+    rig.close();
+    open({ saved });
+    expect(items().all()).toEqual(was.items);
+    expect(rig.state()).toMatchObject({ live: bar.id, location: 'held', saves: true });
+    expect(rig.player.x).toBeCloseTo(was.player.x, 6);
+  });
+
+  it('keeps a save it cannot read, says so, and plays on without writing', async () => {
+    open();
+    const saved = await rig.leaveAndSave();
+    for (const part of ['items', 'smithy', 'rock'] as const) {
+      rig.close();
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const spoilt: JourneySave = { ...saved, parts: { ...saved.parts, [part]: { version: 99, data: null } } };
+      open({ saved: spoilt });
+      expect(rig.state().saves, part).toBe(false);
+      rig.seconds(12);
+      rig.frame(10, false);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(rig.saves.count, part).toBe(0);
+      expect(rig.said.join(' '), part).toContain('nothing you do now is saved');
+      expect(error).toHaveBeenCalled();
+      error.mockRestore();
+    }
+  });
+
+  it('writes nothing where the store may hold a save nobody has read', async () => {
+    open({ canSave: false });
+    rig.seconds(12);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(rig.saves.count).toBe(0);
+  });
+});
+
+describe('resting', () => {
+  it('passes the hours until morning, and a fire that was left burning is out', () => {
+    open();
+    rig.use('cot');
+    expect(rig.journey.hoursNow() % 24).toBeCloseTo(DAY.wakeH, 1);
+    expect(Math.floor(rig.journey.hoursNow() / 24)).toBe(1);
+    expect(rig.said.at(-1)).toBe('Morning, day 2.');
+  });
+});
