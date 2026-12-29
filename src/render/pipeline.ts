@@ -107,10 +107,22 @@ export const createRenderPipeline: CreateRenderPipeline = (canvas: HTMLCanvasEle
   };
   setSize(canvas.clientWidth || canvas.width || 1, canvas.clientHeight || canvas.height || 1);
 
+  // Browser tests without a GPU (e2e/fixtures.ts): the game runs in real time and only its picture is drawn rarely.
+  const drawEveryMs = import.meta.env?.DEV ? (globalThis as { __evDrawEveryMs?: number }).__evDrawEveryMs ?? 0 : 0;
+  let drawnAtMs = Number.NEGATIVE_INFINITY;
+
   return {
     renderer,
     setSize,
     render(scene: Scene, camera: PerspectiveCamera) {
+      if (drawEveryMs > 0) {
+        if (performance.now() - drawnAtMs < drawEveryMs) {
+          // Drawing would have done this, and the reticle's raycast reads it.
+          scene.updateMatrixWorld();
+          return;
+        }
+        drawnAtMs = performance.now();
+      }
       renderPass.scene = scene;
       renderPass.camera = camera;
       contact.prepare(camera, composer.readBuffer);
