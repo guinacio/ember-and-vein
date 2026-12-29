@@ -1,6 +1,6 @@
 # 04 · Smelting and smithing
 
-**Status** — Rewritten on 2026-12-28 for the base game. Sections 1 to 6 are new work. Section 7 adds to the forge. Section 8 describes what exists today and where its detail lives. Requirements: `SMT` in [01](./01_prd.md).
+**Status** — Rewritten on 2026-12-28 for the base game, and built. Where play asked for something else than first planned, the section says what the game does. The detail of the older forge lives in the docs that section 8 names. Requirements: `SMT` in [01](./01_prd.md).
 
 The path is ore → dressed ore → bloom → bar → steel. Four numbers travel along it and never reset: **slag, carbon, sulphur, phosphorus.** What the player does wrong at one step is felt at a later one, and can be traced back.
 
@@ -36,22 +36,22 @@ The only fuel for the bloomery, for welding and for steel. Made in the yard in a
 
 | What uses it | How much |
 | --- | --- |
-| One smelt | About 28 kg with the ore, and 19 kg to fill the shaft |
+| One smelt | About 28 kg with the ore, 19 kg to fill the shaft, and 7 kg to dry and heat it |
 | The hearth, blown | About 2 kg for each hour of the day, six real minutes |
 | The hearth, banked overnight | About 3 kg |
 
-So one clamp is one smelt and an evening or two at the forge. A starting stock of 30 kg lets the first forging happen before the first clamp is ready.
+So one clamp is one smelt and an evening at the forge. A starting stock of 30 kg lets the first forging happen before the first clamp is ready.
 
 ## 3. Dressing the ore
 
 | Step | By hand | What it does |
 | --- | --- | --- |
-| **Sort** | Break lumps on a flat stone, throw out pale waste | Cuts waste rock by a quarter. Pyrite can be seen and thrown out: up to half the sulphur |
+| **Sort** | Break lumps on a flat stone, throw out pale waste | Cuts waste rock by a quarter. Pyrite can be thrown out where its pieces are big enough to see, which is in magnetite: up to two fifths of the sulphur |
 | **Break** | Hammer to walnut size | Big lumps come out of the furnace raw in the middle. Dust chokes it |
 | **Wash** | Swirl in a basket in the stream | Clay and light waste leave. Swirl too hard and ore goes too |
 | **Roast** | On a wood fire in the roast pit, about an hour of the day | Drives off water and 60 to 85 % of the sulphur. Makes the ore porous, so it reduces faster |
 
-Roasting shows itself: white steam, then a sharp yellow-blue haze while sulphur burns off, then clear shimmer. Stopped in the haze, sulphur stays. Too hot, above about 1150 K, the ore fuses and locks the rest in.
+Roasting shows itself: white steam (none from magnetite, which holds no water), then a sharp yellow-blue haze while sulphur burns off, then clear shimmer. Stopped in the haze, sulphur stays. Too hot, above about 1150 K, the ore fuses and locks the rest in.
 
 Waste rock matters because it leaves the furnace as slag, and **each kilogram of silica takes nearly two of iron with it.** Crushed limestone, a scoop for every seven of ore, takes the iron's place. Too much stiffens the slag.
 
@@ -108,7 +108,7 @@ with *k* 1.9 without limestone and 1.2 with the right amount, and *η* from 0.3 
 | Hematite | 7 kg, two to three bars | 0.015 % roasted, 0.05 % raw | 0.03 % |
 | Magnetite | 8 kg, three bars | 0.03 % roasted, **0.15–0.25 %** raw | 0.02 % |
 
-About a tenth of the ore's phosphorus ends up in the iron, and the rest leaves with the slag. A fresh bloom is a sponge: about a quarter of it is slag.
+About 8 % of the ore's phosphorus ends up in the iron, and the rest leaves with the slag. Charcoal ash adds a little. A fresh bloom is a sponge: about a quarter of it is slag.
 
 ## 5. From bloom to bar
 
@@ -183,7 +183,7 @@ A smith's answers must work: sulphurous iron forges safely at a bright yellow he
 
 The crack, the break and the ledger name one cause, the thing that took most of the iron's toughness away. Burning counts among them. Sound iron that cracks through was worked too cold or too far.
 
-Every broken piece shows its cause on the broken face. The commissions in [06](./06_gameplay_loop_progression_and_originality.md) depend on that.
+A broken piece shows its cause: a cold break is bright and a hot tear dark, and the words name it. A ragged edge and a crack along the bar are not modelled in the shape yet. The commissions in [06](./06_gameplay_loop_progression_and_originality.md) depend on that.
 
 ## 8. The forge
 
@@ -226,9 +226,9 @@ Today `forge/bend.ts` lets a blow set a bar **down** onto the anvil by moving it
 
 A hole for a handle, made hot without losing metal.
 
-1. **Punch** over the pritchel hole from one side until it feels solid, turn the bar, and punch the dark spot from the other. A small slug falls out.
+1. **Punch** over the pritchel hole from one side until it feels solid, turn the bar, and punch the dark spot from the other. A small slug falls out. It is about 5 g and is not weighed. Taking the punch in hand puts the spot over the hole.
 2. **Drift** with a tapered oval pin. The eye opens and the cheeks swell.
-3. Dress the cheeks on the anvil with the drift in.
+3. Dress the cheeks with the hammer, as anywhere else on the bar.
 
 An eye off the centre has one thin cheek, and that is where it will break. Punching too cold cracks it. An eye is oval, runs through the bar, and has at least 4 mm of metal on each side.
 
@@ -252,7 +252,7 @@ The angled hammer die, slitting and shaping with the hardy, the shoulder and ful
 2. Washing raises yield. Roasting lowers sulphur by 60 to 85 % and never raises it.
 3. The three ores give iron inside the table in 4.3 for a scripted good burn.
 4. A bloom struck hard at once breaks. The same bloom tapped first does not.
-5. Each good fold cuts slag by 40 to 60 %. A fold below 1420 K leaves a flaw that a bend test opens.
+5. Each good fold cuts slag by 40 to 60 %. A fold below 1420 K leaves cracks in the bar, which a hard blow or a bend opens.
 6. Below welding heat no fold holds, whatever the player does.
 7. A clean, straight bar without the bend flag gives identical results in every existing test. The baseline is today's code plus the fixes in 8.2, frozen when they merge.
 8. A bar with 0.10 % sulphur tears at 1250 K and not at 1420 K. One with 0.30 % phosphorus breaks cold and forges well hot.

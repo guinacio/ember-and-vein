@@ -37,7 +37,7 @@ A Journey needs four lights in the smithy and yard, blended by the clock. Free f
 | | Sky | Sun | Mood |
 | --- | --- | --- | --- |
 | **Morning** | Pale, a little mist | Low, rose-gold, through the broken roof | Quiet. The hearth is grey |
-| **Noon** | High and plain | Warm white, through the door | Work light. Hot iron looks darker than it is |
+| **Noon** | High and plain | Warm white, from high in the south | Work light. Hot iron looks darker than it is |
 | **Dusk** | Indigo over peach | Low amber | The game's signature |
 | **Night** | Slate blue | A weak moon | The hearth is the room |
 
@@ -129,7 +129,7 @@ Everything is synthesised, as today. **Sound is half of the simulation the playe
 
 ### 8.3 Space
 
-Three echoes: the smithy as today, open air in the yard, and the mine, which gets longer and darker with the size of the space around the player.
+Three echoes: the smithy as today, open air in the yard, and the mine, which gets stronger and darker with the size of the space around the player.
 
 ## 9. How it is judged
 

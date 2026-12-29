@@ -1,6 +1,6 @@
 # 03 · Mining and geology
 
-**Status** — Rewritten on 2026-12-28 for the base game. Not built yet. Requirements: `MIN` in [01](./01_prd.md). Code structure: [07](./07_system_architecture_and_tech_spec.md).
+**Status** — Rewritten on 2026-12-28 for the base game, and built. Where play asked for something else than first planned, the section says what the game does. Requirements: `MIN` in [01](./01_prd.md). Code structure: [07](./07_system_architecture_and_tech_spec.md).
 
 The mine is the most simulated part of the new work. The rock is a mass of separate blocks held together by its own weight, by its shape and by weak bonds along the cracks. Mining is finding which bond to break.
 
@@ -19,7 +19,7 @@ One designed hill, described as data. Three depths, each needing something made 
 - The **bog cut** is part of the same hill data and the same rock core. It lies in the open yard, so the player meets the digging rules there first.
 - An **old adit** runs 12 m into depth 2, timbered long ago and ending at a bare face. The first hematite lens is about 3 m past it, up the dip. Rust stains on the wall point there.
 - Depth 3 lies another 6 to 8 m in and lower, past a fault the player can see and hear.
-- An **old air shaft**, blocked near the top, stands above the way to depth 3. Clearing it is one way to bring air.
+- An **old air shaft**, choked at its foot, stands above the way to depth 3. Clearing it is one way to bring air.
 - The hill is about 40 × 24 × 14 m. The player will move a small part of it. The rest must still be there if they choose another way.
 - Clay, sand and fieldstone are dug at the stream. Limestone blocks are the building stone of [05](./05_workshop_building_and_crafting.md).
 
@@ -32,7 +32,7 @@ One designed hill, described as data. Three depths, each needing something made 
 Three families of planes cut the rock:
 
 - **Bedding**, dipping 12° to the south-east. Layers of rock begin and end on bedding planes.
-- **Two joint sets**, steep and roughly square to each other and to the bedding.
+- **Two joint sets**, steep and roughly square to each other and to the bedding. The first runs through a layer. The second stops at the first, as cross-joints do.
 
 Each layer has its own spacing for each family, and each plane is moved a little from its regular place by a fixed pseudo-random amount, so the rock looks natural but is always the same. A **cell** is the space between two neighbouring planes of each family. It is the natural block.
 
@@ -140,7 +140,7 @@ The hole's depth follows from bite. At Workshop pace a sound drill goes about 4 
 ### 4.4 Feathers and wedges
 
 1. Two to four holes in a line, 0.15–0.3 m apart.
-2. Two half-round feathers and a wedge in each.
+2. Two half-round feathers and a wedge in each. A wedge brings its two feathers with it.
 3. Tap the wedges **in turn**. Each blow adds load at that hole, less each time as the wedge tightens. The note of the tap rises with the load.
 4. The rock splits when the load along the whole line beats the strength of the plane through it.
 
@@ -152,7 +152,7 @@ What decides the load needed is the area to be split and the kind of plane:
 | Parallel to one, through the block | about half the rock's own strength |
 | Across the grain | full strength, and the break wanders |
 
-One wedge driven far ahead of the others bends or jams, or takes off a corner. **Wedges from bad iron fail here**, where the player can see why.
+One wedge driven far ahead of the others binds or bends. **Wedges from bad iron fail here**, where the player can see why.
 
 A split gives two clean faces, and the freed block drops or can be pried out.
 
@@ -221,7 +221,7 @@ Green timber is fine for props. A single prop is quicker than a set and holds on
 The open space is treated as a chain of short lengths of drift joined at their ends. Each has oxygen, smoke and an exchange with its neighbours.
 
 - **Two openings at different heights** make a draught that keeps everything between them fresh. One opening does not reach far: past about 20 m the air goes stale. So the first lens can be worked with one opening, and the hard ground cannot.
-- Breathing and the lamp use a little. A fire uses a lot.
+- Breathing and the lamp use a little, though far more than in life: a shift is minutes here, not hours. A fire uses a lot.
 - Smoke rises and leaves by the higher opening, or stays.
 
 The lamp tells the player:
@@ -268,10 +268,11 @@ Percent of dry ore by mass. The rest of an iron ore is oxygen, water and carbona
 | --- | --- |
 | Left mouse, hold and release | Swing, strike or tap: a quick tap sounds the rock, a full swing works it |
 | Right mouse, hold | Lean in close. With the bar in a crack, push |
-| Wheel | Turn the drill, shift the bar's bite |
-| `1` to `5` | Pick, hammer, drill, wedges, bar: those you brought |
+| Wheel | Turn the drill |
+| `1` to `5` | Pick or sledge, hammer, drill, wedges, bar: those you brought |
 | `E` | Take, load, set down, set a wedge |
-| `L` | Hang the lamp or take it back |
+| `L` | Hang the lamp or take it back. Held: hold it out |
+| `Space` | Climb a ledge or out of a hole |
 
 What you bring matters: one long tool in the hands, three small ones on the belt, a basket on the back.
 

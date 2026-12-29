@@ -1,6 +1,6 @@
 # 05 · The workshop: restoring it, and making things in it
 
-**Status** — Rewritten on 2026-12-28 for the base game. Not built yet, except the smithy that Free forge uses. Requirements: `WKS` in [01](./01_prd.md).
+**Status** — Rewritten on 2026-12-28 for the base game, and built. Where play asked for something else than first planned, the section says what the game does. Requirements: `WKS` in [01](./01_prd.md).
 
 **The fire is simulated. Building is simple.** A build uses the right materials in the right order, by hand, in a few steps. It does not grade each cut. What a build changes, it changes for a physical reason.
 
@@ -15,7 +15,7 @@ The same room as today, 6.0 × 4.8 m, as it was found. Today's room is the targe
 | Hearth | A pit in rubble under a 0.9 m stump of chimney | Orange heat at best. Forging works, welding does not |
 | Bellows | Patched, working | As today |
 | Anvil, stump, tub, tongs, hammer | Usable | As today |
-| Roof | A hole over the bench corner | Draught: bars in the air cool about a fifth faster. Light and drips come in |
+| Roof | A hole over the bench corner | Draught: bars in the air cool about a fifth faster. Light comes in. Drips are for later |
 | Bench | Two legs and a split top. The vise screw is good | No vise work |
 | Grindstone | The wheel is sound, the frame is rotten | No grinding |
 | Oil pot, temper plate, magnet | Magnet on its chain. Pot and plate buried | Water quench only. Tempering over the coals by eye |
@@ -93,11 +93,11 @@ More pull means the bellows' air burns more fuel, deeper in the bed. The hearth 
 - **Green wood is fine** for props, clamps, trestles and firewood. In joints it shrinks and works loose. A green handle lets go of its head.
 - A drying rack holds more and keeps it straight.
 
-**Joining** is three moves: cut the joint (a few strokes of saw and chisel), fit it, and fix it with a peg or nails. Pieces that need iron need iron the player forged.
+**Joining** is three moves: cut the joint (a few strokes of the saw), fit it, and fix it with a peg or nails. Pieces that need iron need iron the player forged.
 
 ## 5. What can be built
 
-Each opens with materials at hand, from the plans in the ledger. No build is locked behind another except by what it is made of.
+Each opens with materials at hand, from the plans in the ledger. No build is locked behind another except by what it is made of. Earth, bracken and the tuyere are there for the taking and are not counted.
 
 | Build | Made of | What it changes |
 | --- | --- | --- |
@@ -113,7 +113,7 @@ Each opens with materials at hand, from the plans in the ledger. No build is loc
 | Hood and chimney to 3.0 m | 20 building stones, fieldstone, mortar, two iron straps | Section 3 |
 | Chimney to 4.5 m | 12 building stones, fieldstone, mortar | Section 3 |
 | **Bench corner** | | |
-| Roof | Larch purlins, the stacked slates, 20 nails | Ends the drip and half the draught |
+| Roof | Larch purlins, three planks for the gable, the stacked slates, 20 nails | Ends half the draught |
 | Workbench | Oak, pegs, the old vise screw, the files from the iron box | Saw, file, drill, stones |
 | Grindstone frame | Oak, a forged crank with a bend and an eye | Grinding |
 | Door and shutter | Larch, two strap hinges with eyes, nails | Ends the draught |
@@ -124,7 +124,7 @@ Each opens with materials at hand, from the plans in the ledger. No build is loc
 | **Storage** | | |
 | Bar rack | Oak posts, forged arms | Bars by kind |
 | Tool rack | An oak board, pegs | Tools on the wall |
-| Shelf | A larch plank, two brackets | Small things. Too much weight bows it |
+| Shelf | A larch plank, two brackets | Small things, up to 15 kg |
 | Ore bin, charcoal bunker | Larch, nails | Loose stuff off the floor, and dry |
 | Pegs over the hearth | There from the start, empty | The end of the Journey ([06](./06_gameplay_loop_progression_and_originality.md)) |
 | **Mine** | | |

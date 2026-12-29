@@ -119,8 +119,8 @@ The one thing that passes between systems. `contracts/item.ts` has the types and
 
 The same shape: `handle`, `step`, `snapshot`, `save`, at 20 Hz.
 
-- **The shaft** is a column of about twelve cells from tuyere to throat. Each has temperature, charcoal, ore, reduced iron, slag and gas. Air burns charcoal at the bottom, gas rises and gives up heat and carbon monoxide, and solids sink.
-- **The bloom** is a lump with mass, temperature, porosity, slag and composition, and a rough shape for the eye. It is not a bar. It becomes one when it leaves the stump.
+- **The shaft** is a column of about twelve cells from tuyere to throat. Each has temperature, charcoal, ore, reduced iron and slag. Air burns charcoal at the bottom, and solids sink. Gas is not simulated as such: its heat and its work on the ore follow from the blast.
+- **The bloom** is a lump with mass, temperature, porosity, slag and composition, and a rough shape for the eye. It is not a bar. It becomes one when it leaves the stump. Its rules are in the core's folder, but they run on the main thread, on the item itself: a second copy in the worker would have to be kept in step across saves.
 - **Slow jobs** are functions of the day's clock. `advance(hours)` must give the same result in one call as in many. This core has the clamp, roast, lime, brick and steeling. Seasoning and mortar follow the same rule in `game/building`.
 - The hearth's bed temperature is passed in when a bloom or a folded block is reheated there. The core does not simulate the hearth.
 
