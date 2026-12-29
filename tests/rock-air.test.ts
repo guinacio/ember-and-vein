@@ -9,7 +9,7 @@ import { massOf } from '../src/rock/mass';
 import { createRock } from '../src/rock/rockCore';
 import { sound } from '../src/rock/sound';
 import { EDGES, openBench } from './helpers/rockBench';
-import { winBlock } from './helpers/miner';
+import { noWork, winBlock } from './helpers/miner';
 
 /** On from the old face to the hard ground, as a player would drive it. */
 const HEADING: Box = { min: [20.1, 0, 4.5], max: [31, 1.9, 5.9] };
@@ -177,9 +177,9 @@ describe('a fire against the face', () => {
   });
   it('burns for an hour of the day, and lets the salvaged pick win hard rock that it could not touch before', () => {
     const { bench, light, run } = open(cleared, [9.5, 0, 7]);
-    const kit = { pick: EDGES.salvagedPick as ToolEdge }, none = () => ({ blows: 0, drillBlows: 0, taps: 0, prySeconds: 0 });
+    const kit = { pick: EDGES.salvagedPick as ToolEdge };
     const face = () => bench.mass.near([31, 0.3, 4.8], [31.05, 1.4, 5.6]).filter((block) => massOf(block) > 20 && bench.mass.touch(block).bare.some((area) => area > 0.02));
-    expect(face().some((block) => winBlock(bench, block, kit, none()))).toBe(false);
+    expect(face().some((block) => winBlock(bench, block, kit, noWork()))).toBe(false);
     light([30.7, 0, 5.2]);
     run(BURNS_S - 2);
     expect(bench.heard.some((event) => event.type === 'fireOut')).toBe(false);
@@ -188,7 +188,7 @@ describe('a fire against the face', () => {
     const hot = face().filter((block) => block.heat01 > 0.8);
     expect(hot.length).toBeGreaterThan(1);
     kit.pick = EDGES.salvagedPick;
-    const won = hot.filter((block) => winBlock(bench, block, kit, none()));
+    const won = hot.filter((block) => winBlock(bench, block, kit, noWork()));
     expect(won.length).toBeGreaterThan(0);
   });
   it('heats about ten kilograms of rock for each of wood, and those nearest to it first', () => {

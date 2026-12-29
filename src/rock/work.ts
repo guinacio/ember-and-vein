@@ -16,8 +16,11 @@ const GIVE_M = 0.0015;
 const TRACE_M = 0.09, REACH_M = 0.12;
 /** Share of a blow that jars all the cracks of the block. A small piece is soon shaken off; a big one hardly feels it. */
 const JARS = 0.16;
-/** The strongest bond a full blow of a keen pick can start a crack in (Pa). A dull edge or a light blow starts less. */
-const STARTS_PA = 1.6e6, FULL_J = 90;
+/**
+ * The strongest bond a full blow of a sharp pick can start a crack in (Pa). A dull edge or a light blow starts less. Under the
+ * bond of sound beds, so that clay and open cracks give to the pick and the way to the ironstone needs the drill.
+ */
+const STARTS_PA = 7.5e5, FULL_J = 90;
 /** A blow pulls as well as cuts, over about this way (m). Earth tears first, over the width of the pick (m²). */
 const PULL_M = 0.012, TORN_M2 = 0.02;
 const EDGE_GAIN = 25, NEAR_EDGE_M = 0.05;
@@ -66,7 +69,8 @@ export function blow(world: World, { at, dir, energyJ, edge }: Command<'blow'>, 
     const gain = (energyJ * into * 0.5 * sharp) / crackJ(crack.bond, crack.area, block.heat01);
     world.mass.open(block, crack.plane, Math.max(now, Math.min(cap, now + gain)));
   }
-  const cracks = cracksOf(world, block).filter((one) => one.open01 < 1 && starts(one.bond));
+  // Struck off its cracks, only those that have begun to open work on.
+  const cracks = cracksOf(world, block).filter((one) => one.open01 < 1 && starts(one.bond) && (into > 0 || one.open01 > 0));
   const allJ = cracks.reduce((sum, one) => sum + crackJ(one.bond, one.area, block.heat01), 0);
   for (const one of cracks) world.mass.open(block, one.plane, one.open01 + (energyJ * JARS * sharp) / allJ);
   // Beside a free edge the rock spalls off; in the middle of a face it only crumbles under the point.
@@ -248,16 +252,17 @@ export function lineOf(world: World, hole: Hole): Line | null {
     if (!on.includes(hole)) continue;
     // The same crack behind each block that a wedge of the line is in.
     const cracks = new Map<number, { block: Block; plane: number }>();
-    let needN = 1500;
+    let heldN = 0;
     for (const one of on) {
       const its = rockOf(world, one)?.block;
       if (!its || cracks.has(its.id)) continue;
       const same = its.planes.findIndex((p, i) => Math.abs(dot(p.n, n)) > 0.99 && Math.abs(p.d - Math.sign(dot(p.n, n)) * d) < 0.02 && its.solid.faces.some((face) => face.plane === i));
       if (same < 0) continue;
       cracks.set(its.id, { block: its, plane: same });
-      for (const touch of world.mass.touch(its).contacts) if (touch.face.plane === same && touch.other) needN += NOTCH * touch.bond * heated(its.heat01) * (1 - world.mass.opened(its, touch)) * touch.area;
+      for (const touch of world.mass.touch(its).contacts) if (touch.face.plane === same && touch.other) heldN += NOTCH * touch.bond * heated(its.heat01) * (1 - world.mass.opened(its, touch)) * touch.area;
     }
-    lines.push({ holes: on, needN, plane: block.planes[plane]!, cracks: [...cracks.values()] });
+    // A crack that is open all through has nothing left to part.
+    if (heldN > 0) lines.push({ holes: on, needN: 1500 + heldN, plane: block.planes[plane]!, cracks: [...cracks.values()] });
   }
   const own = fellows.filter((one) => rockOf(world, one)?.block === block);
   const families = [[frame.w, 'bed'], [frame.u, 'jointA'], [frame.v, 'jointB']] as const;
