@@ -66,8 +66,8 @@ it('nothing that comes into the world in the middle of play has a shader to wait
   const steam = rig.place().scene.getObjectByName('workshop:steam') as InstancedMesh;
   Object.assign(steam, { visible: true, count: 1 });
   expect(draw().compiled, 'steam').toBe(0);
-  for (const build of ['clearHearth', 'firepot14', 'chimney30', 'roof', 'door', 'workbench', 'grindstone', 'bloomery']) {
-    raise(build);
+  for (const build of ['clearHearth', 'firepot14', 'chimney30', 'roof', 'door', 'workbench', 'grindstone', 'bloomery', 'clamp', 'roastPit']) {
+    raise(build, build === 'clamp' ? 'clamp1' : build);
     lookRound(() => expect(draw().compiled, build).toBe(0));
   }
 });

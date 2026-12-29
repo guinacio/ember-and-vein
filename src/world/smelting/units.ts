@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { bevelBox as rounded, taperTube } from '../kit';
 import { mulberry32 } from '../rng';
+import { drawnFirst, noShape } from '../workshop/warm';
 import { endsOf, glow, inner, lump, matt, mesh, placed, stoneRing, target, tint } from './parts';
 
 /** What the views are told; every field is something seen. */
@@ -36,6 +37,9 @@ export function crackAt(angleRad: number, up01: number): THREE.Vector3 {
   const out = CLAMP_R * Math.sqrt(1 - up01 * up01) * 1.01;
   return v(-Math.sin(angleRad) * out, CLAMP_H * up01, -Math.cos(angleRad) * out);
 }
+/** The cracks of a clamp are drawn many at once, as nothing else here is. Their shader is made before the first clamp stands. */
+export const crackFirst = () => drawnFirst(new THREE.InstancedMesh(noShape(), matt(0), 1));
+
 export function clampView(): UnitView<ClampView> {
   const rng = mulberry32(31), group = new THREE.Group();
   const earth = matt(0x4a3d2c);
