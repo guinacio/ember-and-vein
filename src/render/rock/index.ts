@@ -1,11 +1,11 @@
 /** Rock as the core reports it (track M, docs/02 §6.1): walls by chunk, loose blocks and heaps, all in one material. */
 import * as THREE from 'three';
 import type { RockBody, RockSnapshot } from '../../contracts/rock';
-import { groundRow } from './grounds';
+import { layerRow } from './grounds';
 import { createRockMaterial } from './material';
 import { heapBuffers, OWN_ROWS, rockGeometry } from './shapes';
 
-export { groundLook } from './grounds';
+export { layerLook } from './grounds';
 export { BED_UP, createTimberMaterial } from './material';
 export { rockNoise } from './noise';
 
@@ -51,7 +51,7 @@ export function createRockView(): RockView {
   return {
     group, solid, bodies,
     apply(snapshot, layers) {
-      const rowOf = layers.map(groundRow);
+      const rowOf = layers.map(layerRow);
       for (const key of snapshot.dropped) {
         drop(chunks.get(key.join()));
         chunks.delete(key.join());

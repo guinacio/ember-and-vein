@@ -1,34 +1,36 @@
 /** Triangles for the rock's shader: what the core reports, made ready to draw, and heaps, which the core gives no shape for. */
 import { BufferAttribute, BufferGeometry, IcosahedronGeometry, Matrix4, Quaternion, Vector3 } from 'three';
 import type { RockChunk } from '../../contracts/rock';
-import { PLANES } from '../../contracts/rock';
+import { PLANES, ROCK } from '../../contracts/rock';
 import { STUFF } from '../../contracts/stuff';
-import { groundRow } from './grounds';
+import { layerRow, stuffRow } from './grounds';
 import { EDGE_FAR_M } from './material';
 import { hashes } from './noise';
 
-export type Buffers = Pick<RockChunk, 'positions' | 'normals' | 'ground' | 'planes'> & Partial<Pick<RockChunk, 'blocks'>> & {
+export type Buffers = Pick<RockChunk, 'positions' | 'normals' | 'ground' | 'planes'> & Partial<Pick<RockChunk, 'blocks' | 'key'>> & {
   /** Broken stones, which have no joints to show at their edges. */
   loose?: boolean;
 };
 
 const SAME_M = 1e-4;
 /** A face with more triangles than this is not searched further back for a shared edge. */
-const FACE_TRIANGLES = 24;
+const FACE_TRIANGLES = 40;
+/** A face and its broken rim, which slopes back into the crack, are one face of the block. */
+const RIM_COS = 0.75;
 
 /**
  * For each vertex, how far it lies from each side of its triangle that is an outline of a block's face, as the shader
  * reads it; the fourth number is the kind of plane, and above it a tone of the block's own. Interpolated, that is the true distance to the outline everywhere on
- * the face. A side shared with another triangle of the same flat face is no outline. The core writes a face's triangles
+ * the face. A side shared with another triangle of the same face is no outline, nor is one where a chunk ends. The core writes a face's triangles
  * one after another, so only near neighbours in the list are compared.
  */
-export function outline({ positions: p, normals: n, planes, blocks, loose }: Buffers): Uint16Array {
+export function outline({ positions: p, normals: n, planes, blocks, loose, key }: Buffers): Uint16Array {
   const triangles = planes.length;
   const out = new Uint16Array(triangles * 12);
   const same = (a: number, b: number) =>
     Math.abs(p[a * 3]! - p[b * 3]!) < SAME_M && Math.abs(p[a * 3 + 1]! - p[b * 3 + 1]!) < SAME_M && Math.abs(p[a * 3 + 2]! - p[b * 3 + 2]!) < SAME_M;
   const oneFace = (s: number, t: number) => planes[s] === planes[t] && (!blocks || blocks[s] === blocks[t])
-    && n[s * 9]! * n[t * 9]! + n[s * 9 + 1]! * n[t * 9 + 1]! + n[s * 9 + 2]! * n[t * 9 + 2]! > 0.999;
+    && n[s * 9]! * n[t * 9]! + n[s * 9 + 1]! * n[t * 9 + 1]! + n[s * 9 + 2]! * n[t * 9 + 2]! > RIM_COS;
   /** Bits of the sides of each triangle that lie inside a face. Side k is opposite corner k. */
   const inner = new Uint8Array(triangles);
   for (let t = 0; t < triangles && !loose; t++) {
@@ -40,6 +42,10 @@ export function outline({ positions: p, normals: n, planes, blocks, loose }: Buf
         inner[s]! |= 1 << j;
       }
     }
+  }
+  if (key) for (let t = 0; t < triangles; t++) for (let k = 0; k < 3; k++) for (let axis = 0; axis < 3; axis++) {
+    const [a, b] = [p[(t * 3 + (k + 1) % 3) * 3 + axis]!, p[(t * 3 + (k + 2) % 3) * 3 + axis]!];
+    for (const end of [key[axis]!, key[axis]! + 1]) if (Math.abs(a - end * ROCK.chunkM) < SAME_M && Math.abs(b - end * ROCK.chunkM) < SAME_M) inner[t]! |= 1 << k;
   }
   const full = 65535;
   for (let t = 0; t < triangles; t++) {
@@ -63,13 +69,13 @@ export function outline({ positions: p, normals: n, planes, blocks, loose }: Buf
 
 /** `rowOf` turns a layer index of the core into a row of the look table. `restAt`: where the middle of a loose piece came from. */
 export function rockGeometry(buffers: Buffers, rowOf: readonly number[], restAt?: readonly [number, number, number]): BufferGeometry {
-  const { positions, normals, ground } = buffers;
+  const { positions, ground } = buffers;
   const made = new BufferGeometry();
   const position = new BufferAttribute(positions, 3);
   made.setAttribute('position', position);
-  made.setAttribute('normal', new BufferAttribute(normals, 3));
+  made.setAttribute('normal', new BufferAttribute(buffers.loose ? buffers.normals : easeRims(buffers), 3));
   const looks = new Uint8Array(ground);
-  for (let i = 0; i < looks.length; i += 4) looks[i] = rowOf[looks[i]!] ?? groundRow('');
+  for (let i = 0; i < looks.length; i += 4) looks[i] = rowOf[looks[i]!] ?? layerRow('');
   made.setAttribute('ground', new BufferAttribute(looks, 4));
   made.setAttribute('edge', new BufferAttribute(outline(buffers), 4, true));
   // A wall's own place is its place in the hill, so both read the same buffer.
@@ -107,7 +113,7 @@ export function heapBuffers(kg: Readonly<Record<string, number>>, seed: number):
     at.y = Math.max(size.y * 0.45, h * (1 - out01) - size.y * 0.35);
     turn.setFromAxisAngle(normal.set(random() - 0.5, random() - 0.5, random() - 0.5).normalize(), random() * 6.28);
     matrix.compose(at, turn, size);
-    const row = groundRow(pick(random()));
+    const row = stuffRow(pick(random()));
     const bumps = Array.from({ length: 12 }, () => 0.78 + 0.4 * random());
     for (let t = 0; t < 20; t++) {
       const o = i * 60 + t * 3;
@@ -128,6 +134,31 @@ export function heapBuffers(kg: Readonly<Record<string, number>>, seed: number):
     }
   }
   return { positions, normals, ground, planes: new Uint8Array(count * 20).fill(BROKEN), loose: true };
+}
+
+/**
+ * The core breaks every rim back alike, as if all cracks gaped. Here each side of a face leans into its crack more or less,
+ * so that some joints stand open and others are a line. The first triangle of a face is its flat middle.
+ */
+function easeRims({ normals: n, planes, blocks }: Buffers): Float32Array {
+  const out = new Float32Array(n);
+  let first = 0;
+  const v = new Vector3();
+  for (let t = 1; t < planes.length; t++) {
+    const flat = first * 9, own = t * 9;
+    const together = planes[t] === planes[first] && (!blocks || blocks[t] === blocks[first]);
+    const cos = n[flat]! * n[own]! + n[flat + 1]! * n[own + 1]! + n[flat + 2]! * n[own + 2]!;
+    if (!together || cos < RIM_COS) {
+      first = t;
+      continue;
+    }
+    if (cos > 0.9999) continue;
+    // The two triangles of one side lean alike, since their slope is the same.
+    const lean = (Math.abs(Math.sin(n[own]! * 127.1 + n[own + 1]! * 311.7 + n[own + 2]! * 74.7 + (blocks?.[t] ?? 0) * 0.013) * 43758.5) % 1) ** 1.6;
+    v.set(n[flat]! + (n[own]! - n[flat]!) * lean, n[flat + 1]! + (n[own + 1]! - n[flat + 1]!) * lean, n[flat + 2]! + (n[own + 2]! - n[flat + 2]!) * lean).normalize();
+    for (let k = 0; k < 9; k += 3) v.toArray(out, own + k);
+  }
+  return out;
 }
 
 /** Rows of the look table as themselves, for what is not a layer of the core. */

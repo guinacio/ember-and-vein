@@ -3,7 +3,7 @@ import type { RockEvent, RockSnapshot, Vec3 } from '../../contracts/rock';
 import { BODY } from '../../contracts/place';
 import { SITE } from '../../contracts/site';
 import * as voices from '../../audio/mine';
-import { groundLook } from '../../render/rock';
+import { layerLook } from '../../render/rock';
 import type { AreaFrame, AreaHost } from '../areas/area';
 import { bodyIn } from './breath';
 import type { Stroke } from './hands';
@@ -47,7 +47,7 @@ export function createNoise(host: AreaHost) {
       switch (event.type) {
         case 'chipped': {
           const chippedKg = Object.values(event.kg).reduce((a, b) => a + b, 0);
-          return play(voices.blowVoice({ hard01: groundLook(stroke?.hit.layer ?? '').hard01, power01, bounced: event.bounced, chippedKg }), event.at);
+          return play(voices.blowVoice({ hard01: layerLook(stroke?.hit.layer ?? '').hard01, power01, bounced: event.bounced, chippedKg }), event.at);
         }
         case 'drilled': {
           const item = stroke && host.items.get(stroke.item);

@@ -51,9 +51,9 @@ export function rockNoise(): Data3DTexture {
     for (const [cells, gain] of octaves) octave(out, cells, gain, random);
     return out;
   };
-  const r = channel([4, 0.52], [8, 0.3], [16, 0.18]);
-  const g = channel([5, 0.52], [11, 0.3], [19, 0.18]);
-  const b = channel([6, 0.6], [13, 0.4]);
+  const r = channel([3, 0.5], [6, 0.36], [12, 0.14]);
+  const g = channel([4, 0.5], [7, 0.36], [13, 0.14]);
+  const b = channel([5, 0.65], [9, 0.35]);
   // Half floats: a relief is drawn from its slope, and in whole bytes every step would show.
   const data = new Uint16Array(N ** 3 * 4);
   const half = DataUtils.toHalfFloat;

@@ -29,17 +29,27 @@ export function createAim(host: AreaHost, view: RockView) {
   const { rock, camera } = host;
   const raycaster = new THREE.Raycaster();
   const centre = new THREE.Vector2();
-  const [corner, a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const [corner, a, b] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const line = new THREE.Line3();
 
-  /** How far a hit lies from the outline of the block's face (m), as the shader draws it. */
-  const outlineM = ({ object, face, point }: THREE.Intersection): number => {
+  /** How far a hit lies from the nearest crack round the face of its block (m). */
+  const crackM = ({ object, faceIndex, point }: THREE.Intersection): number => {
+    const { blocks, planes } = object.userData.chunk as RockChunk;
     const { geometry } = object as THREE.Mesh;
     const edge = geometry.getAttribute('edge'), position = geometry.getAttribute('position');
-    const at = object.worldToLocal(point.clone());
-    THREE.Triangle.getBarycoord(at, a.fromBufferAttribute(position, face!.a), b.fromBufferAttribute(position, face!.b), c.fromBufferAttribute(position, face!.c), corner);
+    const own = (t: number) => t >= 0 && t < planes.length && blocks[t] === blocks[faceIndex!] && planes[t] === planes[faceIndex!];
     let least = Infinity;
-    for (let k = 0; k < 3; k++) least = Math.min(least, edge.getComponent(face!.a, k) * corner.x + edge.getComponent(face!.b, k) * corner.y + edge.getComponent(face!.c, k) * corner.z);
-    return least * 4;
+    const measure = (t: number) => {
+      for (let k = 0; k < 3; k++) {
+        // A side that is no outline is as far from all three corners as can be (`render/rock/shapes.ts`).
+        if (edge.getComponent(t * 3 + k, k) >= 1) continue;
+        line.set(a.fromBufferAttribute(position, t * 3 + (k + 1) % 3), b.fromBufferAttribute(position, t * 3 + (k + 2) % 3));
+        least = Math.min(least, line.closestPointToPoint(point, true, corner).distanceTo(point));
+      }
+    };
+    for (let t = faceIndex!; own(t); t--) measure(t);
+    for (let t = faceIndex! + 1; own(t); t++) measure(t);
+    return least;
   };
 
   return {
@@ -86,7 +96,7 @@ export function createAim(host: AreaHost, view: RockView) {
       const { body, chunk, shape, massKg } = (hit?.object.userData ?? {}) as { body?: number; chunk?: RockChunk; shape?: RockChunk; massKg?: number };
       const data = chunk ?? shape;
       const vertex = (face?.a ?? 0) * 4;
-      if (!on && cracks && hit && body === undefined && outlineM(hit) < CRACK_M) on = { is: 'crack' };
+      if (!on && cracks && hit && body === undefined && crackM(hit) < CRACK_M) on = { is: 'crack' };
       return {
         at: tuple(point), dir: tuple(direction), distanceM,
         normal: face ? tuple(face.normal.clone().applyQuaternion(hit!.object.quaternion)) : tuple(direction.clone().negate()),

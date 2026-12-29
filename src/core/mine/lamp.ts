@@ -18,7 +18,7 @@ const SIDE = new THREE.Vector3(-0.36, -0.4, -0.52), OUT = new THREE.Vector3(-0.6
 /** Held longer than this, `L` holds the lamp out; let go sooner, it hangs it (s). */
 const HOLD_S = 0.25;
 const TAKE_BACK_M = 2.6;
-const LAMP_CD = 3.1;
+const LAMP_CD = 2.3;
 /** The flame and the hand that holds it stay this far off the rock (m). */
 const OFF_ROCK_M = 0.16;
 /** What rock in reach still shows with no lamp: enough to feel one's way. */

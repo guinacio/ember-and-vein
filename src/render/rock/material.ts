@@ -5,7 +5,7 @@
  */
 import { Color, MeshStandardMaterial, Vector3, Vector4, type IUniform } from 'three';
 import { PLANES } from '../../contracts/rock';
-import { bumpGlsl } from '../glsl';
+import { bumpGlsl, noiseGlsl } from '../glsl';
 import { GROUND_IDS, GROUNDS } from './grounds';
 import { rockNoise } from './noise';
 
@@ -53,37 +53,42 @@ uniform vec3 uDark[${rows.length}];
 uniform vec4 uSurf[${rows.length}];
 uniform vec3 uOre[${rows.length}];
 uniform vec4 uOreSurf[${rows.length}];
-${bumpGlsl}
+${noiseGlsl}${bumpGlsl}
 struct Rock { vec3 colour; float rough; float metal; float glint; float height; vec3 grain; };
-/** Read so that its slope has no corners: a relief shows every facet of a plain reading. The level of detail is the plain one's. */
-vec4 smoothNoise(vec3 p) {
-  vec3 q = p * 64. + .5, i = floor(q), f = q - i;
-  return textureGrad(uNoise, (i + f * f * (3. - 2. * f) - .5) / 64., dFdx(p), dFdy(p));
-}
 Rock rockAt(vec3 p) {
   vec4 surf = uSurf[vRow], oreSurf = uOreSurf[vRow];
+  const vec3 up = vec3(${BED_UP.toArray().map((v) => v.toFixed(6)).join(', ')});
+  // Everything in the rock lies flat along its bed.
+  vec3 flatly = p + up * dot(p, up) * 4. * surf.y;
   vec4 broad = texture(uNoise, p * .31);
-  vec4 mid = smoothNoise(p.zxy * 1.7);
-  vec4 fine = smoothNoise(p * 8.3);
+  vec4 mid = texture(uNoise, flatly.zxy * 1.1);
+  vec4 fine = texture(uNoise, p * 8.3);
   bool broken = vPlane == ${PLANES.indexOf('broken')}, bed = vPlane == ${PLANES.indexOf('bed')}, cut = vPlane == ${PLANES.indexOf('cut')};
   float fresh = broken || cut ? 1. : 0.;
 
   // Bedding: thin layers, a little wavy, seen edge-on in every face but the bed itself.
-  float along = dot(p, vec3(${BED_UP.toArray().map((v) => v.toFixed(6)).join(', ')})) + (broad.r - .5) * .06 + (mid.r - .5) * .012;
-  float layer = texture(uNoise, vec3(along * surf.z * .06, .37, .71)).r * .65 + texture(uNoise, vec3(.13, along * surf.z * .23, .53)).g * .35;
-  float band = smoothstep(.36, .64, layer);
+  float along = dot(p, up) + (broad.r - .5) * .05 + (mid.r - .5) * .012;
+  float layer = texture(uNoise, vec3(along * surf.z * .15, .37, .71)).r * .65 + texture(uNoise, vec3(.13, along * surf.z * .47, .53)).g * .35;
+  float band = smoothstep(.38, .62, layer);
+  // Whole beds differ too, right through all their blocks.
+  float bedTone = texture(uNoise, vec3(.61, along * .16, .27)).g;
 
   Rock rock;
-  float shade = mix(.5 + (mid.g - .5) * 1.1, band, surf.y * .75) + (fine.r - .5) * .35 + (broad.g - .5) * .5;
+  float shade = mix(.55 + (mid.g - .5) * 1.4, band, surf.y * .8) + (fine.r - .5) * .5 + (broad.g - .5) * .5;
   rock.colour = mix(uDark[vRow], uBase[vRow], clamp(shade, 0., 1.));
   // An old face is dull with dust and lamp soot; a fresh break is paler and cleaner.
   rock.colour *= mix(.78 + .2 * broad.b, 1.22, fresh);
   // No two blocks weathered quite alike.
-  rock.colour *= .84 + .32 * vTone;
+  rock.colour *= (.86 + .28 * vTone) * (.55 + .85 * smoothstep(.32, .68, bedTone));
   rock.rough = surf.x + (fine.g - .5) * .2 - (bed ? .06 : 0.);
   rock.metal = 0.;
   rock.glint = surf.w * (.35 + .65 * fresh);
-  rock.height = (mid.b - .5) * .007 + (fine.r - .5) * .0022 + band * surf.y * (bed ? 0. : .0045) + fresh * (broad.b * .012 + mid.r * .008);
+  // The relief is worked out rather than read from the texture, whose facets would show in the slope.
+  float lumps = ev_vnoise(flatly * 6.), pits = ev_vnoise(p * 19.);
+  rock.height = lumps * .006 + pits * .0022 + (fine.r - .5) * .0016 + band * surf.y * (bed ? 0. : .0035);
+  if (broken) rock.height += lumps * .016 + pits * .004;
+  // Walls that were dressed with a pick long ago are all hollows and ridges.
+  if (cut) rock.height += ev_vnoise(p * vec3(2.9, 3.7, 2.9)) * .05 + lumps * .012;
 
   float share = vGround.x;
   if (share > .004) {
@@ -107,9 +112,11 @@ Rock rockAt(vec3 p) {
   }
 
   // The outline of the block: open cracks are dark, and their edges are worn round.
-  float off = min(vEdge.x, min(vEdge.y, vEdge.z)) + (mid.g - .5) * .010 + (fine.g - .5) * .004;
-  rock.height += .009 * smoothstep(0., .02, off);
-  rock.colour *= mix(.22, 1., smoothstep(.001, .0075, off));
+  float off = min(vEdge.x, min(vEdge.y, vEdge.z)) + (mid.g - .5) * .008 + (fine.g - .5) * .004;
+  // Some gape, some are a hair, and along one crack it changes.
+  float gapes = smoothstep(.34, .66, texture(uNoise, p * .57 + .3).g);
+  rock.height += .004 * gapes * smoothstep(0., .011, off);
+  rock.colour *= mix(1. - (.35 + .5 * gapes), 1., smoothstep(.0005, .0025 + .0075 * gapes, off));
 
   float heat = vGround.z;
   if (heat > .01) {

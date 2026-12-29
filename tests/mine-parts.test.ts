@@ -10,9 +10,10 @@ import { darkness } from '../src/core/mine/lamp';
 import { contents } from '../src/core/mine/loads';
 import { land, letFall, newSwing, stepSwing } from '../src/core/mine/swing';
 import { CLIMB_M, ledgeAhead, shutIn } from '../src/core/mine/ways';
-import { groundLook, GROUND_IDS, groundRow } from '../src/render/rock/grounds';
+import { GROUND_IDS, layerLook, layerRow, stuffRow } from '../src/render/rock/grounds';
 import { heapBuffers, outline } from '../src/render/rock/shapes';
 import { STUFF } from '../src/contracts/stuff';
+import { createRockCore } from '../src/rock';
 
 describe('the flame', () => {
   it('sinks before the player suffers, and goes out before they faint', () => {
@@ -150,9 +151,14 @@ describe('how rock is drawn', () => {
     const whole = outline(flat([...square(0.4, 0), ...square(0.4, 0.4)], [7, 7, 7, 7]));
     expect(nearest(whole, 0, [0, 0.5, 0.5]), 'one block has none there').toBeGreaterThan(0.1);
   });
+  it('draws no line where one chunk ends and the next begins', () => {
+    const edges = outline({ ...flat(square(0.4, 3.6), [7, 7]), key: [0, 0, 0] });
+    expect(nearest(edges, 0, [0, 0.5, 0.5]), 'at x = 4').toBeGreaterThan(0.1);
+  });
   it('has a look for all stony stuff, and tells ground nobody has drawn from nothing', () => {
-    for (const [stuff, { is }] of Object.entries(STUFF)) if (['ore', 'rock', 'earth'].includes(is)) expect(GROUND_IDS[groundRow(stuff)], stuff).not.toBe('rubble');
-    expect(groundLook('something new')).toBe(groundLook('rubble'));
+    for (const [stuff, { is }] of Object.entries(STUFF)) if (['ore', 'rock', 'earth'].includes(is)) expect(GROUND_IDS[stuffRow(stuff)], stuff).not.toBe('rubble');
+    expect(layerLook('something new')).toBe(layerLook('rubble'));
+    for (const layer of createRockCore({ scene: 'hill', drillGain: 1 }).hello().layers) expect(GROUND_IDS[layerRow(layer)], layer).toBe(layer);
   });
   it('draws a heap as large as its mass, standing on the ground, the same each time', () => {
     const size = (massKg: number) => {
