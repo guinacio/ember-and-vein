@@ -50,6 +50,8 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 
 ## Controls
 
+Nobody has to learn these before they start. The game names a key where you first need it, one at a time, and stops once you have used it. `K` shows every key of the place you are at, and `Every key` on the title card shows them all.
+
 | Input | In the workshop |
 | --- | --- |
 | W A S D / mouse | Walk / look around |
@@ -66,6 +68,7 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | Wheel at the tub or the oil pot | Scrolling down lifts the tip, scrolling up dips it deeper, a centimetre a notch, before the bar goes in as well; the prompt says how much is under. The next dip starts where you left it, also after a reload. A piece laid in flat goes in whole |
 | E at the vise / grindstone | Clamp the piece in the vise / take it to the grindstone |
 | I | Inspect any piece in hand. Move the mouse to rotate and press I or E to return |
+| K | Show every key of the place you are at, or hide them |
 | F2 | Cycle Balanced, High and Performance graphics |
 | F3 | Toggle simulation and rendering diagnostics |
 | Esc | Pause and release the mouse |

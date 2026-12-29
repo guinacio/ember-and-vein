@@ -12,7 +12,8 @@ import {
   buryInHearth, DIP_MIN_M, dipLiftM, dipUnderM, flatLayM, fullDipM, hearthDrawFor, hearthRigDrawM, lengthInFireM, maxHearthDrawM,
   slideInDip, slideInHearth, toggleDip, type DipMedium,
 } from '../../game/hands';
-import { alongLength, drawRemark, hearthPrompt, heatLabel, type HearthHold } from '../../game/heat';
+import { alongLength, drawRemark, hearthHints, heatLabel, type HearthHold } from '../../game/heat';
+import { SEP } from '../../game/lessons';
 import {
   dipHint, dipRemark, liftRemark, newQuenchWatch, quenchEntry, quenchHeatTail, quenchNow, stationSpan, stepQuench,
   type QuenchEntry, type QuenchedStations, type QuenchWatch, type StationSpan, type SteelPoints,
@@ -354,13 +355,13 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
     hud(frame) {
       const { location, target, active } = frame;
       const { finished } = frame.piece.status;
-      let prompt = active ? promptFor({ location, lit: frame.lit }, target, finished) : null;
+      let prompt = active ? promptFor({ location, lit: frame.lit }, target) : null;
+      // In the coals the bar is worked where it lies, and there is more to learn than what `E` does.
+      const inCoals = active && location === 'hearth' && target === 'hearth';
       if (active && location === 'held') {
-        prompt = ['I — inspect', prompt].filter(Boolean).join('   ·   ');
+        prompt = ['I — inspect', prompt].filter(Boolean).join(SEP);
       } else if (active && finished && location === target && (target === 'rack' || target === 'tub' || target === 'oil')) {
         prompt = 'E — pick up finished piece';
-      } else if (active && location === 'hearth' && target === 'hearth') {
-        prompt = hearthPrompt(hold(frame));
       }
       // Q1: a tip-first dip names the wheel, Q and how much is under, before the bar goes in as well.
       const dip = active && prompt && !(finished && location === target) && (location === 'held' || location === target) ? dipOf(frame) : null;
@@ -375,8 +376,8 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
       const tail = active && prompt ? quenchTail(frame) : null;
       if (tail) prompt = `${prompt}   ·   ${tail}`;
       return {
-        prompt,
-        reticle: !active ? 'hidden' : target && prompt ? 'active' : 'idle',
+        prompt: inCoals ? hearthHints(hold(frame)) : prompt,
+        reticle: !active ? 'hidden' : target && (prompt || inCoals) ? 'active' : 'idle',
         charge01: null,
         anvil: null,
         heat: active ? hearthHeat(frame) : null,

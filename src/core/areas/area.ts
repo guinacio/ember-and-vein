@@ -21,7 +21,7 @@ import type { Done, Item, ItemId, ItemStore, Where } from '../../contracts/item'
 import type { Clock, Happening, SavedPart } from '../../contracts/journey';
 import type { MiningTool } from '../../contracts/mining';
 import type { PlaceId, Stance, WalkSpace } from '../../contracts/place';
-import type { AudioStage } from '../../contracts/presentation';
+import type { AudioStage, Prompt } from '../../contracts/presentation';
 import type { GameSettings } from '../../contracts/settings';
 import type { ToolEdge, ToolWear } from '../../contracts/tool';
 import type { FloorBox } from '../../contracts/world';
@@ -52,7 +52,7 @@ export interface Fixture {
 }
 
 export interface ActivityHud {
-  prompt: string | null;
+  prompt: Prompt;
   reticle: 'idle' | 'active' | 'hidden';
   /** Wind-up or progress of one stroke, 0..1; null hides the arc. */
   charge01: number | null;

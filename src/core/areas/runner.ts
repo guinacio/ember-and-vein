@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Item, ItemId } from '../../contracts/item';
 import type { PlaceId } from '../../contracts/place';
+import { joined } from '../../game/lessons';
 import type { Input } from '../input';
 import type { Activity, ActivityHud, Area, AreaFrame, Fixture } from './area';
 
@@ -188,7 +189,7 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
       const here = taken ? null : aimed ? aimed.fixture.prompt() : elsewhere(place)?.prompt() ?? null;
       if (!own && here === null) return null;
       return {
-        prompt: [here, own?.prompt].filter(Boolean).join('   ·   ') || null,
+        prompt: joined(here, own?.prompt),
         reticle: aimed && !taken ? 'active' : own?.reticle ?? 'idle',
         charge01: own?.charge01 ?? null,
       };

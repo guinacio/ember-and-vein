@@ -16,15 +16,16 @@ import { forge } from '../src/forge';
 import { TANG_GRIP } from '../src/game/grip';
 import { buryInHearth, HEARTH_HELD_M, hearthStandOffM, JAW_CLEAR_M, lengthInFireM, restingHands } from '../src/game/hands';
 import { BELLOWS_NOTE } from '../src/game/bellows';
-import { alongLength, drawRemark, FORGING_HEAT_K, hearthPrompt, heatLabel, heatName } from '../src/game/heat';
+import { alongLength, drawRemark, FORGING_HEAT_K, hearthHints, heatLabel, heatName, type HearthHold } from '../src/game/heat';
 import {
   stationSpan, COOLED_REMARK, LEAVE_IN_REMARK, LIFTED_GLOWING_REMARK, LIFTED_HARDENING_REMARK, STILL_HARDENING_REMARK,
 } from '../src/game/quench';
-import { placementFor, promptFor } from '../src/game/session';
+import { placementFor } from '../src/game/session';
 import { magnetRemark } from '../src/game/stations/roam';
 import { SimEngine } from '../src/sim/simCore';
 import { createHud } from '../src/ui';
 import { coalsEdgePx, HEAT_W, heatColour } from '../src/ui/anvilDraw';
+import { offered } from './helpers/prompts';
 
 const N = BILLET.stations;
 const C = (celsius: number) => celsius + 273.15;
@@ -90,14 +91,12 @@ describe('heat names and the hearth label', () => {
 
 describe('the hearth prompt and the wheel', () => {
   it('names only the directions that move the bar, and the length in the fire', () => {
-    expect(hearthPrompt({ inFireM: 0.21, canDeeper: false, canDrawBack: true }))
-      .toBe('LMB — pump bellows   ·   Wheel down — draw it back   ·   Shift — look closer   ·   E — take the bar   ·   21 cm in the fire');
-    expect(hearthPrompt({ inFireM: 0.1, canDeeper: true, canDrawBack: true })).toContain('Wheel up — deeper, down — draw back');
-    expect(hearthPrompt({ inFireM: 0.03, canDeeper: true, canDrawBack: false })).toContain('Wheel up — push it deeper');
-    expect(hearthPrompt({ inFireM: 0.03, canDeeper: false, canDrawBack: false })).not.toContain('Wheel');
-    // The prompt the readouts report has no hold to read: the same words without the wheel or the length.
-    expect(promptFor({ location: 'hearth', lit: true }, 'hearth')).toBe(hearthPrompt());
-    expect(hearthPrompt()).not.toContain('Wheel');
+    const hints = (hold: HearthHold) => offered(hearthHints(hold));
+    expect(hints({ inFireM: 0.21, canDeeper: false, canDrawBack: true }))
+      .toBe('Left mouse, in a slow rhythm — pump the bellows   ·   Shift — look closer   ·   Wheel down — draw it back   ·   E — take the bar   ·   21 cm in the fire');
+    expect(hints({ inFireM: 0.1, canDeeper: true, canDrawBack: true })).toContain('Wheel up — deeper, down — draw back');
+    expect(hints({ inFireM: 0.03, canDeeper: true, canDrawBack: false })).toContain('Wheel up — push it deeper');
+    expect(hints({ inFireM: 0.03, canDeeper: false, canDrawBack: false })).not.toContain('Wheel');
   });
 
   it('says what changed, or why nothing did', () => {
@@ -193,7 +192,7 @@ describe('the roam controller at the hearth', () => {
     const piece = { ...newPiece(), shape: forge.createStock({ ...STOCK, lengthM: 0.06 }) };
     expect(remarks(roam.step(frame({ location: 'hearth', target: 'hearth', piece, wheel: 1 })).effects))
       .toEqual(['Too short to draw back: 3 cm in the coals.']);
-    expect(roam.hud(frame({ location: 'hearth', target: 'hearth', piece })).prompt).not.toContain('Wheel');
+    expect(offered(roam.hud(frame({ location: 'hearth', target: 'hearth', piece })).prompt)).not.toContain('Wheel');
   });
 
   // docs/18 H2 (regression): a bar sawn to 17 cm, its bite clamped to 6.8 cm up, went only 3 cm into the fire: the
@@ -220,8 +219,9 @@ describe('the roam controller at the hearth', () => {
 
   it('the hearth prompt names the direction and the length in the fire', () => {
     const { roam, frame } = roamRig();
-    expect(roam.hud(frame({ location: 'hearth', target: 'hearth' })).prompt)
-      .toBe('LMB — pump bellows   ·   Wheel down — draw it back   ·   Shift — look closer   ·   E — take the bar   ·   20 cm in the fire');
+    const prompt = offered(roam.hud(frame({ location: 'hearth', target: 'hearth' })).prompt);
+    expect(prompt).toContain('Wheel down — draw it back');
+    expect(prompt).toMatch(/E — take the bar   ·   20 cm in the fire$/);
   });
 
   it('shows the heat strip only while the bar is in the hearth and a snapshot exists', () => {

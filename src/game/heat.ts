@@ -3,6 +3,8 @@
  * hearth prompt that names the wheel's direction and the length in the fire, and what the wheel says. Pure rules.
  */
 import { TEMP_K } from '../contracts/constants';
+import type { Hint } from '../contracts/presentation';
+import { PUMP } from './lessons';
 import { NEAR_BURN_K } from './narration';
 
 /** docs/18 U13: the bar is ready to forge from orange up (the cherry-to-orange bound of `COLOURS`), K. */
@@ -76,20 +78,23 @@ export interface HearthHold {
   canDrawBack: boolean;
 }
 
-const SEP = '   ·   ';
 const cm = (m: number) => `${Math.max(0, Math.round(m * 100))} cm`;
 
 /**
- * The hearth prompt with the bar in the coals. With the hold, it names only the wheel directions that move the bar
- * (wheel up pushes it deeper, down draws it back: `core/stations/roam.ts`) and says how much bar is in the fire.
+ * What the hearth teaches with the bar in the coals. It names only the wheel directions that move the bar (wheel up
+ * pushes it deeper, down draws it back: `core/stations/roam.ts`) and says how much bar is in the fire.
  */
-export function hearthPrompt(hold?: HearthHold): string {
-  const wheel = !hold ? null
-    : hold.canDeeper && hold.canDrawBack ? 'Wheel up — deeper, down — draw back'
-      : hold.canDeeper ? 'Wheel up — push it deeper'
-        : hold.canDrawBack ? 'Wheel down — draw it back' : null;
-  return ['LMB — pump bellows', wheel, 'Shift — look closer', 'E — take the bar', hold ? `${cm(hold.inFireM)} in the fire` : null]
-    .filter(Boolean).join(SEP);
+export function hearthHints(hold: HearthHold): readonly Hint[] {
+  const wheel = hold.canDeeper && hold.canDrawBack ? 'Wheel up — deeper, down — draw back'
+    : hold.canDeeper ? 'Wheel up — push it deeper'
+      : hold.canDrawBack ? 'Wheel down — draw it back' : null;
+  return [
+    PUMP,
+    { words: 'Shift — look closer', teaches: { id: 'lookCloser', by: ['ShiftLeft', 'ShiftRight'] } },
+    ...(wheel ? [{ words: wheel, teaches: { id: 'drawBack', by: ['wheel'] } }] : []),
+    { words: 'E — take the bar' },
+    { words: `${cm(hold.inFireM)} in the fire` },
+  ];
 }
 
 /** docs/18 H2: from this bite (m) the tongs hold enough bar out of the fire that sliding them down is worth saying. */

@@ -25,6 +25,8 @@ export function remarkDurationMs(text: string): number {
 
 export interface ControlGroup {
   heading: string;
+  /** Where these keys work: stations, and pieces of work by their ids. Absent: wherever nothing else says. */
+  at?: readonly string[];
   /** `only`: in that game alone, for a whole group or one row of it. */
   only?: GameMode;
   controls: readonly (readonly [keys: string, action: string, only?: GameMode])[];
@@ -33,16 +35,13 @@ export interface ControlGroup {
 export const TITLE = {
   name: 'Ember & Vein',
   mood: 'A cold hearth, a bar of iron, and the long evening ahead.',
-  /** The order of a first session, for a player who has read nothing else. */
-  first: {
-    forge: 'First light the hearth and heat a bar, then work it at the anvil. P picks a guide.',
-    journey: 'First read the letter by the door. Then light the hearth, and draw out the point of the old pick.',
-  },
   enter: 'Click to enter',
+  keys: 'Every key',
 } as const;
 
 /**
- * The title card's controls. `tests/readme-controls.test.ts` ties the keys in the first column to the README's
+ * Every key, for whoever asks: `K` shows those of the place one is at, and the title card all of them. The game itself
+ * teaches them where they are met (`game/lessons.ts`). `tests/readme-controls.test.ts` ties the keys in the first column to the README's
  * controls tables, so a key added to one must be added to the other.
  *
  * Directions, checked against the code: at the anvil the camera looks along -z with +x to its right, the horn is at
@@ -68,6 +67,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       ['Scroll, at the hearth', 'down draws the bar back, up pushes it deeper'],
       ['Backspace twice', 'scrap the piece for fresh stock (the guide stays)', 'forge'],
       ['I', 'inspect the piece in hand'],
+      ['K', 'every key of the place you are at, or hide them'],
       ['F2 / F3 / Esc', 'graphics quality / numbers / release the mouse'],
     ],
   },
@@ -85,6 +85,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
   },
   {
     heading: 'At the anvil',
+    at: ['anvil'],
     controls: [
       ['Mouse / Shift + mouse', 'aim along and across / fine aim'],
       ['Hold left mouse', 'wind up; release to strike'],
@@ -105,6 +106,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
   },
   {
     heading: 'At the furnace, the stone and the stump',
+    at: ['furnace', 'dress', 'bricks', 'wash', 'stump'],
     only: 'journey',
     controls: [
       ['Left mouse', 'bellows / break a lump / strike the bloom'],
@@ -118,6 +120,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
   },
   {
     heading: 'At the vise',
+    at: ['vise'],
     controls: [
       ['Mouse', 'move the tool along the bar'],
       ['1 / 2 / 3 / 4', 'saw / file / drill / whetstones; again: file mode, bit, grit'],
@@ -130,6 +133,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
   },
   {
     heading: 'At the grindstone',
+    at: ['grindstone'],
     controls: [
       ['Space, in a rhythm', 'tread the pedal'],
       ['Hold (Shift +) left mouse', 'press the piece to the wheel (Shift: harder)'],
@@ -142,6 +146,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
   },
   {
     heading: 'In the hill',
+    at: ['mine'],
     only: 'journey',
     controls: [
       ['1 / 2 / 3 / 4 / 5', 'pick or sledge / hammer / drill / wedges / bar'],
@@ -160,3 +165,9 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
 export const controlsIn = (mode: GameMode): ControlGroup[] => CONTROL_GROUPS
   .filter(({ only = mode }) => only === mode)
   .map((group) => ({ ...group, controls: group.controls.filter(([, , only = mode]) => only === mode) }));
+
+/** Those of one place: its own, or the general ones where it has none. */
+export const controlsAt = (mode: GameMode, at: string): ControlGroup[] => {
+  const all = controlsIn(mode), own = all.filter((group) => group.at?.includes(at));
+  return own.length ? own : all.filter((group) => !group.at);
+};

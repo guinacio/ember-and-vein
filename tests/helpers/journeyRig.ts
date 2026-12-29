@@ -16,6 +16,7 @@ import { createMinePlace } from '../../src/core/minePlace';
 import type { Host, Place, PlaceFrame } from '../../src/core/place';
 import { createSettings } from '../../src/core/settings';
 import { createSmithyPlace } from '../../src/core/smithy';
+import { createTeacher } from '../../src/core/teacher';
 import { createRockCore } from '../../src/rock';
 import { serveRock } from '../../src/rock/serve';
 import { createSimCore } from '../../src/sim/simCore';
@@ -159,8 +160,10 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
     renderer: { info: { render: { calls: 0, triangles: 0 } } } as never,
     timeS: () => timeS, fps: () => 60, quality: () => 'Balanced',
     go: (id, at) => void (next = { id, at }),
+    prompt: (prompt) => void (hud.last.setPrompt = teacher.words(prompt)),
     remark: (text) => current.remark(text),
   };
+  const teacher = createTeacher(host.input, { mode: 'journey', fresh: !saved, storage: undefined });
   const { player } = host;
   const mineScene = createMineScene();
   const journey = createJourney(host, {
@@ -184,6 +187,7 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
     workers.elapse(FRAME_S);
     workers.deliver();
     timeS += FRAME_S;
+    if (active) teacher.practise(FRAME_S);
     const now: PlaceFrame = { dtS: FRAME_S, timeS, active, showDebug: false };
     current.step(now);
     if (active !== wasActive) current.presence(active);

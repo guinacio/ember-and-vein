@@ -6,6 +6,7 @@ import type { BloomItem, Item, ItemId, PieceItem } from '../../contracts/item';
 import { DAY } from '../../contracts/journey';
 import { forge } from '../../forge';
 import { swingAngle } from '../../game/hammering';
+import { stumpHints } from '../../game/lessons';
 import { dropWork, startWork, stepWork } from '../../game/smelting/stump';
 import { bears01, cooledK, foldLump, heatLump, LUMP, lumpOf, notReady, partLump, sandLump, strikeLump, turnLump, type Lump, type WeldFault } from '../../smelt/bloom';
 import { heatWord } from '../../smelt/signs';
@@ -234,10 +235,9 @@ export function stumpWork({ host, bench, air, sound }: Yard, unit: SmeltUnit, vi
       const { solid01, tempK, detail } = lumps.now(item);
       const looks = detail.seam ? (tempK >= LUMP.weldK ? 'wet and slick' : detail.seam.sand ? 'sand glazes the seam' : 'folded, the faces scaling')
         : solid01 < 0.65 ? 'a loose sponge' : solid01 < LUMP.block01 ? 'closing' : detail.drawn01 < 1 ? 'a solid block' : 'a long flat';
-      const keys = detail.seam ? ['A / D along it', 'R sand', 'G cut into bars'] : solid01 < LUMP.block01 ? ['RMB turn it']
-        : ['RMB turn it', ...(detail.drawn01 >= 1 ? ['F cut half through and fold', 'G cut into bars'] : [])];
+      const is = detail.seam ? 'folded' : solid01 < LUMP.block01 ? 'sponge' : detail.drawn01 >= 1 ? 'flat' : 'block';
       const heat = heatWord(tempK);
-      return { prompt: [`${heat[0]!.toUpperCase()}${heat.slice(1)}, ${looks}`, 'LMB strike', ...keys, 'E lift it'].join('   ·   '), reticle: 'hidden', charge01 };
+      return { prompt: stumpHints(`${heat[0]!.toUpperCase()}${heat.slice(1)}, ${looks}`, is), reticle: 'hidden', charge01 };
     },
   };
 

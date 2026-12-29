@@ -21,7 +21,7 @@
  * Focus loss can arrive between frames (a hidden tab gets none), so it calls `release` directly.
  */
 import type * as THREE from 'three';
-import type { AnvilReadout, HeatReadout } from '../../contracts/presentation';
+import type { AnvilReadout, HeatReadout, Prompt } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
 import type { StationEffect, StationId } from '../../contracts/station';
 import type { InteractableId } from '../../contracts/world';
@@ -82,7 +82,7 @@ export interface StationStep {
 
 /** The HUD a station describes, after the camera moved and narration ran. */
 export interface StationHud {
-  prompt: string | null;
+  prompt: Prompt;
   reticle: 'idle' | 'active' | 'hidden';
   /** Hammer wind-up 0..1, or null when not winding up. */
   charge01: number | null;

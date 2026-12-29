@@ -152,6 +152,22 @@ export interface HeatReadout {
   label: string;
 }
 
+/** A key as the browser names it (`KeyE`), a mouse button, or the wheel. */
+export type Press = 'left' | 'right' | 'wheel' | (string & {});
+
+/** One thing a prompt says. */
+export interface Hint {
+  words: string;
+  /**
+   * A key the player learns by using it (`game/lessons.ts`). A place teaches one at a time, in the order it lists them,
+   * and says no more of a key that has been used. Absent: always said.
+   */
+  teaches?: { id: string; by: readonly Press[]; /** How often it must be used. Once when left out. */ times?: number };
+}
+
+/** What a place says it can do now. Words are a single hint that is always said. */
+export type Prompt = string | readonly Hint[] | null;
+
 export interface Hud {
   setResult(text: string | null): void;
   setAnvil(data: AnvilReadout | null): void;
@@ -169,8 +185,10 @@ export interface Hud {
   caption(text: string): void;
   /** Developer readout (F3); null hides it. */
   setDebug(text: string | null): void;
-  /** Title card with controls, shown until the player clicks in. */
+  /** Title card, shown until the player clicks in. Its keys stay folded until they are asked for. */
   setTitleVisible(visible: boolean): void;
+  /** Every key of where the player is: a station, or a piece of work by its id. Null hides them. */
+  setKeys(at: string | null): void;
   /**
    * M5: the settings panel on the title (pause) card shows `current`; the player's changes call `onChange` with the
    * whole new value. Clicking the panel never starts play. Call again to replace the shown value and callback.

@@ -44,11 +44,12 @@ export function createMinePlace(host: Host, scene: Scene, journey: Journey): Pla
       runner.pose(frame, 'mine');
       journey.update(frame, false);
       const shown = frame.active ? runner.hud('mine', false) : null;
-      hud.setPrompt(shown?.prompt ?? null);
+      host.prompt(shown?.prompt ?? null);
       hud.setReticle(frame.active ? shown?.reticle ?? 'idle' : 'hidden');
       hud.setCharge(shown?.charge01 ?? null);
     },
     presence: journey.presence,
+    at: () => runner.work()?.id ?? 'mine',
     remark: hud.remark,
     enter(at) {
       Object.assign(player, at);
@@ -56,7 +57,7 @@ export function createMinePlace(host: Host, scene: Scene, journey: Journey): Pla
     },
     leave() {
       journey.leave();
-      hud.setPrompt(null);
+      host.prompt(null);
       hud.setCharge(null);
     },
     debugText: () => JSON.stringify(journey.state()),

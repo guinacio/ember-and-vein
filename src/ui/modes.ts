@@ -1,6 +1,6 @@
 /** The choice of game on the title card: a Journey, or the forge alone (docs/19 decision 6). */
 import type { GameMode } from '../contracts/presentation';
-import { element } from './dom';
+import { element, keepPresses } from './dom';
 
 const MODES: readonly { value: GameMode; label: string; hint: string }[] = [
   { value: 'journey', label: 'Journey', hint: 'a ruined smithy, a hill of iron ore, and nothing given' },
@@ -21,10 +21,7 @@ export function modesPanel(doc: Document): ModesPanel {
   node.hidden = true;
   node.setAttribute('role', 'group');
   node.setAttribute('aria-label', 'Game');
-  // As in the settings panel: a press here must not reach the canvas, whose mousedown enters play.
-  for (const type of ['click', 'pointerdown', 'mousedown', 'dblclick']) {
-    node.addEventListener(type, (event) => event.stopPropagation());
-  }
+  keepPresses(node);
   const hint = element(doc, 'span', 'ev-hint');
   const segments = element(doc, 'div', 'ev-segments');
   const buttons = MODES.map((mode) => {

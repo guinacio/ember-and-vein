@@ -16,6 +16,7 @@ import { holdDip, restingHands } from '../src/game/hands';
 import { parseSave, toSave } from '../src/game/save';
 import { placementFor } from '../src/game/session';
 import { SimEngine } from '../src/sim/simCore';
+import { offered } from './helpers/prompts';
 
 const N = BILLET.stations;
 const LENGTH_M = 0.36;
@@ -141,7 +142,7 @@ describe('a reload in a 3 cm dip (through the sim core)', () => {
         sim.handle({ type: 'restore', state: { ...game.sim, geometry: chisel(), carbonPct: STEELS.highCarbon.carbonPct } });
         ({ hands, roam } = restored(game));
         first = tubPlacement(hands.state.quenchDepthM);
-        prompt = roam.hud(frame(piece, sim, 'tub')).prompt;
+        prompt = offered(roam.hud(frame(piece, sim, 'tub')).prompt);
       }
       sim.handle({ type: 'placement', placement: tubPlacement(hands.state.quenchDepthM) });
       roam?.step(frame(piece, sim, 'tub'));

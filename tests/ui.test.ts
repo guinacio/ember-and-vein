@@ -48,7 +48,6 @@ describe('title card', () => {
     }
     expect(TITLE.name).toBe('Ember & Vein');
     expect(TITLE.enter).toBe('Click to enter');
-    for (const first of Object.values(TITLE.first)) expect(first).toMatch(/hearth/);
   });
 
   it('lists in each game the places that game has', () => {

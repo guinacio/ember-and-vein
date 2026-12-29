@@ -145,9 +145,10 @@ ${ADVICE_CSS}
   margin: 8px 0; padding: 6px 4px; border-bottom: 1px solid ${EMBER};
   text-shadow: ${CHALK_SHADOW};
 }
-/* Four groups in two columns, scaled by the window's height: the card never scrolls, since the HUD lets the click
-   through to the canvas, and the sizes stay in em so the whole block shrinks together. */
-.ev-hud .ev-first { font-size: 14px; opacity: 0.88; }
+.ev-hud .ev-keys { pointer-events: auto; user-select: none; font-size: 14px; }
+/* Unfolded, the keys take the place of the settings: the card never scrolls, since the HUD lets the click through to the
+   canvas. Four groups in two columns, scaled by the window's height, with sizes in em so the whole block shrinks together. */
+.ev-hud .ev-title[data-keys='open'] .ev-settings { display: none; }
 .ev-hud .ev-controls {
   display: grid; grid-template-columns: repeat(2, max-content); justify-content: center; align-items: start;
   gap: 1.3em 3.2em; font-size: clamp(9px, min(1.45vh, 0.85vw), 13.5px);
@@ -187,6 +188,14 @@ ${ADVICE_CSS}
 .ev-hud .ev-option:focus-visible { outline: 1px solid ${EMBER}; outline-offset: 2px; }
 .ev-hud .ev-option[aria-pressed='true'] { background: rgba(232, 93, 26, 0.28); color: #fff3dc; border-color: ${EMBER}; }
 .ev-hud .ev-toggle .ev-state { margin-left: 8px; font-style: italic; opacity: 0.85; }
+
+/* The keys of one place, beside the work. */
+.ev-hud .ev-here {
+  position: absolute; right: 2%; top: 50%; transform: translateY(-50%);
+  padding: 12px 18px; background: rgba(19,16,14,.88); border-top: 1px solid ${BRASS};
+}
+.ev-hud .ev-here[hidden] { display: none; }
+.ev-hud .ev-here .ev-controls { grid-template-columns: max-content; gap: 1em; font-size: clamp(10px, 1.45vh, 13.5px); }
 
 @media (max-height: 960px) {
   .ev-hud .ev-title { gap: 8px; padding: 12px; }

@@ -33,7 +33,7 @@ try {
   const game: EngineOptions['game'] = mode === 'journey'
     ? { mode, from: await open(createJourneySaves()) }
     : { mode, from: await open(createIndexedDbSaves()) };
-  const engine = createEngine(canvas, hudRoot, { game, choose: (other) => changeMode(other, window.location, storage) });
+  const engine = createEngine(canvas, hudRoot, { game, storage, choose: (other) => changeMode(other, window.location, storage) });
   if (import.meta.env.DEV) {
     void import('./core/debugHook').then(({ installDebugHook }) => installDebugHook(engine));
   }

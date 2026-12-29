@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { BILLET, burnPointK, STRIKE_ENERGY_J } from '../../contracts/constants';
 import type { BarContact, BarPose } from '../../contracts/handling';
-import type { AnvilReadout, SectionSupport } from '../../contracts/presentation';
+import type { AnvilReadout, Prompt, SectionSupport } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
 import type { StationEffect } from '../../contracts/station';
 import type { SmithyWorld } from '../../contracts/world';
@@ -33,7 +33,7 @@ import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
 import {
   adviceFor, fitText, freehandAdvice, heatTier, markIndex, markOf, stationStatus, type Coaching, type HeatTier,
 } from '../../game/guidance';
-import { promptFor } from '../../game/session';
+import { anvilHints } from '../../game/lessons';
 import { turnOf } from '../../game/spine';
 import {
   holdsRoll, hungInAir, kerfUnder, lastRestToHand, materialRoll, newAnvil, offAnvil, rebaseKerf, releaseAnvil, stationAt, stepAnvil,
@@ -574,14 +574,13 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
     },
     hud(frame) {
       const { active, snapshot } = frame;
-      let prompt: string | null = null;
+      let prompt: Prompt = null;
       if (active && plan) {
         const control = plan.mode === 'Trim' ? 'Mouse ↔ length' : 'Mouse ↔ start   ·   ↕ depth   ·   Q turn';
         prompt = control + '   ·   LMB apply   ·   RMB cancel';
       } else if (active) {
-        prompt = promptFor({ location: frame.location, lit: frame.lit }, frame.target, frame.piece.status.finished);
         // A Journey has tools where Free forge has a drawn line.
-        if (tools) prompt = prompt?.replace('C cut', 'T hardy, punch, drift   ·   B across the horn') ?? null;
+        prompt = anvilHints(!!tools, frame.piece.status.finished);
       }
       return {
         prompt,

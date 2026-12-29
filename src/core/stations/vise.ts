@@ -8,6 +8,7 @@ import type { Hole, Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { extentAlong, sever, stationAt, toolNormal } from '../../forge/bench';
 import { DRILL_BITS_M, drillReadout, holeTip, isThrough, normalAngle, planDrill, throughDepthM } from '../../game/holes';
+import { viseHints } from '../../game/lessons';
 import { bandOf, fitVise, kerfAtM, newVise, releaseVise, rollOf, stepVise, TOOLS, type ViseIntents, type ViseState, type ViseTool, type ViseWork } from '../../game/stations/vise';
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
@@ -203,8 +204,7 @@ export function createVise({ world, billet, sound, keepsEnds = false }: ViseDeps
     hud(frame) {
       const { active, piece } = frame;
       if (!active) return { prompt: null, reticle: 'hidden', charge01: null, anvil: null };
-      const prompt = 'LMB stroke   ·   Shift bear down   ·   Mouse ↔ along   ·   Wheel tilt   ·   A/D slide   ·   Q turn   ·   '
-        + '1 saw   2 file   3 drill   4 stones   ·   E take' + (STONES.includes(state.tool) ? `   ·   ${STONE_HINT}` : '');
+      const prompt = viseHints(STONES.includes(state.tool) ? STONE_HINT : undefined);
       // The strip stays up while the worker answers a stroke's cut; strokes themselves wait for the live snapshot.
       const snapshot = shown.read(frame.snapshot, frame.timeS);
       if (!snapshot) return { prompt, reticle: 'hidden', charge01: null, anvil: null };

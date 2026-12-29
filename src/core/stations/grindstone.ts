@@ -6,6 +6,7 @@ import type { StationEffect } from '../../contracts/station';
 import type { SmithyWorld } from '../../contracts/world';
 import { forge } from '../../forge';
 import { stationAt, stationsIn, toolNormal } from '../../forge/bench';
+import { grindstoneHints } from '../../game/lessons';
 import { GRIND, grindRoll, idleGrind, isWet, newGrind, releaseGrind, stepGrind, type GrindIntents, type GrindState } from '../../game/stations/grindstone';
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
@@ -196,8 +197,7 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
     hud(frame) {
       const { active, piece } = frame;
       if (!active) return { prompt: null, reticle: 'hidden', charge01: null, anvil: null };
-      const prompt = 'Space treadle   ·   LMB press   ·   Shift bear down   ·   Mouse ↔ along   ·   Wheel tilt   ·   Q turn   ·   '
-        + `T ${isWet(state) ? 'top up' : 'fill'} trough   ·   E take`;
+      const prompt = grindstoneHints(isWet(state));
       // The strip stays up while the worker answers a grind's cut; grinding itself waits for the live snapshot.
       const snapshot = shown.read(frame.snapshot, frame.timeS);
       if (!snapshot) return { prompt, reticle: 'hidden', charge01: null, anvil: null };

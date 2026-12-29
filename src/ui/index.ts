@@ -1,6 +1,6 @@
 /** Quiet DOM overlay: reticle, prompt, wind-up arc, remarks, debug panel and title card. */
-import type { CreateHud, Hud } from '../contracts/presentation';
-import { chargeArc, element, titleCard } from './dom';
+import type { CreateHud, GameMode, Hud } from '../contracts/presentation';
+import { chargeArc, element, keyLists, titleCard } from './dom';
 import {
   adviceLine, BAND_H, BAND_Y, centroid, coalsEdgePx, fitCaption, fitOutlines, hammerLine, peenAlong, HEAT_H, HEAT_W, heatColour, holeRings,
   isTouching, KERF_COLOUR, kerfNotch, kerfShadeAtAim, lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
@@ -10,7 +10,7 @@ import {
 } from './anvilDraw';
 import { modesPanel } from './modes';
 import { settingsPanel } from './settings';
-import { onChange, quantiseCharge, remarkDurationMs } from './logic';
+import { controlsAt, onChange, quantiseCharge, remarkDurationMs } from './logic';
 import { HUD_CSS } from './styles';
 
 export const createHud: CreateHud = (root) => {
@@ -36,6 +36,10 @@ export const createHud: CreateHud = (root) => {
   const modes = modesPanel(doc);
   const settings = settingsPanel(doc);
   const title = titleCard(doc, modes.node, settings.node);
+  /** The keys of where the player is, while they ask for them. */
+  const here = element(doc, 'div', 'ev-here');
+  here.hidden = true;
+  let mode: GameMode = 'forge';
   const panel = element(doc, 'div', 'ev-anvil');
   const result = element(doc, 'div', 'ev-result');
   result.hidden = true;
@@ -88,6 +92,7 @@ export const createHud: CreateHud = (root) => {
     prompt,
     remarkLine,
     captionLine,
+    here,
     title.node,
     debug,
   );
@@ -464,7 +469,13 @@ export const createHud: CreateHud = (root) => {
     }, null),
 
     setSettings: (current, callback) => settings.set(current, callback),
+    setKeys: onChange<string | null>((at) => {
+      here.hidden = at === null;
+      here.textContent = '';
+      if (at !== null) here.append(keyLists(doc, controlsAt(mode, at)));
+    }, null),
     setModes(current, onChoose) {
+      mode = current;
       modes.set(current, onChoose);
       title.show(current);
     },

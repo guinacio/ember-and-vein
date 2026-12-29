@@ -12,6 +12,7 @@ import type { Host, PlaceFrame } from '../src/core/place';
 import { createMemorySaves } from '../src/core/save';
 import { createSettings } from '../src/core/settings';
 import { createSmithyPlace } from '../src/core/smithy';
+import { createTeacher } from '../src/core/teacher';
 import { parseSave } from '../src/game/save';
 import { createSimCore } from '../src/sim/simCore';
 import { createSmithy } from '../src/world';
@@ -69,10 +70,13 @@ function open(saved: SaveGame | null = null) {
     settings: createSettings({ setSettings() {} }), cameraRig: createCameraRig(world.anvilCamera, 16 / 9), player,
     renderer: { info: { render: { calls: 0, triangles: 0 } } } as never,
     timeS: () => 0, fps: () => 60, quality: () => 'Balanced', go() {},
+    prompt: (prompt) => void (hud.last.setPrompt = teacher.words(prompt)),
   };
+  const teacher = createTeacher(host.input, { mode: 'forge', fresh: true, storage: undefined });
   const place = createSmithyPlace(host, { world, saves, saved, canSave: () => true });
   const frame = (patch: Partial<PlaceFrame> = {}) => {
     const now = { dtS: 1 / 60, timeS: 0, active: true, showDebug: false, ...patch };
+    if (now.active) teacher.practise(now.dtS);
     place.step(now);
     place.update(now);
   };

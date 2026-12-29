@@ -4,6 +4,7 @@ import type { SmeltUnit } from '../../contracts/building';
 import type { HeapItem } from '../../contracts/item';
 import { STUFF } from '../../contracts/stuff';
 import { restingBellows, stepBellows } from '../../game/bellows';
+import { furnaceHints } from '../../game/lessons';
 import { breaksOpen, newShaft, SHAFT, takesScoop } from '../../smelt/shaft';
 import { shaftSigns } from '../../smelt/signs';
 import { FURNACE, furnaceView } from '../../world/smelting/units';
@@ -72,11 +73,7 @@ export function furnaceWork({ host, bench, core, air, press, sound }: Yard, unit
     pose() {},
     hud() {
       const shaft = now();
-      const keys = [
-        'LMB bellows', 'RMB charcoal', 'R ore', bench.kg(unit, 'limestone') > 0 ? 'T limestone' : null, shaft.lit ? 'F tap the slag' : 'F light it',
-        breaksOpen(shaft) ? 'hold G break it open' : null, 'E step back',
-      ];
-      return { prompt: [shaftSigns(shaft).words, ...keys].filter(Boolean).join('   ·   '), reticle: 'hidden', charge01: breaking > 0 ? breaking / BREAK_S : null };
+      return { prompt: furnaceHints(shaftSigns(shaft).words, { lit: shaft.lit, limestone: bench.kg(unit, 'limestone') > 0, breaksOpen: breaksOpen(shaft) }), reticle: 'hidden', charge01: breaking > 0 ? breaking / BREAK_S : null };
     },
   };
   /** Each stuff has its place on the furnace's left; the bellows stand on its right. */

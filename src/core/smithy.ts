@@ -20,6 +20,7 @@ import { discardPrompt, stepDiscard, type DiscardState } from '../game/discard';
 import { scaleOver } from '../game/finish';
 import { guideAwayRemark } from '../game/guidance';
 import { holdDip, savedDipM, savedFlat } from '../game/hands';
+import { joined, WALK } from '../game/lessons';
 import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
 import { hardnessReading, resultRange } from '../game/quench';
 import { toSave } from '../game/save';
@@ -356,7 +357,8 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     hud.setHeat(view.heat ?? null);
     // A scrap is asked for: the prompt says only what the second Backspace does, not the station's hints.
     const { prompt, reticle, charge01 } = (active && journey && roaming() ? withJourney(journey, view, stationActs(journey), target, effects.lit()) : null) ?? view;
-    hud.setPrompt(active ? discardPrompt(discard, timeS) ?? prompt : prompt);
+    const idle = roaming() && !journey?.runner.work();
+    host.prompt(active ? discardPrompt(discard, timeS) ?? prompt ?? (idle ? WALK : null) : prompt);
     hud.setReticle(reticle);
     hud.setCharge(charge01);
   };
@@ -431,6 +433,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
         effects.apply([{ type: 'remark', text: BELLOWS_NOTE }], frameNow);
       }
     },
+    at: () => (roaming() ? journey?.runner.work()?.id : undefined) ?? effects.active().id,
     // Through the effects, which keep track of whose advice is on screen and when to take it down.
     remark: (text) => effects.apply([{ type: 'remark', text }], frameNow),
     enter(at) {
@@ -450,7 +453,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
       hud.setResult(null);
       hud.setAnvil(null);
       hud.setHeat(null);
-      hud.setPrompt(null);
+      host.prompt(null);
       hud.setCharge(null);
     },
     debugText: () => readouts.debugText(sim.latest()),
@@ -494,9 +497,9 @@ function withJourney(journey: Journey, own: StationHud, acts: boolean, target: I
   const shown = journey.runner.hud('smithy', acts);
   if (shown && journey.runner.work()) return shown;
   const prompt = !target || !journey.items.inHands() ? own.prompt
-    : barAt(journey, 'held') ? promptFor({ location: 'held', lit }, target, false) : null;
+    : barAt(journey, 'held') ? promptFor({ location: 'held', lit }, target) : null;
   return {
-    prompt: [shown?.prompt, prompt].filter(Boolean).join('   ·   ') || null,
+    prompt: joined(shown?.prompt, prompt),
     reticle: shown?.reticle === 'active' ? 'active' : own.reticle,
     charge01: shown?.charge01 ?? own.charge01,
   };

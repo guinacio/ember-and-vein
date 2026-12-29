@@ -9,7 +9,6 @@ import type { Grip, PieceLocation } from '../contracts/workpiece';
 import { metalAtReach } from './spine';
 import { freeSpan, fromHeld, TANG_GRIP } from './grip';
 import { dipUnderM, flatLayM, hearthHeldOutM } from './hands';
-import { hearthPrompt } from './heat';
 import { plateWindow } from './temper';
 
 /** The piece's location (contracts/workpiece.ts). */
@@ -74,17 +73,14 @@ const PLACE_PROMPT: Record<Station, string> = {
   grindstone: 'E — take it to the grindstone',
 };
 
-export function promptFor(state: SessionState, target: InteractableId | null, finished = false): string | null {
-  if (state.location === 'anvil') {
-    const finish = finished ? 'H grip   ·   F remove finish' : 'F finish';
-    return `Mouse aim   ·   LMB strike   ·   A / D slide along   ·   W / S push across   ·   Wheel roll   ·   Q square   ·   RMB tilt   ·   Z angle   ·   X level   ·   R face   ·   G grip   ·   V sight   ·   P guide   ·   C cut   ·   ${finish}   ·   E take`;
-  }
+/** What `E` does with the reticle on `target`. The stations with a view of their own say what they do themselves. */
+export function promptFor(state: SessionState, target: InteractableId | null): string | null {
+  if (state.location === 'anvil') return null;
   if (target === 'bellows') return BELLOWS_PROMPT;
   const action = actionFor(state, target);
   if (!action) return null;
   if (action.type === 'ignite') return 'E — strike flint into the kindling';
   if (action.type === 'magnet') return 'E — touch the magnet to the steel';
-  if (action.type === 'take' && target === 'hearth') return hearthPrompt();
   if (action.type === 'take') return 'E — take the bar in the tongs';
   const place = PLACE_PROMPT[action.at as Station];
   return QUENCHES.includes(action.at) ? `${place}   ·   Shift+E — lay it in flat` : place;

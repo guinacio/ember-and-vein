@@ -5,6 +5,7 @@ import type { HeapItem } from '../../contracts/item';
 import { SITE } from '../../contracts/site';
 import { STUFF } from '../../contracts/stuff';
 import { lowerHammer, newHammer, release, startWindUp, stepHammer, swingAngle } from '../../game/hammering';
+import { stoneHints } from '../../game/lessons';
 import { crack, layOut, runsClear, startWash, stepWash, sweepBack, throwOut, unbroken01, washed, type Spread } from '../../game/smelting/dressing';
 import { ROAST } from '../../smelt/roast';
 import { createStonePieces, createWorkHammer } from '../../world/smelting/hands';
@@ -109,7 +110,7 @@ export function stoneWork(yard: Yard, unit: SmeltUnit, view: ReturnType<typeof s
       const on = work?.spread.pieces.find((one) => one.id === aimed?.id);
       const what = on && { lump: 'A lump of ore', ore: 'Good ore, walnut size', pale: 'Pale stone, light in the hand', brass: 'Brassy and glittering', dust: 'Dust' }[on.is];
       return {
-        prompt: [what, 'LMB break', 'RMB throw out', work?.spread.pieces.some((one) => one.is === 'lump') ? null : 'F sweep up and lay out more', 'E leave it'].filter(Boolean).join('   ·   '),
+        prompt: stoneHints(what, !work?.spread.pieces.some((one) => one.is === 'lump')),
         reticle: aimed ? 'active' : 'idle', charge01: swing.phase === 'windup' ? swing.charge01 : null,
       };
     },

@@ -26,6 +26,8 @@ vi.mock('../src/ui', () => ({
   createHud: () => ({
     setSettings() {},
     setModes() {},
+    setKeys: (at: string | null) => void (at !== null && seen.log.push(`keys ${at}`)),
+    setPrompt() {},
     setTitleVisible: (on: boolean) => void seen.log.push(`title ${on}`),
     setDebug: (text: string | null) => void (text !== null && seen.log.push(`debug ${text}`)),
   }),
@@ -46,6 +48,7 @@ vi.mock('../src/core/smithy', () => ({
       remark: (text) => say(`remark ${text}`),
       enter: (at) => { Object.assign(host.player, at); say(`enter ${at.x}`); },
       leave: () => say('leave'),
+      at: () => 'anvil',
       debugText: () => 'text',
       state: () => ({ location: 'rack' }),
       flush: () => say('flush'),
@@ -86,7 +89,7 @@ beforeEach(() => {
   vi.stubGlobal('document', doc);
   engine = createEngine(page() as never, {} as never, {
     game: { mode: 'forge', from: { saves: {} as never, saved: null, canSave: () => true } },
-    choose() {},
+    choose() {}, storage: undefined,
   });
   engine.start();
 });
@@ -124,6 +127,22 @@ describe('the frame loop', () => {
     press('F3');
     expect(frame()).toEqual(['size High', 'remark Graphics · High', 'step', 'update', 'debug text', 'render the smithy']);
     expect(seen.frames.at(-1)!.showDebug).toBe(true);
+  });
+
+  it('shows the keys of where the player is while K has them out, and only in the world', () => {
+    press('KeyK');
+    expect(frame()).toEqual(['step', 'update', 'render the smithy']);
+    engine.internals.input.forceActive(true);
+    frame();
+    press('KeyK');
+    expect(frame()).toEqual(['step', 'update', 'keys anvil', 'render the smithy']);
+    expect(frame()).toContain('keys anvil');
+    engine.internals.input.forceActive(false);
+    expect(frame()).not.toContain('keys anvil');
+    engine.internals.input.forceActive(true);
+    expect(frame()).toContain('keys anvil');
+    press('KeyK');
+    expect(frame()).not.toContain('keys anvil');
   });
 
   it('hears a hidden tab and a closing page between frames', () => {

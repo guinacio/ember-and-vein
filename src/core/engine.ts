@@ -20,6 +20,7 @@ import { createPresence } from './presence';
 import type { Saves } from './save';
 import { createSettings } from './settings';
 import { createSmithyPlace, type ForgeSaves } from './smithy';
+import { createTeacher } from './teacher';
 
 export type JourneyStart = Pick<JourneyOptions, 'saved' | 'canSave'> & { saves: Pick<Saves<JourneySave>, 'save' | 'clear'> };
 
@@ -28,6 +29,8 @@ export interface EngineOptions {
   game: { mode: 'forge'; from: ForgeSaves } | { mode: 'journey'; from: JourneyStart };
   /** The other game was chosen on the title card. */
   choose(mode: GameMode): void;
+  /** Where the player's own things are kept between visits. Undefined where the browser blocks it. */
+  storage: Storage | undefined;
 }
 
 const NEXT_QUALITY: Record<GraphicsQuality, GraphicsQuality> = { Balanced: 'High', High: 'Performance', Performance: 'Balanced' };
@@ -47,6 +50,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, op
   let fps = 60;
   let quality: GraphicsQuality = 'Balanced';
   let showDebug = false;
+  let showKeys = false;
   /** Where `go` takes the player at the end of this frame. */
   let next: { place: Place; at: Stance } | null = null;
 
@@ -58,9 +62,12 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, op
       if (!place) throw new Error(`There is no place called ${id}`);
       next = { place, at };
     },
+    prompt: (prompt) => hud.setPrompt(teacher.words(prompt)),
     remark: (text) => current.remark(text),
   };
-  hud.setModes(options.game.mode, options.choose);
+  const { game } = options;
+  hud.setModes(game.mode, options.choose);
+  const teacher = createTeacher(input, { mode: game.mode, fresh: game.from.saved === null, storage: options.storage });
 
   // The places are built here. The loop below does not know which there are.
   const places: Partial<Record<PlaceId, Place>> = {};
@@ -76,7 +83,6 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, op
     Object.assign(places, { smithy, mine: createMinePlace(host, mineScene, journey) });
     return { smithy, journey };
   };
-  const { game } = options;
   const { smithy, journey } = game.mode === 'journey' ? openJourney(game.from) : { smithy: openForge(game.from), journey: null };
   const first = journey?.start ?? { place: 'smithy' as const, at: smithy.start };
   let current: Place = places[first.place] ?? smithy;
@@ -89,6 +95,7 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, op
       current.remark(`Graphics · ${quality}`);
     }
     if (input.pressed('F3')) showDebug = !showDebug;
+    if (input.pressed('KeyK')) showKeys = !showKeys;
   };
 
   const presence = createPresence(document, (on) => {
@@ -112,12 +119,16 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, op
     if (dtS > 0) fps += (1 / dtS - fps) * 0.05;
 
     const active = input.active();
-    if (active) loopKeys();
+    if (active) {
+      loopKeys();
+      teacher.practise(dtS);
+    }
     const now: PlaceFrame = { dtS, timeS, active, showDebug };
     current.step(now);
     presence.set(active);
     current.update(now);
     hud.setDebug(showDebug ? current.debugText() : null);
+    hud.setKeys(active && showKeys ? current.at() : null);
 
     pipeline.render(current.scene, cameraRig.camera);
     input.endFrame();

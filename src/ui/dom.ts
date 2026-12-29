@@ -1,6 +1,6 @@
 /** Small builders for the HUD's DOM. Text always goes in through textContent. */
 import type { GameMode } from '../contracts/presentation';
-import { controlsIn, TITLE } from './logic';
+import { controlsIn, TITLE, type ControlGroup } from './logic';
 
 export function element<K extends keyof HTMLElementTagNameMap>(
   doc: Document,
@@ -35,39 +35,68 @@ export function chargeArc(doc: Document): { svg: SVGSVGElement; fill: SVGPathEle
   return { svg, fill: path('ev-fill') };
 }
 
+/** Keys and what they do, a list for each place. */
+export function keyLists(doc: Document, groups: readonly ControlGroup[]): HTMLElement {
+  const lists = element(doc, 'div', 'ev-controls');
+  for (const group of groups) {
+    const list = element(doc, 'dl');
+    list.append(element(doc, 'h2', '', group.heading));
+    for (const [keys, action] of group.controls) list.append(element(doc, 'dt', '', keys), element(doc, 'dd', '', action));
+    lists.append(list);
+  }
+  return lists;
+}
+
+/**
+ * The HUD lets clicks fall through to the canvas, whose mousedown enters play (`src/core/input.ts`). What can be pressed
+ * on the title card keeps its presses to itself.
+ */
+export function keepPresses(node: HTMLElement): void {
+  for (const type of ['click', 'pointerdown', 'mousedown', 'dblclick']) node.addEventListener(type, (event) => event.stopPropagation());
+}
+
 export interface TitleCard {
   node: HTMLElement;
-  /** Its first words and its keys are those of this game. */
+  /** Its keys are those of this game. */
   show(mode: GameMode): void;
 }
 
 export function titleCard(doc: Document, modes: HTMLElement, settings: HTMLElement): TitleCard {
   const node = element(doc, 'div', 'ev-title');
-  const first = element(doc, 'p', 'ev-first');
   const controls = (['forge', 'journey'] as const).map((mode) => {
-    const lists = element(doc, 'div', 'ev-controls');
+    const lists = keyLists(doc, controlsIn(mode));
     lists.dataset.mode = mode;
-    for (const group of controlsIn(mode)) {
-      const list = element(doc, 'dl');
-      list.append(element(doc, 'h2', '', group.heading));
-      for (const [keys, action] of group.controls) list.append(element(doc, 'dt', '', keys), element(doc, 'dd', '', action));
-      lists.append(list);
-    }
     return { mode, lists };
+  });
+  // The game teaches them where they are met, so nobody has to read them before they go in.
+  const keys = element(doc, 'button', 'ev-option ev-keys', TITLE.keys);
+  keys.type = 'button';
+  keepPresses(keys);
+  let current: GameMode = 'forge', open = false;
+  const fold = () => {
+    keys.setAttribute('aria-expanded', String(open));
+    node.dataset.keys = open ? 'open' : 'folded';
+    for (const one of controls) one.lists.hidden = !open || one.mode !== current;
+  };
+  keys.addEventListener('click', () => {
+    open = !open;
+    fold();
   });
   node.append(
     element(doc, 'h1', '', TITLE.name),
     element(doc, 'p', 'ev-mood', TITLE.mood),
-    first,
     modes,
     element(doc, 'p', 'ev-enter', TITLE.enter),
-    ...controls.map(({ lists }) => lists),
     settings,
+    keys,
+    ...controls.map(({ lists }) => lists),
   );
-  const show = (mode: GameMode) => {
-    first.textContent = TITLE.first[mode];
-    for (const one of controls) one.lists.hidden = one.mode !== mode;
+  fold();
+  return {
+    node,
+    show(mode) {
+      current = mode;
+      fold();
+    },
   };
-  show('forge');
-  return { node, show };
 }

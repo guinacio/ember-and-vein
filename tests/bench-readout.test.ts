@@ -23,6 +23,7 @@ import { locate } from '../src/game/holes';
 import { TOOLS } from '../src/game/stations/vise';
 import { KERF_COLOUR, STRIP_W, stripX, TIP_MARK_W } from '../src/ui/anvilDraw';
 import { fakeHud } from './helpers/fakeHud';
+import { offered } from './helpers/prompts';
 
 const N = BILLET.stations;
 const DT = 1 / 60;
@@ -275,13 +276,13 @@ describe('the vise readout', () => {
 
   it('with a stone in hand, the prompt points to the file and the wheel for cutting a bevel', () => {
     const r = rig(createVise);
-    expect(r.tick().hud.prompt).not.toContain('cut the bevel');
+    expect(offered(r.tick().hud.prompt)).not.toContain('cut the bevel');
     for (const tool of ['Coarse stone', 'Fine stone', 'Leather strop']) {
       const { hud } = r.press('Digit4');
       expect(hud.anvil!.name, tool).toContain(tool);
-      expect(hud.prompt, tool).toContain('cut the bevel with the file (2) or at the wheel');
+      expect(offered(hud.prompt), tool).toContain('cut the bevel with the file (2) or at the wheel');
     }
-    expect(r.press('Digit2').hud.prompt).not.toContain('cut the bevel');
+    expect(offered(r.press('Digit2').hud.prompt)).not.toContain('cut the bevel');
   });
 
   // V2 (docs/18): the vise reads the surface heat under the tool from the snapshot, as it reads the hardness.
@@ -435,7 +436,7 @@ describe('the vise readout', () => {
     expect(shown).toBeGreaterThanOrEqual(Math.floor(READOUT_HOLD_S / DT) - 1);
     expect(shown).toBeLessThanOrEqual(Math.ceil(READOUT_HOLD_S / DT) + 1);
     expect(fresh.tick().hud.anvil).toBeNull();
-    expect(fresh.tick().hud.prompt).toContain('LMB stroke');
+    expect(offered(fresh.tick().hud.prompt)).toContain('one stroke');
   });
 
   it('a stroke still waits for the live snapshot while the strip shows the kept one', () => {
@@ -650,7 +651,7 @@ describe('the grindstone readout', () => {
     expect(kept).toBeGreaterThanOrEqual(Math.floor(READOUT_HOLD_S / DT) - 2);
     expect(kept).toBeLessThanOrEqual(Math.ceil(READOUT_HOLD_S / DT) + 1);
     expect(shownAfter.slice(kept).some(Boolean)).toBe(false);
-    expect(r.tick().hud.prompt).toContain('Space treadle');
+    expect(offered(r.tick().hud.prompt)).toContain('tread the pedal');
   });
 
   it('drops the kept snapshot when the piece is replaced', () => {
