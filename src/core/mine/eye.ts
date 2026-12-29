@@ -9,12 +9,16 @@ import type { AreaFrame, AreaHost } from '../areas/area';
 const STEP_MOST_M = 0.7;
 const SETTLE_PER_S = 9;
 const CLIMB_PER_S = 4.5;
+/** Leaning in brings the eye this much nearer to what it looks at (m), but never nearer than that. */
+const LEAN_M = 0.6, NEAREST_M = 0.45;
+const LEANS_PER_S = 7;
 /** The jolt: a stiff spring, gone in a fifth of a second. */
 const STIFF = 1500, DAMP = 34;
 
 export function createEye(host: AreaHost) {
   const { camera, player } = host;
-  const behind = new THREE.Vector3();
+  const behind = new THREE.Vector3(), ahead = new THREE.Vector3();
+  let leanM = 0, leansTo = 0;
   let lastY: number | null = null;
   let place = host.place();
   let climbing = false;
@@ -24,6 +28,10 @@ export function createEye(host: AreaHost) {
     /** Metres a second downwards, at once. */
     jolt(speed: number) {
       if (!host.settings().steadyView) joltV -= speed;
+    },
+    /** Right button: lean in to what lies so far off (m), or stand up again (null). Asked every frame while the player is free. */
+    lean(awayM: number | null) {
+      leansTo = awayM === null ? 0 : Math.min(LEAN_M, Math.max(0, awayM + leanM - NEAREST_M));
     },
     /** The body has just been lifted from here to where it is: the eye follows. */
     climbed(from: Readonly<{ x: number; y: number; z: number }>) {
@@ -53,6 +61,8 @@ export function createEye(host: AreaHost) {
         joltV += (-STIFF * joltM - DAMP * joltV) * h;
         joltM += joltV * h;
       }
+      leanM += (leansTo - leanM) * (1 - Math.exp(-dtS * LEANS_PER_S));
+      if (leanM > 1e-3) camera.position.addScaledVector(camera.getWorldDirection(ahead), leanM);
       camera.position.add(behind);
       camera.position.y += joltM;
       camera.updateMatrixWorld();

@@ -33,9 +33,7 @@ export function createMine(host: AreaHost): Area {
   const { rock, scenes, player } = host;
   const view = createRockView();
   const fittings = createFittings(), air = createMineAir();
-  const lights = { smithy: addMineLights(scenes.smithy), mine: addMineLights(scenes.mine) };
-  // Two scenes in the smithy's budget of shadows: there the lamp throws none.
-  lights.smithy.lamp.castShadow = false;
+  const lights = addMineLights(scenes);
   const veil = { smithy: createVeil(), mine: createVeil() };
   for (const place of ['smithy', 'mine'] as const) scenes[place].add(veil[place].mesh, view.primer());
 
@@ -224,6 +222,7 @@ export function createMine(host: AreaHost): Area {
       if (!listening) listen();
       tellRock();
       fire.update();
+      eye.lean(frame.active && free && host.input.rightHeld() ? hands.leansTo() : null);
       eye.settle(frame);
       if (frame.active && free) {
         kit.keys();
@@ -238,7 +237,7 @@ export function createMine(host: AreaHost): Area {
       mishaps.update(frame, now.air);
       const flame = lamp.update(frame);
       if (frame.active) air.update(frame.dtS, frame.timeS, { dust: feet.dust, drips: now.drips, fires: feet.fires, air: now.air, eye: host.camera.position, floorY: player.y, lampAt: flame.at, lamp01: flame.light01 });
-      const fireLight = lights[place].fire, burning = feet.fires[0];
+      const fireLight = lights.fire, burning = feet.fires[0];
       fireLight.intensity = burning ? burning.heat01 * (10 + 2 * Math.sin(frame.timeS * 11) + Math.sin(frame.timeS * 27)) : 0;
       if (burning) fireLight.position.set(burning.at[0], burning.at[1] + 0.5, burning.at[2]);
       setSmoke(scenes.mine, now.air.smoke01);

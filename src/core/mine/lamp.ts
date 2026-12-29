@@ -31,7 +31,7 @@ export function darkness(place: PlaceId, x: number, hour: number): number {
   return Math.max(night, Math.min(1, Math.max(0, (x - SITE.adit.line[0][0]) / 1.2)));
 }
 
-export function createLamp(host: AreaHost, lights: Readonly<Record<PlaceId, MineLights>>, aim: Aim, kit: Kit) {
+export function createLamp(host: AreaHost, lights: MineLights, aim: Aim, kit: Kit) {
   const { items, rock, camera, input } = host;
   const models = new Map<number, LampModel>();
   /** Put out by the air, until it is lit again. */
@@ -171,14 +171,10 @@ export function createLamp(host: AreaHost, lights: Readonly<Record<PlaceId, Mine
       const wavers = 1 + (0.02 + 0.13 * flame.sooty01) * (Math.sin(timeS * 9.7) * 0.6 + Math.sin(timeS * 21.3) * 0.4);
       const want = burns ? flame.light01 * (stands ? 1 : dark) : 0;
       light01 += (want - light01) * (1 - Math.exp(-dtS * 14));
-      for (const id of ['smithy', 'mine'] as const) {
-        const here = id === place;
-        lights[id].lamp.intensity = here ? LAMP_CD * light01 * wavers : 0;
-        lights[id].eyes.intensity = here ? EYES_CD * dark * (id === 'mine' ? 1 : 0.5) : 0;
-        if (!here) continue;
-        lights[id].lamp.position.copy(flameAt);
-        lights[id].eyes.position.copy(camera.position);
-      }
+      for (const id of ['smithy', 'mine'] as const) lights.lamp[id].intensity = id === place ? LAMP_CD * light01 * wavers : 0;
+      lights.lamp[place].position.copy(flameAt);
+      lights.eyes.intensity = place === 'mine' ? EYES_CD : 0;
+      lights.eyes.position.copy(camera.position);
       return { at: flameAt, light01, gutter01: burns ? Math.max(0, flame.sooty01 - 0.2) : 0 };
     },
   };

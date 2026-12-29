@@ -261,6 +261,8 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
       return was;
     },
     power01: (energyJ: number) => Math.min(1, energyJ / FULL_J),
+    /** What the tool in the hands would work on is this far off (m). A bar is pushed with the button that leans. */
+    leansTo: () => (held && held.is !== 'bar' && hit ? hit.distanceM : null),
     digging: () => last?.prompt ?? null,
   };
 }

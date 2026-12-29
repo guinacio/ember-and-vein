@@ -221,6 +221,23 @@ describe('drilling and wedging', () => {
   });
 });
 
+it('the right button leans in close to the face, and lets go again', () => {
+  open();
+  rig.use(`item:${pick().id}`);
+  toFace();
+  const eyeX = () => rig.host.cameraRig.camera.position.x;
+  const stood = eyeX();
+  rig.right(true);
+  rig.seconds(1);
+  const leant = eyeX();
+  expect(leant - stood).toBeGreaterThan(0.2);
+  expect(20.2 - leant, 'not into the rock').toBeGreaterThan(0.35);
+  expect(rig.player.x, 'the feet stay').toBeLessThan(leant - 0.2);
+  rig.right(false);
+  rig.seconds(1);
+  expect(eyeX()).toBeCloseTo(stood, 2);
+});
+
 describe('loads', () => {
   const digFace = () => {
     rig.lookAt(21, 1.3, 5.2);

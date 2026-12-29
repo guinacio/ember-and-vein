@@ -3,6 +3,7 @@
  * number never changes, so no shader is compiled while playing. The rock is drawn by its view.
  */
 import * as THREE from 'three';
+import type { PlaceId } from '../../contracts/place';
 import { SITE } from '../../contracts/site';
 import { buildAdit } from '../adit';
 
@@ -40,29 +41,32 @@ export function setSmoke(scene: THREE.Scene, smoke01: number): void {
 }
 const smoky = new THREE.Color(SMOKE);
 
+/** Their number is fixed: one more in the smithy's scene, four in the mine's. */
 export interface MineLights {
-  /** The lamp's flame. Only this one throws shadows, wherever the lamp is. */
-  readonly lamp: THREE.PointLight;
+  /** The lamp's flame, in either scene. In the mine it throws shadows; the smithy's scene has its two already. */
+  readonly lamp: Readonly<Record<PlaceId, THREE.PointLight>>;
   /** What eyes used to the dark still see of the nearest rock. */
   readonly eyes: THREE.PointLight;
   /** A fire at the face. */
   readonly fire: THREE.PointLight;
 }
 
-export function addMineLights(scene: THREE.Scene): MineLights {
-  const light = (name: string, colour: number, far: number, decay: number) => {
+export function addMineLights(scenes: Readonly<Record<PlaceId, THREE.Scene>>): MineLights {
+  const light = (scene: THREE.Scene, name: string, colour: number, far: number, decay: number) => {
     const made = new THREE.PointLight(colour, 0, far, decay);
     made.name = `mine:${name}`;
     scene.add(made);
     return made;
   };
-  const lamp = light('lamp', 0xffd8ae, 12, 1.05);
-  lamp.castShadow = true;
-  lamp.shadow.mapSize.set(512, 512);
-  lamp.shadow.camera.near = 0.06;
-  lamp.shadow.camera.far = 7;
-  lamp.shadow.bias = -0.004;
-  lamp.shadow.normalBias = 0.012;
-  lamp.shadow.radius = 2.5;
-  return { lamp, eyes: light('eyes', 0x8fa0b4, 3.4, 1.2), fire: light('fire', 0xff7a30, 9, 1.7) };
+  const flame = (scene: THREE.Scene) => light(scene, 'lamp', 0xffd8ae, 12, 1.05);
+  const lamp = { smithy: flame(scenes.smithy), mine: flame(scenes.mine) };
+  const { shadow } = lamp.mine;
+  lamp.mine.castShadow = true;
+  shadow.mapSize.set(512, 512);
+  shadow.camera.near = 0.06;
+  shadow.camera.far = 7;
+  shadow.bias = -0.004;
+  shadow.normalBias = 0.012;
+  shadow.radius = 2.5;
+  return { lamp, eyes: light(scenes.mine, 'eyes', 0x8fa0b4, 3.4, 1.2), fire: light(scenes.mine, 'fire', 0xff7a30, 9, 1.7) };
 }
