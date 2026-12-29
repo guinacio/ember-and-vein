@@ -120,7 +120,7 @@ export function createJourney(host: Host, options: JourneyOptions): Journey {
       if (own) return own;
     }
     return plainLook(item);
-  });
+  }, () => clock.atH);
   const said = new Map<string, { untilS: number; text: string }>();
   const say = (text: string, key?: string, everyS = 20) => {
     if (key !== undefined) {

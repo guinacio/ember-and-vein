@@ -82,7 +82,7 @@ describe('looks', () => {
 
   it('are kept while only the place changes, and made again when the thing does', () => {
     const build = vi.fn(plainLook);
-    const looks = createLooks(build);
+    const looks = createLooks(build, () => 0);
     const first = looks.of(heap(10));
     expect(looks.of(heap(10, 4))).toBe(first);
     const scene = new THREE.Scene().add(first);
@@ -95,7 +95,7 @@ describe('looks', () => {
   });
 
   it('are freed only when the one that took their place has been drawn', () => {
-    const looks = createLooks(plainLook);
+    const looks = createLooks(plainLook, () => 0);
     const freed = vi.fn();
     const old = looks.of(heap(10));
     (old.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.addEventListener('dispose', freed);
@@ -109,11 +109,57 @@ describe('looks', () => {
 
   it('do not change with the record of a piece', () => {
     const build = vi.fn(() => new THREE.Group());
-    const looks = createLooks(build);
+    const looks = createLooks(build, () => 0);
     const piece = { id: 1, kind: 'piece', record: { blows: 1 }, where: { at: 'hands' } } as unknown as Item;
     const first = looks.of(piece);
     expect(looks.of({ ...piece, record: { blows: 2 } } as Item)).toBe(first);
     expect(build).toHaveBeenCalledOnce();
+  });
+
+  it('go dark with the clock where they lie, though nothing about the bar has changed', () => {
+    let atH = 10;
+    const looks = createLooks(plainLook, () => atH);
+    const { rest, ...bar } = asItem(make({ lengthM: 0.3, outline: [[0, 0.02, 0.01], [1, 0.02, 0.01]] }));
+    const item = { ...bar, rest: { atH, bar: { ...rest.bar, surfaceK: rest.bar.surfaceK.map(() => 1200), coreK: rest.bar.coreK.map(() => 1200) } } };
+    const look = looks.of(item);
+    const drawnK = () => {
+      let hottest = 0;
+      look.traverse((part) => { if (part instanceof THREE.Mesh) for (const k of part.geometry.getAttribute('aTempK')?.array ?? []) hottest = Math.max(hottest, k); });
+      return hottest;
+    };
+    expect(drawnK()).toBe(1200);
+    atH += 0.2 * DAY.hoursPerRealS;
+    looks.sweep();
+    expect(drawnK(), 'not every frame').toBe(1200);
+    atH += 60 * DAY.hoursPerRealS;
+    looks.sweep();
+    expect(drawnK()).toBeCloseTo(hottestK(cooled(item.rest, atH)), 0);
+    expect(drawnK(), 'nothing of it shows by then').toBeLessThan(650);
+    expect(looks.of(item), 'one look all the while').toBe(look);
+  });
+
+  it('show a bar with its bend, its eye and its handle, lying on the ground', () => {
+    const box = (item: Item) => new THREE.Box3().setFromObject(plainLook(item));
+    const straight = make({ lengthM: 0.3, outline: [[0, 0.03, 0.01], [1, 0.03, 0.01]] }), bent = make({ lengthM: 0.3, outline: [[0, 0.03, 0.01], [1, 0.03, 0.01]], bend: { from: 30, to: 36, rad: 1.4, flat: true } });
+    expect(box(asItem(straight)).max.y).toBeCloseTo(0.01, 3);
+    expect(box(asItem(bent)).max.y, 'the hook stands up').toBeGreaterThan(0.05);
+    for (const made of [straight, bent]) {
+      expect(box(asItem(made)).min.y).toBeCloseTo(0, 4);
+      expect(box(asItem(made)).getCenter(new THREE.Vector3()).x).toBeCloseTo(0, 4);
+    }
+    const bores = (item: Item) => {
+      let seen = 0;
+      plainLook(item).traverseVisible((part) => { if (part instanceof THREE.Mesh) seen++; });
+      return seen - 1;
+    };
+    const head = asItem(make({ lengthM: 0.4, outline: [[0, 0.03, 0.03], [1, 0.03, 0.03]], eye: { station: 12 } }));
+    expect([bores(asItem(straight)), bores(head)]).toEqual([0, 1]);
+    const { min, max } = box({ ...head, handle: { wood: 'ash', moisture01: 0.1, kind: 'eye', loose01: 0 } });
+    expect(max.z, 'the handle lies along the ground').toBeGreaterThan(0.6);
+    expect(max.y).toBeLessThan(0.06);
+    expect(-min.x, 'and the head is held by its eye').toBeLessThan(max.x / 2);
+    const blade = asItem(make({ lengthM: 0.3, outline: [[0, 0.02, 0.005], [1, 0.02, 0.005]] }));
+    expect(box({ ...blade, handle: { wood: 'ash', moisture01: 0.1, kind: 'tang', loose01: 0 } }).max.z, 'a grip is no shaft').toBeLessThan(0.05);
   });
 
   it('stand on the point they are put at', () => {
