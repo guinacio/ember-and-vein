@@ -107,6 +107,8 @@ describe('the light of the flame', () => {
       material.onBeforeCompile(shader as never, null as never);
       expect(shader.fragmentShader).toContain('directLight.color *= day01;');
       expect(shader.fragmentShader).toContain('reflectedLight.indirectDiffuse *= day01;');
+      // Three looks into the sun's shadow only where the light is there.
+      expect(shader.fragmentShader).toMatch(/directLight\.visible = day01 > \.3;[^]*directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap/);
     }
     expect(underRock(fragmentShader)).not.toContain('#include <lights_fragment_begin>');
   });
@@ -313,6 +315,8 @@ describe('what the mine leaves out of a picture', () => {
     const drift = chunks.filter((chunk) => chunk.visible && (chunk.userData.chunk as { key: number[] }).key[0]! >= 3);
     expect(drift.length).toBeGreaterThan(1);
     expect(drift.some((chunk) => chunk.castShadow)).toBe(false);
+    // Most of it is hidden, and costs nothing drawn after what hides it.
+    expect(drift.every((chunk) => chunk.renderOrder > 0)).toBe(true);
   });
 });
 
