@@ -304,7 +304,7 @@ export const createHud: CreateHud = (root) => {
       const caption = (text: string, color: string) => {
         const fit = fitCaption(text, SLICE_W - 6);
         detail.fillStyle = color;
-        detail.font = `${fit.size}px monospace`;
+        detail.font = `bold ${fit.size}px monospace`;
         detail.fillText(fit.text, SLICE_W / 2, 121);
       };
       const sight = data.sight;
@@ -385,7 +385,7 @@ export const createHud: CreateHud = (root) => {
           detail.lineTo(mx + half * 2.2, my - 14);
           detail.stroke();
         }
-        caption('AT AIM', '#dec795');
+        caption('At aim', '#dec795');
         return;
       }
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -427,9 +427,7 @@ export const createHud: CreateHud = (root) => {
         detail.fillRect(0, top, SLICE_W, sawn * (y1 - y0) * zoom);
         detail.restore();
       }
-      detail.fillStyle = cut?.blocked ? '#ff8762' : '#dec795';
-      detail.font = '19px monospace';
-      detail.fillText(cut?.after.length ? 'END VIEW' : 'AT AIM', 74, 121);
+      caption(cut?.after.length ? 'End view' : 'At aim', cut?.blocked ? '#ff8762' : '#dec795');
     },
     setHeat(data) {
       heatPanel.hidden = !data;
