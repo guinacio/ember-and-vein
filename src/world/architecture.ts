@@ -465,24 +465,24 @@ void main() {
     #ifdef YARD
     // The picture ends a little below the horizon. From the yard one looks
     // farther down, on row after row of the wood that climbs toward it, each
-    // nearer and larger than the last and dark at its foot.
-    float around = atan(d.z, -d.x), size = .016, crest = ${NEAR_WOOD.toFixed(3)};
-    for (int row = 0; row < 9; row++) {
-      if (h > crest + 2.*size) break;
-      float k = float(row), tree = around / size + k*17.3, id = floor(tree), across = fract(tree)*2. - 1.;
+    // nearer and larger than the last and dark at its foot. The nearest row
+    // that reaches this high is the one that is seen.
+    float around = atan(d.z, -d.x);
+    for (int row = 8; row >= 0; row--) {
+      float k = float(row), size = .016*pow(1.34, k), crest = ${NEAR_WOOD.toFixed(3)}*pow(1.28, k);
+      if (h > crest + 2.*size) continue;
+      float tree = around / size + k*17.3, id = floor(tree), across = fract(tree)*2. - 1.;
       float tall = h21(vec2(id, k)), fir = step(.55, h21(vec2(id, k + 9.)));
       float crown = mix(.8*sqrt(max(0., 1. - across*across)), 1.5*(1. - abs(across)), fir) * (.6 + .8*tall);
       float under = crest + size*crown + .5*size*(n21(vec2(tree*7., h/size*5.)) - .5)
         + (.02 + .3*size)*(n21(vec2(around*3.1 + k*5., k)) - .5) - h;
-      if (under > 0.) {
-        vec2 leaf = vec2(tree*.013 + k*.21, (h - crest)/size*.03);
-        vec3 wood = texture2D(uValley, vec2(.03 + .3*abs(fract(leaf.x)*2. - 1.), .04 + .15*abs(fract(leaf.y)*2. - 1.))).rgb;
-        wood *= (.7 + .6*tall) * mix(1.05, .3, smoothstep(0., 1.9*size, under)) * mix(vec3(1., .95, .7), vec3(.55, .72, .45), fir);
-        // Air lies between the rows.
-        hills = mix(hills, mix(vec3(.020,.034,.034), wood, min(1., .5 + .1*k)), smoothstep(0., .0015, under));
-      }
-      crest *= 1.28;
-      size *= 1.34;
+      if (under < 0.) continue;
+      vec2 leaf = vec2(tree*.013 + k*.21, (h - crest)/size*.03);
+      vec3 wood = textureLod(uValley, vec2(.03 + .3*abs(fract(leaf.x)*2. - 1.), .04 + .15*abs(fract(leaf.y)*2. - 1.)), 0.).rgb;
+      wood *= (.7 + .6*tall) * mix(1.05, .3, smoothstep(0., 1.9*size, under)) * mix(vec3(1., .95, .7), vec3(.55, .72, .45), fir);
+      // Air lies between the rows.
+      hills = mix(vec3(.020,.034,.034), wood, min(1., .5 + .1*k));
+      break;
     }
     #endif
   }

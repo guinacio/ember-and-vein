@@ -147,7 +147,7 @@ Rock rockAt(vec3 p) {
     float rim = inside + (broad.r - .5) * 1.7 + (mid.g - .5) * .9 + (fine.r - .5) * .25;
     float black = 1. - smoothstep(.15, .9, rim), turf = 1. - smoothstep(.06, .24, rim);
     rock.colour *= 1. - .55 * black;
-    rock.colour = mix(rock.colour, mix(vec3(.022, .018, .009), vec3(.048, .05, .018), smoothstep(.25, .75, .5 * ev_vnoise(p * 31.) + .3 * ev_vnoise(p * 9.) + .4 * mid.b)), turf);
+    if (turf > 0.) rock.colour = mix(rock.colour, mix(vec3(.022, .018, .009), vec3(.048, .05, .018), smoothstep(.25, .75, .5 * ev_vnoise(p * 31.) + .3 * ev_vnoise(p * 9.) + .4 * mid.b)), turf);
     rock.height += .012 * turf;
     float pool = smoothstep(.40, .30, broad.g + (mid.r - .5) * .3) * (1. - turf);
     rock.colour *= 1. - .45 * pool;
