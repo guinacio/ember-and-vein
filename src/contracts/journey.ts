@@ -47,10 +47,10 @@ export type Happening =
   | { type: 'folded'; took: boolean; folds: number }
   | { type: 'steeled'; thicknessM: number; sealed: boolean }
   // The anvil
-  | { type: 'tore'; item: ItemId; tempK: number; look: 'raggedHot' | 'flatCold' | 'alongTheBar' | 'burnt' }
+  | { type: 'tore'; item: ItemId; tempK: number; look: 'raggedHot' | 'flatCold' | 'alongTheBar' | 'burnt' | 'overworked' }
   | { type: 'finished'; item: ItemId }
   | { type: 'parted'; item: ItemId }
-  | { type: 'quenched'; item: ItemId; in: 'water' | 'oil'; cracked: boolean; hard: boolean }
+  | { type: 'quenched'; item: ItemId; in: 'water' | 'oil'; cracked: boolean; came: 'hard' | 'partly' | 'soft' }
   | { type: 'tempered'; item: ItemId; peakK: number }
   // The workshop
   | { type: 'built'; build: string }

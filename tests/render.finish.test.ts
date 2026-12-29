@@ -1,4 +1,4 @@
-import { Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferAttribute } from 'three';
+import { FrontSide, Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferAttribute } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BILLET } from '../src/contracts/constants';
 import { FINISH } from '../src/contracts/workpiece';
@@ -78,6 +78,28 @@ describe('hole bores', () => {
       .toContainEqual([0, 1, 0]);
     view.setHoles([hole(true)]);
     expect(boreOf(view).geometry.name).toBe('bore:open');
+  });
+
+  // Review 12: a material with a side of its own is a shader of its own, built as the first blow on the punch lands.
+  it('shows its inside with the side every other metal part has', () => {
+    const view = createBilletView(createMeshBuffers());
+    for (const through of [true, false]) {
+      view.setHoles([hole(through)]);
+      const { geometry, material } = boreOf(view);
+      expect((material as MeshStandardMaterial).side).toBe(FrontSide);
+      const tube = new Mesh(geometry, material);
+      const seen = (from: Vector3, to: Vector3) => new Raycaster(from, to.clone().sub(from).normalize()).intersectObject(tube)[0];
+      const inside = new Vector3(0, 0.5, 0), beside = new Vector3(2, 0.5, 0.1);
+      const wall = seen(inside, beside);
+      expect(wall!.face!.normal.x, 'lit as a wall that faces the axis').toBeLessThan(-0.9);
+      const normal = geometry.getAttribute('normal');
+      expect(normal.getX(wall!.face!.a)).toBeLessThan(-0.7);
+      // From outside only the far wall is seen, through the near one.
+      expect(seen(beside, inside)!.point.x).toBeLessThan(0);
+      const down = seen(new Vector3(0, -1, 0.1), new Vector3(0, 1, 0.1));
+      if (through) expect(down).toBeUndefined();
+      else expect(down!.face!.normal.y).toBeCloseTo(-1, 6);
+    }
   });
 });
 

@@ -188,7 +188,7 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
       axis.copy(X_AXIS).applyQuaternion(anchor.quaternion);
       normal.set(0, 1, 0).applyQuaternion(anchor.quaternion);
       bar.position.copy(anchor.position).addScaledVector(axis, -state.aimM).addScaledVector(normal, high + lift);
-      billet.mount(bar.position, bar.quaternion, bar.rollRad);
+      billet.mount(bar.position, bar.quaternion, bar.rollRad, state.aimM);
       world.bench.holdTool(null);
       world.bench.setGrindstone({ angleRad: wheelRad, pedal01: state.treadle.pedal01, water01: state.water01 });
       return 'grindstone';

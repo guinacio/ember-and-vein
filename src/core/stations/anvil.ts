@@ -4,7 +4,7 @@
  * the 3D view and the diagram come from the same numbers.
  */
 import * as THREE from 'three';
-import { BILLET, burnPointK, STEELS, STRIKE_ENERGY_J } from '../../contracts/constants';
+import { BILLET, burnPointK, STRIKE_ENERGY_J } from '../../contracts/constants';
 import type { BarContact, BarPose } from '../../contracts/handling';
 import type { AnvilReadout, SectionSupport } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
@@ -15,7 +15,7 @@ import { forge } from '../../forge';
 import { planCut, type CutPlan } from '../../forge/cut';
 import { dieOf } from '../../forge/dies';
 import { surfaceAtM } from '../../forge/strike';
-import { compareStation, fit, guideBounds, patterns } from '../../forge/patterns';
+import { compareStation, fit, guideBounds, journeyPatterns, patterns } from '../../forge/patterns';
 import { sectionCentre, sectionScale } from '../../forge/shape';
 import type { BilletShape } from '../../contracts/billet';
 import {
@@ -34,16 +34,23 @@ import {
   adviceFor, fitText, freehandAdvice, heatTier, markIndex, markOf, stationStatus, type Coaching, type HeatTier,
 } from '../../game/guidance';
 import { promptFor } from '../../game/session';
+import { turnOf } from '../../game/spine';
 import {
-  holdsRoll, hungInAir, materialRoll, newAnvil, offAnvil, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
+  holdsRoll, hungInAir, kerfUnder, lastRestToHand, materialRoll, newAnvil, offAnvil, rebaseKerf, releaseAnvil, stationAt, stepAnvil,
+  type AnvilIntents, type AnvilState,
 } from '../../game/stations/anvil';
 import type { createBilletRig } from '../billetRig';
 import type { createHammerRig } from '../hammerRig';
 import type { Input } from '../input';
+import { carbonOf } from '../workpiece';
+import type { AnvilTools } from '../../world/anvilTools';
+import { eyeAtM } from '../../forge/hotWork';
+import { nextStep } from '../../game/anvilTools';
 import type { Hands } from './hands';
 import { createCoach } from './coach';
 import { createDeadAim, createNextBlow } from './nextBlow';
-import type { StationController, StationFrame } from './station';
+import { restOnHardy, throughTool, toEyeM, toolReadout } from './toolWork';
+import type { StationController, StationFrame, ToolBlowEffect } from './station';
 
 export interface AnvilDeps {
   world: SmithyWorld;
@@ -52,6 +59,8 @@ export interface AnvilDeps {
   hands: Hands;
   /** The Real damage setting, for the label over a burnt station (docs/18 H1). Off when omitted. */
   realDamage?(): boolean;
+  /** Base game: a Journey's anvil has its own tools, and a bar there bends. */
+  tools?: AnvilTools;
 }
 
 /** Dev tooling (M1 exit check): the solver's view of the bar beside the mesh's. */
@@ -149,7 +158,7 @@ export function turnedOver(grip: Readonly<Workpiece['grip']>, rollTargetRad: num
  */
 export function supportLabel(kind: string, clearanceM: number, support: StrikeSupport, prop: Readonly<Prop> | null = null): string {
   if (support === 'none') return 'Nothing under the bar';
-  if (kind === 'hardy') return 'Over the hardy hole';
+  if (kind === 'hardy') return 'On the hardy';
   if (kind === 'pritchel') return 'Over the pritchel hole';
   const name = SURFACE_NAME[kind];
   if (!name || !Number.isFinite(clearanceM)) return 'Nothing under it here';
@@ -185,7 +194,11 @@ function fromHeldMid(piece: Readonly<Workpiece>, n: number): number {
   return fromHeld(piece.grip, forge.lengthM(piece.shape), s + piece.shape.ds[n]! / 2);
 }
 
-export function createAnvil({ world, billet, hammerRig, hands, realDamage }: AnvilDeps): StationController & {
+/** A shape this near its guide (%) is done with the hammer. */
+const DONE_FIT = 78;
+const TOOL_NAME = { hardy: 'Hardy', punch: 'Eye punch', drift: 'Drift' } as const;
+
+export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools }: AnvilDeps): StationController & {
   probe(): BarProbe | null;
   /** Playtest F6: the span of the bar touching the anvil as `pose` last rested it (fractions from the tang), or null. */
   restSpan(): { from01: number; to01: number } | null;
@@ -224,6 +237,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
 
   const settle = () => {
     keep(releaseAnvil(full()));
+    tools?.show(null);
     hands.still = false;
     plan = null;
     billet.previewCut(null);
@@ -233,6 +247,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
   /** Rest the bar for the current pose and roll. */
   const solve = (piece: Readonly<Workpiece>) => {
     solveContact(piece.shape, piece.grip, state.pose, hands.state.rollRad, world.anvil, contact);
+    if (state.tool === 'hardy') restOnHardy(contact, stationAt(piece.shape, state.hammer.aimM), kerfUnder(state.kerf, state.hammer.aimM)?.depthM ?? 0);
     solvedFor = piece;
     return contact;
   };
@@ -276,6 +291,8 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
       finish: input.pressed('KeyF'),
       decorate: input.pressed('KeyH'),
       guide: input.pressed('KeyP'),
+      tool: input.pressed('KeyT'),
+      across: input.pressed('KeyB'),
       press: input.leftPressed(),
       release: input.leftReleased(),
     };
@@ -354,7 +371,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
     // Per station: how it stands against the guide (F1). `none` for the handle and without a guide.
     const compares = pattern ? Array.from(shape.ds, (_, j) => compareStation(shape, pattern, j)) : [];
     const marks = compares.map((c) => markOf(c));
-    const carbonPct = STEELS[piece.steel].carbonPct;
+    const carbonPct = carbonOf(piece);
     const tier = heatTier(temp, carbonPct, tierSeen?.station === i ? tierSeen.tier : 'ok');
     tierSeen = { station: i, tier };
     const local = workability(temp, pattern ? stationStatus(marks[i] ?? 'none') : null, carbonPct, {
@@ -396,8 +413,23 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
     const blowRoll = materialRoll(piece.grip, rollRad);
     const webM = die === 'face' ? Infinity : nextBlow.web(shape, hammer.aimM, dieOf('peen', hammer.yawRad).alongM, blowRoll);
     let advice: string | undefined;
-    if (!cut && !finished) {
-      const support = strikeSupport(shape, piece.grip, state.pose, contact, i);
+    let kerfShown: AnvilReadout['kerf'];
+    const support = strikeSupport(shape, piece.grip, state.pose, contact, i);
+    // A shape that is near enough goes on to its eye, its bend or its hardening (docs/05 §6).
+    const next = tools && pattern && match !== null && match >= DONE_FIT ? nextStep(pattern, { eye: (piece.eyes?.length ?? 0) > 0, turnedRad: turnOf(shape), carbonPct }) : null;
+    if (!finished && state.tool !== 'hammer') {
+      const { min, max } = billet.extent(i, rollRad);
+      ({ advice, kerf: kerfShown } = toolReadout(piece, { tool: state.tool, aimM: hammer.aimM, kerf: state.kerf, rollRad: blowRoll, throughM: max - min, cold: tier === 'cold' }));
+    } else if (cut || finished) {
+      // The cut's own numbers, or nothing left to do.
+    } else if (tools && support === 'air' && lastRestToHand(contact, piece.grip, i) >= 0) {
+      // Hammering toward a guide, a bar that has grown past the anvil wants to come back; otherwise it is there to be bent.
+      const place = state.pose.across ? 'horn' : 'edge';
+      advice = tier === 'cold' ? 'Too cold to bend, it only springs: reheat it.'
+        : pattern && next === null && !state.pose.across ? 'Past the edge here, so a blow bends it. To hammer it flat, hold A until it lies on the anvil.'
+          : `Hanging past the ${place}: a blow bends it there.`;
+    } else if (next !== null) advice = next;
+    else {
       const dead = !strikeMovesMetal(support);
       const { rollTargetRad } = hands.state;
       // With a guide and the steel hot, a dead aim is the coach's too: it gives the way out only if that leads to a blow.
@@ -410,8 +442,8 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
           () => offAnvil(shape, { grip: piece.grip, pose: state.pose, rollRad }, rollTargetRad, world.anvil, i, contact)!.words);
       } else if (pattern) {
         const coaching = coached ? coach.look({
-          shape, state: snapshot, grip: piece.grip, pose: state.pose, rollTargetRad, rollSettled: rollSettled(hands.state),
-          aimM: hammer.aimM, off: dead || hungInAir(support, contact, i), die, power, pattern, carbonPct,
+          shape, state: snapshot, composition: piece.composition, grip: piece.grip, pose: state.pose, rollTargetRad, rollSettled: rollSettled(hands.state),
+          aimM: hammer.aimM, acrossM: hammer.acrossM, journey: !!tools, off: dead || hungInAir(support, contact, i), die, power, pattern, carbonPct,
         }, frame.timeS) : NOT_LOOKED;
         advice = adviceFor({
           numbers: here ?? null, struck: side === 'width' ? 'width' : 'thickness', hammer: die, heat: tier, power, webM: dead ? Infinity : webM, coaching,
@@ -422,7 +454,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
     const order = piece.grip.end === 'tang' ? (n: number) => n : (n: number) => shape.ds.length - 1 - n;
     return {
       name: cut ? `Cut   /   ${cut.mode}    ·    1 Bevel   2 Slope   3 Trim`
-        : `${stripTitle(side, lie, turnedOver(piece.grip, hands.state.rollTargetRad))}   /   P  ·  ${mode}     /     ${DIE_NAME[hammerDie(hammer)]}`,
+        : `${stripTitle(side, lie, turnedOver(piece.grip, hands.state.rollTargetRad))}   /   P  ·  ${mode}     /     ${state.tool === 'hammer' ? DIE_NAME[hammerDie(hammer)] : TOOL_NAME[state.tool]}`,
       stats: cutStats ?? `[1–3] ${current} / ${limit} J   ·   ${Math.round(temp - 273.15)}°C   ·   ${status}`,
       section: outline(shape, tip, sample, scale),
       cut: cut ? {
@@ -441,6 +473,8 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
       advice,
       // Round 3: the 3D bar turns end for end held by the tip (billetRig); the strip follows it.
       mirrored: tip,
+      ...(kerfShown ? { kerf: kerfShown } : {}),
+      ...(piece.eyes?.length ? { holes: piece.eyes.map((eye) => ({ at: eyeAtM(shape, eye) / length, through: eye.depth01 >= 1, depth01: eye.depth01 })) } : {}),
     };
   };
 
@@ -460,7 +494,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
     id: 'anvil',
     enter() {
       // The bar is laid down where the anvil anchor always put it; the roll is the hand's and carries over.
-      state = { ...state, pose: newAnvil(state.hammer, hands.state).pose };
+      state = { ...state, pose: newAnvil(state.hammer, hands.state).pose, tool: 'hammer' };
       // Work elsewhere moved the fit with no blow: the first look back starts afresh.
       fitSeen = fitChange = tierSeen = null;
       struck = false;
@@ -480,15 +514,25 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
         grip: piece.grip,
         status: piece.status,
         guide: piece.guide,
-        guides: patterns,
+        guides: tools ? journeyPatterns : patterns,
+        journey: tools !== undefined,
         aimHalfWidthM: width.halfWidth,
         hasSnapshot: frame.snapshot !== null,
         plan: plan && { blocked: plan.blocked, removed: plan.removed, lengthAfterM: forge.lengthM(plan.shape) },
       });
+      const before = state.tool;
       keep(out.state);
+      if (state.tool !== before) state = { ...state, pose: { ...state.pose, x: state.pose.x - toEyeM(state.tool, piece, state.hammer.aimM) } };
       hands.still = holdsRoll(out.state);
       const effects: StationEffect[] = out.effects;
       if (effects.some((e) => e.type === 'strike')) struck = true;
+      let toolBlow: ToolBlowEffect | undefined;
+      if (out.stroke && frame.snapshot) {
+        const did = throughTool(out.stroke, piece, frame.snapshot, state.kerf);
+        state = { ...state, kerf: did.kerf };
+        toolBlow = did.blow;
+        effects.push(...did.effects);
+      }
       if (out.cut === 'apply' && plan) {
         effects.unshift({ type: 'remove', shape: plan.shape, source: plan.source, slots: plan.slots });
       }
@@ -501,7 +545,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
         const end = (regrip?.grip ?? piece.grip).end;
         plan = planCut(piece.shape, state.cut.mode, state.hammer.aimM, end === 'tip' ? -turns : turns, state.cut.depth);
       } else if (!state.cut) plan = null;
-      return { effects, pumping: false, walkSpeed: 0, camera: out.camera };
+      return { effects, ...(toolBlow ? { toolBlow } : {}), pumping: false, walkSpeed: 0, camera: out.camera };
     },
     pose(frame) {
       const { piece } = frame;
@@ -520,6 +564,9 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
           ?? pointOnBar(piece.shape, piece.grip, state.pose, rollRad, heldY, state.hammer.aimM, centre);
         if (hit) {
           point.set(hit.x, hit.y, hit.z).add(origin);
+          tools?.show(state.tool === 'hammer' ? null : state.tool, point);
+          // The hammer falls on the tool's head, and the bar on the hardy.
+          if (state.tool === 'punch' || state.tool === 'drift') point.y += state.tool === 'punch' ? 0.14 : 0.12;
           hammerRig.pose(point, swingAngle(state.hammer), state.hammer.kind, state.hammer.tiltRad, state.hammer.yawRad);
         } else hammerRig.hide();
       } else hammerRig.hide();
@@ -533,6 +580,8 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
         prompt = control + '   ·   LMB apply   ·   RMB cancel';
       } else if (active) {
         prompt = promptFor({ location: frame.location, lit: frame.lit }, frame.target, frame.piece.status.finished);
+        // A Journey has tools where Free forge has a drawn line.
+        if (tools) prompt = prompt?.replace('C cut', 'T hardy, punch, drift   ·   B across the horn') ?? null;
       }
       return {
         prompt,
@@ -552,15 +601,22 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
       struck = false;
     },
     tangTrimmed(removedM: number, piece: Readonly<Workpiece>) {
-      // The aim is the only thing here measured from the tang. A cut plan and the solved contact were for the longer
-      // bar; the roll, the queued taps and the regrip's pending travel are not positions along it.
-      state = { ...state, hammer: rebaseAim(state.hammer, removedM, forge.lengthM(piece.shape), piece.grip) };
+      // The aim and the hardy's cut are the only things here measured from the tang. A cut plan and the solved contact were
+      // for the longer bar; the roll, the queued taps and the regrip's pending travel are not positions along it.
+      state = {
+        ...state,
+        hammer: rebaseAim(state.hammer, removedM, forge.lengthM(piece.shape), piece.grip),
+        kerf: rebaseKerf(state.kerf, removedM),
+      };
       plan = null;
       solvedFor = null;
     },
     debugState: () => ({
       aimM: state.hammer.aimM,
       kind: state.hammer.kind,
+      tool: state.tool,
+      across: state.pose.across === true,
+      kerfM: state.kerf?.depthM ?? 0,
       yawRad: state.hammer.yawRad,
       swing: state.hammer.phase,
       charge01: state.hammer.charge01,

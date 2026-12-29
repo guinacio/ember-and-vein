@@ -24,6 +24,8 @@ export interface ThermalEnvironment {
   heatGain: number;
   /** Temper plate temperature (K). */
   plateK: number;
+  /** How much faster the room's air cools a bar than a closed room's. */
+  draught: number;
 }
 
 export interface ThermalScratch {
@@ -141,7 +143,8 @@ function addBoundary(bar: BarState, env: ThermalEnvironment, i: number, s: Therm
   if (airArea > 0) {
     const ta = TEMP_K.ambient;
     const hAir = AIR.hBase + AIR.hPerSqrtSpeed * Math.sqrt(env.airSpeed + AIR.draftSpeed);
-    const G = (hAir + radiationG(eps, worstCase ? Math.max(ts, 1600) : ts, ta)) * airArea;
+    // The room's gain is on the whole loss. A hot bar loses most of its heat by its glow, and the wind alone would hardly show.
+    const G = (hAir + radiationG(eps, worstCase ? Math.max(ts, 1600) : ts, ta)) * env.draught * airArea;
     num += G * ta;
     den += G;
   }

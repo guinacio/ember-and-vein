@@ -3,6 +3,7 @@
  * docs/17 §4.5). Pure and deterministic. Moved out of `bench.ts`, so the anvil's break does not reach into the bench.
  */
 import type { BilletShape } from '../contracts/billet';
+import { bendThrough } from './spine';
 import { at, lengthM, N, R, volumeM3 } from './shape';
 
 export interface Severance {
@@ -89,5 +90,7 @@ export function sever(original: BilletShape, atM: number, keep: 'tang' | 'tip'):
       if (original.cutEdges) shape.cutEdges!.set(original.cutEdges.subarray(i * R, (i + 1) * R), dst * R);
     }
   });
+  const bend = bendThrough(original, source);
+  if (bend) shape.bend = bend;
   return { shape, source, removedM3: Math.max(0, volumeM3(original) - volumeM3(shape)), keptM: to - from };
 }

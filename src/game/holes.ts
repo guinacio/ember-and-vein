@@ -160,41 +160,48 @@ function holeInside(shape: BilletShape, hole: Hole): boolean {
 }
 
 /**
- * Holes after a `remove`, by material position. A hole's distance into its old slab is carried to the new slab that
- * holds that metal (a saw cut or a trim shares a slab's kept part out over its children). A slab cut short loses
- * metal on the tang side when it is the first of several kept slabs, otherwise on the tip side. Its offset across
- * moves against the centroid's shift, and a blind hole's depth follows its entry face when that face is ground.
- * A hole is dropped when its centre's metal is gone or a cut or ground face passed through it.
+ * Where a point of the metal is after a `remove`: its distance into its old slab, carried to the new slab that holds that
+ * metal (a saw cut or a trim shares a slab's kept part out over its children). A slab cut short loses metal on the tang
+ * side when it is the first of several kept slabs, otherwise on the tip side. Null when the point's metal is gone.
  */
-export function remapHoles(holes: readonly Hole[], before: BilletShape, after: BilletShape, source: Uint8Array): Hole[] {
+export function metalAfter(
+  { station: s, along01 }: Readonly<Pick<Hole, 'station' | 'along01'>>, before: Readonly<BilletShape>, after: Readonly<BilletShape>, source: Uint8Array,
+): { station: number; along01: number } | null {
   let first: number = N, last = -1;
+  const children: number[] = [];
   for (let i = 0; i < N; i++) {
     first = Math.min(first, source[i]!);
     last = Math.max(last, source[i]!);
+    if (source[i] === s) children.push(i);
   }
+  if (children.length === 0) return null;
+  const oldDs = before.ds[s]!;
+  let kept = 0;
+  for (const i of children) kept += after.ds[i]!;
+  const tangLoss = s === first && first < last ? Math.max(0, oldDs - kept) : 0;
+  const local = along01 * oldDs - tangLoss;
+  if (local < -1e-12 || local > kept + 1e-12) return null;
+  let start = 0;
+  for (const i of children) {
+    const ds = after.ds[i]!;
+    if (local <= start + ds + 1e-12) return { station: i, along01: Math.max(0, Math.min(1, (local - start) / ds)) };
+    start += ds;
+  }
+  return { station: children.at(-1)!, along01: 1 };
+}
+
+/**
+ * Holes after a `remove`, by material position (`metalAfter`). A hole's offset across moves against the centroid's shift,
+ * and a blind hole's depth follows its entry face when that face is ground. A hole is dropped when its centre's metal is
+ * gone or a cut or ground face passed through it.
+ */
+export function remapHoles(holes: readonly Hole[], before: BilletShape, after: BilletShape, source: Uint8Array): Hole[] {
   const out: Hole[] = [];
   for (const hole of holes) {
     const s = hole.station;
-    const children: number[] = [];
-    for (let i = 0; i < N; i++) if (source[i] === s) children.push(i);
-    if (children.length === 0) continue;
-    const oldDs = before.ds[s]!;
-    let kept = 0;
-    for (const i of children) kept += after.ds[i]!;
-    const tangLoss = s === first && first < last ? Math.max(0, oldDs - kept) : 0;
-    const local = hole.along01 * oldDs - tangLoss;
-    if (local < -1e-12 || local > kept + 1e-12) continue;
-    let start = 0;
-    let station = children.at(-1)!, along01 = 1;
-    for (const i of children) {
-      const ds = after.ds[i]!;
-      if (local <= start + ds + 1e-12) {
-        station = i;
-        along01 = Math.max(0, Math.min(1, (local - start) / ds));
-        break;
-      }
-      start += ds;
-    }
+    const at = metalAfter(hole, before, after, source);
+    if (!at) continue;
+    const { station, along01 } = at;
     const [au, av] = acrossOf(hole.axisRad);
     const du = after.offset[2 * station]! - before.offset[2 * s]!;
     const dv = after.offset[2 * station + 1]! - before.offset[2 * s + 1]!;

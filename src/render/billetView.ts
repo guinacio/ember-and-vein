@@ -7,13 +7,13 @@
  * iron, and draws damage as dark fissures with a burnt sparkle when white hot.
  */
 import {
-  BackSide,
   BufferAttribute,
   BufferGeometry,
   CircleGeometry,
   Color,
   CylinderGeometry,
   DynamicDrawUsage,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   Vector3,
@@ -119,6 +119,8 @@ export interface BilletUniforms {
   uHoleEntry: IUniform<Vector4[]>;
   uHoleAxis: IUniform<Vector4[]>;
   uHoleCount: IUniform<number>;
+  /** Base game: which way along the bar each hole lies, and its width over its length: 1 is round. */
+  uHoleLong: IUniform<Vector4[]>;
 }
 
 export function createBilletMaterial(): { material: MeshStandardMaterial; uniforms: BilletUniforms } {
@@ -134,6 +136,7 @@ export function createBilletMaterial(): { material: MeshStandardMaterial; unifor
     uHoleEntry: { value: Array.from({ length: MAX_HOLES }, () => new Vector4()) },
     uHoleAxis: { value: Array.from({ length: MAX_HOLES }, () => new Vector4()) },
     uHoleCount: { value: 0 },
+    uHoleLong: { value: Array.from({ length: MAX_HOLES }, () => new Vector4(1, 0, 0, 1)) },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -182,6 +185,7 @@ uniform float uEmissiveGain;
 uniform vec4 uHoleEntry[${MAX_HOLES}];
 uniform vec4 uHoleAxis[${MAX_HOLES}];
 uniform int uHoleCount;
+uniform vec4 uHoleLong[${MAX_HOLES}];
 varying float vFresh;
 varying float vFinish;
 varying float vCut;
@@ -207,6 +211,7 @@ for (int h = 0; h < ${MAX_HOLES}; h++) {
   vec3 hd = vBilletPos - uHoleEntry[h].xyz;
   float ht = dot(hd, uHoleAxis[h].xyz);
   vec3 hp = hd - uHoleAxis[h].xyz * ht;
+  if (uHoleLong[h].w < 1.0) hp += uHoleLong[h].xyz * dot(hp, uHoleLong[h].xyz) * (uHoleLong[h].w - 1.0);
   if (ht > -0.0008 && ht < uHoleAxis[h].w + 0.0002 && dot(hp, hp) < uHoleEntry[h].w * uHoleEntry[h].w) discard;
 }`,
       )
@@ -323,6 +328,18 @@ normal = ev_bump(-vViewPosition, normal, evHeight, 0.0004);`,
   return { material, uniforms };
 }
 
+/** The same surface seen from its other side, by its triangles and its normals. Changes and gives `geometry`. */
+function insideOut(geometry: BufferGeometry): BufferGeometry {
+  const index = geometry.index!, normal = geometry.getAttribute('normal');
+  for (let t = 0; t < index.count; t += 3) {
+    const a = index.getX(t);
+    index.setX(t, index.getX(t + 2));
+    index.setX(t + 2, a);
+  }
+  for (let v = 0; v < normal.count; v++) normal.setXYZ(v, -normal.getX(v), -normal.getY(v), -normal.getZ(v));
+  return geometry;
+}
+
 export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): BilletView => {
   const vertexCount = buffers.positions.length / 3;
   const geometry = new BufferGeometry();
@@ -367,15 +384,14 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
   };
 
   // Bore tubes, one per possible hole: the inside wall seen through the hole. A blind hole has a floor at its
-  // bottom (the tube's far end, +Y), facing out like the wall so the back-face material shows it from inside.
-  const boreGeometry = new CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, 0.5, 0);
+  // bottom (the tube's far end, +Y). Both face inward by their own triangles, not by the material's side: a side of its
+  // own is a shader of its own, and that would be built in the middle of the first blow on the punch.
+  const wall = new CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, 0.5, 0);
+  const floorGeometry = insideOut(mergeGeometries([wall, new CircleGeometry(1, 20).rotateX(-Math.PI / 2).translate(0, 1, 0)])!);
+  const boreGeometry = insideOut(wall);
   boreGeometry.name = 'bore:open';
-  const floorGeometry = mergeGeometries([
-    boreGeometry,
-    new CircleGeometry(1, 20).rotateX(-Math.PI / 2).translate(0, 1, 0),
-  ])!;
   floorGeometry.name = 'bore:floored';
-  const boreMaterial = new MeshStandardMaterial({ color: new Color(0.05, 0.05, 0.055), roughness: 0.55, metalness: 0.7, side: BackSide });
+  const boreMaterial = new MeshStandardMaterial({ color: new Color(0.05, 0.05, 0.055), roughness: 0.55, metalness: 0.7 });
   const bores = Array.from({ length: MAX_HOLES }, (_, h) => {
     const bore = new Mesh<BufferGeometry, MeshStandardMaterial>(boreGeometry, boreMaterial);
     bore.name = `billet:bore${h}`;
@@ -389,6 +405,8 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
   });
   const UP = new Vector3(0, 1, 0);
   const axisVec = new Vector3();
+  const alongVec = new Vector3(), crossVec = new Vector3();
+  const turn = new Matrix4();
 
   const station = buffers.vertexStation;
   const tempArr = temp.array as Float32Array;
@@ -456,7 +474,10 @@ export const createBilletView: CreateBilletView = (buffers: BilletMeshBuffers): 
         bore.geometry = hole.through ? boreGeometry : floorGeometry;
         bore.position.set(...hole.entry);
         bore.quaternion.setFromUnitVectors(UP, axisVec.set(...hole.axis).normalize());
-        bore.scale.set(hole.radiusM, Math.max(1e-5, hole.depthM), hole.radiusM);
+        const { along, longM = hole.radiusM } = hole;
+        uniforms.uHoleLong.value[h]!.set(...(along ?? [1, 0, 0]), hole.radiusM / longM);
+        if (along) bore.quaternion.setFromRotationMatrix(turn.makeBasis(alongVec.set(...along), axisVec, crossVec.crossVectors(alongVec, axisVec)));
+        bore.scale.set(along ? longM : hole.radiusM, Math.max(1e-5, hole.depthM), hole.radiusM);
       });
     },
     setFinish(finish) {

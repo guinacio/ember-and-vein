@@ -186,8 +186,11 @@ export type Coaching =
   /** The aim is off the anvil, and a blow there is worth striking once these words are followed (`offAnvil`). */
   | { do: 'lay'; words: string }
   | ({ do: 'go' } & BetterSpot)
-  /** No blow anywhere brings the bar nearer. `over` and `short`: metal stands over the guide somewhere, or is missing. */
-  | { do: 'done'; over: boolean; short: boolean };
+  /**
+   * No blow anywhere brings the bar nearer. `over` and `short`: metal stands over the guide somewhere, or is missing.
+   * `bent`: the bar is bent, and part of it cannot lie on the anvil.
+   */
+  | { do: 'done'; over: boolean; short: boolean; bent: boolean };
 
 /** Where there is more to do than at the aim. */
 export interface BetterSpot {
@@ -220,8 +223,10 @@ function errorWords(n: GuideNumbers): string {
 export const AS_NEAR_AS_IT_GETS = 'As near the guide as the hammer gets it';
 
 /** The last line goes by what is left: the bench takes metal off, and nothing puts any back. */
-export function doneAdvice({ over, short }: { over: boolean; short: boolean }): string {
-  const bench = over ? `${AS_NEAR_AS_IT_GETS}: what stands over is cut or ground at the bench` : AS_NEAR_AS_IT_GETS;
+export function doneAdvice({ over, short, bent }: { over: boolean; short: boolean; bent: boolean }): string {
+  const bench = !over ? AS_NEAR_AS_IT_GETS
+    : bent ? `${AS_NEAR_AS_IT_GETS} while it is bent: strike it straight to go on, or cut and grind what stands over at the bench`
+      : `${AS_NEAR_AS_IT_GETS}: what stands over is cut or ground at the bench`;
   return short ? `${bench}. Where it is too thin or too narrow it is past the guide, and nothing puts that metal back` : bench;
 }
 
@@ -276,6 +281,11 @@ export function fitText(percent: number, change: number | null): string {
  */
 export function nextGuide<G extends string>(guides: readonly G[], current: G | null): G | null {
   return guides[current ? guides.indexOf(current) + 1 : 0] ?? null;
+}
+
+/** The one before, for Shift + P: a Journey has twenty guides. */
+export function lastGuide<G extends string>(guides: readonly G[], current: G | null): G | null {
+  return (current ? guides[guides.indexOf(current) - 1] : guides.at(-1)) ?? null;
 }
 
 export function guideRemark<G extends string>(guides: readonly G[], shown: G | null): string {
