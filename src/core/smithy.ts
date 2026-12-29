@@ -322,8 +322,8 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     // docs/18 Q3: with the softest of its hardened stations, so a temper shows as a range.
     const held = store.piece();
     const hardness = active && snapshot && held.status.finished
-      ? resultRange(hardnessReading(quenchedStations(snapshot, held.steel, store.location()),
-        { first: 0, last: snapshot.surfaceK.length - 1 }, steelPoints(held.steel)))
+      ? resultRange(hardnessReading(quenchedStations(snapshot, store.carbonPct(), store.location()),
+        { first: 0, last: snapshot.surfaceK.length - 1 }, steelPoints(store.carbonPct())))
       : null;
     hud.setResult(active
       ? resultLine(store.location(), held.status, forge.lengthM(held.shape), hardness?.hardestHRC, hardness?.softestHRC)

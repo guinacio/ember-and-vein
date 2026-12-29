@@ -4,7 +4,7 @@
  * the 3D view and the diagram come from the same numbers.
  */
 import * as THREE from 'three';
-import { BILLET, burnPointK, STEELS, STRIKE_ENERGY_J } from '../../contracts/constants';
+import { BILLET, burnPointK, STRIKE_ENERGY_J } from '../../contracts/constants';
 import type { BarContact, BarPose } from '../../contracts/handling';
 import type { AnvilReadout, SectionSupport } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
@@ -40,6 +40,7 @@ import {
 import type { createBilletRig } from '../billetRig';
 import type { createHammerRig } from '../hammerRig';
 import type { Input } from '../input';
+import { carbonOf } from '../workpiece';
 import type { Hands } from './hands';
 import { createCoach } from './coach';
 import { createDeadAim, createNextBlow } from './nextBlow';
@@ -354,7 +355,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
     // Per station: how it stands against the guide (F1). `none` for the handle and without a guide.
     const compares = pattern ? Array.from(shape.ds, (_, j) => compareStation(shape, pattern, j)) : [];
     const marks = compares.map((c) => markOf(c));
-    const carbonPct = STEELS[piece.steel].carbonPct;
+    const carbonPct = carbonOf(piece);
     const tier = heatTier(temp, carbonPct, tierSeen?.station === i ? tierSeen.tier : 'ok');
     tierSeen = { station: i, tier };
     const local = workability(temp, pattern ? stationStatus(marks[i] ?? 'none') : null, carbonPct, {
@@ -405,7 +406,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage }: Anv
         () => deadAimWords(shape, piece.grip, state.pose, rollRad, rollTargetRad, world.anvil, i, contact, aimSupport));
     } else if (pattern && !cut && !finished) {
       const found = tier === 'ok' ? coach.look({
-        shape, state: snapshot, grip: piece.grip, pose: state.pose, rollTargetRad: hands.state.rollTargetRad,
+        piece, state: snapshot, pose: state.pose, rollTargetRad: hands.state.rollTargetRad,
         aimM: hammer.aimM, die, power, pattern, carbonPct,
       }, frame.timeS) : NOT_LOOKED;
       if (!here) {

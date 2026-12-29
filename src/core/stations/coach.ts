@@ -10,7 +10,7 @@ import type { AnvilGeometry } from '../../contracts/anvil';
 import type { BilletMaterialState, BilletShape, Pattern, StrikeInput, StrikeRest } from '../../contracts/billet';
 import { BILLET } from '../../contracts/constants';
 import type { BarContact, BarPose } from '../../contracts/handling';
-import type { Grip } from '../../contracts/workpiece';
+import type { Workpiece } from '../../contracts/workpiece';
 import { forge } from '../../forge';
 import { difference, fit, HANDLE_TO, squaredError } from '../../forge/patterns';
 import { newContact, solveContact, strikeMovesMetal, strikeSupport } from '../../game/contact';
@@ -18,7 +18,7 @@ import type { Coaching } from '../../game/guidance';
 import { fromHeld } from '../../game/grip';
 import { blowEnergyJ, HAMMERING, PEEN_YAW_RAD, POWER_CAPS, type HammerDie, type PowerKey } from '../../game/hammering';
 import { materialRoll, stationAt } from '../../game/stations/anvil';
-import { blowMaterial, type BlowState } from '../workpiece';
+import { ironMaterial, type BlowState } from '../workpiece';
 import { copyShapeInto, createShapeTracker, emptyShape, TRIAL_REFRESH_S } from './nextBlow';
 
 const N = BILLET.stations;
@@ -42,9 +42,8 @@ export const COACH = {
 } as const;
 
 export interface CoachAsk {
-  shape: Readonly<BilletShape>;
+  piece: Readonly<Workpiece>;
   state: BlowState;
-  grip: Readonly<Grip>;
   pose: Readonly<BarPose>;
   /** The roll the hand asks for. */
   rollTargetRad: number;
@@ -70,7 +69,7 @@ const KEYS: readonly PowerKey[] = [1, 2, 3];
 const KEYS_ELSEWHERE: readonly PowerKey[] = [1, 3];
 
 /** The hammer cannot reach it: the tongs' jaws are there. */
-const underTongs = ({ shape, grip }: Readonly<CoachAsk>, atM: number): boolean =>
+const underTongs = ({ piece: { shape, grip } }: Readonly<CoachAsk>, atM: number): boolean =>
   fromHeld(grip, forge.lengthM(shape as BilletShape), atM) < grip.fromEndM + HAMMERING.jawClearM;
 
 export interface Coach {
@@ -95,7 +94,7 @@ export function createCoach(anvil: AnvilGeometry): Coach {
    * anvil there, else on what it rests on now.
    */
   const bestAt = (ask: Readonly<CoachAsk>, atM: number, now: number, laid: boolean): Trial | null => {
-    const { shape, grip, pose } = ask;
+    const { piece: { shape, grip }, pose } = ask;
     const at = stationAt(shape, atM);
     let best: Trial | null = null;
     const tried: Trial[] = [];
@@ -125,9 +124,9 @@ export function createCoach(anvil: AnvilGeometry): Coach {
   };
 
   const look = (ask: Readonly<CoachAsk>): Coaching => {
-    const { shape, grip, pose, pattern } = ask;
+    const { piece: { shape, grip }, pose, pattern } = ask;
     trial ??= emptyShape(shape);
-    blowMaterial(ask.state, material);
+    ironMaterial(ask.piece, ask.state, material);
     for (const turned of [0, 1] as const) {
       const contact = solveContact(shape, grip, pose, ask.rollTargetRad + turned * QUARTER, anvil, contacts[turned]);
       const rest = rests[turned];
@@ -166,8 +165,8 @@ export function createCoach(anvil: AnvilGeometry): Coach {
 
   return {
     look(ask, nowS) {
-      const key = [track(ask.shape), ask.grip.end, ask.grip.fromEndM, ask.pose.x, ask.pose.z, ask.pose.tiltRad, ask.rollTargetRad,
-        stationAt(ask.shape, ask.aimM), ask.die, ask.power, ask.pattern, ask.carbonPct].join();
+      const key = [track(ask.piece.shape), ask.piece.grip.end, ask.piece.grip.fromEndM, ask.pose.x, ask.pose.z, ask.pose.tiltRad, ask.rollTargetRad,
+        stationAt(ask.piece.shape, ask.aimM), ask.die, ask.power, ask.pattern, ask.carbonPct].join();
       if (kept && kept.key === key && nowS >= kept.atS && nowS - kept.atS < TRIAL_REFRESH_S) return kept.out;
       kept = { key, atS: nowS, out: look(ask) };
       return kept.out;

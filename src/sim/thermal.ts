@@ -24,6 +24,8 @@ export interface ThermalEnvironment {
   heatGain: number;
   /** Temper plate temperature (K). */
   plateK: number;
+  /** How much faster the room's air cools a bar than a closed room's. */
+  draught: number;
 }
 
 export interface ThermalScratch {
@@ -140,7 +142,7 @@ function addBoundary(bar: BarState, env: ThermalEnvironment, i: number, s: Therm
   const airArea = total - medArea;
   if (airArea > 0) {
     const ta = TEMP_K.ambient;
-    const hAir = AIR.hBase + AIR.hPerSqrtSpeed * Math.sqrt(env.airSpeed + AIR.draftSpeed);
+    const hAir = (AIR.hBase + AIR.hPerSqrtSpeed * Math.sqrt(env.airSpeed + AIR.draftSpeed)) * env.draught;
     const G = (hAir + radiationG(eps, worstCase ? Math.max(ts, 1600) : ts, ta)) * airArea;
     num += G * ta;
     den += G;

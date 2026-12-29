@@ -37,6 +37,7 @@ import type { BilletMaterialState, BilletShape, StrikeInput, StrikeRest, StrikeR
 import { forgeFloorK } from '../contracts/constants';
 import { SUPPORT_KINDS } from '../contracts/handling';
 import { setDown, type Hinge } from './bend';
+import { causeOf, chemistryFactor, impactCrack } from './chemistry';
 import { dieOf, dieSpread, frictionHill } from './dies';
 import { stationFlowPa, strikeStrainRate } from './flow';
 import { bendDamage, damageOf, ductility, tension } from './fracture';
@@ -56,6 +57,8 @@ const widths = new Float64Array(N);
 const thick = new Float64Array(N);
 const areas = new Float64Array(N);
 const shares = new Float64Array(N);
+/** Stations this blow pulls open across the slag's strings: metal spreading at an edge, or a hinge. */
+const pulled = new Uint8Array(N);
 const HORN = SUPPORT_KINDS.indexOf('horn');
 /** A lower die narrow across the bar: the hardy (M4). */
 const HARDY = SUPPORT_KINDS.indexOf('hardy');
@@ -170,6 +173,7 @@ export function applyStrike(
   if (!onBar) return { strain, peakStrain: 0, cold: false, tempAtHitK };
   // Phase C: every blow on the bar runs the damage law, so the worker never falls back on its old one.
   const damage = new Float32Array(N);
+  pulled.fill(0);
 
   const cold = tempAtHitK < forgeFloorK(carbonPct);
   let energy = Number.isFinite(strike.energyJ) ? Math.max(strike.energyJ, 0) : 0;
@@ -290,7 +294,11 @@ export function applyStrike(
     if (!(e > 0)) continue;
     const neighbour = Math.max(i > 0 ? areas[i - 1]! : 0, i < N - 1 ? areas[i + 1]! : 0);
     const tau = tension(shares[i]!, widths[i]!, thick[i]!, areas[i]!, neighbour);
-    damage[i] = damageOf(e, tau, ductilityAt(state, i, carbonPct));
+    pulled[i] = Number(tau > ACROSS_TAU);
+    damage[i] = damageOf(e, tau, ductilityAt(state, i, carbonPct, tau > ACROSS_TAU));
+    // Cold phosphoric iron: the blow itself, as hard as it falls on this station.
+    const shock = state.composition ? impactCrack(state.composition, state.surfaceK[i]!, energy * weights[i]!, areas[i]!) : 0;
+    if (shock > 0) damage[i] = damage[i]! + shock;
   }
   if (hinges) addBendDamage(damage, hinges, state, carbonPct);
   return part(result, shape, state, nu, nv, x0, dieAlongM, cuts, rest);
@@ -300,9 +308,15 @@ export function applyStrike(
 const read = (values: Float32Array | undefined, i: number, sound: number): number =>
   values && i < values.length ? values[i]! : sound;
 
-/** The ductility left in station `i` as the blow meets it, at its surface heat (cracks open at the surface). */
-function ductilityAt(state: BilletMaterialState, i: number, carbonPct: number): number {
-  return ductility(state.surfaceK[i]!, carbonPct, state.workHardening[i]!, read(state.burn, i, 0), read(state.grain, i, 1),
+/** Tension above which a blow's strain pulls the bar's sides open: metal spreading at an edge, across the slag's strings. */
+const ACROSS_TAU = 0.25;
+
+/**
+ * The ductility left in station `i` as the blow meets it, at its surface heat (cracks open at the surface), and with
+ * what is in the iron (`chemistry.ts`): a factor of exactly 1 for a clean bar.
+ */
+export function ductilityAt(state: BilletMaterialState, i: number, carbonPct: number, acrossGrain = false): number {
+  return chemistryFactor(state.composition, state.surfaceK[i]!, acrossGrain) * ductility(state.surfaceK[i]!, carbonPct, state.workHardening[i]!, read(state.burn, i, 0), read(state.grain, i, 1),
     read(state.martensite, i, 0));
 }
 
@@ -310,7 +324,8 @@ function ductilityAt(state: BilletMaterialState, i: number, carbonPct: number): 
 function addBendDamage(damage: Float32Array, hinges: readonly Hinge[], state: BilletMaterialState, carbonPct: number): void {
   for (const hinge of hinges) {
     const i = hinge.station;
-    damage[i] = damage[i]! + bendDamage(hinge.angleRad, ductilityAt(state, i, carbonPct));
+    pulled[i] = 1;
+    damage[i] = damage[i]! + bendDamage(hinge.angleRad, ductilityAt(state, i, carbonPct, true));
   }
 }
 
@@ -364,7 +379,7 @@ function part(
     result.partCause = 'through';
   } else if (fracture >= 0) {
     result.partAt = fracture;
-    result.partCause = 'fracture';
+    result.partCause = causeOf(state.composition, state.surfaceK[fracture]!, pulled[fracture] === 1);
   }
   return result;
 }

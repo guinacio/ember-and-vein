@@ -14,9 +14,10 @@ import { addStationHeat } from './thermal';
 import { BURN, SCALE, WORK } from './tuning';
 
 /** Time-driven damage: scale growth, burn, and recrystallisation of work hardening. */
-export function stepDamage(bar: BarState, medium: Medium, coverage: Float64Array, flow01: number, dt: number): void {
+export function stepDamage(bar: BarState, medium: Medium, coverage: Float64Array, flow01: number, dt: number, rawAir = 1): void {
   const burnK = burnPointK(bar.carbonPct);
-  const hearthFactor = SCALE.hearthBase + SCALE.hearthPerFlow * flow01;
+  // A shallow pot lets raw air through to the steel: it scales faster there.
+  const hearthFactor = (SCALE.hearthBase + SCALE.hearthPerFlow * flow01) * rawAir;
   for (let i = 0; i < bar.n; i++) {
     const ts = bar.surfaceK[i]!;
 

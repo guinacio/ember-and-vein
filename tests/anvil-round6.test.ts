@@ -145,7 +145,7 @@ describe('F10: a tempered bar dipped again has nothing left to harden', () => {
     const { sim, kept01 } = tempered(400, 0.25);
     expect(kept01).toBeGreaterThan(0.25);
     const s = sim.snapshot();
-    const entry = quenchEntry({ surfaceK: s.surfaceK, ...s.phases }, new Float32Array(48).fill(1), { first: 14, last: 47 }, steelPoints('highCarbon'));
+    const entry = quenchEntry({ surfaceK: s.surfaceK, ...s.phases }, new Float32Array(48).fill(1), { first: 14, last: 47 }, steelPoints(HIGH));
     expect(entry.hardening).toBe(false);
     const before = s.hardnessHRC[24]!;
     expect(settledHRC(s.phases, 24, HIGH, TEMP_K.ambient) - before).toBeLessThan(TO_COME_HRC);
