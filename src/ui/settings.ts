@@ -12,7 +12,7 @@ const PACES: readonly { value: HeatingPace; label: string; hint: string }[] = [
 type Toggle = Exclude<keyof GameSettings, 'heatingPace'>;
 const TOGGLES: readonly { setting: Toggle; label: string; hint: string }[] = [
   { setting: 'realDamage', label: 'Real damage', hint: 'Free forge: burnt steel crumbles, cracks grow in the quench' },
-  { setting: 'journeyDamage', label: 'Real damage in a Journey', hint: 'the commissions rest on it' },
+  { setting: 'journeyDamage', label: 'Tools really break', hint: 'Journey: the commissions rest on it' },
   { setting: 'captions', label: 'Captions', hint: 'words for sounds that matter' },
 ];
 

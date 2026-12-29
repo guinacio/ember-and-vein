@@ -123,6 +123,18 @@ describe('HUD settings panel', () => {
     ]);
   });
 
+  it('has a switch of its own for a Journey and for captions, and none is named like a game', () => {
+    const { root, hud, click, bySetting } = setup();
+    const calls: GameSettings[] = [];
+    hud.setSettings(start, (s) => calls.push(s));
+    click(bySetting('journeyDamage'));
+    click(bySetting('captions'));
+    expect(calls.at(-1)).toEqual({ ...DEFAULT_SETTINGS, journeyDamage: false, captions: false });
+    const panel = root.find((n) => n.className === 'ev-settings')!;
+    // A button that says "Journey" is the choice of game, for a screen reader and for the browser tests alike.
+    expect(panel.find((n) => n.tag === 'button' && /journey|free forge/i.test(n.textContent))).toBeUndefined();
+  });
+
   it('keeps clicks inside the panel from reaching the document', () => {
     const { doc, root, hud, click, byText } = setup();
     hud.setSettings(start, () => {});
