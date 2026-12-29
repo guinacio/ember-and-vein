@@ -55,7 +55,6 @@ export function compassLook(): THREE.Group {
   group.add(
     shadowed(joined([new THREE.CylinderGeometry(0.046, 0.044, 0.011, 24), 0, 0.0055], [new THREE.CylinderGeometry(0.046, 0.046, 0.004, 24), 0, 0.046, -0.05, 1.35]), standard({ color: 0x8c6a35, roughness: 0.4, metalness: 0.8 })),
     shadowed(joined([new THREE.CylinderGeometry(0.039, 0.039, 0.001, 24), 0, 0.0113]), standard({ color: 0xcfc4a4, roughness: 0.85 })),
-
     needle,
   );
   return group;

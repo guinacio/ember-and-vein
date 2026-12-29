@@ -19,7 +19,8 @@ export interface MineState {
 export const freshState = (): MineState => ({ black: null, lampOut: false });
 
 const VERSION = 1;
-export const saveState = (state: MineState): SavedPart => ({ version: VERSION, data: state });
+/** A copy, from this moment: `black` is replaced and never changed. */
+export const saveState = (state: Readonly<MineState>): SavedPart => ({ version: VERSION, data: { ...state } });
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isPoint = (x: unknown): x is Vec3 => Array.isArray(x) && x.length === 3 && x.every(Number.isFinite);

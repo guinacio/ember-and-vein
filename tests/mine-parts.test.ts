@@ -8,6 +8,7 @@ import { AIR, bodyIn, flameIn } from '../src/core/mine/breath';
 import { onRock, newPose } from '../src/core/mine/grips';
 import { darkness } from '../src/core/mine/lamp';
 import { contents } from '../src/core/mine/loads';
+import { freshState, readState, saveState } from '../src/core/mine/state';
 import { land, letFall, newSwing, stepSwing } from '../src/core/mine/swing';
 import { CLIMB_M, ledgeAhead, shutIn } from '../src/core/mine/ways';
 import { GROUND_IDS, layerLook, layerRow, stuffRow } from '../src/render/rock/grounds';
@@ -144,6 +145,19 @@ describe('the reticle on a hole', () => {
     expect(besideM).toBeCloseTo(0.03, 6);
     expect(alongM).toBeGreaterThan(1.39);
     expect(passes(eye, new THREE.Vector3(-1, 0, 0), ...wedge).besideM, 'behind the back').toBeGreaterThan(1);
+  });
+});
+
+describe('what the mine remembers', () => {
+  it('is saved as it was at that moment, whatever happens before the save is written', () => {
+    const state = freshState();
+    state.black = { why: 'Morning.', under: { place: 'mine', at: [19.6, 2, 5.2] } };
+    state.lampOut = true;
+    const saved = saveState(state);
+    // The player wakes and lights the lamp while the rock is still answering.
+    state.black = null;
+    state.lampOut = false;
+    expect(readState(saved)).toEqual({ black: { why: 'Morning.', under: { place: 'mine', at: [19.6, 2, 5.2] } }, lampOut: true });
   });
 });
 
