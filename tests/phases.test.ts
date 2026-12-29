@@ -195,11 +195,21 @@ describe('review fixes: hardenability, tempering (M5 review)', () => {
     expect(hrcAt(phases, 0.8)).toBeGreaterThan(50);
   });
 
-  // 1 h tempers of water-quenched 1095-class steel, HRC (lead's review figures, docs/13 §1.7). ±3 HRC.
+  // 1 h tempers of water-quenched 1095-class steel, HRC (lead's review figures, docs/13 §1.7), which `temperCurve` is
+  // fitted to. At ±3 HRC this let the austenite a quench keeps put the whole table up to 2.3 HRC off (review of round 6).
   const ONE_HOUR: [number, number][] = [[200, 62.5], [300, 56], [400, 50], [500, 44], [600, 36]];
-  it.each(ONE_HOUR)('a 1 h temper at %i °C gives about %f HRC', (celsius, hrc) => {
+  it.each(ONE_HOUR)('a 1 h temper at %i °C gives %f HRC', (celsius, hrc) => {
     const { phases } = follow(0.8, [...quenched, ...hold(celsius + 273, 3600, 5)]);
-    expect(Math.abs(hrcAt(phases, 0.8) - hrc)).toBeLessThanOrEqual(3);
+    expect(Math.abs(hrcAt(phases, 0.8) - hrc)).toBeLessThanOrEqual(0.5);
+  });
+
+  it('what the quench kept softens with the rest: the longer and hotter the temper, the softer, from the first minute on', () => {
+    let last = hrcAt(follow(0.8, quenched).phases, 0.8);
+    for (const [celsius, seconds] of [[200, 60], [220, 60], [240, 60], [275, 60], [305, 60], [340, 60], [340, 3600], [600, 3600]] as const) {
+      const hrc = hrcAt(follow(0.8, [...quenched, ...hold(celsius + 273, seconds, 0.5)]).phases, 0.8);
+      expect(hrc, `${seconds} s at ${celsius} °C`).toBeLessThan(last);
+      last = hrc;
+    }
   });
 
   it('a short tempering heat never softens hardened steel below normalized', () => {

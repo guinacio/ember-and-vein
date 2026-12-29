@@ -36,12 +36,15 @@
 import type { BilletMaterialState, BilletShape, StrikeInput, StrikeRest, StrikeResult } from '../contracts/billet';
 import { forgeFloorK } from '../contracts/constants';
 import { SUPPORT_KINDS } from '../contracts/handling';
+import { isBent } from '../contracts/spine';
 import { setDown, type Hinge } from './bend';
+import { causeOf, chemistryFactor, impactCrack } from './chemistry';
 import { dieOf, dieSpread, frictionHill } from './dies';
 import { stationFlowPa, strikeStrainRate } from './flow';
-import { bendDamage, damageOf, ductility, tension } from './fracture';
+import { bendDamage, damageOf, ductility, edgeTension, tension } from './fracture';
 import { projectRange } from './section';
 import { N, R, at, meanArea, minWidth, recentre, stationCentres } from './shape';
+import { curl, squareShare, turnBar } from './turn';
 import { HAMMERS, PART, STRIKE, SUPPORT } from './tuning';
 
 export { flowStressPa } from './flow';
@@ -170,6 +173,8 @@ export function applyStrike(
   if (!onBar) return { strain, peakStrain: 0, cold: false, tempAtHitK };
   // Phase C: every blow on the bar runs the damage law, so the worker never falls back on its old one.
   const damage = new Float32Array(N);
+  /** Stations this blow pulls open across the slag's strings. */
+  const pulled = new Uint8Array(N);
 
   const cold = tempAtHitK < forgeFloorK(carbonPct);
   let energy = Number.isFinite(strike.energyJ) ? Math.max(strike.energyJ, 0) : 0;
@@ -191,7 +196,7 @@ export function applyStrike(
   const nv = Math.cos(roll);
   const tu = nv;
   const tv = -nu;
-  const result: StrikeResult = { strain, peakStrain: 0, cold, tempAtHitK, damage };
+  const result: StrikeResult = { strain, peakStrain: 0, cold, tempAtHitK, damage, ...(state.composition ? { pulled } : {}) };
   let hinges: Hinge[] | null = null;
 
   // The lower die. Without it every station under the hammer counts as carried, as before.
@@ -208,7 +213,19 @@ export function applyStrike(
         break;
       }
     }
-    if (energy > 0 && gaps[aim]! > SUPPORT.contactM && Number.isFinite(gaps[aim]!)) {
+    const bent = strike.bends === true && isBent(shape);
+    // A part that hangs steeply takes only what falls square on it.
+    if (bent) energy *= squareShare(shape, aim, rest.held, nu, nv);
+    // A straight bar with the anvil under it is set down as ever: hammering a guide out must not kink a thin tip.
+    if (strike.bends === true && energy > 0 && (bent ? gaps[aim]! > SUPPORT.contactM : gaps[aim] === Infinity)) {
+      const turned = turnBar(shape, state, rest, gaps, aim, nu, nv, energy, carbonPct);
+      // Cold-short iron feels the blow where the bar would bend, whether it bends there or only springs.
+      if (turned.at >= 0) damage[turned.at] = impactCrack(state.composition, state.surfaceK[turned.at]!, turned.bendJ, meanArea(shape, turned.at));
+      result.setDownM = turned.downM;
+      result.bendJ = turned.bendJ;
+      energy = Math.max(0, energy - turned.bendJ);
+      if (turned.hinges.length > 0) hinges = turned.hinges;
+    } else if (energy > 0 && gaps[aim]! > SUPPORT.contactM && Number.isFinite(gaps[aim]!)) {
       const bend = setDown(shape, state, rest.held, gaps, aim, nu, nv, energy, carbonPct);
       if (bend.bendJ > 0) {
         result.setDownM = bend.setDownM;
@@ -252,7 +269,7 @@ export function applyStrike(
     resistance += pressure * areas[i]! * shape.ds[i]! * w;
   }
   if (!(energy > 0) || !(resistance > 0)) {
-    if (hinges) addBendDamage(damage, hinges, state, carbonPct);
+    if (hinges) addBendDamage(damage, pulled, hinges, state, carbonPct);
     return part(result, shape, state, nu, nv, x0, dieAlongM, cuts, rest);
   }
   const e0 = (STRIKE.efficiency * energy) / resistance;
@@ -280,6 +297,10 @@ export function applyStrike(
     // float32 rounding from drifting the volume over many blows.
     shape.ds[i] = volume / meanArea(shape, i);
     strain[i] = e;
+    if (strike.bends === true && rest && strike.die?.acrossM) {
+      // Measured toward the smith, which is the section's other side when the tip is held.
+      curl(shape, i, e, share, rest.held === 'tip' ? -strike.die.acrossM : strike.die.acrossM, widths[i]!, thick[i]!, tu, tv);
+    }
     if (strain[i]! > peak) peak = strain[i]!;
   }
   result.peakStrain = peak;
@@ -290,9 +311,13 @@ export function applyStrike(
     if (!(e > 0)) continue;
     const neighbour = Math.max(i > 0 ? areas[i - 1]! : 0, i < N - 1 ? areas[i + 1]! : 0);
     const tau = tension(shares[i]!, widths[i]!, thick[i]!, areas[i]!, neighbour);
-    damage[i] = damageOf(e, tau, ductilityAt(state, i, carbonPct));
+    // Only the sides pulled open are pulled across the strings. A neck is pulled along them, which does no harm.
+    pulled[i] = Number(edgeTension(shares[i]!, widths[i]!, thick[i]!) > ACROSS_EDGE);
+    const worked = damageOf(e, tau, ductilityAt(state, i, carbonPct, pulled[i] === 1));
+    // Cold phosphoric iron: the blow itself, as hard as it falls on this station.
+    damage[i] = damage[i]! + worked + impactCrack(state.composition, state.surfaceK[i]!, energy * weights[i]!, areas[i]!);
   }
-  if (hinges) addBendDamage(damage, hinges, state, carbonPct);
+  if (hinges) addBendDamage(damage, pulled, hinges, state, carbonPct);
   return part(result, shape, state, nu, nv, x0, dieAlongM, cuts, rest);
 }
 
@@ -300,17 +325,24 @@ export function applyStrike(
 const read = (values: Float32Array | undefined, i: number, sound: number): number =>
   values && i < values.length ? values[i]! : sound;
 
-/** The ductility left in station `i` as the blow meets it, at its surface heat (cracks open at the surface). */
-function ductilityAt(state: BilletMaterialState, i: number, carbonPct: number): number {
-  return ductility(state.surfaceK[i]!, carbonPct, state.workHardening[i]!, read(state.burn, i, 0), read(state.grain, i, 1),
+/** Edge tension above which a blow opens the bar's sides across the slag's strings. */
+const ACROSS_EDGE = 0.2;
+
+/**
+ * The ductility left in station `i` as the blow meets it, at its surface heat (cracks open at the surface), and with
+ * what is in the iron (`chemistry.ts`): a factor of exactly 1 for a clean bar.
+ */
+export function ductilityAt(state: BilletMaterialState, i: number, carbonPct: number, acrossGrain = false): number {
+  return chemistryFactor(state.composition, state.surfaceK[i]!, acrossGrain) * ductility(state.surfaceK[i]!, carbonPct, state.workHardening[i]!, read(state.burn, i, 0), read(state.grain, i, 1),
     read(state.martensite, i, 0));
 }
 
 /** A set-down's hinges bend their stations' outer fibres open (docs/17 §4.2, §6 M3). */
-function addBendDamage(damage: Float32Array, hinges: readonly Hinge[], state: BilletMaterialState, carbonPct: number): void {
+function addBendDamage(damage: Float32Array, pulled: Uint8Array, hinges: readonly Hinge[], state: BilletMaterialState, carbonPct: number): void {
   for (const hinge of hinges) {
     const i = hinge.station;
-    damage[i] = damage[i]! + bendDamage(hinge.angleRad, ductilityAt(state, i, carbonPct));
+    pulled[i] = 1;
+    damage[i] = damage[i]! + bendDamage(hinge.angleRad, ductilityAt(state, i, carbonPct, true));
   }
 }
 
@@ -364,7 +396,7 @@ function part(
     result.partCause = 'through';
   } else if (fracture >= 0) {
     result.partAt = fracture;
-    result.partCause = 'fracture';
+    result.partCause = causeOf(state.composition, state.surfaceK[fracture]!, result.pulled?.[fracture] === 1, read(state.burn, fracture, 0));
   }
   return result;
 }

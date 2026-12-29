@@ -60,9 +60,9 @@ function sword() {
 }
 
 describe('a long blade tempered on the plate (Q3, through the sim core)', () => {
-  const steel = steelPoints('highCarbon');
+  const steel = steelPoints(STEELS['highCarbon'].carbonPct);
   const reading = (sim: SimEngine) =>
-    hardnessReading(quenchedStations(sim.snapshot(), 'highCarbon', 'held'), { first: 0, last: N - 1 }, steel);
+    hardnessReading(quenchedStations(sim.snapshot(), STEELS['highCarbon'].carbonPct, 'held'), { first: 0, last: N - 1 }, steel);
   const done = { worked: true, finished: true, decorativeGrip: false };
 
   function quenchedSword() {

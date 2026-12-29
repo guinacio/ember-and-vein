@@ -22,6 +22,8 @@ export interface ViseDeps {
   billet: ReturnType<typeof createBilletRig>;
   /** The tool sound this frame (null: silence). */
   sound(state: BenchSound | null): void;
+  /** Base game: what the saw takes off is said as an `offcut`, because a Journey keeps it. */
+  keepsEnds?: boolean;
 }
 
 const IDLE = { effects: [], pumping: false, walkSpeed: 0, camera: { anvilFocus: true, watchHearth: false } };
@@ -37,7 +39,7 @@ const TOOL_NOUN: Partial<Record<ViseTool, string>> = {
 /** The stones take a hundredth of a millimetre a stroke: said where they are in hand, before ten minutes go into a bevel. */
 const STONE_HINT = 'Stones finish an edge: cut the bevel with the file (2) or at the wheel';
 
-export function createVise({ world, billet, sound }: ViseDeps): StationController {
+export function createVise({ world, billet, sound, keepsEnds = false }: ViseDeps): StationController {
   let state: ViseState = newVise(0.3);
   let shownRoll = 0;
   let lastRemoved = 0;
@@ -107,7 +109,12 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
       // The jaws keep their grip on the same metal: a kept tip side starts at the cut.
       if (work.keep === 'tip') state = { ...state, clampM: Math.max(0.02, state.clampM - work.atM), aimM: 0 };
       state = { ...state, clampM: Math.min(state.clampM, out.keptM - 0.02), aimM: Math.min(state.aimM, out.keptM) };
+      const fallenM = forge.lengthM(piece.shape) - out.keptM;
       return [
+        ...(keepsEnds ? [{
+          type: 'offcut', atM: work.atM, end: work.keep === 'tang' ? 'tip' : 'tang', lengthM: fallenM, areaM2: out.removedM3 / fallenM,
+          tempK: hottestIn(piece, frame.snapshot!, 0, forge.lengthM(piece.shape)),
+        } satisfies StationEffect] : []),
         { type: 'remove', shape: out.shape, source: out.source },
         { type: 'remark', text: `Sawn through · ${(out.keptM * 100).toFixed(1)} cm kept.` },
       ];
@@ -177,7 +184,7 @@ export function createVise({ world, billet, sound }: ViseDeps): StationControlle
       bar.rollRad = shownRoll;
       bar.quaternion.copy(anchor.quaternion);
       bar.position.copy(anchor.position).addScaledVector(X_AXIS.clone().applyQuaternion(anchor.quaternion), -state.clampM);
-      billet.mount(bar.position, bar.quaternion, bar.rollRad);
+      billet.mount(bar.position, bar.quaternion, bar.rollRad, state.aimM);
       world.bench.setVise(state.open01);
 
       const spec = TOOLS[state.tool];

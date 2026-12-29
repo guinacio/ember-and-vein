@@ -140,6 +140,19 @@ export interface RoamStep {
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
+/** How far off the plate the smith may look (rad) and stand (m, over the floor) and still lean over it. */
+const LEAN = { offRad: 0.6, withinM: 1.7 } as const;
+
+/**
+ * Round 6 F3: whether the smith's head is turned to something at (x, z). It goes by the smith, not by the eye, which is
+ * over the plate while they lean: looking or walking away stands them up again.
+ */
+export function leansTo(player: Readonly<PlayerPose>, x: number, z: number): boolean {
+  const dx = x - player.x, dz = z - player.z;
+  const off = Math.atan2(-dx, -dz) - player.yaw;
+  return Math.hypot(dx, dz) < LEAN.withinM && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < LEAN.offRad;
+}
+
 /** One frame of looking round and walking, the same in every place. */
 export function lookAndWalk(
   from: Readonly<PlayerPose>,
