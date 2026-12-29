@@ -1,6 +1,6 @@
 /** The player's settings (M5): kept in localStorage, shown on the title card, sent to the worker. */
 import type { GameSettings } from '../contracts/settings';
-import type { Hud } from '../contracts/presentation';
+import type { GameMode, Hud } from '../contracts/presentation';
 import { parseSettings, serializeSettings, simSettings } from '../game/settings';
 import type { SimClient } from './simClient';
 
@@ -27,23 +27,25 @@ export type Settings = ReturnType<typeof createSettings>;
 
 /** Loads the settings, shows them on the title card and keeps every worker given to it in step with each change. */
 export function createSettings(hud: Pick<Hud, 'setSettings'>, ...sims: Pick<SimClient, 'send'>[]) {
+  const followers = sims.map((sim) => ({ sim, mode: 'forge' as GameMode }));
   let current = parseSettings(read());
-  const tell = (sim: Pick<SimClient, 'send'>) => sim.send({ type: 'settings', ...simSettings(current) });
+  const tell = ({ sim, mode }: (typeof followers)[number]) => sim.send({ type: 'settings', ...simSettings(current, mode) });
   const show = () =>
     hud.setSettings(current, (next) => {
       current = parseSettings(next);
       write(current);
-      sims.forEach(tell);
+      followers.forEach(tell);
       show();
     });
-  sims.forEach(tell);
+  followers.forEach(tell);
   show();
   return {
     current: () => current,
-    /** A place's worker joins: it hears the settings now and after every change. */
-    follow(sim: Pick<SimClient, 'send'>) {
-      sims.push(sim);
-      tell(sim);
+    /** A place's worker joins: it hears the settings now and after every change, as its game reads them. */
+    follow(sim: Pick<SimClient, 'send'>, mode: GameMode = 'forge') {
+      const follower = { sim, mode };
+      followers.push(follower);
+      tell(follower);
     },
   };
 }

@@ -52,6 +52,7 @@ function open(saved: SaveGame | null = null) {
   const pressed = new Set<string>();
   const player: Stance = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
   const host: Host = {
+    remark() {},
     input: {
       active: () => true, pressed: (code: string) => pressed.has(code), held: () => false, down: () => false,
       leftHeld: () => false, leftPressed: () => false, leftReleased: () => false, rightPressed: () => false, rightHeld: () => false,

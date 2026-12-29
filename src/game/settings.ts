@@ -1,4 +1,5 @@
 /** Pure rules for the player's game settings (M5): parsing stored values and mapping them to sim inputs. */
+import type { GameMode } from '../contracts/presentation';
 import { DEFAULT_SETTINGS, HEAT_GAIN, type GameSettings } from '../contracts/settings';
 
 /** Accepts a parsed value or a JSON string; every malformed field falls back to its default. */
@@ -31,7 +32,10 @@ export function serializeSettings(settings: GameSettings): string {
   return JSON.stringify(settings);
 }
 
+/** Whether burns and cracks have consequences: each mode has its own switch. */
+export const damageIsReal = (settings: GameSettings, mode: GameMode): boolean => (mode === 'journey' ? settings.journeyDamage : settings.realDamage);
+
 /** What the worker needs to know about the settings. */
-export function simSettings(settings: GameSettings): { heatGain: number; realDamage: boolean } {
-  return { heatGain: HEAT_GAIN[settings.heatingPace], realDamage: settings.realDamage };
+export function simSettings(settings: GameSettings, mode: GameMode = 'forge'): { heatGain: number; realDamage: boolean } {
+  return { heatGain: HEAT_GAIN[settings.heatingPace], realDamage: damageIsReal(settings, mode) };
 }

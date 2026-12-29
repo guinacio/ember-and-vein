@@ -8,15 +8,23 @@ import { parseSave } from '../game/save';
 
 export const SAVE_DB = { name: 'ember-and-vein', store: 'saves', key: 'current' } as const;
 
-/** The raw record behind a store. */
-interface RawSaves {
+/** Where one kind of save is kept. `load` gives null when there is none, and rejects when it cannot be read. */
+export interface Saves<T> {
+  load(): Promise<T | null>;
+  /** Copies `game` before returning. */
+  save(game: T): Promise<void>;
+  clear(): Promise<void>;
+}
+
+/** One raw record of the database. */
+export interface RawRecord {
   read(): Promise<unknown>;
-  write(game: SaveGame): Promise<void>;
+  write(value: unknown): Promise<void>;
   clear(): Promise<void>;
 }
 
 /** A store that refuses anything `parseSave` rejects, and clears it so the next start is fresh. */
-function checked(raw: RawSaves): SaveStore {
+function checked(raw: RawRecord): SaveStore {
   return {
     async load() {
       const value = await raw.read();
@@ -30,7 +38,10 @@ function checked(raw: RawSaves): SaveStore {
   };
 }
 
-export function createIndexedDbSaves(factory: IDBFactory | undefined = globalThis.indexedDB): SaveStore {
+/** Free forge's save. */
+export const createIndexedDbSaves = (factory?: IDBFactory): SaveStore => checked(indexedDbRecord(SAVE_DB.key, factory));
+
+export function indexedDbRecord(key: string, factory: IDBFactory | undefined = globalThis.indexedDB): RawRecord {
   let db: Promise<IDBDatabase> | null = null;
   const open = () => db ??= new Promise<IDBDatabase>((resolve, reject) => {
     if (!factory) throw new Error('IndexedDB is not available');
@@ -46,16 +57,16 @@ export function createIndexedDbSaves(factory: IDBFactory | undefined = globalThi
       transaction.oncomplete = () => resolve(request.result);
       transaction.onerror = transaction.onabort = () => reject(transaction.error);
     }));
-  return checked({
-    read: () => run('readonly', (store) => store.get(SAVE_DB.key)),
+  return {
+    read: () => run('readonly', (store) => store.get(key)),
     write: (game) => {
       // `put` clones only once the database is open. Copy now, so a blow or cut in the meantime is not saved
       // with heat from before it (the SaveStore contract).
       const copy = structuredClone(game);
-      return run('readwrite', (store) => store.put(copy, SAVE_DB.key)).then(() => {});
+      return run('readwrite', (store) => store.put(copy, key)).then(() => {});
     },
-    clear: () => run('readwrite', (store) => store.delete(SAVE_DB.key)).then(() => {}),
-  });
+    clear: () => run('readwrite', (store) => store.delete(key)).then(() => {}),
+  };
 }
 
 /** In memory, for tests. `initial` is stored as given, so tests can plant a malformed save. */
@@ -71,9 +82,9 @@ export function createMemorySaves(initial?: unknown): SaveStore & { raw(): unkno
   };
 }
 
-export interface LoadResult {
+export interface LoadResult<T = SaveGame> {
   /** The save to resume, or null to start fresh. */
-  game: SaveGame | null;
+  game: T | null;
   /**
    * Whether the game may write saves. A load that failed, or gave up while still pending, may have left a save
    * unread, and a fresh game must never write over it. After a timeout this turns true only if the late load
@@ -90,7 +101,7 @@ export interface LoadResult {
  * The deadline starts at `within`, not at `beginLoad`: the textures are decoded on the main thread first, and a
  * busy machine must not turn that work into a timeout (which once started a fresh game over a good save).
  */
-export function beginLoad(saves: SaveStore) {
+export function beginLoad<T>(saves: Pick<Saves<T>, 'load'>) {
   let outcome: 'pending' | 'empty' | 'found' | 'failed' = 'pending';
   // Even a store that throws synchronously must not reach the caller.
   const loading = Promise.resolve().then(() => saves.load()).then(
@@ -104,7 +115,7 @@ export function beginLoad(saves: SaveStore) {
     },
   );
   return {
-    async within(ms: number): Promise<LoadResult> {
+    async within(ms: number): Promise<LoadResult<T>> {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = new Promise<'late'>((resolve) => (timer = setTimeout(() => resolve('late'), ms)));
       const first = await Promise.race([loading, late]);
@@ -118,10 +129,10 @@ export function beginLoad(saves: SaveStore) {
 /** `beginLoad(saves).within(ms)`: start reading and wait at most `ms`. */
 export const loadWithin = (saves: SaveStore, ms: number): Promise<LoadResult> => beginLoad(saves).within(ms);
 
-export interface AutosaveOptions {
-  saves: SaveStore;
+export interface AutosaveOptions<T> {
+  saves: Pick<Saves<T>, 'save'>;
   /** A save of the game now, or null while the worker has no snapshot of the current piece. */
-  collect(): SaveGame | null;
+  collect(): T | null;
   /** Seconds, monotonic. */
   now(): number;
   /** False while saving is switched off (see `LoadResult.writable`). Pending saves wait for it. Default: always. */
@@ -155,9 +166,11 @@ export function savesFast(location: PieceLocation, surfaceK: ArrayLike<number> |
  * `tick` is told the piece is changing on its own: docs/18 Q2), and at once when focus is lost or the page is hidden.
  * A save that cannot be collected yet waits for the next tick.
  */
-export function createAutosave({
+export type Autosave = ReturnType<typeof createAutosave>;
+
+export function createAutosave<T>({
   saves, collect, now, writable = () => true, afterChangeS = 1, everyS = 10, fastEveryS = 1,
-}: AutosaveOptions) {
+}: AutosaveOptions<T>) {
   let changedDue: number | null = null;
   let savedAt = now();
   let flushing = false;

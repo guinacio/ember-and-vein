@@ -2,20 +2,33 @@
  * The frame loop: time, input, presence, the HUD, sound, the camera and drawing, for one place at a time. Everything
  * a place does is behind `Place`; the frame's order is documented in `place.ts`.
  */
+import type { JourneySave } from '../contracts/journey';
 import type { PlaceId, Stance } from '../contracts/place';
+import type { GameMode } from '../contracts/presentation';
 import type { GraphicsQuality } from '../contracts/world';
 import { createAudio } from '../audio';
 import { createRenderPipeline } from '../render';
 import { createHud } from '../ui';
 import { createSmithy } from '../world';
+import { createMineScene } from '../world/mine';
+import { createJourney, type JourneyOptions } from './areas/journey';
 import { createCameraRig } from './cameraRig';
 import { createInput } from './input';
+import { createMinePlace } from './minePlace';
 import type { Host, Place, PlaceFrame } from './place';
 import { createPresence } from './presence';
+import type { Saves } from './save';
 import { createSettings } from './settings';
-import { createSmithyPlace, type SmithyOptions } from './smithy';
+import { createSmithyPlace, type ForgeSaves } from './smithy';
 
-export type EngineOptions = Omit<SmithyOptions, 'world'>;
+export type JourneyStart = Pick<JourneyOptions, 'saved' | 'canSave' | 'rock'> & { saves: Pick<Saves<JourneySave>, 'save' | 'clear'> };
+
+export interface EngineOptions {
+  /** The game to play, with its save. */
+  game: { mode: 'forge'; from: ForgeSaves } | { mode: 'journey'; from: JourneyStart };
+  /** The other game was chosen on the title card. */
+  choose(mode: GameMode): void;
+}
 
 const NEXT_QUALITY: Record<GraphicsQuality, GraphicsQuality> = { Balanced: 'High', High: 'Performance', Performance: 'Balanced' };
 
@@ -45,12 +58,29 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, op
       if (!place) throw new Error(`There is no place called ${id}`);
       next = { place, at };
     },
+    remark: (text) => current.remark(text),
   };
-  // A new place is built here and added to the map. The loop below does not change.
-  const smithy = createSmithyPlace(host, { world: smithyWorld, ...options });
-  const places: Partial<Record<PlaceId, Place>> = { smithy };
-  let current: Place = smithy;
-  current.enter(smithy.start);
+  hud.setModes(options.game.mode, options.choose);
+
+  // The places are built here. The loop below does not know which there are.
+  const places: Partial<Record<PlaceId, Place>> = {};
+  const openForge = (from: ForgeSaves) => (places.smithy = createSmithyPlace(host, { world: smithyWorld, ...from }));
+  const openJourney = (from: JourneyStart) => {
+    const mineScene = createMineScene();
+    const journey = createJourney(host, {
+      scenes: { smithy: smithyWorld.scene, mine: mineScene },
+      room: { bounds: smithyWorld.walkBounds, colliders: smithyWorld.colliders },
+      ...from,
+    });
+    const smithy = createSmithyPlace(host, { world: smithyWorld, journey });
+    Object.assign(places, { smithy, mine: createMinePlace(host, mineScene, journey) });
+    return { smithy, journey };
+  };
+  const { game } = options;
+  const { smithy, journey } = game.mode === 'journey' ? openJourney(game.from) : { smithy: openForge(game.from), journey: null };
+  const first = journey?.start ?? { place: 'smithy' as const, at: smithy.start };
+  let current: Place = places[first.place] ?? smithy;
+  current.enter(first.at);
 
   const loopKeys = () => {
     if (input.pressed('F2')) {
@@ -112,7 +142,8 @@ export function createEngine(canvas: HTMLCanvasElement, hudRoot: HTMLElement, op
     internals: {
       input, player, cameraRig,
       state: () => ({ ...current.state(), place: current.id }),
-      clearSave: () => options.saves.clear(),
+      clearSave: () => (game.mode === 'journey' ? game.from.saves : game.from.saves).clear(),
+      journey,
       ...smithy.internals,
     },
   };

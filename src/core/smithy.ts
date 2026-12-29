@@ -5,6 +5,8 @@
  */
 import * as THREE from 'three';
 import { burnPointK, TEMP_K } from '../contracts/constants';
+import { SITE } from '../contracts/site';
+import type { Provides } from '../contracts/building';
 import type { Stance } from '../contracts/place';
 import type { SaveGame, SaveStore } from '../contracts/save';
 import type { SimSnapshot } from '../contracts/sim';
@@ -19,12 +21,17 @@ import { holdDip } from '../game/hands';
 import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
 import { hardnessReading, resultRange } from '../game/quench';
 import { toSave } from '../game/save';
-import { FOCUS_STATION, placementFor } from '../game/session';
+import { FOCUS_STATION, placementFor, promptFor } from '../game/session';
+import { damageIsReal } from '../game/settings';
 import { freeEndPull } from '../game/stations/roam';
 import { grainTargetAt } from '../sim/phases';
+import type { ActivityHud } from './areas/area';
+import type { Journey, SmithySide } from './areas/journey';
+import { createSmithySide, readForge, type SavedForge } from './areas/smithySide';
 import { createBilletRig } from './billetRig';
 import type { FocusView } from './cameraRig';
 import { createHammerRig } from './hammerRig';
+import { BEND_SLACK_M } from './minePlace';
 import type { Host, Place, PlaceFrame } from './place';
 import { createReadouts } from './readouts';
 import { createAutosave, savesFast } from './save';
@@ -35,19 +42,22 @@ import { createGrindstone } from './stations/grindstone';
 import { createHands } from './stations/hands';
 import { createInspect } from './stations/inspect';
 import { createRoam, quenchedStations, steelPoints } from './stations/roam';
-import type { StationController, StationFrame, StationStep } from './stations/station';
+import type { StationController, StationFrame, StationHud, StationStep } from './stations/station';
 import { createVise } from './stations/vise';
 import { createTargeting } from './targeting';
 import { createWorkpieceStore } from './workpiece';
 
-export interface SmithyOptions {
-  world: SmithyWorld;
+/** Free forge's own save. */
+export interface ForgeSaves {
   saves: SaveStore;
   /** A save to resume, already checked by `parseSave`. */
   saved: SaveGame | null;
   /** Whether autosave may write (`LoadResult.writable`): never over a save the game could not read. */
   canSave(): boolean;
 }
+
+/** Free forge keeps itself. In a Journey, the smithy is one part of it and has whatever bar the player brings. */
+export type SmithyOptions = { world: SmithyWorld } & ((ForgeSaves & { journey?: undefined }) | { journey: Journey });
 
 export interface SmithyPlace extends Place {
   /** Where a game that begins here puts the player: where the save left them, or by the door. */
@@ -64,23 +74,34 @@ export interface SmithyPlace extends Place {
 const NO_FRAME: PlaceFrame = { dtS: 0, timeS: 0, active: false, showDebug: false };
 const NO_STEP: StationStep = { effects: [], pumping: false, walkSpeed: 0, camera: { anvilFocus: false, watchHearth: false } };
 
-export function createSmithyPlace(host: Host, { world, saves, saved, canSave }: SmithyOptions): SmithyPlace {
+export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPlace {
+  const { world, journey } = options;
+  const resumed = journey && resume(journey);
+  const saved = options.journey ? resumed?.game ?? null : options.saved;
   const { input, hud, audio, settings, cameraRig, player } = host;
   const { camera } = cameraRig;
   const sim = createSimClient();
-  settings.follow(sim);
+  settings.follow(sim, journey ? 'journey' : 'forge');
+  const realDamage = () => damageIsReal(settings.current(), journey ? 'journey' : 'forge');
 
   const store = createWorkpieceStore();
   const billet = createBilletRig(world, store);
   const hammerRig = createHammerRig(world);
-  const findTarget = createTargeting(world, billet.mesh);
+  const findTarget = createTargeting(world, billet.mesh, journey && {
+    // In a Journey the rack is a holder like any other, and `rack` only means that no bar is live.
+    usable: (id) => id !== 'rack' && journey.provides().stations.has(id),
+    withinM: () => journey.runner.aimM(),
+  });
   const hands = createHands();
   if (saved) store.load(saved.piece, saved.location);
 
-  const anvil = createAnvil({ world, billet, hammerRig, hands, realDamage: () => settings.current().realDamage });
+  const anvil = createAnvil({ world, billet, hammerRig, hands, realDamage });
   const grindstone = createGrindstone({ world, billet, sound: (s) => audio.setBench(s) });
   const stations: Record<StationId, StationController> = {
-    roam: createRoam({ world, player, billet, hands, findTarget, restoredAt: saved?.location }),
+    roam: createRoam({
+      world, player, billet, hands, findTarget, restoredAt: saved?.location,
+      ...(journey ? { journey: { walk: journey.walk('smithy'), rooted: () => journey.runner.rooted(), handsFull: () => handsFull(journey) } } : {}),
+    }),
     anvil,
     inspect: createInspect({ billet, hands }),
     vise: createVise({ world, billet, sound: (s) => audio.setBench(s) }),
@@ -132,7 +153,7 @@ export function createSmithyPlace(host: Host, { world, saves, saved, canSave }: 
       const { fallS } = world.dropOffcut(o, billet.mesh.matrixWorld);
       audio.offcut({ tempK: o.tempK, lengthM: o.lengthM, fallS });
     },
-    realDamage: () => settings.current().realDamage,
+    realDamage,
   }, stations, { station: FOCUS_STATION[store.location()] ?? 'roam', lit: saved?.sim.hearth.lit ?? false });
 
   const frameNow = (): StationFrame => ({
@@ -140,24 +161,35 @@ export function createSmithyPlace(host: Host, { world, saves, saved, canSave }: 
     piece: store.piece(), location: store.location(), lit: effects.lit(), snapshot: sim.latest(),
   });
 
-  const autosave = createAutosave({
-    saves,
-    writable: canSave,
+  const collect = (): SaveGame | null => {
+    // Only a snapshot that has seen every command sent: never a new shape with the old bar's heat.
+    const snapshot = sim.settled();
+    if (!snapshot) return null;
+    const piece = store.piece();
+    return toSave(piece, store.location(), player, snapshot, effects.lit(), forge.summarize(piece.shape), new Date().toISOString(),
+      hands.state.quenchDepthM ?? null);
+  };
+  const autosave = options.journey ? options.journey.autosave : createAutosave({
+    saves: options.saves,
+    writable: options.canSave,
     now: () => performance.now() / 1000,
-    collect() {
-      // Only a snapshot that has seen every command sent: never a new shape with the old bar's heat.
-      const snapshot = sim.settled();
-      if (!snapshot) return null;
-      const piece = store.piece();
-      return toSave(piece, store.location(), player, snapshot, effects.lit(), forge.summarize(piece.shape), new Date().toISOString(),
-        hands.state.quenchDepthM ?? null);
-    },
+    collect,
   });
   store.subscribe(() => autosave.changed());
   // M1: a trim or a new bite can leave the hearth draw out of reach.
   store.subscribe((change) => {
     if (change === 'shape' || change === 'grip') hands.fit(forge.lengthM(store.piece().shape), store.piece().grip.fromEndM);
   });
+
+  const side = journey && createSmithySide({
+    items: journey.items, hoursNow: journey.hoursNow, store, sim, live: resumed?.live ?? null, collect,
+    taken() {
+      hands.reset();
+      for (const station of Object.values(stations)) station.reset(store.piece());
+    },
+    gone: () => effects.apply([{ type: 'freshStock' }], frameNow),
+  });
+  if (journey && side) journey.attach(side);
 
   /** The smithy's keys that work at every station. */
   const placeKeys = () => {
@@ -171,10 +203,45 @@ export function createSmithyPlace(host: Host, { world, saves, saved, canSave }: 
     const away = input.pressed('KeyP') ? guideAwayRemark(store.location(), effects.active().id === 'inspect') : null;
     if (away) out.push({ type: 'remark', text: away });
     // M1: Backspace, twice, scraps the piece (R is the hammer face at the anvil).
-    const scrap = stepDiscard(discard, input.pressed('Backspace'), now.timeS);
+    // In a Journey nothing is scrapped by a key: a bar is iron the player dug.
+    const scrap = stepDiscard(discard, !journey && input.pressed('Backspace'), now.timeS);
     discard = scrap.state;
     out.push(...scrap.effects);
     effects.apply(out, frameNow);
+  };
+
+  const roaming = () => effects.active().id === 'roam';
+
+  /** A Journey's half of `step`, before the station's: fixtures, work and the thing in the hands. */
+  const stepJourney = (journey: Journey, side: SmithySide) => {
+    if (!roaming()) return;
+    const carried = journey.items.inHands();
+    // A bar carried by hand goes into the tongs when it is brought to a station.
+    if (now.active && !journey.runner.work() && carried?.kind === 'piece' && target && target !== 'bellows' && input.pressed('KeyE')) {
+      const taken = side.forge.take(carried.id);
+      if (!taken.ok) effects.apply([{ type: 'remark', text: taken.why }], frameNow);
+      return;
+    }
+    journey.runner.step(now, 'smithy', target !== null);
+  };
+
+  /** Round the bend in the adit the mine begins. Tongs and a live bar stay on this side of it. */
+  const passBend = (side: SmithySide) => {
+    const past = SITE.bendX + BEND_SLACK_M;
+    if (player.x < past) return;
+    if (side.forge.live()?.location !== 'held') return host.go('mine', { ...player });
+    player.x = past;
+    effects.apply([{ type: 'remark', text: 'The tongs are no use in there. Lay the bar down first.', key: 'bend' }], frameNow);
+  };
+
+  let provided: Provides | null = null;
+  /** The masonry and the roof set the fire and the draught. */
+  const followProvides = (journey: Journey) => {
+    const next = journey.provides();
+    if (next === provided) return;
+    provided = next;
+    sim.send({ type: 'hearth', curve: next.hearth });
+    sim.send({ type: 'draught', gain: next.draught });
   };
 
   const pumpBellows = () => {
@@ -255,12 +322,13 @@ export function createSmithyPlace(host: Host, { world, saves, saved, canSave }: 
     hud.setAnvil(view.anvil);
     hud.setHeat(view.heat ?? null);
     // A scrap is asked for: the prompt says only what the second Backspace does, not the station's hints.
-    hud.setPrompt(active ? discardPrompt(discard, timeS) ?? view.prompt : view.prompt);
-    hud.setReticle(view.reticle);
-    hud.setCharge(view.charge01);
+    const { prompt, reticle, charge01 } = (active && journey && roaming() ? withJourney(journey, view, target, effects.lit()) : null) ?? view;
+    hud.setPrompt(active ? discardPrompt(discard, timeS) ?? prompt : prompt);
+    hud.setReticle(reticle);
+    hud.setCharge(charge01);
   };
 
-  const { state, debugText } = createReadouts({
+  const readouts = createReadouts({
     store, sim, stations, hands, billet, player, camera, renderer: host.renderer,
     lit: () => effects.lit(), target: () => target, station: () => effects.active().id, bellows: () => bellows, fps: host.fps, quality: host.quality,
     anvilSpan: () => anvilSpan,
@@ -274,50 +342,69 @@ export function createSmithyPlace(host: Host, { world, saves, saved, canSave }: 
     ? { type: 'restore', state: { ...saved.sim, geometry, carbonPct: store.carbonPct() } }
     : { type: 'reset', geometry, carbonPct: store.carbonPct() });
 
+  const flush = () => autosave.flush();
+
   return {
     id: 'smithy',
     scene: world.scene,
     // The floor is at 0, and a save does not carry it.
-    start: saved ? { ...saved.player, y: 0 } : { x: world.spawn.x, y: 0, z: world.spawn.z, yaw: world.spawn.yaw, pitch: -0.12 },
+    start: journey?.start?.place === 'smithy' ? journey.start.at : saved ? { ...saved.player, y: 0 } : { x: world.spawn.x, y: 0, z: world.spawn.z, yaw: world.spawn.yaw, pitch: -0.12 },
     step(frame) {
       now = frame;
       if (now.active) placeKeys();
-      stepped = effects.active().step(frameNow());
+      if (journey && side) stepJourney(journey, side);
+      // Work with a view of its own has the eyes too: the smith neither looks round nor walks.
+      stepped = roaming() && journey?.runner.work()?.view ? NO_STEP : effects.active().step(frameNow());
       effects.apply(stepped.effects, frameNow);
+      if (side && now.active) passBend(side);
       // The grindstone wheel runs down in play time while the smith works elsewhere.
       if (now.active && effects.active().id !== 'grindstone') grindstone.idle(now.dtS);
     },
     update(frame) {
       now = frame;
-      autosave.tick(now.active, savesFast(store.location(), sim.latest()?.surfaceK ?? null));
+      const fast = savesFast(store.location(), sim.latest()?.surfaceK ?? null);
+      if (!journey) autosave.tick(now.active, fast);
+      else followProvides(journey);
       // Read after the input: a fresh bar discards the old bar's snapshot.
       const snapshot = sim.latest();
       pumpBellows();
-      cameraRig.update(now.dtS, player, stepped.camera.anvilFocus, now.active && stepped.camera.watchHearth,
-        focusCameras[effects.active().id] ?? world.anvilCamera);
+      const view = roaming() ? journey?.runner.work()?.view ?? null : null;
+      cameraRig.update(now.dtS, player, view !== null || stepped.camera.anvilFocus, now.active && stepped.camera.watchHearth,
+        view ?? focusCameras[effects.active().id] ?? world.anvilCamera);
       hands.settle(now.dtS);
+      if (roaming()) journey?.runner.pose(now, 'smithy');
       target = effects.active().pose(frameNow());
+      if (journey?.runner.work()) target = null;
+      if (side) billet.mesh.visible = side.forge.live() !== null;
       sendPlacement();
       pullMagnet(snapshot);
       if (snapshot) showHeat(snapshot);
       showWorld(snapshot);
+      journey?.update(now, fast);
       showHud(snapshot);
     },
     presence(on) {
+      // A wind-up cut off by Esc must not become a blow on the next click.
+      if (!on) effects.active().release();
+      if (journey) return journey.presence(on);
       sim.setPaused(!on);
-      if (!on) {
-        // A wind-up cut off by Esc must not become a blow on the next click.
-        effects.active().release();
-        autosave.flush();
-      } else if (!greeted) {
+      if (!on) flush(); else if (!greeted) {
         greeted = true;
         effects.apply([{ type: 'remark', text: BELLOWS_NOTE }], frameNow);
       }
     },
     // Through the effects, which keep track of whose advice is on screen and when to take it down.
     remark: (text) => effects.apply([{ type: 'remark', text }], frameNow),
-    enter: (at) => void Object.assign(player, at),
+    enter(at) {
+      Object.assign(player, at);
+      journey?.enter('smithy');
+    },
     leave() {
+      journey?.leave();
+      // Nobody is at the bellows now. In a Journey the fire burns on without the smith.
+      bellows = restingBellows;
+      sentAirflow = 0;
+      sim.send({ type: 'airflow', flow01: 0 });
       audio.setHearth({ fire01: 0, airflow01: 0 });
       audio.setQuench(0);
       audio.setFlare(0);
@@ -328,11 +415,39 @@ export function createSmithyPlace(host: Host, { world, saves, saved, canSave }: 
       hud.setPrompt(null);
       hud.setCharge(null);
     },
-    debugText: () => debugText(sim.latest()),
-    state,
+    debugText: () => readouts.debugText(sim.latest()),
+    state: () => ({ ...readouts.state(), ...(journey ? { live: side?.forge.live()?.id ?? null, ...journey.state() } : {}) }),
     // docs/18 Q2: a reload or a closed tab, as well as a hidden one.
-    flush: () => autosave.flush(),
+    flush,
     internals: { world, targetFrom: (from) => findTarget(from, store.location()), probeBar: () => anvil.probe() },
+  };
+}
+
+/** The smithy's part of a Journey's save, or null: none yet, or not readable (the Journey is then told). */
+function resume(journey: Journey): SavedForge | null {
+  if (!journey.smithySaved) return null;
+  try {
+    return readForge(journey.smithySaved);
+  } catch (why) {
+    journey.unreadable('smithy', why);
+    return null;
+  }
+}
+
+/** The hands hold a thing no station takes. A bar in them is as good as one in the tongs. */
+const handsFull = (journey: Journey): boolean => journey.runner.work() !== null || (journey.items.inHands()?.kind ?? 'piece') !== 'piece';
+
+/** While walking in a Journey: what the runner shows, with what the smithy's own station under the reticle does. */
+function withJourney(journey: Journey, own: StationHud, target: InteractableId | null, lit: boolean): ActivityHud {
+  const shown = journey.runner.hud('smithy', target !== null);
+  if (shown && journey.runner.work()) return shown;
+  const carried = journey.items.inHands();
+  const prompt = !target || !carried ? own.prompt
+    : carried.kind === 'piece' ? promptFor({ location: 'held', lit }, target, false) : null;
+  return {
+    prompt: [shown?.prompt, prompt].filter(Boolean).join('   ·   ') || null,
+    reticle: shown?.reticle === 'active' ? 'active' : own.reticle,
+    charge01: shown?.charge01 ?? own.charge01,
   };
 }
 

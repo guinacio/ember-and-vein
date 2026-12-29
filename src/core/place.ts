@@ -47,6 +47,8 @@ export interface Host {
    * when the game has no such place.
    */
   go(place: PlaceId, at: Stance): void;
+  /** A line of words, through the place the player is in (`Place.remark`). */
+  remark(text: string): void;
 }
 
 /** What the loop knows of this frame. `step` and `update` get the same one. */

@@ -25,6 +25,7 @@ vi.mock('../src/audio', () => ({ createAudio: () => ({ unlock() {} }) }));
 vi.mock('../src/ui', () => ({
   createHud: () => ({
     setSettings() {},
+    setModes() {},
     setTitleVisible: (on: boolean) => void seen.log.push(`title ${on}`),
     setDebug: (text: string | null) => void (text !== null && seen.log.push(`debug ${text}`)),
   }),
@@ -83,7 +84,10 @@ beforeEach(() => {
   doc = page({ hidden: false, pointerLockElement: null });
   vi.stubGlobal('window', win);
   vi.stubGlobal('document', doc);
-  engine = createEngine(page() as never, {} as never, { saves: {} as never, saved: null, canSave: () => true });
+  engine = createEngine(page() as never, {} as never, {
+    game: { mode: 'forge', from: { saves: {} as never, saved: null, canSave: () => true } },
+    choose() {},
+  });
   engine.start();
 });
 afterEach(() => vi.unstubAllGlobals());

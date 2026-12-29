@@ -1,5 +1,6 @@
 /** Roam controller: keyboard and mouse into walking intents, the smithy's colliders, and targeting. */
 import { burnPointK, STEELS, TEMP_K } from '../../contracts/constants';
+import type { WalkSpace } from '../../contracts/place';
 import type { HeatReadout } from '../../contracts/presentation';
 import type { StationEffect } from '../../contracts/station';
 import type { SimSnapshot } from '../../contracts/sim';
@@ -78,9 +79,17 @@ export interface RoamDeps {
   findTarget: ReturnType<typeof createTargeting>;
   /** docs/18 Q2: where a loaded save left the piece; omitted for a fresh game. */
   restoredAt?: PieceLocation;
+  /** Base game: what a Journey changes. Absent in Free forge. */
+  journey?: {
+    walk: WalkSpace;
+    /** The player may look round but not walk. */
+    rooted(): boolean;
+    /** The hands hold something that is not the bar: they can neither use a station nor pump. */
+    handsFull(): boolean;
+  };
 }
 
-export function createRoam({ world, player, billet, hands, findTarget, restoredAt }: RoamDeps): StationController {
+export function createRoam({ world, player, billet, hands, findTarget, restoredAt, journey }: RoamDeps): StationController {
   let pumping = false;
   /**
    * docs/18 Q2: the bath a loaded save left the piece in, until the first active frame with a snapshot. A watch opened
@@ -277,19 +286,20 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
       }
       const { input } = frame;
       const { dx, dy } = input.look();
+      const free = !journey?.handsFull(), walks = journey?.rooted() ? 0 : 1;
       const plate = plateOf(frame);
       trackFilm(frame, plate);
       const out = stepRoam(
         { player: { ...player }, pumping },
         {
           inspect: input.pressed('KeyI'),
-          use: input.pressed('KeyE'),
+          use: free && input.pressed('KeyE'),
           lookDx: dx,
           lookDy: dy,
-          forward: Number(input.held('KeyW')) - Number(input.held('KeyS')),
-          strafe: Number(input.held('KeyD')) - Number(input.held('KeyA')),
-          pumpHeld: input.leftHeld(),
-          pumpPressed: input.leftPressed(),
+          forward: walks * (Number(input.held('KeyW')) - Number(input.held('KeyS'))),
+          strafe: walks * (Number(input.held('KeyD')) - Number(input.held('KeyA'))),
+          pumpHeld: free && input.leftHeld(),
+          pumpPressed: free && input.leftPressed(),
           lookCloser: shift(frame),
           swapStock: input.pressed('KeyQ'),
         },
@@ -300,6 +310,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
           target: frame.target,
           colliders: world.colliders,
           walkBounds: world.walkBounds,
+          walk: journey?.walk,
           steel: frame.piece.steel,
           worked: frame.piece.status.worked,
           ...magnetFacts(frame),
