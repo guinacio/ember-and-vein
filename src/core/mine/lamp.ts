@@ -19,6 +19,13 @@ const SIDE = new THREE.Vector3(-0.36, -0.4, -0.52), OUT = new THREE.Vector3(-0.6
 /** Held longer than this, `L` holds the lamp out; let go sooner, it hangs it (s). */
 const HOLD_S = 0.25;
 const TAKE_BACK_M = 2.6;
+/** The rock tells of the air where the player is: a lamp that hangs this near burns in it too (m). */
+const SAME_AIR_M = 1.5;
+/** Wood is lit from a lamp that hangs no farther from it (m). */
+const LIGHTS_M = 2;
+/** Out of doors it stands on the ground of the bog or the hill, or hangs a little before their rock (m). */
+const BEFORE_ROCK_M = 0.3;
+const FRESH = 20.9;
 const LAMP_CD = 3.6;
 /** The flame and the hand that holds it stay this far off the rock (m). */
 const OFF_ROCK_M = 0.16;
@@ -43,15 +50,34 @@ export function createLamp(host: AreaHost, state: MineState, lights: MineLights,
   const [at, target, swung, flameAt] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Euler(0, 0, 0, 'YXZ'), new THREE.Vector3()];
   let lastYaw = 0, swingX = 0, swingV = 0;
   let light01 = 0;
+  /** As it burns, or last burned while the player stood by. */
+  let flame = flameIn(FRESH);
 
   const carried = () => {
     const { lamp } = kit.now();
     return lamp?.where.at === 'away' || lamp?.where.at === 'belt';
   };
-  /** Where it stands or hangs, lit. One that nobody has taken along yet is not. */
+  /** Where it stands or hangs in the mine, or about it. The one on the smithy's floor nobody has taken along yet. */
   const hung = () => {
     const where = kit.now().lamp?.where;
-    return where?.at === 'floor' && (where.place === 'mine' || where.pose.y > 0.3) ? where : null;
+    if (where?.at !== 'floor') return null;
+    const { x, z } = where.pose, by = BEFORE_ROCK_M;
+    return where.place === 'mine' || [SITE.bog, SITE.hill].some((ground) =>
+      x > ground.minX - by && x < ground.maxX + by && z > ground.minZ - by && z < ground.maxZ + by) ? where : null;
+  };
+  const awayM = ({ place, pose }: NonNullable<ReturnType<typeof hung>>) =>
+    (place === host.place() && Math.abs(pose.y - host.player.y) < 2.4 ? Math.hypot(pose.x - host.player.x, pose.z - host.player.z) : Infinity);
+  /** In the hand or beside the player, who then breathes the same air. */
+  const isHere = () => {
+    const stands = hung();
+    return stands ? awayM(stands) < SAME_AIR_M : carried();
+  };
+  const lit = () => !state.lampOut && (carried() || hung() !== null);
+  /** There is no air for a flame where the lamp is. */
+  const putOut = () => {
+    if (state.lampOut) return;
+    state.lampOut = true;
+    host.say('The lamp goes out. Get back to where there is air.');
   };
 
   const hang = () => {
@@ -89,17 +115,18 @@ export function createLamp(host: AreaHost, state: MineState, lights: MineLights,
   const takeBack = () => {
     const { lamp } = kit.now();
     if (!lamp) return;
-    const { where } = lamp;
-    const near = where.at === 'floor' && where.place === host.place()
-      && Math.hypot(where.pose.x - host.player.x, where.pose.z - host.player.z) < TAKE_BACK_M && Math.abs(where.pose.y - host.player.y) < 2.4;
-    if (near) items.move(lamp.id, LAMP_CARRIED);
+    if (lamp.where.at === 'floor' && awayM(lamp.where) < TAKE_BACK_M) items.move(lamp.id, LAMP_CARRIED);
     else host.say(hung() ? 'The lamp hangs where you left it. Go nearer to take it back.' : 'You have no lamp with you. It is not in the mine.', 'noLamp', 4);
   };
 
   return {
-    /** Something wants the flame before the lamp is hung: wood stacked against the face. */
-    lit: () => !state.lampOut && (carried() || hung() !== null),
-    carried,
+    lit, carried,
+    /** A flame to set to wood that lies there: in the hand or hanging by it, or too far off, or none. */
+    flameFor({ x, z }: Readonly<{ x: number; z: number }>): 'near' | 'far' | null {
+      if (!lit()) return null;
+      const stands = hung();
+      return !stands || (stands.place === host.place() && Math.hypot(stands.pose.x - x, stands.pose.z - z) < LIGHTS_M) ? 'near' : 'far';
+    },
     look(item: Readonly<Item>): THREE.Object3D | null {
       if (item.kind !== 'thing' || item.thing !== 'lamp') return null;
       const model = createLampModel();
@@ -107,11 +134,10 @@ export function createLamp(host: AreaHost, state: MineState, lights: MineLights,
       model.setFlame(0, 0, 0);
       return model.object;
     },
-    /** The rock says there is no air for a flame here. */
+    /** The rock says there is no air for a flame where the player is. */
     goOut() {
-      if (!carried()) return;
-      state.lampOut = true;
-      host.say('The lamp goes out. Get back to where there is air.');
+      if (isHere()) putOut();
+      else if (lit()) host.say('No flame would burn here. Get back to where there is air.');
     },
     /** While the player walks. `lightsWood`: the key did something else. */
     keys(dtS: number, lightsWood: () => boolean) {
@@ -138,7 +164,10 @@ export function createLamp(host: AreaHost, state: MineState, lights: MineLights,
       }
       const place = host.place();
       const { oxygen } = rock.near().air;
-      const flame = flameIn(oxygen);
+      const here = isHere();
+      if (here) flame = flameIn(oxygen);
+      // The rock says so once, which may have been before the player came to where it hangs.
+      if (here && flame.height01 === 0 && rock.settled()) putOut();
       if (oxygen < AIR.fresh && !sank && place === 'mine' && carried()) {
         sank = true;
         host.happen({ type: 'lampSank', oxygen });
@@ -182,7 +211,7 @@ export function createLamp(host: AreaHost, state: MineState, lights: MineLights,
       lights.lamp[place].position.copy(flameAt);
       lights.eyes.intensity = place === 'mine' ? EYES_CD : 0;
       lights.eyes.position.copy(camera.position);
-      return { at: flameAt, light01, gutter01: burns ? Math.max(0, flame.sooty01 - 0.2) : 0 };
+      return { at: flameAt, light01, gutter01: burns && here ? Math.max(0, flame.sooty01 - 0.2) : 0 };
     },
   };
 }

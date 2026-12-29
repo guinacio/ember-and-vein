@@ -1,4 +1,5 @@
 /** When it goes wrong in the mine: the roof comes down, the air runs out, a pit is too deep. The rock's word is given by the test. */
+import type * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NewItem, Where } from '../src/contracts/item';
 import type { JourneySave } from '../src/contracts/journey';
@@ -10,7 +11,14 @@ import { TOO_WIDE, UNDER_IT, dugOut } from './helpers/dugOut';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
 
 vi.setConfig({ testTimeout: 60_000 });
-const rock = vi.hoisted(() => ({ listeners: [] as RockListener[], air: null as NearRock['air'] | null }));
+const { rock, scenes } = vi.hoisted(() => ({
+  rock: { listeners: [] as RockListener[], air: null as NearRock['air'] | null },
+  scenes: { mine: null as THREE.Scene | null },
+}));
+vi.mock('../src/world/mine', async (actual) => {
+  const real = await actual<typeof import('../src/world/mine')>();
+  return { ...real, createMineScene: () => (scenes.mine = real.createMineScene()) };
+});
 vi.mock('../src/core/rockClient', async (actual) => {
   const real = await actual<typeof import('../src/core/rockClient')>();
   return {
@@ -150,6 +158,65 @@ describe('bad air', () => {
     rig.press('KeyL');
     rig.frame(2);
     expect(rig.state().lamp).toEqual({ carried: true, lit: true });
+  });
+
+  describe('round a lamp that hangs', () => {
+    const airOf = (oxygen: number) => void (rock.air = { oxygen, smoke01: 0, draught: [0, 0, 0] });
+    /** What it gives now, once it has settled. */
+    const light = () => {
+      rig.seconds(1);
+      return (scenes.mine!.getObjectByName('mine:lamp') as THREE.PointLight).intensity;
+    };
+    const lampNow = () => rig.state().lamp;
+    const hung = (x: number) => {
+      open();
+      rig.use(`item:${thing('lamp').id}`);
+      toFace();
+      items().move(thing('lamp').id, { at: 'floor', place: 'mine', pose: { x, y: 1.2, z: 5.9, yaw: 0 } });
+      expect(light()).toBeGreaterThan(3);
+    };
+    it('shows the air there and not where the player stands, who is told of theirs in words', () => {
+      hung(16.4);
+      airOf(14.5);
+      says({ type: 'air', what: 'lampOut' });
+      expect(light(), 'as it was').toBeGreaterThan(3);
+      expect(lampNow()).toEqual({ carried: false, lit: true });
+      expect(rig.said.at(-1)).toContain('No flame would burn here');
+    });
+
+    it('goes out beside the player, who is told, and stays out until it is lit again', () => {
+      hung(18.8);
+      airOf(17);
+      expect(light(), 'sinks').toBeLessThan(2);
+      airOf(14.5);
+      says({ type: 'air', what: 'lampOut' });
+      expect(light()).toBeCloseTo(0, 2);
+      expect(rig.said.at(-1)).toContain('The lamp goes out');
+      airOf(20.9);
+      expect(light(), 'by itself it does not come back').toBeCloseTo(0, 2);
+      rig.press('KeyL');
+      rig.frame(2);
+      expect(lampNow(), 'taken down dead').toEqual({ carried: true, lit: false });
+      airOf(16);
+      rig.press('KeyL');
+      rig.frame(2);
+      expect(rig.said.at(-1)).toContain('will not light');
+      airOf(20.9);
+      rig.press('KeyL');
+      rig.frame(2);
+      expect(lampNow()).toEqual({ carried: true, lit: true });
+    });
+
+    it('goes out when the player walks up to it with the air they were already told of', () => {
+      hung(16.4);
+      airOf(14.5);
+      says({ type: 'air', what: 'lampOut' });
+      rig.frame(2);
+      rig.walkTo(17.2, 5.2);
+      expect(light()).toBeCloseTo(0, 2);
+      expect(lampNow()).toEqual({ carried: false, lit: false });
+      expect(rig.said.at(-1)).toContain('The lamp goes out');
+    });
   });
 
   it('wakes who faints at the mouth, with everything they carried', () => {

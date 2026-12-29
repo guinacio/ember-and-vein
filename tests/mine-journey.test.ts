@@ -5,7 +5,9 @@ import type { HeapItem, NewItem, PieceItem, Where } from '../src/contracts/item'
 import type { Happening } from '../src/contracts/journey';
 import type { RockCommand } from '../src/contracts/rock';
 import { SITE } from '../src/contracts/site';
+import { STUFF } from '../src/contracts/stuff';
 import type { AreaHost } from '../src/core/areas/area';
+import { createMine } from '../src/core/mine';
 import { endOf } from '../src/core/mine/grips';
 import { IN_HAND } from '../src/world/mine';
 import { wedgeOutM } from '../src/world/mine/fittings';
@@ -109,6 +111,50 @@ describe('the lamp', () => {
     rig.hold();
     rig.frame(2);
     expect(lamp().carried).toBe(true);
+  });
+
+  describe('out of doors at night', () => {
+    const atNight = async () => {
+      open();
+      const saved = await rig.leaveAndSave();
+      rig.close();
+      open({ saved: { ...saved, atH: 21, ...(saved.rockAtH === undefined ? {} : { rockAtH: 21 }) } });
+    };
+    const light = () => (lent.host.scenes.smithy.getObjectByName('mine:lamp') as THREE.PointLight).intensity;
+    it('burns on the ground of the bog, and at the bottom of a pit in it, where it was stood', async () => {
+      await atNight();
+      rig.use(`item:${thing('lamp').id}`);
+      for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [5.5, 9.4], [5.5, 11.5]] as const) rig.walkTo(x, z);
+      const stand = () => {
+        rig.lookAt(rig.player.x + 0.3, rig.player.y, rig.player.z + 0.4);
+        rig.press('KeyL');
+        rig.seconds(0.5);
+        expect(lamp()).toEqual({ carried: false, lit: true });
+        expect(light()).toBeGreaterThan(2);
+        return at(thing('lamp').where).pose;
+      };
+      expect(stand().y).toBeCloseTo(0, 1);
+      rig.press('KeyL');
+      rig.frame(2);
+      const edge = { hardnessHV: 250, toughness01: 0.8, radiusM: 0.001, angleRad: 0.7, widthM: 0.02, massKg: 2 };
+      for (let y = -0.1; y > -1.2; y -= 0.2) for (let dx = -0.4; dx <= 0.41; dx += 0.2) for (let dz = -0.4; dz <= 0.41; dz += 0.2) {
+        rig.rock.send({ type: 'blow', at: [5.5 + dx, y + 0.1, 11.5 + dz], dir: [0, -1, 0], energyJ: 100, edge });
+      }
+      rig.seconds(1);
+      Object.assign(rig.player, { x: 5.5, y: -1.2, z: 11.5 });
+      rig.frame(2);
+      expect(rig.player.y).toBeLessThan(-0.9);
+      expect(stand().y).toBeLessThan(0.1);
+      items().move(thing('lamp').id, { at: 'floor', place: 'smithy', pose: { x: 5.7, y: -1.2, z: 11.5, yaw: 0 } });
+      rig.frame(2);
+      expect(lamp().lit, 'right down on its floor').toBe(true);
+    });
+    it('is dark on the smithy\'s floor until somebody has taken it along', async () => {
+      await atNight();
+      rig.seconds(0.5);
+      expect(lamp()).toEqual({ carried: false, lit: false });
+      expect(light()).toBeCloseTo(0, 3);
+    });
   });
 
   it('is missed at the mouth by one who left it behind, once', () => {
@@ -461,4 +507,40 @@ describe('loads', () => {
     expect(rig.state().happened).toContain('fireSet');
     expect(lamp().carried, 'the lamp is still in the hand').toBe(true);
   });
+
+  it('of cordwood are not lit by a lamp that hangs far off, and are by one that hangs near', () => {
+    open();
+    const wood = give({ kind: 'heap', stuff: 'cordwood', massKg: 25, where: { at: 'hands' } });
+    toFace();
+    rig.swing(0.1);
+    rig.frame(2);
+    const sent = watch();
+    const fires = () => sent().filter((command) => command.type === 'fire').length;
+    for (const [place, x, y, z] of [['mine', 15.6, 1.2, 5.9], ['smithy', 9, 1.3, 7.7]] as const) {
+      items().move(thing('lamp').id, { at: 'floor', place, pose: { x, y, z, yaw: 0 } });
+      rig.frame(2);
+      expect(lamp().lit).toBe(true);
+      rig.press('KeyL');
+      rig.frame(3);
+      expect(rig.said.at(-1)).toBe('The lamp is too far off to light it with.');
+      expect(fires()).toBe(0);
+    }
+    expect(items().get(wood)).toBeDefined();
+    items().move(thing('lamp').id, { at: 'floor', place: 'mine', pose: { x: 19, y: 1.2, z: 5.9, yaw: 0 } });
+    rig.frame(2);
+    rig.press('KeyL');
+    rig.frame(5);
+    expect(fires()).toBe(1);
+  });
+});
+
+it('ore is drawn as it was dug until it is broken small: then it is the smelter\'s to draw', () => {
+  open();
+  const mine = createMine(lent.host);
+  const ore = { ...STUFF.hematite!.ore! };
+  const heap = (stuff: string, size01: number): HeapItem => ({ id: 9001, kind: 'heap', stuff, massKg: 3, where: { at: 'away', why: 'test' }, ore: { ...ore, size01 } }) as HeapItem;
+  expect(mine.look!(heap('hematite', 1)), 'as dug').not.toBeNull();
+  expect(mine.look!(heap('hematite', 0.97)), 'a crumb of broken ore poured in with it').not.toBeNull();
+  expect(mine.look!(heap('hematite', 0.3))).toBeNull();
+  expect(mine.look!({ id: 9002, kind: 'heap', stuff: 'limestone', massKg: 3, where: { at: 'away', why: 'test' } } as HeapItem)).not.toBeNull();
 });

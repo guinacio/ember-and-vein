@@ -31,6 +31,8 @@ import { freshState, readState, saveState } from './state';
 const PLAYER_STEP_M = 0.05;
 /** Stuff that lies in a heap of stones, drawn as the rock it came from. Fuel and iron are other tracks'. */
 const STONY = new Set(['ore', 'rock', 'earth']);
+/** Ore in smaller pieces than this has been broken by somebody, and is the smelter's to draw. Pouring heaps together averages it. */
+const AS_DUG_01 = 0.95;
 
 export function createMine(host: AreaHost, saved?: SavedPart): Area {
   const state = saved ? readState(saved) : freshState();
@@ -219,6 +221,7 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
     look(item) {
       if (item.kind === 'thing') return lamp.look(item) ?? foundTool(item.thing);
       if (item.kind !== 'heap' || (item.stuff !== 'rubble' && !STONY.has(STUFF[item.stuff]?.is ?? ''))) return null;
+      if (item.ore && item.ore.size01 < AS_DUG_01) return null;
       return new THREE.Group().add(view.heap(item.stuff, item.massKg, item.id));
     },
     update(frame: AreaFrame) {
@@ -230,7 +233,7 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
       eye.settle(frame);
       if (frame.active && free) {
         kit.keys();
-        lamp.keys(frame.dtS, () => fire.light(lamp.lit()));
+        lamp.keys(frame.dtS, () => fire.light(lamp.flameFor));
         mishaps.keys(frame);
         missLamp();
       } else lamp.release();

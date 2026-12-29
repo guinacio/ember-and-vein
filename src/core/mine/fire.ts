@@ -67,8 +67,8 @@ export function createFireSetting(host: AreaHost, aim: Aim, kit: Kit) {
       armful = item?.kind === 'heap' && item.stuff === WOOD && host.place() === 'mine' ? item : null;
       return armful ? stacking : null;
     },
-    /** `L` near a stack that the player looks at lights it. False: there is none. */
-    light(lampLit: boolean): boolean {
+    /** `L` near a stack that the player looks at lights it. False: there is none. `flameFor`: what there is to light it with. */
+    light(flameFor: (stack: { x: number; z: number }) => 'near' | 'far' | null): boolean {
       if (host.place() !== 'mine') return false;
       camera.getWorldDirection(dir).setY(0).normalize();
       const stack = stacks().find(({ where: { pose } }) => {
@@ -77,8 +77,9 @@ export function createFireSetting(host: AreaHost, aim: Aim, kit: Kit) {
       });
       if (!stack) return false;
       const { pose } = stack.where;
-      if (!lampLit) {
-        host.say('There is no flame to light it with.');
+      const flame = flameFor(pose);
+      if (flame !== 'near') {
+        host.say(flame ? 'The lamp is too far off to light it with.' : 'There is no flame to light it with.');
         return true;
       }
       // The face behind it, as the player sees it, or on any side.
