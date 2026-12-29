@@ -139,6 +139,7 @@ function roamRig() {
     billet: { place() {} },
     hands,
     findTarget: () => null,
+    plunge: () => 'edge',
   });
   const frame = (f: { location: StationFrame['location']; target: StationFrame['target'];
     piece?: Workpiece; sim?: SimEngine | null; press?: string; wheel?: number; active?: boolean }): StationFrame => ({
@@ -271,10 +272,10 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     const { roam, frame } = roamRig();
     const sim = hotBar('highCarbon', 1100);
     const step = roam.step(frame({ location: 'oil', target: 'oil', sim }));
-    expect(step.effects).toContainEqual({ type: 'remark', key: 'quenchLeaveIn', everyS: 8, text: expect.stringMatching(/still above the hardening point/) });
+    expect(step.effects).toContainEqual({ type: 'remark', key: 'quenchLeaveIn', everyS: 8, text: expect.stringMatching(/still too hot to be hard/) });
     // docs/18 Q1: a full dip of stock puts 21 cm under; the wheel can only lift it.
     expect(roam.hud(frame({ location: 'oil', target: 'oil', sim })).prompt)
-      .toBe('E — take the bar in the tongs   ·   Wheel down — lift it   ·   21 cm under   ·   hottest 830 °C');
+      .toBe('E — take the bar in the tongs   ·   Wheel down — lift it   ·   Q — only the tip (3 cm)   ·   21 cm under   ·   hottest 830 °C');
     expect(roam.hud(frame({ location: 'held', target: 'tub', sim })).prompt).toContain('·   hottest 830 °C');
   });
 
@@ -285,15 +286,15 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     const sim = hotBar('highCarbon', 934, 0.92);
     sim.phases.incubation.fill(2.1);
     const tub = () => remarks(roam.step(frame({ location: 'tub', target: 'tub', piece, sim })).effects);
-    expect(tub()).toEqual([expect.stringMatching(/still above the hardening point/)]);
+    expect(tub()).toEqual([expect.stringMatching(/still too hot to be hard/)]);
     sim.bar.surfaceK.fill(700);
     sim.phases.austenite.fill(0.1);
     expect(tub()).toEqual([COOLED_REMARK]);
     // Said once: the watch goes on to the rest, still above Ms.
-    expect(tub()).toEqual([expect.stringMatching(/still above the hardening point/)]);
+    expect(tub()).toEqual([expect.stringMatching(/still too hot to be hard/)]);
     // Round 3: taken out before its verdict and put back, it is the same quench going on: not said again.
     expect(remarks(roam.step(frame({ location: 'held', target: 'tub', piece, sim })).effects)).toEqual([]);
-    expect(tub()).toEqual([expect.stringMatching(/still above the hardening point/)]);
+    expect(tub()).toEqual([expect.stringMatching(/still too hot to be hard/)]);
     // Back in the fire, the quench is over; a dip of what is left (no austenite to speak of) is a new one and says
     // nothing of a late quench (review C5).
     roam.step(frame({ location: 'hearth', target: null, piece, sim }));
@@ -321,6 +322,13 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     const settled = oil();
     expect(settled).toContainEqual({ type: 'status', patch: { finished: true, decorativeGrip: false } });
     expect(remarks(settled)).toEqual([expect.stringMatching(/^Hard: about \d+ HRC at the edge\. Finished — H adds a grip at the anvil\.$/)]);
+    // Dipped 3 cm deep (Q), it is the tip that is hard: an edge along the bar is not (review of round 6).
+    const dipped = roamRig();
+    dipped.roam.step(dipped.frame({ location: 'held', target: 'oil', piece, sim, press: 'KeyQ' }));
+    const hot = hotBar('highCarbon', 1100);
+    dipped.roam.step(dipped.frame({ location: 'oil', target: 'oil', piece, sim: hot }));
+    expect(remarks(dipped.roam.step(dipped.frame({ location: 'oil', target: 'oil', piece, sim })).effects))
+      .toEqual([expect.stringMatching(/^Hard: about \d+ HRC at the tip\. Finished/)]);
     // Once the store has the finish, nothing more is said.
     sim.tick += 20;
     const finished = { ...piece, status: { worked: true, finished: true, decorativeGrip: false } };
@@ -440,7 +448,7 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     }
     sim.tick += 1;
     const again = remarks(roam.step(frame({ location: 'tub', target: 'tub', piece: byTip, sim })).effects);
-    expect(again).toEqual([expect.stringMatching(/still above the hardening point/)]);
+    expect(again).toEqual([expect.stringMatching(/still too hot to be hard/)]);
   });
 
   it('back in the fire before its verdict, the watch in hand ends (round 3)', () => {

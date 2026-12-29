@@ -5,7 +5,11 @@ import type { PieceAtRest } from '../../contracts/item';
 /** Hours of the day for a bar's heat above the room to fall to 1/e of itself: about ten minutes in still air. */
 const COOLS_IN_H = 1 / 6;
 
-/** `rest` as it is at `atH`. The same object when no time has passed. */
+/**
+ * `rest` with its heat as it is at `atH`; the same object when no time has passed. Only for what a piece feels and looks
+ * like lying there: its steel stays as it was put down. A bar goes back to the forge through `restored()` in
+ * `core/areas/smithySide.ts`, where the heat core turns the structure too. Never restore one from this.
+ */
 export function cooled(rest: PieceAtRest, atH: number): PieceAtRest {
   const hours = atH - rest.atH;
   if (!(hours > 0)) return rest;

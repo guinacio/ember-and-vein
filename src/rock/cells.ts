@@ -168,6 +168,10 @@ export function createCells(hill: Hill): Cells {
     return cell;
   };
 
+  /** The cells between two of the first joints of a bed, and where the second joints cross it, from the joint `-JOINTS / 2` on. */
+  interface Strip { joints: (number | undefined)[]; cells: (Cell | null | undefined)[] }
+  const strips = hill.masses.map((_, m) => beds[m]!.map((): { joints: (number | undefined)[]; strips: (Strip | undefined)[] } => ({ joints: [], strips: [] })));
+
   return {
     at,
     near(min, max) {
@@ -181,14 +185,30 @@ export function createCells(hill: Hill): Cells {
         };
         const [w0, w1] = span(w), [u0, u1] = span(u), [v0, v1] = span(v);
         const column = beds[m]!;
-        for (let k = 0; k < column.length; k++) {
-          const bed = column[k]!;
-          if (bed.to < w0 || bed.from > w1) continue;
-          for (let i = Math.floor(u0 / bed.a - 0.8); i <= Math.ceil(u1 / bed.a + 0.8); i++) if (jointA(m, k, i - 1) - ASKEW_M < u1 && jointA(m, k, i) + ASKEW_M > u0) for (let j = Math.floor(v0 / bed.b - 2.2); j <= Math.ceil(v1 / bed.b + 0.2); j++) {
-            if (jointB(m, k, i, j) - ASKEW_M > v1 || jointB(m, k, i, j + 1) + ASKEW_M < v0) continue;
-            const cell = at(((m * 512 + k) * JOINTS + i + JOINTS / 2) * JOINTS + j + JOINTS / 2);
-            if (cell?.pieces.some(({ solid }) => solid.min[0] <= max[0] && solid.max[0] >= min[0] && solid.min[1] <= max[1] && solid.max[1] >= min[1]
-              && solid.min[2] <= max[2] && solid.max[2] >= min[2])) out.push(cell);
+        // Beds lie in order, so the first one is found by halving.
+        let first = 0;
+        for (let last = column.length; first < last;) {
+          const k = (first + last) >> 1;
+          if (column[k]!.to < w0) first = k + 1;
+          else last = k;
+        }
+        for (let k = first; k < column.length && column[k]!.from <= w1; k++) {
+          const bed = column[k]!, known = strips[m]![k]!;
+          const jA = (i: number) => (known.joints[i + JOINTS / 2] ??= jointA(m, k, i));
+          for (let i = Math.floor(u0 / bed.a - 0.8); i <= Math.ceil(u1 / bed.a + 0.8); i++) {
+            if (jA(i - 1) - ASKEW_M >= u1 || jA(i) + ASKEW_M <= u0) continue;
+            const { joints, cells } = (known.strips[i + JOINTS / 2] ??= { joints: [], cells: [] });
+            const jB = (j: number) => (joints[j + JOINTS / 2] ??= jointB(m, k, i, j));
+            for (let j = Math.floor(v0 / bed.b - 2.2); j <= Math.ceil(v1 / bed.b + 0.2); j++) {
+              if (jB(j) - ASKEW_M > v1 || jB(j + 1) + ASKEW_M < v0) continue;
+              let cell = cells[j + JOINTS / 2];
+              if (cell === undefined) cells[j + JOINTS / 2] = cell = at(((m * 512 + k) * JOINTS + i + JOINTS / 2) * JOINTS + j + JOINTS / 2);
+              if (!cell) continue;
+              for (const { solid } of cell.pieces) if (solid.min[0] <= max[0] && solid.max[0] >= min[0] && solid.min[1] <= max[1] && solid.max[1] >= min[1] && solid.min[2] <= max[2] && solid.max[2] >= min[2]) {
+                out.push(cell);
+                break;
+              }
+            }
           }
         }
       });

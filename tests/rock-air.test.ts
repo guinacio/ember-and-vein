@@ -1,14 +1,15 @@
 /** The physical claims of docs/03 §11 about air, smoke and fire: claim 8, the table of §6, and fire-setting (§4.5). */
 import { describe, expect, it } from 'vitest';
-import { ROCK, type RockEvent, type Vec3 } from '../src/contracts/rock';
+import { ROCK, type RockCore, type RockEvent, type Vec3 } from '../src/contracts/rock';
 import type { ToolEdge } from '../src/contracts/tool';
 import { createAir, FAINTS_S, FLAME_OUT } from '../src/rock/air';
-import { BURNS_S, burn, lightFire, type Fire } from '../src/rock/fire';
+import { BURNS_S, burn, burning, lightFire, type Fire } from '../src/rock/fire';
 import { THE_HILL, type Box, type Hill } from '../src/rock/hill';
 import { massOf } from '../src/rock/mass';
+import { createRock } from '../src/rock/rockCore';
 import { sound } from '../src/rock/sound';
 import { EDGES, openBench } from './helpers/rockBench';
-import { winBlock } from './helpers/miner';
+import { noWork, winBlock } from './helpers/miner';
 
 /** On from the old face to the hard ground, as a player would drive it. */
 const HEADING: Box = { min: [20.1, 0, 4.5], max: [31, 1.9, 5.9] };
@@ -32,6 +33,12 @@ function open(hill: Hill, feet: Vec3) {
         air.second();
         for (let t = 0; t < ROCK.hz; t++) air.breathe();
       }
+    },
+    /** The player goes away for some hours. */
+    rest(hours: number) {
+      const lit = fires.map((fire) => ({ ...fire }));
+      fires = burn(bench, fires, hours * BURNS_S);
+      air.advance(hours, (laterS) => burning(lit, laterS));
     },
   };
 }
@@ -87,6 +94,63 @@ describe('claim 8: two openings clear smoke; one does not', () => {
   });
 });
 
+describe('a rest while a fire burns', () => {
+  const airAfter = (hill: Hill, wait: (one: ReturnType<typeof open>) => void) => {
+    // Nobody stands in the heading: only the fire uses its air.
+    const one = open(hill, [9.5, 0, 7]);
+    one.light(END);
+    wait(one);
+    return [24, 27, 30].map((x) => one.air.at([x, 1.5, 5.2]));
+  };
+  it('leaves the smoke and the dead air that the same hour would have left', () => {
+    const played = airAfter(shut, (one) => one.run(BURNS_S)), rested = airAfter(shut, (one) => one.rest(1));
+    expect(played[2]!.smoke01).toBeGreaterThan(0.8);
+    rested.forEach(({ oxygen, smoke01 }, i) => {
+      expect(smoke01).toBeCloseTo(played[i]!.smoke01, 2);
+      expect(Math.abs(oxygen - played[i]!.oxygen)).toBeLessThan(0.5);
+    });
+    // Nor do three hours clear a dead end.
+    expect(airAfter(shut, (one) => one.rest(3))[2]!.smoke01).toBeGreaterThan(0.6);
+  });
+  it('and with the shaft cleared the smoke is gone once the fire is out', () => {
+    const through: Hill = { ...shut, openings: [...shut.openings, { min: [30, 1.8, 4.7], max: [31, 8, 5.7] }], mouths: [...THE_HILL.mouths, { min: [30, 7, 4.7], max: [31, 8, 5.7] }] };
+    for (const { smoke01, oxygen } of airAfter(through, (one) => one.rest(3))) {
+      expect(smoke01).toBeLessThan(0.05);
+      expect(oxygen).toBeGreaterThan(20);
+    }
+  });
+  it('and the hill as a whole does so when it is told to', () => {
+    const smoke = (wait: (core: RockCore) => void) => {
+      const core = createRock({ scene: 'hill', drillGain: 8 });
+      core.handle({ type: 'player', at: [19, 0, 5.2], heightM: 1.75, lampLit: true });
+      core.handle({ type: 'fire', at: [19.8, 0, 5.2], woodKg: 60 });
+      wait(core);
+      return core.snapshot().air.smoke01;
+    };
+    const played = smoke((core) => {
+      for (let t = 0; t < (BURNS_S / 2) * ROCK.hz; t++) core.step();
+    });
+    expect(played).toBeGreaterThan(0.02);
+    expect(smoke((core) => core.handle({ type: 'advance', hours: 0.5 }))).toBeCloseTo(played, 2);
+  });
+});
+
+describe('the draught', () => {
+  /** Metres a second along the drift, by the middle of it. */
+  const along = (hill: Hill, x: number) => {
+    const { bench, air } = open(hill, [x, 0, 5.2]);
+    bench.player.heightM = 1.2;
+    air.second();
+    return air.report().draught[0];
+  };
+  it('goes in at the drift and up the shaft, as strong by the shaft as at the mouth, and none of it into the dead end', () => {
+    const [near, far] = [along(cleared, 21.5), along(cleared, 24.5)];
+    expect(near).toBeGreaterThan(0.1);
+    expect(Math.abs(far - near)).toBeLessThan(near * 0.1);
+    for (const x of [28, 29.5]) expect(Math.abs(along(cleared, x))).toBeLessThan(0.02);
+  });
+});
+
 describe('the old air shaft', () => {
   /** A way driven past the lens to the hard ground, through the old working at the foot of the shaft. */
   const driven: Hill = { ...THE_HILL, openings: [...THE_HILL.openings, HEADING] };
@@ -97,7 +161,7 @@ describe('the old air shaft', () => {
     expect(air.report().oxygen).toBeLessThan(FLAME_OUT);
     const choke = bench.mass.near([25.7, 3.15, 5], [26.5, 3.65, 5.8]);
     const low = choke.find((block) => block.solid.min[1] < 3.11 && Math.abs(block.solid.centre[0] - 26.1) < 0.3 && Math.abs(block.solid.centre[2] - 5.4) < 0.3)!;
-    expect(sound(bench.mass, low, [low.solid.centre[0], 3.1, low.solid.centre[2]], [0, 1, 0]).kind).toBe('drum');
+    expect(sound(bench.mass, low, [low.solid.centre[0], 3.1, low.solid.centre[2]], [0, 1, 0])!.kind).toBe('drum');
     for (const block of choke) bench.mass.replace(block, []);
     run(600);
     expect(air.report().oxygen).toBeGreaterThan(19.5);
@@ -113,9 +177,9 @@ describe('a fire against the face', () => {
   });
   it('burns for an hour of the day, and lets the salvaged pick win hard rock that it could not touch before', () => {
     const { bench, light, run } = open(cleared, [9.5, 0, 7]);
-    const kit = { pick: EDGES.salvagedPick as ToolEdge }, none = () => ({ blows: 0, drillBlows: 0, taps: 0, prySeconds: 0 });
+    const kit = { pick: EDGES.salvagedPick as ToolEdge };
     const face = () => bench.mass.near([31, 0.3, 4.8], [31.05, 1.4, 5.6]).filter((block) => massOf(block) > 20 && bench.mass.touch(block).bare.some((area) => area > 0.02));
-    expect(face().some((block) => winBlock(bench, block, kit, none()))).toBe(false);
+    expect(face().some((block) => winBlock(bench, block, kit, noWork()))).toBe(false);
     light([30.7, 0, 5.2]);
     run(BURNS_S - 2);
     expect(bench.heard.some((event) => event.type === 'fireOut')).toBe(false);
@@ -124,8 +188,20 @@ describe('a fire against the face', () => {
     const hot = face().filter((block) => block.heat01 > 0.8);
     expect(hot.length).toBeGreaterThan(1);
     kit.pick = EDGES.salvagedPick;
-    const won = hot.filter((block) => winBlock(bench, block, kit, none()));
+    const won = hot.filter((block) => winBlock(bench, block, kit, noWork()));
     expect(won.length).toBeGreaterThan(0);
+  });
+  it('heats about ten kilograms of rock for each of wood, and those nearest to it first', () => {
+    for (const woodKg of [15, 40, 80]) {
+      const at: Vec3 = [30.7, 0, 5.2], { bench, light, run } = open(cleared, [9.5, 0, 7]);
+      light(at, woodKg);
+      run(BURNS_S + 1);
+      const hot = [...bench.mass.touched().values()].flat().filter((block) => block.heat01 > 0);
+      const kg = hot.reduce((sum, block) => sum + massOf(block), 0);
+      expect(kg / woodKg, `${woodKg} kg of wood`).toBeGreaterThan(6);
+      expect(kg / woodKg, `${woodKg} kg of wood`).toBeLessThan(10.5);
+      for (const block of hot) expect(Math.hypot(block.solid.centre[0] - at[0], block.solid.centre[2] - at[2])).toBeLessThan(1.6);
+    }
   });
   it('is refused with too little wood, away from the rock, or in dead air', () => {
     const at = open(shut, END);

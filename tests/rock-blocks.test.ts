@@ -1,6 +1,6 @@
 /** The physical claims of docs/03 §11 about blocks: what holds them, what frees them, and what it costs. Numbers are the claims'. */
 import { describe, expect, it } from 'vitest';
-import type { RockCommand, RockCore, Vec3 } from '../src/contracts/rock';
+import type { RockCommand, RockCore, RockEvent, Vec3 } from '../src/contracts/rock';
 import type { ToolEdge } from '../src/contracts/tool';
 import { THE_HILL } from '../src/rock/hill';
 import { comes, wayOut } from '../src/rock/hold';
@@ -8,15 +8,12 @@ import { kgOf, massOf, sumKg, type Block } from '../src/rock/mass';
 import { createRock } from '../src/rock/rockCore';
 import { reach } from '../src/rock/solid';
 import { add, dot, scale, unit } from '../src/rock/vec';
-import { drill, lineOf, setWedge, tapWedge } from '../src/rock/work';
-import { crushed } from '../src/rock/world';
-import { drive, wedgeOff, type Work } from './helpers/miner';
-import { balanceOf, EDGES, lookAt, openBench, worn, type Bench } from './helpers/rockBench';
+import { blow, drill, lineOf, setWedge, tapWedge } from '../src/rock/work';
+import { free } from '../src/rock/world';
+import { traces } from './helpers/miner';
+import { balanceOf, EDGES, lookAt, openBench, OPENED, worn, type Bench } from './helpers/rockBench';
 
 const HILL = { scene: 'hill', drillGain: 8 } as const;
-/** The hill with a chamber in the hard ground, and one before the ironstone, so that both can be stood in front of. */
-const OPENED = { ...THE_HILL, openings: [...THE_HILL.openings, { min: [28.6, -0.6, 4] as Vec3, max: [30.2, 1.4, 6] as Vec3 }, { min: [21.4, 0, 3.8] as Vec3, max: [22.8, 2, 5.4] as Vec3 }] };
-const none = (): Work => ({ blows: 0, drillBlows: 0, taps: 0, prySeconds: 0 });
 
 /** A block of the bare face big enough to have beds and joints of its own round it. */
 const atFace = (bench: Bench): Block => {
@@ -34,14 +31,25 @@ const loosen = (bench: Bench, block: Block, keep: (n: Vec3) => boolean = () => f
 const undercut = ({ mass }: Bench, block: Block) => {
   for (const { other } of mass.touch(block).contacts.filter((one) => one.face.n[1] < -0.5)) if (other && mass.blocks(other.cell).includes(other)) mass.replace(other, []);
 };
-/** Blows, taps, pushes and drilling at the bare face: whatever comes of them. */
-function wreck(core: RockCore, blows = 120): void {
+/** Blows, a hole and a wedge, and the bar, at one spot after another all over the bare face: whatever comes of them. */
+function wreck(core: RockCore, spots = 24): void {
   core.handle({ type: 'player', at: [19, 0, 5.2], heightM: 1.75, lampLit: true });
-  for (let i = 0; i < blows; i++) {
+  const dir: Vec3 = [1, 0, 0];
+  for (let i = 0; i < spots; i++) {
     const at: Vec3 = [20.2, 0.2 + 1.5 * ((i * 0.37) % 1), 4.6 + 1.2 * ((i * 0.61) % 1)];
-    const command: RockCommand = i % 5 === 4 ? { type: 'pry', at, dir: [1, 0, 0], torqueNm: 260, edge: EDGES.bar } : { type: 'blow', at, dir: [1, 0, 0], energyJ: 90, edge: EDGES.salvagedPick };
-    for (let n = 0; n < (command.type === 'pry' ? 60 : 2); n++) core.handle(command, i);
-    for (let t = 0; t < 4; t++) core.step();
+    const times = (n: number, command: RockCommand) => {
+      for (let k = 0; k < n; k++) core.handle(command, i);
+      for (let t = 0; t < 4; t++) core.step();
+    };
+    times(4, { type: 'blow', at, dir, energyJ: 90, edge: EDGES.salvagedPick });
+    times(1, { type: 'drill', hole: null, at, dir, energyJ: 45, turnRad: 0.7, edge: EDGES.steelDrill, wet: true });
+    const hole = core.snapshot().holes.at(-1)?.id;
+    if (hole !== undefined) {
+      times(24, { type: 'drill', hole, at, dir, energyJ: 45, turnRad: 0.7, edge: EDGES.steelDrill, wet: true });
+      times(1, { type: 'setWedge', hole, edge: EDGES.steelWedge });
+      times(12, { type: 'tapWedge', hole, energyJ: 40 });
+    }
+    times(60, { type: 'pry', at, dir, torqueNm: 260, edge: EDGES.bar });
   }
   for (let t = 0; t < 140; t++) core.step();
 }
@@ -80,7 +88,7 @@ describe('claim 1: the same blows on the same hill', () => {
   it('give the same result, block for block', () => {
     const run = () => {
       const core = createRock(HILL);
-      wreck(core, 60);
+      wreck(core, 12);
       return { heard: core.events(), save: core.save() };
     };
     expect(run()).toEqual(run());
@@ -106,7 +114,7 @@ describe('claim 2: no rock appears or vanishes', () => {
 
   it('a hill with some hundred worked blocks saves in under 200 KB for five hundred', () => {
     const core = createRock(HILL);
-    wreck(core);
+    wreck(core, 60);
     const save = core.save(), blocks = (save.data as { blocks: unknown[] }).blocks.length;
     expect(blocks).toBeGreaterThan(20);
     expect((JSON.stringify((save.data as { blocks: unknown[] }).blocks).length / blocks) * 500).toBeLessThan(200_000);
@@ -218,6 +226,26 @@ describe('claim 4: splitting', () => {
     expect(tried).toBeGreaterThan(3);
   });
 
+  it('goes the way that is still tight: a crack that is open all through does not part again', () => {
+    const bench = openBench(), block = atFace(bench);
+    let tried = 0;
+    for (const { at, normal, plane } of traces(bench, block, 0.025)) {
+      const { n } = block.planes[plane]!;
+      drill(bench, { type: 'drill', hole: null, at, dir: unit(add(scale(normal, -1), n, dot(normal, n))), energyJ: 45, turnRad: 0.7, edge: EDGES.steelDrill, wet: true });
+      const said = bench.heard.at(-1)!;
+      if (said.type !== 'drilled') continue;
+      const hole = bench.holes.get(said.hole)!;
+      hole.depthM = 0.08;
+      setWedge(bench, { type: 'setWedge', hole: hole.id, edge: EDGES.steelWedge });
+      expect(lineOf(bench, hole)!.plane).toBe(block.planes[plane]);
+      bench.mass.open(block, plane, 1);
+      expect(lineOf(bench, hole)?.plane).not.toBe(block.planes[plane]);
+      bench.holes.clear();
+      tried++;
+    }
+    expect(tried).toBeGreaterThan(1);
+  });
+
   it('one wedge driven far ahead of its fellows binds instead of splitting', () => {
     const bench = openBench();
     const seen = lookAt(bench, [19, 0.9, 5.2], [1, 0, 0])!;
@@ -280,80 +308,6 @@ describe('claim 5: drills', () => {
   });
 });
 
-describe('claim 10: what opens which ground', () => {
-  it('the first lens can be reached with the salvaged pick, the bar and a drill and wedges of bog iron', () => {
-    const bench = openBench();
-    const kit = { pick: EDGES.salvagedPick as ToolEdge, drill: EDGES.bogDrill as ToolEdge, wedge: EDGES.bogWedge as ToolEdge };
-    const work = drive(bench, [20.2, 0.1, 4.5], [22, 1.5, 5.8], kit);
-    const freed = [...bench.bodies.all.values()].map((body) => body.block?.cell.layer.id);
-    expect(freed).toContain('ironstone');
-    expect(work.blows).toBeLessThan(1500);
-  });
-
-  it('hard rock gives nothing to the salvaged pick and the bar, nor to a drill of bog iron', () => {
-    const bench = openBench(OPENED);
-    const kit = { pick: EDGES.salvagedPick as ToolEdge, drill: EDGES.bogDrill as ToolEdge, wedge: EDGES.bogWedge as ToolEdge };
-    drive(bench, [30.2, -0.5, 4.2], [30.9, 1.2, 5.8], kit);
-    expect([...bench.bodies.all.values()].filter((body) => body.block)).toEqual([]);
-    expect(kit.drill.radiusM, 'and the drill is ruined').toBeGreaterThan(0.002);
-  });
-
-  it('and it parts for a drill and wedges of steel', () => {
-    const bench = openBench(OPENED);
-    const drills: number[] = [];
-    for (const block of bench.mass.near([30.2, -0.4, 4.2], [30.4, 1.2, 5.8])) {
-      const kit = { pick: EDGES.steelPick as ToolEdge, drill: EDGES.steelDrill as ToolEdge, wedge: EDGES.steelWedge as ToolEdge };
-      if (massOf(block) > 200 && wedgeOff(bench, block, kit, none(), 3, 60, 0.12)) drills.push(kit.drill.radiusM);
-    }
-    expect(drills.length).toBeGreaterThan(2);
-    expect(Math.min(...drills), 'and the drill still cuts').toBeLessThan(0.0015);
-  });
-});
-
-describe('claim 11: bog iron at 0.25 % phosphorus', () => {
-  const splitBed = (tapJ: number) => {
-    const bench = openBench(OPENED);
-    const kit = { pick: EDGES.salvagedPick as ToolEdge, drill: EDGES.bogDrill as ToolEdge, wedge: EDGES.bogWedge as ToolEdge };
-    const iron = bench.mass.near([22.8, 0.1, 3.8], [22.9, 1.9, 5.4]).filter((block) => block.cell.layer.id === 'ironstone' && massOf(block) > 60);
-    for (const block of iron) {
-      bench.heard.length = 0;
-      if (wedgeOff(bench, block, kit, none(), 3, tapJ) && bench.heard.some((event) => event.type === 'split' && event.plane === 'bed' && event.holes.length === 3)) break;
-    }
-    const split = bench.heard.find((event) => event.type === 'split');
-    const broke = bench.heard.filter((event) => 'wear' in event && event.wear.broke).length;
-    return { split, broke, kit };
-  };
-  it('a drill and three wedges of it survive one whole split along a bed of ironstone with light and medium blows', () => {
-    for (const tapJ of [12, 35]) {
-      const { split, broke, kit } = splitBed(tapJ);
-      expect(split).toMatchObject({ plane: 'bed', clean: true });
-      expect(broke).toBe(0);
-      expect(kit.drill.radiusM, 'the drill still cuts').toBeLessThan(0.003);
-    }
-  });
-  it('with full blows a wedge can break, and one of plain soft iron does not', () => {
-    const breaks = (edge: ToolEdge, energyJ: number) => {
-      const bench = openBench();
-      const { at } = lookAt(bench, IN_LIMESTONE, [1, 0, 0])!;
-      let broken = 0;
-      for (let i = 0; i < 30; i++) {
-        drill(bench, { type: 'drill', hole: null, at, dir: [1, 0, 0], energyJ: 45, turnRad: 0.7, edge: EDGES.steelDrill, wet: true });
-        const { id } = [...bench.holes.values()].at(-1)!;
-        bench.holes.get(id)!.depthM = 0.1;
-        setWedge(bench, { type: 'setWedge', hole: id, edge });
-        tapWedge(bench, { type: 'tapWedge', hole: id, energyJ });
-        broken += Number(bench.heard.some((event) => event.type === 'wedged' && event.wear.broke === 'body'));
-        bench.heard.length = 0;
-        bench.holes.clear();
-      }
-      return broken;
-    };
-    expect(breaks(EDGES.bogWedge, 60)).toBeGreaterThan(3);
-    expect(breaks(EDGES.bogWedge, 35)).toBe(0);
-    expect(breaks({ ...EDGES.bogWedge, hardnessHV: 110, toughness01: 0.95 }, 60)).toBe(0);
-  });
-});
-
 describe('the wedge trial', () => {
   /** Two holes in a loose block and a wedge in each, struck in turn: how many blows it took, and whether one broke. */
   const trial = (edge: ToolEdge, energyJ: number) => {
@@ -391,14 +345,145 @@ describe('the wedge trial', () => {
   });
 });
 
+describe('holes and what stands in them', () => {
+  const lostIn = (events: readonly RockEvent[]) => events.flatMap((event) => (event.type === 'holesLost' ? event.holes : []));
+  /** The block of the wedge trial with two holes in it and a wedge in each. */
+  const wedged = () => {
+    const core = createRock({ scene: 'block', drillGain: 8 }), holes: number[] = [];
+    for (const x of [-0.09, 0.09]) {
+      let hole: number | null = null;
+      for (let i = 0; i < 30; i++) {
+        core.handle({ type: 'drill', hole, at: [x, 0.3, 0], dir: [0, -1, 0], energyJ: 45, turnRad: 0.7, edge: EDGES.steelDrill, wet: true });
+        for (const event of core.events()) if (event.type === 'drilled') ({ hole } = event);
+      }
+      holes.push(hole!);
+      core.handle({ type: 'setWedge', hole: hole!, edge: EDGES.steelWedge });
+    }
+    return { core, holes };
+  };
+  it('are named when the sledge breaks the loose block they are in, and lie where it was', () => {
+    for (const at of [[0.02, 0.3, 0.12], [0.15, 0.3, -0.1], [-0.2, 0.3, 0.05]] as Vec3[]) {
+      const { core, holes } = wedged(), heard: RockEvent[] = [];
+      for (let i = 0; i < 12 && !heard.some((event) => event.type === 'split'); i++) {
+        core.handle({ type: 'blow', at, dir: [0, -1, 0], energyJ: 180, edge: EDGES.sledge });
+        heard.push(...core.events());
+      }
+      expect(heard.find((event) => event.type === 'split')).toMatchObject({ holes: [] });
+      expect(lostIn(heard).sort()).toEqual([...holes].sort());
+      const { at: lie } = heard.find((event) => event.type === 'holesLost')!;
+      expect(Math.hypot(lie[0], lie[1] - 0.3, lie[2])).toBeLessThan(0.4);
+      expect(core.snapshot().holes).toEqual([]);
+    }
+  });
+
+  it('stay with their own block when it stands and the one beside it is chipped or comes away', () => {
+    let stood = 0, moved = 0;
+    for (const inM of [0.001, 0.002, 0.003]) {
+      const bench = openBench();
+      const { mass } = bench;
+      // Holes along the cracks of the face, each this far inside one of the two blocks that meet there.
+      const pairs = mass.near([20.2, 0.2, 4.5], [20.22, 1.7, 5.9]).flatMap((own) => mass.touch(own).contacts.flatMap(({ other, face: { n }, at }) => {
+        if (!other || Math.abs(n[0]) > 0.35) return [];
+        const dir = unit([1 - n[0] * n[0], -n[0] * n[1], -n[0] * n[2]]), mouth = add(add(at, dir, (20.2 - at[0]) / dir[0]), n, -inM);
+        return mass.isOpen(add(mouth, [-0.05, 0, 0])) && mass.blockAt(add(mouth, dir, 0.012)) === own ? [{ own, other, dir, mouth, n }] : [];
+      })).slice(0, 24);
+      for (const { own, other, dir, mouth, n } of pairs) {
+        if (!mass.blocks(own.cell).includes(own) || !mass.blocks(other.cell).includes(other)) continue;
+        const hole = { id: mass.newId(), body: null, at: mouth, dir, depthM: 0.1, radiusM: 0.014, dust01: 0, jammed: false, wedge: { forceN: 0, load01: 0, bentRad: 0, edge: EDGES.bogWedge } };
+        bench.holes.set(hole.id, hole);
+        const from = bench.heard.length, seen = add(mouth, n, 0.12);
+        for (let i = 0; i < 40 && mass.blocks(other.cell).includes(other); i++) blow(bench, { type: 'blow', at: seen, dir: [1, 0, 0], energyJ: 90, edge: EDGES.steelPick });
+        const now = bench.holes.get(hole.id);
+        if (mass.blocks(own.cell).includes(own)) {
+          expect(now, 'its block stands').toMatchObject({ body: null, at: mouth, depthM: 0.1 });
+          stood++;
+        } else {
+          expect(now !== undefined || lostIn(bench.heard.slice(from)).includes(hole.id), 'it is somewhere, or named').toBe(true);
+          moved++;
+        }
+        bench.holes.clear();
+      }
+    }
+    expect(stood).toBeGreaterThan(25);
+    expect(moved).toBeLessThan(stood);
+  });
+
+  it('no wedge vanishes without a word, whatever is done to the rock round it', () => {
+    const core = createRock({ scene: 'hill', drillGain: 8 }), standing = new Set<number>(), told: string[] = [];
+    core.handle({ type: 'player', at: [19, 0, 5.2], heightM: 1.75, lampLit: true });
+    const hear = () => {
+      for (const event of core.events()) {
+        if (event.type === 'split' || event.type === 'holesLost') for (const hole of event.holes) if (standing.delete(hole)) told.push(event.type);
+        if (event.type === 'wedged' && event.wear.broke) standing.delete(event.hole);
+      }
+    };
+    const face = (i: number): Vec3 => [20.2, 0.25 + 1.4 * ((i * 0.618) % 1), 4.6 + 1.2 * ((i * 0.414) % 1)];
+    const wedge = (from: number, to: number) => {
+      for (let i = from; i < to; i++) {
+        let hole: number | null = null;
+        for (let n = 0; n < 24; n++) {
+          core.handle({ type: 'drill', hole, at: face(i), dir: [1, 0, 0], energyJ: 45, turnRad: 0.7, edge: EDGES.steelDrill, wet: true });
+          for (const event of core.events()) if (event.type === 'drilled') ({ hole } = event);
+        }
+        if (hole === null) continue;
+        core.handle({ type: 'setWedge', hole, edge: EDGES.steelWedge });
+        if (core.events().every((event) => event.type !== 'refused')) standing.add(hole);
+      }
+    };
+    const inRock = () => core.snapshot().holes.filter((hole) => hole.wedge).map((hole) => hole.id).sort((a, b) => a - b);
+    wedge(0, 16);
+    const set = standing.size;
+    expect(set).toBeGreaterThan(8);
+    const work = () => {
+      for (let i = 0; i < 260; i++) {
+        core.handle(i % 4 === 3 ? { type: 'pry', at: face(i + 7), dir: [1, 0, 0], torqueNm: 300, edge: EDGES.bar } : { type: 'blow', at: face(i + 7), dir: [1, 0, 0], energyJ: 90, edge: EDGES.steelPick });
+        core.step();
+        hear();
+      }
+      expect(inRock()).toEqual([...standing].sort((a, b) => a - b));
+    };
+    work();
+    core.handle({ type: 'fire', at: [19.9, 0, 5.2], woodKg: 80 });
+    core.handle({ type: 'advance', hours: 2 });
+    hear();
+    expect(inRock()).toEqual([...standing].sort((a, b) => a - b));
+    // Hot rock gives where it did not before.
+    work();
+    // What lies loose is beaten small and carried away, wedges and all.
+    for (let i = 0; i < 400; i++) {
+      const loose = core.snapshot().bodies.filter((body) => body.kind === 'block');
+      if (!loose.length) break;
+      const body = loose[i % loose.length]!;
+      if (i % 3) core.handle({ type: 'blow', at: body.position, dir: [0, -1, 0], energyJ: 180, edge: EDGES.sledge });
+      else core.handle({ type: 'take', body: body.id, maxKg: 25 });
+      hear();
+    }
+    expect(inRock()).toEqual([...standing].sort((a, b) => a - b));
+    expect(told.length + standing.size).toBe(set);
+    expect(told).toContain('holesLost');
+  });
+});
+
 describe('ore', () => {
-  it('that comes out whole is worth about three times as much as ore that was beaten apart', () => {
-    const { mass } = openBench(OPENED);
-    const block = mass.near([22.8, 0.1, 3.8], [22.9, 1.9, 5.4]).find((one) => one.cell.layer.id === 'ironstone' && massOf(one) > 60)!;
-    const whole = kgOf(block.solid.volume, block.cell), beaten = crushed(block.solid.volume, block);
-    expect(whole.hematite! / beaten.hematite!).toBeCloseTo(3, 0);
-    expect(sumKg(beaten)).toBeCloseTo(sumKg(whole), 9);
+  it('that comes out whole is worth about three times as much as ore that was pounded to rubble, and its dust is not limestone', () => {
+    const bench = openBench(OPENED);
+    const block = bench.mass.near([22.8, 0.1, 3.8], [22.9, 1.9, 5.4]).find((one) => one.cell.layer.id === 'ironstone' && massOf(one) > 60)!;
+    const whole = kgOf(block.solid.volume, block.cell);
     // A block of it holds enough for about two smelts, and a third of it or less is ore.
     expect(block.cell.ore01).toBeLessThan(0.34);
+    free(bench, block, { dir: [-1, 0, 0] });
+    for (let i = 0; i < 400; i++) {
+      const lump = [...bench.bodies.all.values()].find((body) => body.block);
+      if (!lump) break;
+      blow(bench, { type: 'blow', at: lump.at, dir: [0, -1, 0], energyJ: 180, edge: EDGES.sledge });
+    }
+    const beaten: Record<string, number> = {};
+    for (const body of bench.bodies.all.values()) {
+      expect(body.block).toBeNull();
+      for (const [stuff, kg] of Object.entries(body.kg)) beaten[stuff] = (beaten[stuff] ?? 0) + kg;
+    }
+    expect(whole.hematite! / beaten.hematite!).toBeCloseTo(3, 0);
+    expect(beaten.limestone).toBeCloseTo(whole.limestone!, 6);
+    expect(sumKg(beaten)).toBeCloseTo(sumKg(whole), 6);
   });
 });

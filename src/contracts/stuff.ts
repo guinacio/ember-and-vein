@@ -33,6 +33,8 @@ export const STUFF: Readonly<Record<string, Stuff>> = {
   limestone: { name: 'Limestone', is: 'rock', density: 2600, heapDensity: 1500 },
   rubble: { name: 'Rubble', is: 'waste', density: 2600, heapDensity: 1500 },
   clay: { name: 'Clay', is: 'earth', density: 1900, heapDensity: 1300 },
+  /** Dug with the bog iron. It is not clay: no brick is made of it. */
+  peat: { name: 'Peat', is: 'earth', density: 1000, heapDensity: 600 },
   sand: { name: 'Sand', is: 'earth', density: 2650, heapDensity: 1600 },
   oldBrick: { name: 'Old brick', is: 'masonry', density: 1900, heapDensity: 1200 },
   firebrick: { name: 'Firebrick', is: 'masonry', density: 2000, heapDensity: 1300 },

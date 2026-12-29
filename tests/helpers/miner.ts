@@ -9,8 +9,10 @@ import { blow, drill, pry, setWedge, tapWedge } from '../../src/rock/work';
 import type { World } from '../../src/rock/world';
 import { worn, type Bench } from './rockBench';
 
-export interface Kit { pick: ToolEdge; drill?: ToolEdge; wedge?: ToolEdge }
-export interface Work { blows: number; drillBlows: number; taps: number; prySeconds: number }
+/** `keen`: how sharp (m) the drill comes back from the stone. Left out, it is never dressed. */
+export interface Kit { pick: ToolEdge; drill?: ToolEdge; wedge?: ToolEdge; keen?: number }
+export interface Work { blows: number; drillBlows: number; taps: number; prySeconds: number; dressed: number }
+export const noWork = (): Work => ({ blows: 0, drillBlows: 0, taps: 0, prySeconds: 0, dressed: 0 });
 const stands = ({ mass }: World, block: Block) => mass.blocks(block.cell).some((one) => one.id === block.id);
 const now = ({ mass }: World, block: Block) => mass.blocks(block.cell).find((one) => one.id === block.id) ?? null;
 
@@ -38,44 +40,66 @@ export function traces({ mass }: World, block: Block, inM = 0.02): { at: Vec3; n
   return out;
 }
 
-/** Works at one block until it comes. False: nothing this miner has will move it. */
-export function winBlock(bench: Bench, first: Block, kit: Kit, work: Work, swings = 60): boolean {
-  let block: Block | null = first;
-  const live = () => (block = now(bench, first));
-  const hit = (at: Vec3, normal: Vec3, energyJ = 90) => {
-    blow(bench, { type: 'blow', at, dir: scale(normal, -1), energyJ, edge: kit.pick });
-    work.blows++;
-    for (const said of bench.heard.slice(-6)) if (said.type === 'chipped') kit.pick = worn(kit.pick, said.wear);
-    bench.heard.length = 0;
+/** A drill this round (m) is dressed on the stone before the next hole. */
+const BLUNT_M = 0.0015;
+/** The bar gets in where a crack is this open. */
+const ENTERS_01 = 0.12;
+
+/**
+ * Works at one block until it comes, as somebody would who looks and listens. A blow at each crack tells whether it takes
+ * the pick: one that does not give at all is tight. The bar goes in where one has opened and works the rest of them.
+ * Only when every crack is tight is it worth a hole and a wedge. False: nothing this miner has will move it.
+ */
+export function winBlock(bench: Bench, first: Block, kit: Kit, work: Work): boolean {
+  const tight = new Set<number>();
+  const block = () => now(bench, first);
+  /** The pick at one crack until the bar would go in. False: it does not give. */
+  const pick = (plane: number): boolean => {
+    for (let i = 0; i < 12; i++) {
+      const spot = block() && traces(bench, block()!).find((one) => one.plane === plane);
+      if (!spot || block()!.open[plane]! > 0.2) return true;
+      const was = block()!.open[plane]!;
+      blow(bench, { type: 'blow', at: spot.at, dir: scale(spot.normal, -1), energyJ: 90, edge: kit.pick });
+      work.blows++;
+      const said = bench.heard.find((event) => event.type === 'chipped');
+      bench.heard.length = 0;
+      if (said?.type === 'chipped') kit.pick = worn(kit.pick, said.wear);
+      if (block() && block()!.open[plane]! <= was) return false;
+    }
+    return (block()?.open[plane] ?? 1) > ENTERS_01;
   };
-  const lever = (seconds: number) => {
-    for (const { at, normal } of traces(bench, block!)) {
-      for (let t = 0; t < seconds * 20; t++) {
+  /** The bar at each crack that takes it, for as long as anything gives. */
+  const lever = (): boolean => {
+    for (const { at, normal, plane } of traces(bench, block()!)) for (let was = -1; block()!.open[plane]! > ENTERS_01;) {
+      const open = block()!.open.reduce((sum, one) => sum + one, 0);
+      if (open <= was) break;
+      was = open;
+      for (let t = 0; t < 10; t++) {
         pry(bench, { type: 'pry', at, dir: scale(normal, -1), torqueNm: 260, edge: kit.pick }, 0.05);
         if (bench.heard.at(-1)?.type === 'refused') break;
         work.prySeconds += 0.05;
-        if (!live()) return true;
+        if (!block()) return true;
       }
     }
     return false;
   };
-  for (let i = 0; i < swings; i++) {
-    const spots = traces(bench, block!);
-    // The tightest crack first: a pick opens each about as deep as it reaches.
-    const spot = spots.sort((a, b) => block!.open[a.plane]! - block!.open[b.plane]!)[0];
-    if (!spot || block!.open[spot.plane]! > 0.2 || (i > 8 && block!.open[spot.plane]! === 0)) break;
-    hit(spot.at, spot.normal);
-    if (!live()) return true;
+  for (;;) {
+    for (const plane of new Set(traces(bench, block()!).map((one) => one.plane))) {
+      if (tight.has(plane) || block()!.open[plane]! > ENTERS_01) continue;
+      if (!pick(plane)) tight.add(plane);
+      if (!block()) return true;
+      // One way in is enough to try the bar.
+      if (block()!.open[plane]! > ENTERS_01) break;
+    }
+    if (lever()) return true;
+    const left = traces(bench, block()!).filter(({ plane }) => !tight.has(plane) && block()!.open[plane]! <= ENTERS_01);
+    if (left.length) continue;
+    if (!kit.drill || !kit.wedge || !wedgeOff(bench, block()!, kit, work, 1, 40, 0.08)) return false;
+    if (!block()) return true;
   }
-  if (lever(10)) return true;
-  if (kit.drill && kit.wedge && wedgeOff(bench, block!, kit, work)) {
-    if (!live()) return true;
-    if (lever(20)) return true;
-  }
-  return false;
 }
 
-/** Drills a row of holes along a crack of the block and drives wedges in turn until it parts. */
+/** Drills a row of holes along a tight crack of the block and drives wedges in turn until it parts. */
 export function wedgeOff(bench: Bench, block: Block, kit: Kit, work: Work, count = 2, tapJ = 30, depthM = 0.09): boolean {
   for (const { at, normal, plane } of traces(bench, block, 0.025)) {
     if (block.open[plane]! >= 1 || !stands(bench, block)) continue;
@@ -85,6 +109,10 @@ export function wedgeOff(bench: Bench, block: Block, kit: Kit, work: Work, count
     const holes: number[] = [];
     for (let i = 0; i < count; i++) {
       let hole: number | null = null;
+      if (kit.drill!.radiusM > BLUNT_M) {
+        kit.drill = { ...kit.drill!, radiusM: kit.keen ?? kit.drill!.radiusM };
+        work.dressed += Number(kit.keen !== undefined);
+      }
       const from = add(at, along, (i - (count - 1) / 2) * 0.13);
       for (let b = 0; b < 200; b++) {
         drill(bench, { type: 'drill', hole, at: from, dir: into, energyJ: 45, turnRad: 0.7, edge: kit.drill!, wet: true });
@@ -112,7 +140,7 @@ export function wedgeOff(bench: Bench, block: Block, kit: Kit, work: Work, count
 
 /** Drives a heading: wins every block with its middle in the box, nearest first, and gives those that would not come. */
 export function drive(bench: Bench, min: Vec3, max: Vec3, kit: Kit, onBlock?: (block: Block, work: Work, won: boolean) => void): Work {
-  const all: Work = { blows: 0, drillBlows: 0, taps: 0, prySeconds: 0 };
+  const all = noWork();
   const given = new Set<number>();
   for (let round = 0; round < 400; round++) {
     const waiting = bench.mass.near(min, max).filter((block) => block.solid.centre.every((v, i) => v > min[i]! && v < max[i]!) && !given.has(block.id)
@@ -125,7 +153,7 @@ export function drive(bench: Bench, min: Vec3, max: Vec3, kit: Kit, onBlock?: (b
     };
     const block = waiting.map((one) => ({ one, cost: ease(one) + 10 * (one.solid.centre[0] - min[0]) })).sort((a, b) => a.cost - b.cost || a.one.id - b.one.id).find(({ cost }) => cost < 1e8)?.one;
     if (!block) break;
-    const work: Work = { blows: 0, drillBlows: 0, taps: 0, prySeconds: 0 };
+    const work = noWork();
     const won = winBlock(bench, block, kit, work);
     for (const key of Object.keys(all) as (keyof Work)[]) all[key] += work[key];
     if (won) given.clear();

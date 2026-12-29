@@ -1,6 +1,7 @@
 /** Claim 9 of docs/03 §11: the four sounds are true, and told apart by their numbers. */
 import { describe, expect, it } from 'vitest';
 import type { SoundKind, Vec3 } from '../src/contracts/rock';
+import { SITE } from '../src/contracts/site';
 import { THE_HILL } from '../src/rock/hill';
 import { massOf } from '../src/rock/mass';
 import { middleOf } from '../src/rock/solid';
@@ -29,7 +30,7 @@ describe('claim 9: sounding', () => {
         if (bare[i]! < 0.01 || Math.abs(face.n[1]) > 0.5) return;
         const at = middleOf(face.loop), dir = scale(face.n, -1);
         if (!mass.isOpen(add(at, face.n, 0.08))) return;
-        const heard = sound(mass, block, at, dir);
+        const heard = sound(mass, block, at, dir)!;
         expect(byNumbers(heard), JSON.stringify(heard)).toEqual([heard.kind]);
         places[heard.kind]++;
         // And it is the truth.
@@ -44,11 +45,26 @@ describe('claim 9: sounding', () => {
     for (const kind of Object.keys(places) as SoundKind[]) expect(places[kind], kind).toBeGreaterThanOrEqual(50);
   });
 
+  it('earth does not ring: in the bog a tap finds the crust of ore, or nothing', () => {
+    const { mass } = openBench(), heard = new Map<string, Set<string>>(), { bog } = SITE;
+    for (const block of mass.near([bog.minX + 0.3, bog.floorY, bog.minZ + 0.3], [bog.maxX - 0.3, 0, bog.maxZ - 0.3])) {
+      const { layer } = block.cell, { centre, max } = block.solid;
+      for (const [at, dir] of [[[centre[0], max[1], centre[2]], [0, -1, 0]], [centre, [1, 0, 0]]] as [Vec3, Vec3][]) {
+        const kinds = heard.get(`${layer.id} ${dir[1] ? 'down' : 'along'}`) ?? new Set();
+        kinds.add(sound(mass, block, at, dir)?.kind ?? 'nothing');
+        heard.set(`${layer.id} ${dir[1] ? 'down' : 'along'}`, kinds);
+      }
+    }
+    const said = Object.fromEntries([...heard].map(([where, kinds]) => [where, [...kinds].sort()]));
+    // The crust lies a hand under the turf, and the clay is under the crust.
+    expect(said).toMatchObject({ 'bogCrust down': ['knock'], 'bogCrust along': ['knock'], 'bog down': ['knock'], 'bog along': ['nothing'], 'clay down': ['nothing'], 'clay along': ['nothing'] });
+  });
+
   it('a slab that rang before it was worked loose rattles after', () => {
     const bench = openBench();
-    const solid = bench.mass.near([20.2, 0.4, 4.6], [20.3, 1.5, 5.8]).find((block) => massOf(block) > 50 && sound(bench.mass, block, [20.2, block.solid.centre[1], block.solid.centre[2]], [1, 0, 0]).kind !== 'rattle')!;
+    const solid = bench.mass.near([20.2, 0.4, 4.6], [20.3, 1.5, 5.8]).find((block) => massOf(block) > 50 && sound(bench.mass, block, [20.2, block.solid.centre[1], block.solid.centre[2]], [1, 0, 0])!.kind !== 'rattle')!;
     const at: Vec3 = [20.2, solid.solid.centre[1], solid.solid.centre[2]];
     for (const one of bench.mass.touch(solid).contacts) if (one.other) bench.mass.open(solid, one.face.plane, 1);
-    expect(sound(bench.mass, solid, at, [1, 0, 0]).kind).toBe('rattle');
+    expect(sound(bench.mass, solid, at, [1, 0, 0])!.kind).toBe('rattle');
   });
 });

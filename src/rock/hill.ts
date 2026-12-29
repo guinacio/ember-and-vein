@@ -14,8 +14,9 @@ export interface Layer {
   /** What it is broken into, a key of `STUFF`, and the ore in it with its share of the volume. */
   waste: string;
   ore?: { stuff: string; share: Range };
-  /** Share of the ore that a beaten block loses as dust. A block that comes whole keeps it all. */
+  /** Share of the ore that a beaten block loses as dust, and the `STUFF` which that dust is. A block that comes whole keeps it all. */
   dust01: number;
+  dustAs?: string;
   bedM: Range;
   jointM: Range;
   bedBond: number;
@@ -39,8 +40,12 @@ export interface Layer {
   ringHz: number;
 }
 
+/**
+ * New rows go at the end. The joints of a layer follow from its place in this list, so a row put before the others would
+ * cut every hill anew, and those that were saved with it. The same goes for `bedM` and `jointM`: `VERSION` in `rockCore.ts`.
+ */
 export const LAYERS: readonly Layer[] = [
-  { id: 'bog', waste: 'clay', ore: { stuff: 'bogIron', share: [0.1, 0.22] }, dust01: 0, bedM: [0.16, 0.2], jointM: [0.26, 0.36], bedBond: 2e3, jointBond: [2e3, 3e3],
+  { id: 'bog', waste: 'peat', ore: { stuff: 'bogIron', share: [0.1, 0.22] }, dust01: 0, bedM: [0.16, 0.2], jointM: [0.26, 0.36], bedBond: 2e3, jointBond: [2e3, 3e3],
     clay01: 0.1, tensile: 2e4, bite: 6e4, roof: 5e3, grainHV: 60, quartz01: 0, soft: true, ringHz: 620 },
   { id: 'bogCrust', waste: 'clay', ore: { stuff: 'bogIron', share: [0.4, 0.55] }, dust01: 0, bedM: [0.14, 0.18], jointM: [0.24, 0.34], bedBond: 4e3, jointBond: [6e3, 1e4],
     clay01: 0.2, tensile: 1e5, bite: 3e5, roof: 1e4, grainHV: 150, quartz01: 0, soft: true, ringHz: 640 },
@@ -50,11 +55,11 @@ export const LAYERS: readonly Layer[] = [
     roof: 8e4, grainHV: 120, quartz01: 0.05, ringHz: 660 },
   { id: 'limestone', waste: 'limestone', dust01: 0, bedM: [0.27, 0.39], jointM: [0.35, 0.47], bedBond: 8e5, jointBond: [4e5, 8e5], clay01: 0.3, tensile: 4e6,
     bite: 1.4e8, roof: 2e5, grainHV: 160, quartz01: 0, builds: 'buildingStone', ringHz: 780 },
-  { id: 'ironstone', waste: 'limestone', ore: { stuff: 'hematite', share: [0.24, 0.33] }, dust01: 0.67, bedM: [0.22, 0.33], jointM: [0.32, 0.43], bedBond: 9e5, jointBond: [7e5, 9.5e5],
+  { id: 'ironstone', waste: 'limestone', ore: { stuff: 'hematite', share: [0.24, 0.33] }, dust01: 0.67, dustAs: 'rubble', bedM: [0.22, 0.33], jointM: [0.32, 0.43], bedBond: 9e5, jointBond: [7e5, 9.5e5],
     clay01: 0.15, tensile: 5e6, bite: 1.7e8, roof: 2e5, grainHV: 260, quartz01: 0.05, ringHz: 820 },
   { id: 'hardRock', waste: 'rubble', dust01: 0, bedM: [0.4, 0.6], jointM: [0.6, 0.9], bedBond: 1.8e6, jointBond: [2.2e6, 2.8e6], clay01: 0, tensile: 1e7, bite: 3.2e8,
     roof: 6e5, grainHV: 620, quartz01: 0.6, ringHz: 900 },
-  { id: 'magnetite', waste: 'rubble', ore: { stuff: 'magnetite', share: [0.5, 0.68] }, dust01: 0.6, bedM: [0.4, 0.6], jointM: [0.6, 0.9], bedBond: 1.8e6, jointBond: [2.2e6, 2.8e6],
+  { id: 'magnetite', waste: 'rubble', ore: { stuff: 'magnetite', share: [0.5, 0.68] }, dust01: 0.6, dustAs: 'rubble', bedM: [0.4, 0.6], jointM: [0.6, 0.9], bedBond: 1.8e6, jointBond: [2.2e6, 2.8e6],
     clay01: 0, tensile: 9e6, bite: 3e8, roof: 6e5, grainHV: 600, quartz01: 0.4, ringHz: 880 },
 ];
 const row = (id: string) => LAYERS.findIndex((layer) => layer.id === id);
@@ -138,7 +143,7 @@ const inLining = (x: number, y: number, z: number): boolean => x < adit.linedToX
   });
 /** A person stands at the edge of the bog, so the air a metre round it counts. */
 const OVER_BOG: Box = { min: [bog.minX - 1, 0, bog.minZ - 1], max: [bog.maxX + 1, 2.6, bog.maxZ + 1] };
-const LINED: Box = { min: [hill.minX - 0.4, adit.floorY, bendZ - half], max: [adit.linedToX + 0.5, roofY, adit.line[0]![1] + half] };
+const LINED: Box = { min: [adit.line[0]![0] - half, adit.floorY, bendZ - half], max: [adit.linedToX + 0.5, roofY, adit.line[0]![1] + half] };
 export const inBox = ({ min, max }: Box, x: number, y: number, z: number, more = 0) =>
   x >= min[0] - more && x < max[0] + more && y >= min[1] - more && y < max[1] + more && z >= min[2] - more && z < max[2] + more;
 

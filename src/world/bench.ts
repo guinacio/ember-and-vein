@@ -34,6 +34,7 @@ import { timber } from './architecture';
 import { createTroughWater, TILES, type SmithyMaterials } from './materials';
 import { mulberry32 } from './rng';
 import { addBlob } from './props';
+import { Parts, type PartBatch } from './workshop/parts';
 
 const v3 = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -467,10 +468,11 @@ function buildLampStatic(batch: StaticBatch, spec: LampSpec): void {
 }
 
 /** The lamps' flames (one unlit mesh for both) and their lights. */
-function buildLamps(): Group {
+function buildLamps(): { group: Group; show: BenchBuild['showStation'] } {
   const group = new Group();
   group.name = 'bench:lamps';
   const flames: BufferGeometry[] = [];
+  const lights = new Map<string, PointLight>();
   for (const id of ['vise', 'grindstone'] as const) {
     const spec = BENCH_LAMPS[id];
     const [x, y, z] = spec.flame;
@@ -479,10 +481,12 @@ function buildLamps(): Group {
     light.name = `bench:lamp:${id}`;
     light.position.set(x, y + 0.012, z);
     light.castShadow = false;
+    lights.set(id, light);
     group.add(light);
   }
   const merged = mergeGeometries(flames);
   if (!merged) throw new Error('bench lamps: merge failed');
+  const each = flames[0]!.index!.count;
   for (const g of flames) g.dispose();
   // Brighter than white so the flame keeps its colour through the tone curve and catches the bloom.
   const flame = new Mesh(merged, new MeshBasicMaterial({ color: new Color(BENCH_LAMPS.color).multiplyScalar(3) }));
@@ -491,7 +495,15 @@ function buildLamps(): Group {
   flame.receiveShadow = false;
   flame.matrixAutoUpdate = false;
   group.add(flame);
-  return group;
+  const parts = new Parts();
+  parts.own(flame, [{ label: 'vise', count: each }, { label: 'grindstone', count: each }]);
+  return {
+    group,
+    show(id, on) {
+      parts.show(id, on);
+      lights.get(id)!.intensity = on ? BENCH_LAMPS[id].intensity : 0;
+    },
+  };
 }
 
 // ---------------------------------------------------------------- public builder
@@ -501,12 +513,14 @@ export interface BenchBuild {
   /** Dynamic meshes: add to the scene. */
   group: Group;
   anchors: { vise: Pose; grindstone: Pose };
+  /** A Journey finds neither at the start. The lamp stays a light either way: their number never changes. */
+  showStation(id: 'vise' | 'grindstone', on: boolean): void;
 }
 
 /** Adds the static bench parts to `batch` and builds the dynamic pieces. */
-export function buildBench(batch: StaticBatch, mats: SmithyMaterials): BenchBuild {
-  buildViseStatic(batch);
-  buildGrindstoneStatic(batch);
+export function buildBench(batch: PartBatch, mats: SmithyMaterials): BenchBuild {
+  batch.part('bench', () => buildViseStatic(batch));
+  batch.part('grindstone', () => buildGrindstoneStatic(batch));
   buildLampStatic(batch, BENCH_LAMPS.vise);
   buildLampStatic(batch, BENCH_LAMPS.grindstone);
 
@@ -514,7 +528,8 @@ export function buildBench(batch: StaticBatch, mats: SmithyMaterials): BenchBuil
   group.name = 'bench';
   const front = buildViseFront(mats);
   const grind = buildGrindstone(mats);
-  group.add(front, grind.group, buildLamps());
+  const lamps = buildLamps();
+  group.add(front, grind.group, lamps.group);
 
   // Held-tool meshes: one group per tool, invisible (no draw call) unless that tool is in hand.
   const rest = new Map<BenchTool, Pose>();
@@ -572,5 +587,9 @@ export function buildBench(batch: StaticBatch, mats: SmithyMaterials): BenchBuil
   // Vise: bar local +X = world +Z, +Y up (so local Z = world -X). Grindstone: +X along the axle, +Y the rim normal.
   const vise = poseFrom(v3(VISE.jaw.x, VISE.jaw.y, VISE.jaw.z), v3(0, 0, 1), v3(0, 1, 0));
   const rim = poseFrom(v3(GRINDSTONE.rim.x, GRINDSTONE.rim.y, GRINDSTONE.rim.z), v3(0, 0, 1), v3(Math.sin(RIM_ANGLE), Math.cos(RIM_ANGLE), 0));
-  return { props, group, anchors: { vise, grindstone: rim } };
+  const showStation: BenchBuild['showStation'] = (id, on) => {
+    lamps.show(id, on);
+    for (const one of id === 'vise' ? [front, rack.group] : [grind.group]) one.visible = on;
+  };
+  return { props, group, anchors: { vise, grindstone: rim }, showStation };
 }

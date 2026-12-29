@@ -2,7 +2,7 @@
  * An edge against rock (docs/03 §4.1): how much of a blow it brings in, and what the blow does to it. The rock knows
  * no tools, only these numbers.
  */
-import type { ToolEdge, ToolWear } from '../contracts/tool';
+import { breaking, type ToolEdge, type ToolWear } from '../contracts/tool';
 import type { Layer } from './hill';
 import { heated } from './hold';
 import { clamp01 } from './vec';
@@ -36,5 +36,11 @@ export function wearOf(edge: ToolEdge, energyJ: number, layer: Layer, into01: nu
   // A head left soft spreads; that is what it is left soft for.
   return { dullM, chipM, bendRad, mushroomM: struck ? 2e-6 * load : 0, ...(breaks ? { broke: 'edge' as const } : {}) };
 }
-/** The hardest blow an edge takes when it is jammed in rock (J). */
-export const breakingJ = (edge: ToolEdge) => 110 * edge.toughness01;
+/** A blow that iron of toughness 1 takes without a mark when it is jammed in rock (J). */
+const TAKES_J = 110;
+/** The hardest blow an edge takes when it is jammed in rock (J). Iron that gives does not break, whatever the blow. */
+export const breakingJ = (edge: ToolEdge) => TAKES_J * breaking(edge.toughness01);
+/** What a jammed edge bends (rad) under this much more than it can take (J). Hard iron springs back. */
+export const givesRad = (edge: ToolEdge, moreJ: number) => 0.05 * (Math.max(0, moreJ) / 45) * clamp01((420 - edge.hardnessHV) / 300);
+/** By how much a blow is more than an edge takes that will not break under it (J). */
+export const pastJ = (edge: ToolEdge, energyJ: number) => (energyJ > breakingJ(edge) ? 0 : Math.max(0, energyJ - TAKES_J * edge.toughness01));

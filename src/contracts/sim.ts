@@ -101,6 +101,8 @@ export interface SimRestore {
   phases?: SteelPhases;
   /** `plateK` (M5): the temper plate. Omitted means ambient. */
   hearth: { lit: boolean; fire01: number; bedK: number; plateK?: number };
+  /** Base game: what phosphorus adds to the hardness of the part no quench hardened (HV). Absent: 0. */
+  phosphorusHV?: number;
 }
 
 /** What the worker accepts: a SimCommand, or a clock control that the SimCore never sees. */

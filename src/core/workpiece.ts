@@ -10,6 +10,7 @@ import {
   FINISH, MAX_HOLES, type Eye, type Grip, type Hole, type PieceLocation, type PieceStatus, type SteelGrade, type Workpiece,
 } from '../contracts/workpiece';
 import { holesAfterStrike, isThrough, remapHoles, sortHoles } from '../game/holes';
+import { remapEyes } from '../game/pieceFacts';
 import { forge } from '../forge';
 import { crumble } from '../forge/crumble';
 import { maxBiteM, TANG_GRIP } from '../game/grip';
@@ -67,10 +68,22 @@ export function blowMaterial(state: BlowState, into?: BilletMaterialState): Bill
   return out;
 }
 
+/** The same with what is in the piece's iron (docs/04 §7). */
+export function ironMaterial(piece: Readonly<Pick<Workpiece, 'composition'>>, state: BlowState, into?: BilletMaterialState): BilletMaterialState {
+  const out = blowMaterial(state, into);
+  if (piece.composition) out.composition = piece.composition;
+  else delete out.composition;
+  return out;
+}
+
+/** The carbon in a piece's metal (%): what its iron holds, or without a composition its grade's. */
+export const carbonOf = (piece: Readonly<Pick<Workpiece, 'steel' | 'composition'>>): number =>
+  piece.composition?.c ?? STEELS[piece.steel].carbonPct;
+
 export interface WorkpieceStore {
   piece(): Readonly<Workpiece>;
   location(): PieceLocation;
-  /** Carbon of the piece's steel grade. */
+  /** Carbon of the piece's metal (`carbonOf`). */
   carbonPct(): number;
   /**
    * Deforms the shape under a blow. A blow that moves metal marks the piece worked. The blow reads the heat, the
@@ -96,12 +109,12 @@ export interface WorkpieceStore {
   setEyes(eyes: readonly Eye[]): void;
   /** M5: `plunge` says how it went into a quench; it lasts until the next move. */
   move(to: PieceLocation, plunge?: 'edge' | 'flat'): void;
-  /** M5: how the piece went into the quench it is in (`edge` anywhere else). Not saved. */
+  /** M5: how the piece went into the quench it is in (`edge` anywhere else). */
   plunge(): 'edge' | 'flat';
   /** Discard the piece for fresh stock on the rack, of `steel` (M5) or else the current grade. The guide carries over. */
   fresh(steel?: SteelGrade): void;
-  /** Resume a saved piece. */
-  load(piece: Workpiece, location: PieceLocation): void;
+  /** Resume a saved piece; `plunge` as in `move`. */
+  load(piece: Workpiece, location: PieceLocation, plunge?: 'edge' | 'flat'): void;
   /** Called after every change. Returns a function that unsubscribes. */
   subscribe(listener: (change: PieceChange) => void): () => void;
 }
@@ -119,11 +132,11 @@ export function createWorkpieceStore(): WorkpieceStore {
   return {
     piece: () => piece,
     location: () => location,
-    carbonPct: () => STEELS[piece.steel].carbonPct,
+    carbonPct: () => carbonOf(piece),
     strike(state, blow) {
       const holes = piece.holes;
       const through = holes?.map((hole) => isThrough(piece.shape, hole));
-      const result = forge.applyStrike(piece.shape, blowMaterial(state), blow, STEELS[piece.steel].carbonPct);
+      const result = forge.applyStrike(piece.shape, ironMaterial(piece, state), blow, carbonOf(piece));
       // A hot blow leaves a hole round, but its depth follows the metal: through stays through, blind stays inside.
       if (holes?.length) piece.holes = holesAfterStrike(holes, piece.shape, through!);
       if (result.peakStrain > 0) setStatus({ worked: true });
@@ -133,6 +146,7 @@ export function createWorkpieceStore(): WorkpieceStore {
     remove(shape, source, slots) {
       piece.surface = { finish: remapFinish(piece.surface.finish, source, slots) };
       if (piece.holes?.length) piece.holes = remapHoles(piece.holes, piece.shape, shape, source);
+      if (piece.eyes?.length) piece.eyes = remapEyes(piece.eyes, piece.shape, shape, source);
       // A sawn tang face stays bare while the tang slab survives (anvil cuts do not carry the flag).
       if (piece.shape.trimmedTang && source[0] === 0 && shape.trimmedTang === undefined) {
         const before = piece.shape.ds[0]!;
@@ -195,10 +209,10 @@ export function createWorkpieceStore(): WorkpieceStore {
       plunge = 'edge';
       changed('replaced');
     },
-    load(saved, at) {
+    load(saved, at, how = 'edge') {
       piece = saved;
       location = at;
-      plunge = 'edge';
+      plunge = how;
       changed('replaced');
     },
     subscribe(listener) {

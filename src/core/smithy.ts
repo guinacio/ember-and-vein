@@ -14,18 +14,21 @@ import type { StationEffect, StationId } from '../contracts/station';
 import type { InteractableId, SmithyWorld } from '../contracts/world';
 import type { PieceLocation } from '../contracts/workpiece';
 import { forge } from '../forge';
+import { ironHardness } from '../forge/chemistry';
 import { BELLOWS_NOTE, restingBellows, stepBellows } from '../game/bellows';
 import { discardPrompt, stepDiscard, type DiscardState } from '../game/discard';
 import { scaleOver } from '../game/finish';
 import { guideAwayRemark } from '../game/guidance';
-import { holdDip } from '../game/hands';
+import { holdDip, savedDipM, savedFlat } from '../game/hands';
 import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
 import { hardnessReading, resultRange } from '../game/quench';
 import { toSave } from '../game/save';
-import { actionFor, FOCUS_STATION, placementFor, promptFor } from '../game/session';
+import { actionFor, FOCUS_STATION, placementFor, placementOnBend, promptFor } from '../game/session';
 import { damageIsReal } from '../game/settings';
 import { freeEndPull } from '../game/stations/roam';
 import { grainTargetAt } from '../sim/phases';
+import { createAnvilTools } from '../world/anvilTools';
+import { PLATE_VIEW } from '../world/quench';
 import type { ActivityHud } from './areas/area';
 import type { Journey, SmithySide } from './areas/journey';
 import { createSmithySide, readForge, type SavedForge } from './areas/smithySide';
@@ -38,8 +41,9 @@ import { createReadouts } from './readouts';
 import { createAutosave, savesFast } from './save';
 import { createSimClient } from './simClient';
 import { createAnvil } from './stations/anvil';
-import { createEffects } from './stations/effects';
+import { createEffects, type Effects } from './stations/effects';
 import { createGrindstone } from './stations/grindstone';
+import { createHistory } from './stations/history';
 import { createHands } from './stations/hands';
 import { createInspect } from './stations/inspect';
 import { createRoam, quenchedStations, steelPoints } from './stations/roam';
@@ -88,24 +92,27 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
   const store = createWorkpieceStore();
   const billet = createBilletRig(world, store);
   const hammerRig = createHammerRig(world);
+  const tools = journey && createAnvilTools(world.anvil);
+  if (tools) world.scene.add(tools.group);
   const findTarget = createTargeting(world, billet.mesh, journey && {
     // In a Journey the rack is a holder like any other, and `rack` only means that no bar is live.
     usable: (id) => id !== 'rack' && journey.provides().stations.has(id),
     withinM: () => journey.runner.aimM(),
   });
   const hands = createHands();
-  if (saved) store.load(saved.piece, saved.location);
+  const laidFlat = !!saved && savedFlat(saved.hold, forge.lengthM(saved.piece.shape));
+  if (saved) store.load(saved.piece, saved.location, laidFlat ? 'flat' : 'edge');
 
-  const anvil = createAnvil({ world, billet, hammerRig, hands, realDamage });
+  const anvil = createAnvil({ world, billet, hammerRig, hands, realDamage, ...(tools ? { tools } : {}) });
   const grindstone = createGrindstone({ world, billet, sound: (s) => audio.setBench(s) });
   const stations: Record<StationId, StationController> = {
     roam: createRoam({
-      world, player, billet, hands, findTarget, restoredAt: saved?.location,
+      world, player, billet, hands, findTarget, plunge: store.plunge, restoredAt: saved?.location,
       ...(journey ? { journey: { walk: journey.walk('smithy'), rooted: () => journey.runner.rooted(), handsFull: () => journey.runner.work() !== null || barAt(journey, store.location()) === null } } : {}),
     }),
     anvil,
     inspect: createInspect({ billet, hands }),
-    vise: createVise({ world, billet, sound: (s) => audio.setBench(s) }),
+    vise: createVise({ world, billet, sound: (s) => audio.setBench(s), keepsEnds: !!journey }),
     grindstone,
   };
   const focusCameras: Partial<Record<StationId, FocusView>> = {
@@ -113,7 +120,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
   };
   for (const station of Object.values(stations)) station.reset(store.piece());
   // docs/18 review: a piece left in a shallow dip comes back at that depth, before the first placement reads it.
-  if (saved) hands.state = holdDip(hands.state, saved.hold);
+  if (saved && !laidFlat) hands.state = holdDip(hands.state, saved.hold);
 
   /** This frame, and what the active station did in its first half: `update` goes on from both. */
   let now = NO_FRAME;
@@ -131,7 +138,16 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
   let discard: DiscardState = null;
   const point = new THREE.Vector3();
 
-  const effects = createEffects({
+  const history = journey && createHistory({
+    items: journey.items, live: () => journey.live()?.id ?? null, piece: store.piece, location: store.location,
+    snapshot: () => sim.latest(), hoursNow: journey.hoursNow, lit: () => effects.lit(), happen: journey.happen,
+    floor() {
+      const { x, z, yaw } = player;
+      const at = { x: x + 0.45 * Math.cos(yaw), z: z - 0.45 * Math.sin(yaw) };
+      return { ...(journey.walk('smithy').blocked(at.x, at.z, 0, 0.1) ? { x, z } : at), y: 0, yaw };
+    },
+  });
+  const effects: Effects = createEffects({
     store,
     sim,
     timeS: host.timeS,
@@ -150,11 +166,17 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     newPiece: () => hands.reset(),
     // A piece fell off the bar, which still shows whole: drop it from where it parted, snap now, clatter on landing.
     offcut(o) {
+      if (history) {
+        // In a Journey it is iron like any other: it lands beside the smith and stays.
+        history.keep(o);
+        return audio.offcut({ tempK: o.tempK, lengthM: o.lengthM, fallS: 0.4 });
+      }
       billet.mesh.updateWorldMatrix(true, false);
       const { fallS } = world.dropOffcut(o, billet.mesh.matrixWorld);
       audio.offcut({ tempK: o.tempK, lengthM: o.lengthM, fallS });
     },
     realDamage,
+    ...(history ? { history } : {}),
   }, stations, { station: FOCUS_STATION[store.location()] ?? 'roam', lit: saved?.sim.hearth.lit ?? false });
 
   const frameNow = (): StationFrame => ({
@@ -168,7 +190,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     if (!snapshot) return null;
     const piece = store.piece();
     return toSave(piece, store.location(), player, snapshot, effects.lit(), forge.summarize(piece.shape), new Date().toISOString(),
-      hands.state.quenchDepthM ?? null);
+      savedDipM(hands.state, store.plunge() === 'flat', forge.lengthM(piece.shape)));
   };
   const autosave = options.journey ? options.journey.autosave : createAutosave({
     saves: options.saves,
@@ -187,10 +209,12 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     taken() {
       hands.reset();
       for (const station of Object.values(stations)) station.reset(store.piece());
+      history?.reset();
     },
     gone: () => effects.apply([{ type: 'freshStock' }], frameNow),
   });
   if (journey && side) journey.attach(side);
+  history?.reset();
 
   /** The smithy's keys that work at every station. */
   const placeKeys = () => {
@@ -265,10 +289,10 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     // The anvil draws heat only from the span that touches (F6).
     anvilSpan = store.location() === 'anvil' && effects.active().id === 'anvil' ? anvil.restSpan() : undefined;
     const piece = store.piece();
-    const placement = placementFor(
+    const placement = placementOnBend(placementFor(
       store.location(), Math.round(stepped.walkSpeed * 2) / 2, piece.grip, forge.lengthM(piece.shape),
       hands.state.hearthDrawM, store.plunge(), anvilSpan, hands.state.quenchDepthM,
-    );
+    ), piece.shape, piece.grip, forge.lengthM(piece.shape));
     const placementKey = JSON.stringify(placement);
     if (placementKey !== sentPlacement) {
       sentPlacement = placementKey;
@@ -321,8 +345,8 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     // docs/18 Q3: with the softest of its hardened stations, so a temper shows as a range.
     const held = store.piece();
     const hardness = active && snapshot && held.status.finished
-      ? resultRange(hardnessReading(quenchedStations(snapshot, held.steel, store.location()),
-        { first: 0, last: snapshot.surfaceK.length - 1 }, steelPoints(held.steel)))
+      ? resultRange(hardnessReading(quenchedStations(snapshot, store.carbonPct(), store.location()),
+        { first: 0, last: snapshot.surfaceK.length - 1 }, steelPoints(store.carbonPct())))
       : null;
     hud.setResult(active
       ? resultLine(store.location(), held.status, forge.lengthM(held.shape), hardness?.hardestHRC, hardness?.softestHRC)
@@ -347,7 +371,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
   const geometry = forge.summarize(store.piece().shape);
   // A save's geometry and carbon are derived from its piece, so they are rebuilt rather than trusted.
   sim.send(saved
-    ? { type: 'restore', state: { ...saved.sim, geometry, carbonPct: store.carbonPct() } }
+    ? { type: 'restore', state: { ...saved.sim, geometry, carbonPct: store.carbonPct(), ...ironHardness(store.piece().composition) } }
     : { type: 'reset', geometry, carbonPct: store.carbonPct() });
 
   const flush = () => autosave.flush();
@@ -364,7 +388,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
       if (journey && side) stepJourney(journey, side);
       // Work with a view of its own has the eyes too: the smith neither looks round nor walks.
       stepped = roaming() && journey?.runner.work()?.view ? NO_STEP : effects.active().step(frameNow());
-      effects.apply(stepped.effects, frameNow);
+      effects.apply(stepped.toolBlow ? [stepped.toolBlow, ...stepped.effects] : stepped.effects, frameNow);
       if (side && now.active) passBend(side, from);
       // The grindstone wheel runs down in play time while the smith works elsewhere.
       if (now.active && effects.active().id !== 'grindstone') grindstone.idle(now.dtS);
@@ -378,8 +402,9 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
       const snapshot = sim.latest();
       pumpBellows();
       const view = roaming() ? journey?.runner.work()?.view ?? null : null;
-      cameraRig.update(now.dtS, player, view !== null || stepped.camera.anvilFocus, now.active && stepped.camera.watchHearth,
-        view ?? focusCameras[effects.active().id] ?? world.anvilCamera);
+      const lean = view ?? (roaming() && stepped.camera.overPlate ? PLATE_VIEW : null);
+      cameraRig.update(now.dtS, player, lean !== null || stepped.camera.anvilFocus, now.active && stepped.camera.watchHearth,
+        lean ?? focusCameras[effects.active().id] ?? world.anvilCamera);
       hands.settle(now.dtS);
       if (roaming()) journey?.runner.pose(now, 'smithy');
       target = effects.active().pose(frameNow());
@@ -388,6 +413,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
       sendPlacement();
       pullMagnet(snapshot);
       if (snapshot) showHeat(snapshot);
+      history?.watch();
       showWorld(snapshot);
       journey?.update(now, fast);
       showHud(snapshot);

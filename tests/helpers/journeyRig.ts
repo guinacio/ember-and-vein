@@ -19,6 +19,7 @@ import { createSmithyPlace } from '../../src/core/smithy';
 import { createRockCore } from '../../src/rock';
 import { serveRock } from '../../src/rock/serve';
 import { createSimCore } from '../../src/sim/simCore';
+import { serveSmelt } from '../../src/smelt/serve';
 import { createSmithy } from '../../src/world';
 import { createMineScene } from '../../src/world/mine';
 
@@ -50,6 +51,7 @@ function serveSim(reply: (snapshot: SimSnapshot) => void): Served {
 const WORKERS: Readonly<Record<string, (reply: (data: unknown) => void) => Served>> = {
   'sim.worker': serveSim,
   'rock.worker': (reply) => serveRock(createRockCore, reply),
+  'smelt.worker': serveSmelt,
 };
 
 /** All the workers in this thread. Call `vi.unstubAllGlobals()` after the test. */

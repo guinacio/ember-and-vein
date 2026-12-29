@@ -10,25 +10,29 @@ import type { StrikeResult } from '../../contracts/billet';
 import type { StationEffect } from '../../contracts/station';
 import type { Workpiece } from '../../contracts/workpiece';
 import { meanArea, lengthM } from '../../forge/shape';
+import { causeOf } from '../../forge/chemistry';
 import { extentAlong } from '../../forge/bench';
 import { sever, type Severance } from '../../forge/sever';
 import { PART } from '../../forge/tuning';
-import { breakOutcome, type BreakFacts, type BreakRemark } from '../../game/breaking';
+import { breakLook, breakOutcome, scalesOver, type BreakFacts, type BreakLook, type BreakRemark } from '../../game/breaking';
 import { HAMMERING } from '../../game/hammering';
 import { VISE } from '../../game/stations/vise';
 
 type OffcutEffect = Extract<StationEffect, { type: 'offcut' }>;
 type RemoveEffect = Extract<StationEffect, { type: 'remove' }>;
 
-/** The snapshot fields a break reads: each station's crack before the blow and its surface heat. */
+/** The snapshot fields a break reads: each station's crack and burn before the blow, and its surface heat. */
 export interface BreakSnapshot {
   crack: ArrayLike<number>;
   surfaceK: ArrayLike<number>;
+  burn?: ArrayLike<number>;
 }
 
 export interface BreakStep {
   /** The bar parts: the offcut to drop, then the `remove` that shortens the bar, in that order. */
   cut: { offcut: OffcutEffect; remove: RemoveEffect } | null;
+  /** The bar broke of itself, at this surface heat and with this look; null when it held or was cut through. */
+  tore: { look: BreakLook; tempK: number } | null;
   /** What to say, as `breakOutcome` keys it, or null. */
   remark: BreakRemark | null;
 }
@@ -94,11 +98,15 @@ export function breakAfterStrike(
   rollRad = 0,
 ): BreakStep {
   const { shape, grip } = piece;
-  let crackBefore = 0, crackAfter = 0;
+  let crackBefore = 0, crackAfter = 0, cracked = -1;
   for (let i = 0; i < snapshot.crack.length; i++) {
     const c = snapshot.crack[i]!;
     crackBefore = Math.max(crackBefore, c);
-    crackAfter = Math.max(crackAfter, Math.min(1, c + (result.damage?.[i] ?? 0)));
+    const after = Math.min(1, c + (result.damage?.[i] ?? 0));
+    if (after > crackAfter) {
+      crackAfter = after;
+      cracked = i;
+    }
   }
   const keep = grip.end;
   const fell: 'tang' | 'tip' = keep === 'tang' ? 'tip' : 'tang';
@@ -122,11 +130,13 @@ export function breakAfterStrike(
     crackBefore,
     crackAfter,
     cold: result.cold,
+    ...(piece.composition && cracked >= 0
+      ? { crackCause: causeOf(piece.composition, snapshot.surfaceK[cracked]!, result.pulled?.[cracked] === 1, snapshot.burn?.[cracked]) } : {}),
     falls: fell === 'tip' ? 'tip' : 'tang end',
     keepable: trial !== null,
   };
   const outcome = breakOutcome(facts);
-  if (!outcome.parts || !trial) return { cut: null, remark: outcome.remark };
+  if (!outcome.parts || !trial) return { cut: null, tore: null, remark: outcome.remark };
   const fallenM = lengthM(shape) - trial.keptM;
   const offcut: OffcutEffect = {
     type: 'offcut',
@@ -136,5 +146,13 @@ export function breakAfterStrike(
     areaM2: fallenM > 0 ? trial.removedM3 / fallenM : 0,
     tempK: fallenHeatK(shape, snapshot.surfaceK, atM, fell),
   };
-  return { cut: { offcut, remove: { type: 'remove', shape: trial.shape, source: trial.source } }, remark: outcome.remark };
+  const look = breakLook(result.partCause!);
+  if (look && scalesOver(look)) {
+    delete trial.shape[keep === 'tang' ? 'trimmed' : 'trimmedTang'];
+  }
+  return {
+    cut: { offcut, remove: { type: 'remove', shape: trial.shape, source: trial.source } },
+    tore: look && { look, tempK: snapshot.surfaceK[result.partAt!]! },
+    remark: outcome.remark,
+  };
 }

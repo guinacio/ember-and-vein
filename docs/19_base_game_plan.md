@@ -106,6 +106,7 @@ The skeleton leaves a place in the lead's files for every track. `src/rock/` and
 | Meeting point | Who does what |
 | --- | --- |
 | Rock seen and walked on | R computes, and owns the digging rules. M builds against the skeleton's stand-ins of both, and switches when R merges. Neither draws or digs the lined part of the adit |
+| Loose goods | Whoever works them draws them. M draws rock as it was dug (in the mine, by the bog and in the yard) and the tools found in the hill. S draws ore once it is broken, and what comes out of its fires. W draws building stuff, timber and the found tools, wherever they lie. A gives a forged piece its look, eyes and all. What no track draws gets the plain body in `core/areas/looks.ts` |
 | Getting out of a pit | R makes ground that can be dug into steps or shovelled back. M makes sure nobody is stuck: a player who cannot get out is told how |
 | Keys | Digits pick a tool from the belt when no station has the hands: M shows and handles 1 to 5, in the yard too. W owns the belt, the basket and the barrow behind them |
 | The bog cut in the yard | Part of R's hill. M draws it and runs its digging, as in the mine. W leaves the bank free and builds the ground up to it |
