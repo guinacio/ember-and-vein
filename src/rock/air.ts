@@ -94,6 +94,17 @@ export function createAir(world: World, burning: () => readonly { at: Vec3; heat
     return open * CELL ** 2;
   };
 
+  /** A doorway is counted again only when the rock of either side has changed. */
+  const doors = new Map<number, { here: Uint8Array | null; there: Uint8Array | null; area: number }>();
+  const doorwayOf = (at: Vec3, axis: number, key: number, step: Vec3): number => {
+    const chunkOf = (p: Vec3) => mass.grid(chunkKey(Math.floor(p[0] / LENGTHS), Math.floor(p[1] / LENGTHS), Math.floor(p[2] / LENGTHS)));
+    const here = chunkOf(at), there = chunkOf(add(at, step)), id = key * 3 + axis, was = doors.get(id);
+    if (was && was.here === here && was.there === there) return was.area;
+    const area = doorway(at, axis);
+    doors.set(id, { here, there, area });
+    return area;
+  };
+
   const chunksWithAir = (): Set<number> => {
     const out = new Set<number>();
     const take = (min: Vec3, max: Vec3) => {
@@ -128,7 +139,7 @@ export function createAir(world: World, burning: () => readonly { at: Vec3; heat
       const step = [0, 1, 2].map((k) => Number(k === axis)) as unknown as Vec3;
       const to = index.get(chunkKey(...add(corners[i]!, step)));
       if (to === undefined) return;
-      const area = doorway(corners[i]!, axis);
+      const area = doorwayOf(corners[i]!, axis, one.key, step);
       if (area < 0.005) return;
       one.next.push({ to, area, flow: 0 });
       lengths[to]!.next.push({ to: i, area, flow: 0 });
@@ -138,9 +149,11 @@ export function createAir(world: World, burning: () => readonly { at: Vec3; heat
       lengths[to]!.farM = lengths[i]!.farM + SIZE;
       queue.push(to);
     }
-    // Warm air rises to the higher opening and draws fresh air in at the lower.
-    const heights = lengths.filter((one) => one.outside).map((one) => one.y);
-    if (heights.length && Math.max(...heights) - Math.min(...heights) > 2.5) {
+    // Warm air rises to the higher opening and draws fresh air in at the lower, if there is a way between them.
+    const heights = lengths.filter((one) => one.outside).map((one) => one.y), top = Math.max(...heights);
+    const reached = new Set(lengths.flatMap((one, i) => (one.outside && one.y === top ? [i] : [])));
+    for (const i of reached) for (const { to } of lengths[i]!.next) reached.add(to);
+    if ([...reached].some((i) => lengths[i]!.outside && top - lengths[i]!.y > 2.5)) {
       const pull = lengths.map((one) => (one.outside ? one.y : 0));
       const mean = heights.reduce((a, b) => a + b, 0) / heights.length;
       lengths.forEach((one, i) => void (one.outside || (pull[i] = mean)));

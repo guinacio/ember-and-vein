@@ -3,7 +3,7 @@
  * every bed and joint is a groove that catches the lamp from the side.
  */
 import { PLANES, ROCK, type RockBody, type RockChunk, type Vec3 } from '../contracts/rock';
-import { chunkAt, type Block, type RockMass } from './mass';
+import { chunkAt, type Block, type RockMass, type Touch } from './mass';
 import { areaOf, clipLoop, middleOf, type Face } from './solid';
 import { add, cross, length, scale, sub, unit } from './vec';
 
@@ -59,6 +59,12 @@ function shell(block: Block, shows: (face: number) => boolean, emit: (loop: Vec3
   }
 }
 
+/** What a block showed in a chunk, for as long as nothing round it changed: most of a chunk is as it was. */
+const drawn = new WeakMap<Touch, Map<number, Soup>>();
+const append = (to: number[], from: readonly number[]) => {
+  for (let i = 0; i < from.length; i++) to.push(from[i]!);
+};
+
 /** One chunk as it stands, or null if it has neither open space nor faces. `open` is added by the caller. */
 export function meshChunk(mass: RockMass, key: number): Omit<RockChunk, 'open'> | null {
   const at = chunkAt(key);
@@ -78,10 +84,22 @@ export function meshChunk(mass: RockMass, key: number): Omit<RockChunk, 'open'> 
     for (const block of mass.blocks(cell)) {
       const { solid } = block;
       if ([0, 1, 2].some((i) => solid.max[i]! < min[i]! || solid.min[i]! > max[i]!)) continue;
-      const { bare } = mass.touch(block);
+      const touch = mass.touch(block), { bare } = touch;
       if (!bare.some((area) => area > 1e-4)) continue;
-      const ground = groundOf(block);
-      shell(block, (i) => bare[i]! > 1e-4, (loop, n, plane) => soup.polygon(inside(loop), n, ground, plane, block.id >>> 0));
+      let parts = drawn.get(touch);
+      if (!parts) drawn.set(touch, (parts = new Map()));
+      let part = parts.get(key);
+      if (!part) {
+        const mine = new Soup(), ground = groundOf(block);
+        const whole = [0, 1, 2].every((i) => solid.min[i]! >= min[i]! && solid.max[i]! <= max[i]!);
+        shell(block, (i) => bare[i]! > 1e-4, (loop, n, plane) => mine.polygon(whole ? loop : inside(loop), n, ground, plane, block.id >>> 0));
+        parts.set(key, (part = mine));
+      }
+      append(soup.positions, part.positions);
+      append(soup.normals, part.normals);
+      append(soup.ground, part.ground);
+      append(soup.planes, part.planes);
+      append(soup.blocks, part.blocks);
     }
     // Where the hill ends, what stood against its end leaves a wall behind.
     if (touched.has(cell.key)) for (const piece of cell.pieces) for (const face of piece.solid.faces) {
