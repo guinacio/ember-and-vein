@@ -20,7 +20,7 @@ const EVERY_S = 3, HEARS_M = 10, APART_S = 1;
 /** A change is felt this far off, and the loss or the setting of a prop this far (m). */
 const FELT_M = 3, PROP_FELT_M = 4;
 /** Blocks looked at again in one tick, and props weighed. A warning lasts many seconds, so a few ticks do not matter. */
-const LOOKS = 40, WEIGHS = 2;
+const LOOKS = 20, WEIGHS = 1;
 /** What falls from lower than this share of the player's height lands on the boots. */
 const HEAD_01 = 0.6;
 /** Crushing strength of a larch post, knots and all (Pa). */

@@ -8,7 +8,7 @@ import { createAir, type SavedAir } from './air';
 import { BURNS_S, burn, burning, lightFire, type Fire } from './fire';
 import { BARE_GROUND, LAYERS, THE_HILL } from './hill';
 import { chunkAt, chunkKey, createMass, kgOf, loadBlock, mark, saveBlock, type Block, type SavedBlock } from './mass';
-import { meshBlock, meshChunk } from './mesh';
+import { meshBlock, meshOf, partsOf, sameParts, type ChunkParts } from './mesh';
 import { createRoof, TRICKLES, type SavedRoof } from './roof';
 import { sound } from './sound';
 import { underside } from './span';
@@ -16,7 +16,8 @@ import { add, clamp01, length, sub, unit } from './vec';
 import { blow, clearHole, drill, HAND_KG, pry, pullWedge, setWedge, tapWedge } from './work';
 import { bySeq, holeInWorld, holesIn, loseHoles, lotOf, struck, tryUnsure, type Hole, type World } from './world';
 
-const VERSION = 1;
+/** Of what is kept of a hill. Raise it when that changes, or when the hill or its beds and joints are cut another way: `tests/rock-core.test.ts` watches. */
+export const VERSION = 2;
 /** Everything this near the player is told (m). */
 const NEAR_M = 14;
 /** Cells looked at again in one tick, so that a slope comes down over a few of them. */
@@ -74,9 +75,10 @@ export const createRock: CreateRockCore = (options, savedRock) => {
   }
 
   // ---- what was told
-  /** Chunks the receiver has, and those of them that are out of date. */
-  const sent = new Set<number>();
-  const stale = new Set<number>();
+  /** What the receiver has of each chunk near the player: what it was drawn from, and its open space. Null: there is nothing in it. */
+  const sent = new Map<number, { parts: ChunkParts; open: Uint8Array } | null>();
+  /** Chunks whose rock changed, and those where only what lies in them may have. */
+  const stale = new Set<number>(), shuffled = new Set<number>();
   /** Chunks where something lies in the player's own space: told again once they step away. */
   const waiting = new Set<number>();
   /** The shape of each loose block as it was last told. */
@@ -113,11 +115,11 @@ export const createRock: CreateRockCore = (options, savedRock) => {
       const now = lies(body) ? JSON.stringify([boxOf(body), body.block?.id, Math.round(kgOfBody(body))]) : '';
       const was = lay.get(body.id) ?? '';
       if (now === was) continue;
-      for (const box of [was, now]) if (box) for (const key of chunksIn(JSON.parse(box)[0])) stale.add(key);
+      for (const box of [was, now]) if (box) for (const key of chunksIn(JSON.parse(box)[0])) shuffled.add(key);
       lay.set(body.id, now);
     }
     for (const [id, was] of lay) if (!bodies.all.has(id)) {
-      if (was) for (const key of chunksIn(JSON.parse(was)[0])) stale.add(key);
+      if (was) for (const key of chunksIn(JSON.parse(was)[0])) shuffled.add(key);
       lay.delete(id);
     }
   };
@@ -201,7 +203,7 @@ export const createRock: CreateRockCore = (options, savedRock) => {
       switch (command.type) {
         case 'player':
           world.player = { at: command.at, heightM: command.heightM, lampLit: command.lampLit };
-          for (const key of waiting) stale.add(key);
+          for (const key of waiting) shuffled.add(key);
           break;
         case 'blow': blow(world, command, seq); break;
         case 'drill': drill(world, command, seq); break;
@@ -271,17 +273,27 @@ export const createRock: CreateRockCore = (options, savedRock) => {
       for (const key of mass.dirty()) stale.add(key);
       tendGround();
       const close = nearChunks(), closeSet = new Set(close);
-      const chunks: RockChunk[] = [], dropped: Vec3[] = [];
+      const chunks: RockChunk[] = [], opens: RockSnapshot['opens'][number][] = [], dropped: Vec3[] = [];
       for (const key of close) {
-        if (sent.has(key) && !stale.has(key)) continue;
-        const mesh = meshChunk(mass, key);
-        sent.add(key);
+        const had = sent.get(key), rock = had === undefined || stale.has(key);
+        if (!rock && !shuffled.has(key)) continue;
         stale.delete(key);
-        if (mesh) chunks.push({ ...mesh, open: openOf(key) ?? new Uint8Array(N ** 3 / 8) });
+        shuffled.delete(key);
+        const parts = rock ? partsOf(mass, key) : had?.parts;
+        if (!parts) {
+          sent.set(key, null);
+          continue;
+        }
+        // The rock is sent again only if it looks another way, and the open space only if somebody could walk another way.
+        const open = openOf(key) ?? new Uint8Array(N ** 3 / 8), same = had && sameParts(had.parts, parts);
+        if (same && open.every((bits, i) => bits === had.open[i])) continue;
+        if (same) opens.push({ key: chunkAt(key), open });
+        else chunks.push({ ...meshOf(key, parts), open });
+        sent.set(key, { parts, open: open.slice() });
       }
-      for (const key of sent) if (!closeSet.has(key)) {
+      for (const [key, had] of sent) if (!closeSet.has(key)) {
         sent.delete(key);
-        dropped.push(chunkAt(key));
+        if (had) dropped.push(chunkAt(key));
       }
       const told: RockBody[] = [];
       for (const body of bodies.all.values()) {
@@ -295,7 +307,7 @@ export const createRock: CreateRockCore = (options, savedRock) => {
       }
       for (const id of shapes.keys()) if (!bodies.all.has(id)) shapes.delete(id);
       return {
-        tick, handled, chunks, opens: [], dropped, bodies: told,
+        tick, handled, chunks, opens, dropped, bodies: told,
         holes: [...world.holes.values()].map((hole) => ({
           id: hole.id, ...holeInWorld(world, hole), depthM: hole.depthM, radiusM: hole.radiusM, wedge: hole.wedge && { load01: hole.wedge.load01, bentRad: hole.wedge.bentRad },
         })).filter((hole) => near(hole.at)),

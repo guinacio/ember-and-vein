@@ -44,17 +44,21 @@ describe('the warning', () => {
     return room;
   };
   it('lasts 20 s even when the roof goes at one blow, and ends in a crack 1.5 s before the fall', () => {
-    const { run } = falling();
-    const early = run(WARNS_S - 0.2);
-    expect(early.some((event) => event.type === 'fell')).toBe(false);
-    const levels = early.flatMap((event) => (event.type === 'roof' ? [event.level] : []));
+    const { run } = falling(), levels: number[] = [], atS: Partial<Record<'first' | 'crack' | 'fell', number>> = {};
+    for (let t = 0; t < 30 * ROCK.hz && atS.fell === undefined; t++) for (const event of run(ROCK.dt)) {
+      if (event.type === 'fell') atS.fell = t / ROCK.hz;
+      if (event.type !== 'roof') continue;
+      atS.first ??= t / ROCK.hz;
+      if (event.level === 3) atS.crack ??= t / ROCK.hz;
+      else levels.push(event.level);
+    }
+    expect(atS.first).toBeLessThan(1);
+    expect(atS.crack! - atS.first!).toBeGreaterThan(WARNS_S - 0.1);
+    expect(atS.crack! - atS.first!).toBeLessThan(WARNS_S + 2);
+    expect(atS.fell! - atS.crack!).toBeCloseTo(1.5, 1);
     expect(levels.length).toBeGreaterThan(4);
     expect(levels[0]).toBe(1);
     expect(levels.at(-1)).toBe(2);
-    const crack = run(1);
-    expect(crack.some((event) => event.type === 'roof' && event.level === 3)).toBe(true);
-    expect(crack.some((event) => event.type === 'fell')).toBe(false);
-    expect(run(2).some((event) => event.type === 'fell')).toBe(true);
   });
   it('is not used up while nobody is there to hear it', () => {
     const { bench, run } = falling();

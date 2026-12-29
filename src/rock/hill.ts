@@ -40,6 +40,10 @@ export interface Layer {
   ringHz: number;
 }
 
+/**
+ * New rows go at the end. The joints of a layer follow from its place in this list, so a row put before the others would
+ * cut every hill anew, and those that were saved with it. The same goes for `bedM` and `jointM`: `VERSION` in `rockCore.ts`.
+ */
 export const LAYERS: readonly Layer[] = [
   { id: 'bog', waste: 'peat', ore: { stuff: 'bogIron', share: [0.1, 0.22] }, dust01: 0, bedM: [0.16, 0.2], jointM: [0.26, 0.36], bedBond: 2e3, jointBond: [2e3, 3e3],
     clay01: 0.1, tensile: 2e4, bite: 6e4, roof: 5e3, grainHV: 60, quartz01: 0, soft: true, ringHz: 620 },
