@@ -227,12 +227,20 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
 
   // ---- the area
   const still: FloorBox[] = [];
+  /** Asked many times a frame while somebody walks, so it is put together only when a build or the barrow has changed. */
+  const standing = () => {
+    still.length = 0;
+    still.push(...YARD_THINGS, ...sites.colliders);
+    if (barrow && !barrow.pushed() && barrow.at.place === 'smithy') still.push(barrow.footprint());
+  };
+  let barrowStood = false;
   const fixtures: Fixture[] = [];
   /**
    * The runner asks for fixtures only while nothing has the hands, and not at the forge's stations. An area cannot ask for
    * that itself (`AreaHost` has no word for it), so it is taken from here.
    */
   let asked = false;
+  standing();
   return {
     id: 'building',
     provides: () => provided,
@@ -246,12 +254,7 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
       fixtures.push(fuelling, ...sites.fixtures, ...trades.fixtures);
       return fixtures;
     },
-    colliders() {
-      still.length = 0;
-      still.push(...YARD_THINGS, ...sites.colliders);
-      if (barrow && !barrow.pushed() && barrow.at.place === 'smithy') still.push(barrow.footprint());
-      return still;
-    },
+    colliders: () => still,
     inHand: trades.inHand,
     elsewhere: () => carry.elsewhere,
     solid: (place) => (place === 'smithy' ? wall : null),
@@ -263,8 +266,11 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
       asked = false;
       if (frame.active) live();
       barrow?.update(free && frame.active);
-      if (stale) {
+      const stands = barrow !== null && !barrow.pushed();
+      if (stale || stands !== barrowStood) {
         stale = false;
+        barrowStood = stands;
+        standing();
         const now = facts();
         if (now !== known) {
           known = now;

@@ -366,14 +366,15 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
   // ---- the drawings by the door
   const choosing = (): Activity => {
     let at = 0;
-    const list = () => plans().filter((plan) => plan.state !== 'done');
+    // Nothing changes hands while one reads.
+    const all = plans().filter((plan) => plan.state !== 'done');
     return {
       id: 'drawings', view: null, posesHands: true, rooted: () => true,
       begin() {},
       end() {},
       release() {},
       step() {
-        const all = list(), notches = Math.sign(input.wheelDelta());
+        const notches = Math.sign(input.wheelDelta());
         at = (at + notches + all.length) % all.length;
         if (input.rightPressed()) return host.end();
         if (!input.pressed('KeyE')) return;
@@ -382,7 +383,7 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
       },
       pose() {},
       hud() {
-        const plan = list()[at]!;
+        const plan = all[at]!;
         const needs = plan.needs.map(({ what, unit, want, have: got }) => `${unit === 'kg' ? `${want} kg ${what}` : `${want} ${what}`}${got < want ? ` (you have ${got})` : ''}`).join(', ');
         return { prompt: `${plan.name}${needs ? `: ${needs}` : ''}   ·   Wheel — turn the sheets   ·   E — this one   ·   Right mouse — leave it`, reticle: 'active', charge01: null };
       },
@@ -408,7 +409,8 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
     for (const site of sites) {
       const build = buildOf(site.build), size = sizeOf(build);
       if (size) {
-        if (size.on !== 'hung') colliders.push(covers(size, site.at));
+        // Only marked out, there is nothing yet to walk into.
+        if (size.on !== 'hung' && site.steps.length > 0) colliders.push(covers(size, site.at));
         const spot = siteFixture(build, site.at, site.id, boxed(site.id, size, site.at));
         // Marked out in the wrong place, or no longer wanted.
         fixtures.push(isBuilt(site) ? spot : {

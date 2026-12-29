@@ -236,6 +236,23 @@ describe('storing', () => {
     expect(balance().held).toBeCloseTo(balance().owed, 5);
   });
 
+  it('a place only marked out can be walked through, waits for its wood, and can be given up', () => {
+    open();
+    const at = { x: -0.4, z: 0.7, yaw: Math.PI, pitch: -0.3 };
+    Object.assign(rig.player, at);
+    choose('barRack');
+    rig.press('KeyE');
+    expect(rig.said.at(-1)).toContain('Marked out');
+    const [site] = workshop().sites;
+    expect(site).toMatchObject({ build: 'barRack', steps: 0 });
+    expect(rig.walkTo(-0.4, 2.1), 'nothing stands there').toBe(true);
+    rig.walkTo(-0.4, 0.7);
+    rig.hold('ShiftLeft');
+    rig.use(`site:${site!.id}`);
+    rig.hold();
+    expect(workshop().sites).toHaveLength(0);
+  });
+
   it('nothing goes where it would block the door', () => {
     open();
     Object.assign(rig.player, { x: 1.4, z: 0.6, yaw: Math.PI });

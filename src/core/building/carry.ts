@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import type { Holder, Provides } from '../../contracts/building';
-import { CARRY, type Done, type Item, type ItemId, type Where } from '../../contracts/item';
+import { CARRY, type Done, type HeapItem, type Item, type ItemId, type Where } from '../../contracts/item';
 import type { PlaceId } from '../../contracts/place';
 import { SITE } from '../../contracts/site';
 import { STUFF } from '../../contracts/stuff';
@@ -20,6 +20,10 @@ const HANDS_BEAR_K = 330;
 const SET_DOWN_AHEAD_M = 0.7;
 /** The reticle finds a thing this far outside it (m): a bar on the ground is two fingers thick. */
 const EASY_M = 0.04;
+/** The floor of the barrow's tray. */
+const TRAY_Y = 0.44;
+/** A cone at the slope that loose stuff rests at. */
+const heapHeightM = ({ stuff, massKg }: Readonly<HeapItem>): number => 0.7 * Math.cbrt((3 * massKg) / (STUFF[stuff]?.heapDensity ?? 1500) / (Math.PI * 0.7));
 
 const CUBE = new THREE.BoxGeometry(1, 1, 1);
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
@@ -171,9 +175,13 @@ export function createCarry(host: AreaHost, { provides, supply, tray, binOf, tak
     }
     const cart = where.at === 'barrow' ? tray() : null;
     if (!cart) return null;
-    // Long things along the barrow, heaps beside each other in the tray.
-    const n = load.indexOf(item), long = item.kind === 'timber' || (item.kind === 'thing' && item.thing !== 'basket') || item.kind === 'piece';
-    return { place: cart.place, into: cart.object, x: long ? ((n % 3) - 1) * 0.13 : (n % 2 ? 0.1 : -0.08) * Number(load.length > 1), y: 0.44 + (long ? 0.12 : 0.06) * Math.floor(n / 2), z: long ? 0 : -0.12 - 0.12 * (n % 3), yaw: long ? Math.PI / 2 : 0, roll: 0 };
+    // Heaps lie one after another down the tray. Long things lie along it, on top, where they can be got at.
+    const long = item.kind === 'timber' || (item.kind === 'thing' && item.thing !== 'basket') || item.kind === 'piece';
+    const like = load.filter((one) => (one.kind === 'heap') === (item.kind === 'heap')), n = like.indexOf(item);
+    const on = { place: cart.place, into: cart.object, roll: 0 };
+    if (!long) return { ...on, x: 0, y: TRAY_Y + 0.05 * n, z: like.length > 1 ? 0.12 - 0.22 * (n % 3) : -0.12, yaw: 0 };
+    const top = Math.max(0, ...load.map((one) => (one.kind === 'heap' ? heapHeightM(one) : 0)));
+    return { ...on, x: ((n % 3) - 1) * 0.13, y: TRAY_Y + top + 0.12 * Math.floor(n / 3), z: 0, yaw: Math.PI / 2 };
   };
 
   const rebuild = () => {

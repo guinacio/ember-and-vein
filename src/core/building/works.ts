@@ -119,7 +119,8 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
       prompt() {
         const [x, z] = standing();
         object.position.set(x, object.position.y, z);
-        return host.forge.live()?.location === 'held' ? null : `E — fell a${/^[aeo]/.test(name) ? 'n' : ''} ${name}`;
+        if (host.forge.live()?.location === 'held') return null;
+        return state.felled[wood] < row.length ? `E — fell a${/^[aeo]/.test(name) ? 'n' : ''} ${name}` : `E — fetch another ${name} from deeper in the wood`;
       },
       use() {
         const missing = ['axe', 'woodSaw'].find((tool) => !supply.has(here(), tool));
