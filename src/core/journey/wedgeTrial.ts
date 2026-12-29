@@ -18,8 +18,8 @@ const APART_M = 0.1;
 /** A quarryman's blows: his short ones are as heavy as a full one with the hand hammer. */
 const SLEDGE_J = { least: 50, most: 90 } as const;
 /**
- * Alden's own blow (J): over what iron out of the bog stands in any wedge that goes into the hole, under what a sound one
- * with 18 mm at the head does.
+ * Alden's own blow (J). Bog iron with 0.15 % of phosphorus, in the full body the anvil's guide draws, stands 135. Soft
+ * clean iron stands 165 with 18 mm at the head.
  */
 const PROOF_J = 150;
 /** After this many blows without a split, the wedge is not going in. */

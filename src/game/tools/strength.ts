@@ -48,8 +48,8 @@ function byHardness(hv: number): number {
 const GIVES01 = 0.8;
 const RISES_FROM01 = 0.7;
 /**
- * How much it takes to break iron of this toughness, as a share of what breaks the toughest that breaks at all. From a
- * little below the iron that only gives it rises steeply, so that no hair of phosphorus or of hardness turns rope into glass.
+ * How hard iron of this toughness is to break: in step with its toughness while it is brittle, then steeply up to never
+ * for iron that gives. So no hair of phosphorus or of hardness turns rope into glass.
  */
 export const breaking = (tough01: number): number =>
   tough01 >= GIVES01 ? Infinity : tough01 * Math.max(1, (GIVES01 - RISES_FROM01) / (GIVES01 - tough01));
