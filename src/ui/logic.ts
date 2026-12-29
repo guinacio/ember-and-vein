@@ -1,4 +1,5 @@
 /** DOM-free HUD logic and title card wording, testable in node. */
+import type { GameMode } from '../contracts/presentation';
 
 /** Wraps a DOM write so that it only happens when the value changes. */
 export function onChange<T>(apply: (value: T) => void, initial: T): (value: T) => void {
@@ -24,14 +25,19 @@ export function remarkDurationMs(text: string): number {
 
 export interface ControlGroup {
   heading: string;
-  controls: readonly (readonly [keys: string, action: string])[];
+  /** `only`: in that game alone, for a whole group or one row of it. */
+  only?: GameMode;
+  controls: readonly (readonly [keys: string, action: string, only?: GameMode])[];
 }
 
 export const TITLE = {
   name: 'Ember & Vein',
   mood: 'A cold hearth, a bar of iron, and the long evening ahead.',
   /** The order of a first session, for a player who has read nothing else. */
-  first: 'First light the hearth and heat a bar, then work it at the anvil. P picks a guide.',
+  first: {
+    forge: 'First light the hearth and heat a bar, then work it at the anvil. P picks a guide.',
+    journey: 'First read the letter by the door. Then light the hearth, and draw out the point of the old pick.',
+  },
   enter: 'Click to enter',
 } as const;
 
@@ -56,13 +62,25 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       ['Q at the tub / oil pot', 'dip only the tip, or all of it'],
       ['Scroll, at the tub / oil pot', 'down lifts the tip, up dips it deeper'],
       ['E at the vise / grindstone', 'clamp the piece / take it to the wheel'],
-      ['Q at the rack', 'swap to the other steel while the piece is unworked'],
+      ['Q at the rack', 'swap to the other steel while the piece is unworked', 'forge'],
       ['Left mouse, in rhythm', 'pump at the bellows or the bar in the hearth'],
       ['Shift, at the hearth', 'look closer at the bar'],
       ['Scroll, at the hearth', 'down draws the bar back, up pushes it deeper'],
-      ['Backspace twice', 'scrap the piece for fresh stock (the guide stays)'],
+      ['Backspace twice', 'scrap the piece for fresh stock (the guide stays)', 'forge'],
       ['I', 'inspect the piece in hand'],
       ['F2 / F3 / Esc', 'graphics quality / numbers / release the mouse'],
+    ],
+  },
+  {
+    heading: 'On your back and in your hands',
+    only: 'journey',
+    controls: [
+      ['Tab', 'the ledger: letters, plans, pieces and what you have seen'],
+      ['B', 'on the belt, or off it'],
+      ['V / Shift + V', 'into the basket, or out of it / set the basket down'],
+      ['Hold left mouse', 'draw back; release for a stroke of axe, saw or trowel'],
+      ['Scroll / Right mouse', 'turn what you are placing / leave it'],
+      ['Shift + E', 'take a plan down again before it is built'],
     ],
   },
   {
@@ -80,8 +98,22 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       ['R / Hold V', 'face, peen across (draws), along (spreads) / sight down the bar'],
       ['P', 'cycle outlines or hide the guide'],
       ['F / H', 'mark finished or reopen / show or hide the grip'],
-      ['C', 'cut preview: 1 bevel, 2 slope, 3 trim; click applies, right cancels'],
+      ['C', 'cut preview: 1 bevel, 2 slope, 3 trim; click applies, right cancels', 'forge'],
+      ['T / B', 'hardy, eye punch, drift / lay the bar across the horn', 'journey'],
       ['E', 'lift the bar off'],
+    ],
+  },
+  {
+    heading: 'At the furnace, the stone and the stump',
+    only: 'journey',
+    controls: [
+      ['Left mouse', 'bellows / break a lump / strike the bloom'],
+      ['Right mouse', 'charcoal / throw a piece out / turn the bloom'],
+      ['R / T', 'ore, or sand on the seam / limestone'],
+      ['F', 'light it, then tap the slag / sweep up / cut half through and fold'],
+      ['G', 'held: break the furnace open / cut the bloom into bars'],
+      ['A / D', 'along the seam'],
+      ['E', 'step back, or lift the bloom'],
     ],
   },
   {
@@ -108,4 +140,23 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       ['E', 'take the piece away'],
     ],
   },
+  {
+    heading: 'In the hill',
+    only: 'journey',
+    controls: [
+      ['1 / 2 / 3 / 4 / 5', 'pick or sledge / hammer / drill / wedges / bar'],
+      ['Left mouse, a quick tap', 'listen to the rock'],
+      ['Hold left mouse', 'draw back; release to strike rock, drill, wedge or prop'],
+      ['Scroll', 'turn the drill between blows'],
+      ['Hold right mouse', 'lean on the bar / draw the drill out, and its dust'],
+      ['Shift', 'a lighter hand'],
+      ['L / Hold L', 'hang the lamp up, or take it back / hold it out'],
+      ['Space', 'climb'],
+    ],
+  },
 ];
+
+/** What the title card lists in this game. */
+export const controlsIn = (mode: GameMode): ControlGroup[] => CONTROL_GROUPS
+  .filter(({ only = mode }) => only === mode)
+  .map((group) => ({ ...group, controls: group.controls.filter(([, , only = mode]) => only === mode) }));

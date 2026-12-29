@@ -157,7 +157,10 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       }
     },
     reading: () => ledger.shown() !== null,
-    save: () => saveState(state),
+    save() {
+      tools.settle();
+      return saveState(state);
+    },
     debugState: () => ({
       happened: happened.map((what) => what.type), ledger: ledger.shown(),
       notes: state.known.notes.map((one) => one.key), commissions: Object.fromEntries(state.commissions.map(({ id, stage, tries }) => [id, { stage, tries }])),

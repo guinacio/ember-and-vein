@@ -25,7 +25,7 @@ interface Heap {
 const HEAPS: Readonly<Record<string, Heap>> = {
   fieldstone: { colour: 0xb9b2a6, surface: 'block', lumpM: 0.17 }, buildingStone: { colour: 0xf0e8d8, surface: 'block', lumpM: 0.24, square: true },
   limestone: { colour: 0xe6dcc8, surface: 'block', lumpM: 0.2 }, rubble: { colour: 0xa39c92, surface: 'block', lumpM: 0.09 },
-  clay: { colour: 0xa08468, surface: 'hessian', lumpM: 0.13 }, sand: { colour: 0xd8c190, surface: 'hessian', lumpM: 0 },
+  clay: { colour: 0xa08468, surface: 'hessian', lumpM: 0.13 }, peat: { colour: 0x5e4530, surface: 'hessian', lumpM: 0.1 }, sand: { colour: 0xd8c190, surface: 'hessian', lumpM: 0 },
   oldBrick: { colour: 0xb4684c, surface: 'hessian', lumpM: 0.17, square: true },
   mortar: { colour: 0xddd8cc, surface: 'hessian', lumpM: 0 }, slate: { colour: 0x4e5a68, surface: 'block', lumpM: 0.26, square: true },
 };

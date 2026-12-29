@@ -215,6 +215,35 @@ Numbers follow the order in which things were decided. Anything here can be reve
 | 170 | A lamp hung in the mine can light a fire within two metres | Only the lamp in your hand | You need both hands for the wood | Low |
 | 171 | A lamp you drop keeps burning, and nothing is said | It goes out | No punishment out of sight | Low |
 | 172 | How far a drill has gone is written into its history when it leaves your hand, and a hole does not remember its drill | Save both at every turn | Only the drill's own record can lose by it | Medium |
+| 173 | A pick can start no crack in sound beds, however sharp it is kept, so the way to the first iron needs the drill and wedges | A little stronger, between clay and sound rock | At that strength a pick from the grindstone still did it without the drill | Low |
+| 174 | A crack that is already open all through is no line for a wedge | Let it part again | It parted for ever, and the hole was wasted | Low |
+| 175 | A prop or set you knock out is whole timber again and lies where it stood. The first miners' sets too. One that breaks gives nothing | Firewood; or nothing at all | Timber is a day's work, and moving a set is what miners did | Low |
+| 176 | A wedge of clean iron bends a little with every blow that is too hard for it | It never bends | Clean iron gives, it does not break | Low |
+| 177 | A wedge whose rock broke away lies in the heap, or on the block that fell, wherever that is | Always where you struck | You find it where it went | Low |
+| 178 | What comes down together is one fall, and one that hits you lands as rubble | A fall for each block, as whole blocks | One accident, one word for it, and hands can clear rubble | Low |
+| 179 | Earth that slides, and ledges with less than 1.2 m under them, are no roof: they fall without warning and hit nobody | Every ledge is a roof | Nobody stands there, and warnings must mean something | Low |
+| 180 | A failing roof speaks at most once a second. Grit that only trickles is heard when nothing worse is | All of them at once | You must be able to tell them apart | Low |
+| 181 | A tap on earth knocks if there is ore within 40 cm. Otherwise soft ground swallows it | Soft ground always swallows it | Sounding the bog is how its ore is found | Low |
+| 182 | A quick tap on a prop does nothing, only a real blow knocks it out | It knocks it out | Nobody should bring a roof down by listening | Low |
+| 183 | A hill saved by an earlier version of the mine is started afresh, and you are told | Convert it | The hill is cut into other blocks now | Medium |
+| 184 | The world stands still while the ledger is open, as it does behind the title card | Only the clock stops, and the fire burns on | Nobody should burn a bar by reading | Low |
+| 185 | The miller brings sixty kilos of firebrick | A cloth that makes the bellows hold air better | Nothing in the game could use the cloth, and firebrick is what a furnace eats | Low |
+| 186 | The oil, the files and the saw blades of the old iron box are not things you carry | A thing for each | They would only lie about. They are there once the pot and the bench are mended | Low |
+| 187 | The miller's gate pulls on its hinge with 800 N, and half as much again when it is slammed | A thicker hinge on the guide | A hinge drawn to the guide carries it, a thin one opens | Low |
+| 188 | A piece has its page in the ledger from the moment it is more than a bar. It gets a new name only after it was struck or ground again | Look at its shape anew each time it leaves the fire | Heating a wedge does not make another thing of it | Low |
+| 189 | Every plan that is not finished says "set about it", and if you cannot yet, you are told why | Other words for each state | One thing to learn, and the reason comes when it matters | Low |
+| 190 | The old smith's tools hang from pairs of nails, head up. Once taken they cannot be hung back there | A rack on that wall from the start | The tool rack you build is for that | Low |
+| 191 | The blade on the pegs over the hearth lies on its back, its side to the room | Flat on the pegs | It is the closing picture of the Journey, and flat it was seen as a line | Low |
+| 192 | What the villagers bring is laid down in two rows inside the gate, and their box is on the gate's west post | One long row; by the door | It fits the ground that is kept free | Low |
+| 193 | Thirty kilos of clay and fifteen of sand lie in the yard at the start, west of the door | You dig the first of both | The first mortar should not wait for a walk to the bank | Low |
+| 194 | Small things throw no shadow: parts, pieces under 20 cm, heaps less than 80 cm across, the box on the gate | Fewer things in the picture | Nobody misses them, and the yard stays within what a frame may cost | Low |
+| 195 | Wood for a handle is also taken from a rack within three and a half metres of the block | Only from the floor | The bins you build should serve you | Low |
+| 196 | The angle of an edge is read over half the length of the piece too, and the larger one counts | Over the last 25 mm alone | A good wedge with an even point was called blunt | Low |
+| 197 | A wedge that came free lies up to 35 cm from its lost hole, or a metre from a split, on your side of the rock | Exactly where it came out | Rubble would hide it | Low |
+| 198 | From the yard no rock and no timber of the mine is drawn, except the bog's | Move the dark wall round the bend nearer | That would cut through the last timber set | Low |
+| 199 | The stones of a heap are sunk to the cone you walk on | They stand out of it | What you see is what you walk on | Low |
+| 200 | All that can be seen in a Journey is drawn once, unseen, while it loads | Each thing when it is first seen | No hitch at the first wedge or the first fire | Low |
+| 201 | The old adit is lined with the smithy's fieldstone, with timber sets and boards over them | Bare rock from the mouth on; boards all round | The old miners held up the loose ground near the mouth, and where their lining ends the hill begins | Low |
 
 ## Chosen by the track agents
 
@@ -334,7 +363,7 @@ Each track's agent kept its own list, copied here from its pull request. Where a
 | M19 | The hill's old sets and any props block the way | Walk through them | They are solid. Beside a prop there is still room to pass | Low |
 | M20 | The view jolts with blows, landings and the roof. *Steady view* turns this off, but keeps the smooth rise over steps | No movement at all | Weight is felt, and steps without smoothing are harsher | Low |
 
-*Changed later:* M3, `L` takes a hanging lamp back at once. See also 115, 116 and 129.
+*Changed later:* M3, `L` takes a hanging lamp back at once. M14, who is shut in is told so only when there is no way out (166, 167). M18, a wedge lies where its rock went (177, 197). See also 115, 116, 129, 165 to 172 and 197 to 200.
 
 ### The anvil, first part: the round 6 fixes (#22)
 
@@ -405,4 +434,4 @@ Each track's agent kept its own list, copied here from its pull request. Where a
 | J20 | An unreadable Journey stays where it is and is not written over; only Free forge sets its save aside | Set both aside | docs/07 §10 says so, and a newer version may still read it | Low |
 | J21 | The gate, box and stand are at the yard's west edge | By the door; by the stream | Away from the bog, the adit and the woodpile | Low |
 
-*Changed later:* J6, Alden strikes the last blow himself, 150 J (106). J1, wear nobody can see yet is gathered and written every ten seconds. See also 107 to 109 and 135 to 141.
+*Changed later:* J6, Alden strikes the last blow himself, 150 J (106). J1, wear nobody can see yet is gathered and written every ten seconds. J21, the box is on the yard's own gate and the stand is just inside it (192). See also 107 to 109, 135 to 141 and 187 to 196.

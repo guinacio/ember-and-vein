@@ -482,6 +482,7 @@ describe('the HUD heat strip', () => {
       constructor(readonly tag: string, readonly ownerDocument: unknown) {}
       get classList() { return { toggle() {}, remove() {}, add() {} }; }
       append(...nodes: Node[]) { this.children.push(...nodes); }
+      replaceChildren(...nodes: Node[]) { this.children = nodes; }
       setAttribute() {}
       addEventListener() {}
       getContext() {

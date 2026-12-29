@@ -79,14 +79,14 @@ function makerOf(scene: THREE.Scene): Make {
   const { mats } = roomOf(scene), rng = mulberry32(61);
   return (draw, casts = true) => {
     const made = new THREE.Group(), batch = new StaticBatch(rng);
-    for (const key of ['oak', 'timber', 'hearthStone', 'iron'] as const) batch.define(key, mats[key], TILES[key], { cast: casts, receive: true });
+    for (const key of ['oak', 'timber', 'hearthStone', 'iron', 'hessian'] as const) batch.define(key, mats[key], TILES[key], { cast: casts, receive: true });
     draw(batch);
     batch.build(made);
     return made;
   };
 }
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const RUST = 0x6f6a66, GREEN_BARK = new THREE.Color(1.5, 2.1, 0.8);
+const RUST = 0x6f6a66, CORD = 0x5a4a38, GREEN_BARK = new THREE.Color(1.5, 2.1, 0.8);
 /** A round from `a` to `b`, with the grain along it. Its stuff is rolled round it in one sheet: laid on from six sides, as on a beam, the grain is drawn out where two sides meet. */
 function round(batch: StaticBatch, key: 'oak' | 'timber' | 'iron', a: THREE.Vector3, b: THREE.Vector3, radius: number, radiusB = radius, tint: THREE.Color | number = YARD_WOOD): void {
   const lengthM = a.distanceTo(b), segments = 20, shape = new THREE.CylinderGeometry(radiusB, radius, lengthM, segments);
@@ -216,7 +216,13 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
   const nails = still(NAILS.x.flatMap((x) => [-0.03, 0.03].map((aside) => box(0.008, 0.008, 0.1, IRON, x + aside, NAILS.y, NAILS.z))), false);
 
   const { x0, x1, z } = GATE, wide = x1 - x0;
-  const parcel = box(0.34, 0.16, 0.22, CLOTH, x0 + 0.42, 0.08, z + 0.3);
+  // Sewn up in sacking, with a cord round it each way.
+  const parcel = make((batch) => {
+    batch.add('hessian', bevelBox(0.34, 0.16, 0.22, 0.022, 3), trs(0, 0.08, 0));
+    batch.add('hessian', bevelBox(0.35, 0.17, 0.011, 0.004, 1), trs(0, 0.08, 0.012), { tint: CORD, vary: 0 });
+    batch.add('hessian', bevelBox(0.011, 0.17, 0.23, 0.004, 1), trs(-0.03, 0.08, 0), { tint: CORD, vary: 0 });
+  }, false);
+  parcel.position.set(x0 + 0.42, 0, z + 0.3);
   // The posts and the rails are the yard's own (`world/yard`): the reticle rests on the space they fill.
   const target = new THREE.Mesh(new THREE.BoxGeometry(wide + 0.2, 1.3, 0.16).translate(x0 + wide / 2, 0.65, z), new THREE.MeshBasicMaterial({ visible: false }));
   const gate = make((batch) => {

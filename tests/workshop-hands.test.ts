@@ -2,10 +2,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Vector3 } from 'three';
 import type { TimberItem } from '../src/contracts/item';
+import type { Vec3 } from '../src/contracts/rock';
 import type { FloorBox } from '../src/contracts/world';
 import { binSize, buildOf, YARD_SPOTS } from '../src/game/building/builds';
 import { PLAYER } from '../src/game/movement';
 import { GREEN, log } from '../src/game/building/timber';
+import { spanAt } from '../src/rock/span';
+import { openBench } from './helpers/rockBench';
 import { balance, bring, choose, floor, heap, items, kgOf, named, nights, open, page, place, provides, raise, rig, toYard, workOn, workshop } from './helpers/workshop';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -41,7 +44,9 @@ describe('the plans, and setting furniture down', () => {
 
   it('what the hands hold stays in them meanwhile', () => {
     open();
-    rig.use(`item:${named('lamp').id}`);
+    // Not the lamp: that goes to the other hand.
+    const [graver] = bring({ thing: 'graver' }, 1.4, 1);
+    rig.use(`item:${graver}`);
     const { camera } = rig.host.cameraRig, inHand = () => rig.place().scene.children.filter((one) => camera.worldToLocal(one.position.clone()).distanceTo(new Vector3(0.22, -0.28, -0.55)) < 0.01).length;
     expect(inHand()).toBe(1);
     rig.press('Tab');
@@ -307,38 +312,94 @@ describe('cutting timber, and standing it in the mine', () => {
   };
 
   it('lies at the feet when the rock will not take it, and rings only when it does', () => {
-    const id = inDrift();
-    let sent = 0, refuses = true;
-    const { send, subscribe } = rig.rock;
-    vi.spyOn(rig.rock, 'send').mockImplementation((command) => (command.type === 'setProp' ? (sent = send(command)) : send(command)));
-    // The real rock's word, in its order: what happened, then how far it has come.
-    vi.spyOn(rig.rock, 'subscribe').mockImplementation((listener) => subscribe({
-      event: (event) => listener.event?.(event),
-      changed(near) {
-        if (refuses && sent > 0 && near.handled >= sent) {
-          refuses = false;
-          listener.event?.({ type: 'refused', why: 'It has nothing to bear on there.', seq: sent, tick: near.tick });
-        }
-        listener.changed?.(near);
-      },
-    }));
+    // Under a low ledge, as the body feels it; the roof over the foot of the post is far higher.
+    const id = inDrift(1.2);
+    items().change(id, { lengthM: 1.2 } as Partial<TimberItem>, 'build');
     rig.frame(3);
     drive();
     rig.frame(3);
-    expect(refuses).toBe(false);
-    expect(items().get(id)).toBeUndefined();
+    expect(rig.said).toContain('It does not reach the roof.');
     expect(rig.said).not.toContain('The timber rings tight.');
+    expect(items().get(id)).toBeUndefined();
     const [post] = timbers('post');
     expect(post!.where).toMatchObject({ at: 'floor', place: 'mine' });
     if (post!.where.at === 'floor') expect(Math.hypot(post!.where.pose.x - rig.player.x, post!.where.pose.z - rig.player.z)).toBeLessThan(1.2);
     expect(balance().held).toBeCloseTo(balance().owed, 5);
 
-    items().move(post!.id, { at: 'hands' });
+    vi.restoreAllMocks();
+    items().move(post!.id, floor(1, 1));
+    const [whole] = bring({ timber: 'post', count: 1 }, 18, 5.2);
+    items().move(whole!, { at: 'hands' });
     rig.frame(3);
     drive();
     rig.frame(3);
-    expect(timbers('post')).toHaveLength(0);
+    expect(items().get(whole!)).toBeUndefined();
     expect(rig.said).toContain('The timber rings tight.');
+  });
+
+  /** The props the rock tells of, without those of the first miners. */
+  const stand = () => rig.rock.near().props.filter(({ id }) => id > 0);
+  const setUp = () => {
+    inDrift();
+    const [other] = bring({ timber: 'post', count: 1 }, 18.4, 5.2), [cap] = bring({ timber: 'beam', count: 1 }, 18.4, 5.2);
+    for (const id of [other!, cap!]) items().move(id, { at: 'floor', place: 'mine', pose: { x: 18.4, y: 0, z: 5.2, yaw: 0 } });
+    rig.frame(3);
+    expect(prompt()).toContain('the timber set');
+    drive();
+    rig.frame(3);
+  };
+  it('a set stands across the way the player looks', () => {
+    const { mass } = openBench();
+    setUp();
+    const [set] = stand();
+    expect(set).toMatchObject({ kind: 'set', wood: 'larch' });
+    // The player looks along the drift, so the cap goes from wall to wall: under its ends the roof is held, before and behind it is not.
+    expect(Math.abs(Math.sin(rig.player.yaw))).toBeGreaterThan(0.99);
+    const [x, y, z] = set!.at, w: Vec3 = [0, 1, 0], roof = y + set!.heightM - 0.05;
+    const held = (dx: number, dz: number) => spanAt(mass, [set!], [x + dx, roof, z + dz], w);
+    for (const side of [-0.6, 0.6]) {
+      expect(held(0, side), 'over the cap').toBeLessThan(0.4);
+      expect(held(side, 0), 'along the drift').toBeGreaterThan(0.5);
+    }
+  });
+
+  it('what is knocked out is timber again and lies where it stood, also after a reload; what broke does not come back', async () => {
+    setUp();
+    const { id, at } = stand()[0]!, before = balance().held;
+    const saved = await rig.leaveAndSave();
+    rig.close();
+    open({ saved });
+    rig.frame(3);
+    expect(timbers('post')).toHaveLength(0);
+    rig.rock.send({ type: 'knockProp', id });
+    rig.frame(3);
+    expect(stand()).toHaveLength(0);
+    expect([timbers('post').length, timbers('beam').length]).toEqual([2, 1]);
+    for (const one of [...timbers('post'), ...timbers('beam')]) {
+      // As long as it was when it was stood there: not a shaving is lost or made.
+      expect(one).toMatchObject({ lengthM: 2, wood: 'larch', where: { at: 'floor', place: 'mine' } });
+      if (one.where.at === 'floor') expect(Math.hypot(one.where.pose.x - at[0], one.where.pose.z - at[2])).toBeLessThan(1.2);
+    }
+    expect(balance().held).toBeGreaterThan(before);
+    expect(balance().held).toBeCloseTo(balance().owed, 5);
+  });
+
+  it('the first miners’ sets give their wood too, and one that is only left behind gives none', () => {
+    inDrift();
+    rig.frame(3);
+    const old = rig.rock.near().props.filter(({ id }) => id < 0), had = timbers('post').length;
+    expect(old.length).toBeGreaterThan(0);
+    // From the bog cut the rock no longer tells of the farther one.
+    for (const [x, z] of [[15, 5.2], [12.6, 7], [8.4, 7], [5.5, 9.2], [5.5, 11]] as const) expect(rig.walkTo(x, z)).toBe(true);
+    expect(rig.rock.near().props.length).toBeLessThan(old.length);
+    expect(timbers('post')).toHaveLength(had);
+    for (const [x, z] of [[5.5, 9.2], [8.4, 7], [12.6, 7], [15, 5.2], [18, 5.2]] as const) expect(rig.walkTo(x, z)).toBe(true);
+    rig.frame(3);
+    rig.rock.send({ type: 'knockProp', id: old[0]!.id });
+    rig.frame(3);
+    expect(timbers('post')).toHaveLength(had + 2);
+    expect(timbers('beam')).toHaveLength(1);
+    expect(balance().held).toBeCloseTo(balance().owed, 5);
   });
 
   it('a post longer than the roof is high is sawn to it first, and what is cut off stays as wood', () => {

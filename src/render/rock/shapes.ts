@@ -1,0 +1,172 @@
+/** Triangles for the rock's shader: what the core reports, made ready to draw, and heaps, which the core gives no shape for. */
+import { BufferAttribute, BufferGeometry, IcosahedronGeometry, Matrix4, Quaternion, Vector3 } from 'three';
+import type { RockChunk } from '../../contracts/rock';
+import { PLANES, ROCK } from '../../contracts/rock';
+import { STUFF } from '../../contracts/stuff';
+import { layerRow, stuffRow } from './grounds';
+import { EDGE_FAR_M } from './material';
+import { hashes } from './noise';
+
+export type Buffers = Pick<RockChunk, 'positions' | 'normals' | 'ground' | 'planes'> & Partial<Pick<RockChunk, 'blocks' | 'key'>> & {
+  /** Broken stones, which have no joints to show at their edges. */
+  loose?: boolean;
+};
+
+const SAME_M = 1e-4;
+/** A face with more triangles than this is not searched further back for a shared edge. */
+const FACE_TRIANGLES = 40;
+/** A face and its broken rim, which slopes back into the crack, are one face of the block. */
+const RIM_COS = 0.75;
+
+/**
+ * For each vertex, how far it lies from each side of its triangle that is an outline of a block's face, as the shader
+ * reads it; the fourth number is the kind of plane, and above it a tone of the block's own. Interpolated, that is the true distance to the outline everywhere on
+ * the face. A side shared with another triangle of the same face is no outline, nor is one where a chunk ends. The core writes a face's triangles
+ * one after another, so only near neighbours in the list are compared.
+ */
+export function outline({ positions: p, normals: n, planes, blocks, loose, key }: Buffers): Uint16Array {
+  const triangles = planes.length;
+  const out = new Uint16Array(triangles * 12);
+  const oneFace = (s: number, t: number) => planes[s] === planes[t] && (!blocks || blocks[s] === blocks[t])
+    && n[s * 9]! * n[t * 9]! + n[s * 9 + 1]! * n[t * 9 + 1]! + n[s * 9 + 2]! * n[t * 9 + 2]! > RIM_COS;
+  /** Bits of the sides of each triangle that lie inside a face. Side k is opposite corner k. */
+  const inner = new Uint8Array(triangles);
+  if (!loose) {
+    // A side by its middle, to a tenth of a millimetre: the same whichever way round it is written.
+    const sides = new Int32Array(triangles * 3);
+    for (let t = 0; t < triangles; t++) for (let k = 0; k < 3; k++) {
+      const a = (t * 3 + (k + 1) % 3) * 3, b = (t * 3 + (k + 2) % 3) * 3;
+      sides[t * 3 + k] = Math.imul(Math.round((p[a]! + p[b]!) * 1e4), 73856093) ^ Math.imul(Math.round((p[a + 1]! + p[b + 1]!) * 1e4), 19349663) ^ Math.imul(Math.round((p[a + 2]! + p[b + 2]!) * 1e4), 83492791);
+    }
+    for (let t = 1; t < triangles; t++) for (let s = t - 1; s >= 0 && s >= t - FACE_TRIANGLES && oneFace(s, t); s--) {
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) if (sides[t * 3 + k] === sides[s * 3 + j]) {
+        inner[t]! |= 1 << k;
+        inner[s]! |= 1 << j;
+      }
+    }
+  }
+  if (key) for (let axis = 0; axis < 3; axis++) for (let end = 0; end < 2; end++) {
+    const wall = (key[axis]! + end) * ROCK.chunkM;
+    for (let t = 0; t < triangles; t++) {
+      const on = (Math.abs(p[t * 9 + axis]! - wall) < SAME_M ? 1 : 0) | (Math.abs(p[t * 9 + 3 + axis]! - wall) < SAME_M ? 2 : 0) | (Math.abs(p[t * 9 + 6 + axis]! - wall) < SAME_M ? 4 : 0);
+      if ((on & 6) === 6) inner[t]! |= 1;
+      if ((on & 5) === 5) inner[t]! |= 2;
+      if ((on & 3) === 3) inner[t]! |= 4;
+    }
+  }
+  const full = 65535;
+  const height = [0, 0, 0];
+  for (let t = 0; t < triangles; t++) {
+    const a = t * 9;
+    const tone = blocks ? (Math.imul(blocks[t]!, 0x9e3779b1) >>> 27) : 16;
+    const ux = p[a + 3]! - p[a]!, uy = p[a + 4]! - p[a + 1]!, uz = p[a + 5]! - p[a + 2]!;
+    const vx = p[a + 6]! - p[a]!, vy = p[a + 7]! - p[a + 1]!, vz = p[a + 8]! - p[a + 2]!;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const twice = (Math.sqrt(nx * nx + ny * ny + nz * nz) / EDGE_FAR_M) * full;
+    height[0] = twice / Math.sqrt((vx - ux) ** 2 + (vy - uy) ** 2 + (vz - uz) ** 2 + 1e-18);
+    height[1] = twice / Math.sqrt(vx * vx + vy * vy + vz * vz + 1e-18);
+    height[2] = twice / Math.sqrt(ux * ux + uy * uy + uz * uz + 1e-18);
+    for (let corner = 0; corner < 3; corner++) {
+      const o = (t * 3 + corner) * 4;
+      for (let k = 0; k < 3; k++) out[o + k] = loose || inner[t]! >> k & 1 ? full : corner === k ? Math.min(full - 1, height[k]!) : 0;
+      out[o + 3] = planes[t]! + 8 * tone;
+    }
+  }
+  return out;
+}
+
+/** `rowOf` turns a layer index of the core into a row of the look table. `restAt`: where the middle of a loose piece came from. */
+export function rockGeometry(buffers: Buffers, rowOf: readonly number[], restAt?: readonly [number, number, number]): BufferGeometry {
+  const { positions, ground } = buffers;
+  const made = new BufferGeometry();
+  const position = new BufferAttribute(positions, 3);
+  made.setAttribute('position', position);
+  made.setAttribute('normal', new BufferAttribute(buffers.loose ? buffers.normals : easeRims(buffers), 3));
+  const looks = new Uint8Array(ground);
+  for (let i = 0; i < looks.length; i += 4) looks[i] = rowOf[looks[i]!] ?? layerRow('');
+  made.setAttribute('ground', new BufferAttribute(looks, 4));
+  made.setAttribute('edge', new BufferAttribute(outline(buffers), 4, true));
+  // A wall's own place is its place in the hill, so both read the same buffer.
+  made.setAttribute('rest', restAt ? new BufferAttribute(positions.map((v, i) => v + restAt[i % 3]!), 3) : position);
+  return made;
+}
+
+const BROKEN = PLANES.indexOf('broken');
+
+/** A heap at its natural slope, the cone it is walked on as, of stones of what is in it. Its middle is on the ground. */
+export function heapBuffers(kg: Readonly<Record<string, number>>, seed: number): Buffers {
+  const random = hashes(seed * 7919 + 17);
+  const stuffs = Object.entries(kg).filter(([, mass]) => mass > 0);
+  const volume = (mass: number, stuff: string) => mass / (STUFF[stuff]?.heapDensity ?? 1500);
+  const total = stuffs.reduce((sum, [stuff, mass]) => sum + volume(mass, stuff), 0);
+  const r = Math.cbrt((3 * total) / (Math.PI * ROCK.heapSlope)), h = ROCK.heapSlope * r;
+  const pick = (at: number) => {
+    let left = at * total;
+    for (const [stuff, mass] of stuffs) if ((left -= volume(mass, stuff)) <= 0) return stuff;
+    return stuffs[0]?.[0] ?? 'rubble';
+  };
+  const count = Math.round(Math.min(44, 9 + total * 1400));
+  const positions = new Float32Array(count * 180), normals = new Float32Array(count * 180);
+  const ground = new Uint8Array(count * 240);
+  const stone = new IcosahedronGeometry(1, 0).getAttribute('position');
+  const matrix = new Matrix4(), turn = new Quaternion(), at = new Vector3(), size = new Vector3(), v = [new Vector3(), new Vector3(), new Vector3()] as const;
+  const normal = new Vector3(), side = new Vector3();
+  for (let i = 0; i < count; i++) {
+    // From the middle outwards, big ones at the foot, each sunk in the slope until no more than its back stands out.
+    const out01 = Math.sqrt((i + 0.5) / count), angle = i * 2.39996 + random();
+    const big = r * (0.2 + 0.2 * random()) * (1 + 0.25 * out01) * (count < 14 ? 1.35 : 1);
+    size.set(big, big * (0.6 + 0.3 * random()), big * (0.7 + 0.4 * random()));
+    at.set(Math.cos(angle) * out01 * (r - big * 0.5), 0, Math.sin(angle) * out01 * (r - big * 0.5));
+    at.y = Math.max(0, h * (1 - out01) - size.y * 0.7);
+    turn.setFromAxisAngle(normal.set(random() - 0.5, random() - 0.5, random() - 0.5).normalize(), random() * 6.28);
+    matrix.compose(at, turn, size);
+    const row = stuffRow(pick(random()));
+    const bumps = Array.from({ length: 12 }, () => 0.78 + 0.4 * random());
+    for (let t = 0; t < 20; t++) {
+      const o = i * 60 + t * 3;
+      for (let k = 0; k < 3; k++) {
+        v[k]!.fromBufferAttribute(stone, t * 3 + k);
+        // The same corner of the stone gets the same bump in every face that meets there.
+        const corner = Math.abs(Math.round(v[k]!.x * 97 + v[k]!.y * 57 + v[k]!.z * 31)) % 12;
+        v[k]!.multiplyScalar(bumps[corner]!).applyMatrix4(matrix);
+        v[k]!.y = Math.max(0, v[k]!.y);
+        v[k]!.toArray(positions, (o + k) * 3);
+        ground[(o + k) * 4] = row;
+      }
+      normal.subVectors(v[1], v[0]).cross(side.subVectors(v[2], v[0]));
+      if (normal.lengthSq() < 1e-14) normal.set(0, -1, 0);
+      normal.normalize();
+      // Half way between the flat face and a round stone: worn, not cut like a gem.
+      for (let k = 0; k < 3; k++) side.subVectors(v[k]!, at).normalize().multiplyScalar(1.5).add(normal).normalize().toArray(normals, (o + k) * 3);
+    }
+  }
+  return { positions, normals, ground, planes: new Uint8Array(count * 20).fill(BROKEN), loose: true };
+}
+
+/**
+ * The core breaks every rim back alike, as if all cracks gaped. Here each side of a face leans into its crack more or less,
+ * so that some joints stand open and others are a line. The first triangle of a face is its flat middle.
+ */
+function easeRims({ normals: n, planes, blocks }: Buffers): Float32Array {
+  const out = new Float32Array(n);
+  let first = 0;
+  const v = new Vector3();
+  for (let t = 1; t < planes.length; t++) {
+    const flat = first * 9, own = t * 9;
+    const together = planes[t] === planes[first] && (!blocks || blocks[t] === blocks[first]);
+    const cos = n[flat]! * n[own]! + n[flat + 1]! * n[own + 1]! + n[flat + 2]! * n[own + 2]!;
+    if (!together || cos < RIM_COS) {
+      first = t;
+      continue;
+    }
+    if (cos > 0.9999) continue;
+    // The two triangles of one side lean alike, since their slope is the same.
+    const lean = (Math.abs(Math.sin(n[own]! * 127.1 + n[own + 1]! * 311.7 + n[own + 2]! * 74.7 + (blocks?.[t] ?? 0) * 0.013) * 43758.5) % 1) ** 1.6;
+    v.set(n[flat]! + (n[own]! - n[flat]!) * lean, n[flat + 1]! + (n[own + 1]! - n[flat + 1]!) * lean, n[flat + 2]! + (n[own + 2]! - n[flat + 2]!) * lean).normalize();
+    for (let k = 0; k < 9; k += 3) v.toArray(out, own + k);
+  }
+  return out;
+}
+
+/** Rows of the look table as themselves, for what is not a layer of the core. */
+export const OWN_ROWS: readonly number[] = Array.from({ length: 64 }, (_, i) => i);

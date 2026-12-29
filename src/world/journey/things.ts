@@ -1,5 +1,6 @@
 /**
- * The found tools by their outlines (docs/02 §1): a hammer, a saw or an axe must be known on a dark wall. Lengths in metres.
+ * The found tools by their outlines (docs/02 §1): an axe, a saw or a drawknife must be known on a dark wall. Those that work
+ * at rock are the mine's (`world/mine/tools.ts`). Lengths in metres.
  * x is along the tool, and the end it hangs by is at +x: the head, or the handle of a saw or a chisel.
  */
 import * as THREE from 'three';
@@ -15,9 +16,6 @@ const wood = (...shape: Shape): Part => ({ of: 'wood', shape });
 const iron = (...shape: Shape): Part => ({ of: 'iron', shape });
 
 const THINGS: Readonly<Record<string, readonly Part[]>> = {
-  hammer: [wood('rod', 0.013, 0.3, 0, 0), iron('box', 0.035, 0.035, 0.11, 0.15, 0)],
-  sledge: [wood('rod', 0.017, 0.82, 0, 0), iron('box', 0.07, 0.07, 0.17, 0.41, 0)],
-  pryBar: [iron('rod', 0.013, 1.1, 0, 0), iron('box', 0.09, 0.012, 0.034, 0.57, 0.02, 0.5)],
   axe: [wood('rod', 0.015, 0.68, 0, 0), iron('box', 0.055, 0.032, 0.08, 0.3, 0.01), iron('box', 0.09, 0.014, 0.055, 0.3, 0.09, -Math.PI / 2, 0.14)],
   woodSaw: [iron('box', 0.6, 0.004, 0.045, -0.05, 0, 0, 0.1), wood('box', 0.13, 0.025, 0.12, 0.31, 0)],
   woodChisel: [wood('rod', 0.014, 0.12, 0.08, 0), iron('box', 0.14, 0.006, 0.022, -0.05, 0)],

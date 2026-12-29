@@ -7,7 +7,7 @@ import { paint, pieceLook } from './pieceLook';
 
 const COLOURS: Readonly<Record<string, number>> = {
   charcoal: 0x15130f, cordwood: 0x6b5236, brands: 0x2c241c, bogIron: 0x7a5230, hematite: 0x6b3a33, magnetite: 0x23262b,
-  clay: 0x7d6b58, sand: 0xa08f6d, limestone: 0x8e8778, buildingStone: 0x8e8778, oldBrick: 0x7a4232,
+  clay: 0x7d6b58, peat: 0x3b2c1e, sand: 0xa08f6d, limestone: 0x8e8778, buildingStone: 0x8e8778, oldBrick: 0x7a4232,
 };
 const plain = (colour: number, metalness = 0) => new THREE.MeshStandardMaterial({ color: colour, roughness: 0.85, metalness });
 const STONE = 0x5f5a52, WOOD = 0x6b5236, IRON = 0x4a4744;

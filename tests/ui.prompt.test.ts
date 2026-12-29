@@ -31,6 +31,9 @@ class FakeNode {
   append(...nodes: FakeNode[]) {
     this.children.push(...nodes);
   }
+  replaceChildren(...nodes: FakeNode[]) {
+    this.children.splice(0, this.children.length, ...nodes);
+  }
   setAttribute() {}
   addEventListener(type: string, fn: Listener) {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);

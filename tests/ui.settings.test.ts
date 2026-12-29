@@ -36,6 +36,10 @@ class FakeNode {
       this.children.push(n);
     }
   }
+  replaceChildren(...nodes: FakeNode[]) {
+    this.children.splice(0);
+    this.append(...nodes);
+  }
   setAttribute(name: string, value: string) {
     this.attrs[name] = value;
   }

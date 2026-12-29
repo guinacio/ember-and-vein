@@ -1,6 +1,6 @@
 # 06 · The Journey
 
-**Status** — Rewritten on 2026-12-28 for the base game. Not built yet. Requirements: `JRN` in [01](./01_prd.md).
+**Status** — Rewritten on 2026-12-28 for the base game, and built. Where play asked for something else than first planned, the section says what the game does. Requirements: `JRN` in [01](./01_prd.md).
 
 The Journey ties the mine, the furnace, the forge and the workshop into one story the player makes. It has a beginning, four problems to solve and an end. It never says "now do this". There is always a reason to do the next thing.
 
@@ -27,7 +27,7 @@ Parts overlap. A player who goes straight for the hard ground can, and will find
 It must teach without stopping the player. Everything needed is in view, and one thing leads to the next.
 
 1. **Morning light** falls through the broken roof onto the hearth: kindling, a flint, a little charcoal. The existing prompt to light the fire is enough.
-2. **The old pick** leans on the anvil, its point rolled over. It cannot dig. Its head slips off the handle, as pick heads do. In the fire and under the hammer the point can be drawn sharp again. This is the first forging, and it matters at once. To the forge it is an ordinary tapered bar, held by the eye, so it needs no new rule.
+2. **The old pick** leans on the anvil, its point rolled over. It hardly digs. Its head slips off the handle, as pick heads do. In the fire and under the hammer the point can be drawn sharp again. This is the first forging, and it matters at once. To the forge it is an ordinary tapered bar, held by the eye, so it needs no new rule.
 3. **A letter** is nailed by the door from the smith who left: the bog by the stream feeds the furnace, the hill beyond it feeds it better, and the pegs over the hearth were for something he never finished.
 4. **The stream runs rusty** where the bog is. The pick goes in.
 
@@ -48,7 +48,7 @@ The first comes after the first bar, as a question: the answer is in the drift t
 
 ### 3.1 Judged by use
 
-The finished piece goes out by the gate, and its trial is **shown**, not reported. Each is a short scene in the yard or on the bench with the player's real piece and the same rules as the rest of the game:
+The finished piece is tried on a stand inside the gate, and its trial is **shown**, not reported. The owner's answer comes at once. Each is a short scene with the player's real piece and the same rules as the rest of the game:
 
 | | The trial | It passes if |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ Not money. Each owner sends something useful from their trade, and a page for th
 | --- | --- |
 | Alden | A set of good old feathers, and where he would drive the drift |
 | Mara | Ash billets, seasoned three years |
-| The miller | Firebrick, out of the old bread oven |
+| The miller | 60 kg of firebrick, out of an old bread oven |
 | Corin | A graver and a touchmark blank, so the player can mark their work |
 
 ## 4. The ledger
@@ -92,7 +92,9 @@ Built from what really happened, never invented:
 
 The numbers behind it, such as carbon and hardness, sit on the back of the page for those who want them.
 
-### 4.2 The touchmark
+### 4.2 The touchmark (later)
+
+Corin's blank and graver arrive. Cutting and stamping the mark is not built yet.
 
 A small steel punch, Corin's blank or one the player forges. At the bench they cut a simple mark into its face with a few strokes on a coarse grid, then harden it. One blow at a dull red heat stamps a piece, and the mark stays in the metal and in the ledger.
 

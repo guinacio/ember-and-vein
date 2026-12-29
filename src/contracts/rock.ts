@@ -23,6 +23,8 @@ export const ROCK = {
   /** Side of a cell of a chunk's open-space grid (m): `chunkM / openCellM` cells each way. */
   openCellM: 0.1,
   openCells: 40,
+  /** Rise over run of a heap of loose rock, as it is walked on and drawn. */
+  heapSlope: 0.5,
 } as const;
 
 /** The kind of surface a face of rock is. `broken` is a face made by a blow or a split across the grain. */
@@ -66,6 +68,7 @@ export interface PropSpec {
   id: number;
   /** Foot of the prop, or the middle of a set. */
   at: Vec3;
+  /** A person's yaw: with 0 the set faces -z, and its cap lies along x. */
   yaw: number;
   kind: 'prop' | 'set';
   heightM: number;
@@ -88,8 +91,10 @@ export type RockEvent = { tick: number; seq?: number } & (
   | { type: 'drilled'; hole: number; at: Vec3; dir: Vec3; depthM: number; stepM: number; dust01: number; jammed: boolean; noteHz: number; wear: ToolWear }
   /** Load on the line, 0..1 of what splits it. */
   | { type: 'wedged'; hole: number; load01: number; noteHz: number; wear: ToolWear; stuck: boolean }
-  /** The rock parted along `plane`, through these holes. */
-  | { type: 'split'; at: Vec3; normal: Vec3; plane: PlaneKind; holes: readonly number[]; clean: boolean }
+  /** The rock parted along `plane`, through these holes. `beside`: through the block next to that plane and not along it. */
+  | { type: 'split'; at: Vec3; normal: Vec3; plane: PlaneKind; beside: boolean; holes: readonly number[]; clean: boolean }
+  /** These holes went with their rock; a wedge that stood in one lies at `at`. Not for holes named in a `split`. */
+  | { type: 'holesLost'; holes: readonly number[]; at: Vec3 }
   /** A block lost its last hold and is moving. */
   | { type: 'freed'; body: number; at: Vec3; massKg: number }
   | { type: 'landed'; body: number; at: Vec3; massKg: number; speedMps: number }
@@ -100,6 +105,8 @@ export type RockEvent = { tick: number; seq?: number } & (
   | { type: 'fell'; at: Vec3; massKg: number; hitPlayer: boolean }
   | { type: 'propCreaks'; id: number; load01: number }
   | { type: 'propBroke'; id: number }
+  /** The player knocked it out, and its timber is whole. */
+  | { type: 'propOut'; prop: PropSpec }
   | { type: 'fireOut'; at: Vec3 }
   /** Bodies and heaps taken: what the item store may now add. */
   | { type: 'taken'; body: number; kg: Readonly<Record<string, number>> }
@@ -166,6 +173,8 @@ export interface RockSnapshot {
   handled: number;
   /** New or rebuilt chunks, and the keys of chunks that are gone or out of range. */
   chunks: RockChunk[];
+  /** Chunks whose open space changed while their rock did not. */
+  opens: { key: RockChunk['key']; open: Uint8Array }[];
   dropped: (readonly [number, number, number])[];
   bodies: RockBody[];
   holes: RockHole[];

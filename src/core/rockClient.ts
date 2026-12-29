@@ -22,7 +22,7 @@ export interface NearRock {
 export interface RockListener {
   /** In the order they happened, before `changed` for the same tick. */
   event?(event: RockEvent): void;
-  /** `near` is up to date. `snapshot.chunks` and `dropped` say which chunks to draw again. */
+  /** `near` is up to date. `snapshot.chunks` and `dropped` say which chunks to draw again; those in `opens` look as before. */
   changed?(snapshot: RockSnapshot): void;
 }
 
@@ -95,6 +95,11 @@ export function createRockClient(port: RockPort, options: RockOptions, saved?: R
         handled = snapshot.handled;
         for (const key of snapshot.dropped) chunks.delete(chunkId(...key));
         for (const chunk of snapshot.chunks) chunks.set(chunkId(...chunk.key), chunk);
+        // The rock of these is as it was: only the ground in them has changed.
+        for (const { key, open } of snapshot.opens) {
+          const was = chunks.get(chunkId(...key));
+          if (was) chunks.set(chunkId(...key), { ...was, open });
+        }
         const { tick, bodies, holes, props, fires, dust, drips, air, needleYaw } = snapshot;
         // A body's mesh comes only when it is new: keep the last one with it.
         const meshes = new Map(near.bodies.map((body) => [body.id, body.mesh]));
@@ -136,7 +141,7 @@ export function createRockClient(port: RockPort, options: RockOptions, saved?: R
     near: () => near,
     subscribe(listener) {
       listeners.add(listener);
-      if (hello) listener.changed?.({ ...near, handled, chunks: [...chunks.values()], dropped: [], bodies: [...near.bodies], holes: [...near.holes] });
+      if (hello) listener.changed?.({ ...near, handled, chunks: [...chunks.values()], opens: [], dropped: [], bodies: [...near.bodies], holes: [...near.holes] });
       return () => listeners.delete(listener);
     },
     failed: () => failed !== null,

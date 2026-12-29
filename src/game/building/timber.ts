@@ -1,5 +1,6 @@
 /** Timber from the tree to the plank, and how it dries (docs/05 §4). */
 import type { TimberForm } from '../../contracts/item';
+import type { PropSpec } from '../../contracts/rock';
 import { WOODS } from '../../contracts/stuff';
 
 /** Water as a share of dry mass. */
@@ -47,6 +48,12 @@ export function saw(from: Timber, cut: SawnInto): { pieces: Timber[]; offcutsKg:
   const { count, ...size } = CUTS[cut];
   const pieces = Array.from({ length: count }, (): Timber => ({ wood: from.wood, form: cut, ...size, moisture01: from.moisture01 }));
   return { pieces, offcutsKg: timberKg(from) - pieces.reduce((kg, one) => kg + timberKg(one), 0) };
+}
+
+/** What a prop or a set is made of when nobody remembers its timber: the posts, and the cap over them. */
+export function timberOf({ kind, heightM, widthM, thicknessM, wood, moisture01 }: Readonly<PropSpec>): Timber[] {
+  const thick = { wood, widthM: thicknessM, thicknessM, moisture01 }, post: Timber = { ...thick, form: 'post', lengthM: heightM };
+  return kind === 'prop' ? [post] : [post, { ...post }, { ...thick, form: 'beam', lengthM: widthM + 2 * thicknessM }];
 }
 
 /** Where timber lies. In a drift nothing dries. */

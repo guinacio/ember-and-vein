@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Pattern } from '../../src/contracts/billet';
 import { BILLET } from '../../src/contracts/constants';
 import type { Composition, NewItem, Origin, PieceItem } from '../../src/contracts/item';
+import type { Handle } from '../../src/contracts/tool';
 import type { Eye } from '../../src/contracts/workpiece';
 import { oldPiece, reading as readAt, shaped, type Outline } from '../../src/core/journey/pieces';
 import { forge } from '../../src/forge';
@@ -40,6 +41,15 @@ export function make({ name = 'Bar', lengthM, outline, iron = CLEAN, hv, bend, e
     ...(eye ? { eyes: [{ station: 4, along01: 0.5, axisRad: Math.PI / 2, acrossM: 0, lengthM: 0.022, widthM: 0.014, depth01: 1, ...eye }] } : {}),
   }, 6, { at: 'hands' });
 }
+
+/** The ruin's pick as the anvil gives it back: its point drawn out to this (m), as hard as this, and on a handle. */
+export const pickHead = (pointM: number, hv: number, handle: Partial<Handle> = {}): Extract<NewItem, { kind: 'piece' }> => ({
+  ...make({
+    name: 'Pick', lengthM: 0.42, outline: [[0, 0.02, 0.016], [0.42, 0.036, 0.026], [0.8, 0.018, 0.016], [1, 0.013, pointM]], iron: { c: 0.45, s: 0.012, p: 0.03, slag: 1.2 }, hv,
+    eye: { station: 20, along01: 0, lengthM: 0.032, widthM: 0.018 },
+  }),
+  handle: { wood: 'ash', moisture01: 0.12, kind: 'eye', loose01: 0, ...handle },
+});
 
 /** Turns the right half of a rectangular outline into an edge: a wedge whose point is `rad` wide. */
 function bevel(section: Float32Array, i: number, rad: number): void {

@@ -1,6 +1,7 @@
 /** What the workshop costs to draw, counted with three's own renderer on a card that only counts (docs/07 §11). */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InstancedMesh, Mesh, SpotLight } from 'three';
+import { STUFF } from '../src/contracts/stuff';
 import { GREEN } from '../src/game/building/timber';
 import { buildOf } from '../src/game/building/builds';
 import { ROOM } from '../src/world/layout';
@@ -41,11 +42,32 @@ it('all the planks of two trees add next to nothing to a frame, and their drying
   sawnUp();
   rig.frame();
   const { calls } = draw();
-  expect(calls).toBeLessThan(145);
+  // With the old smith's tools on the wall and the bog's rock through the door.
+  expect(calls).toBeLessThan(165);
   expect(calls - before).toBeLessThanOrEqual(3);
   nights(1);
   look(...ANVIL, 1.4, 2.6);
   expect(draw().sentB).toBeLessThan(40_000);
+});
+
+it('every loose stuff has a look of its own on the ground, and none is a plain cone', () => {
+  open();
+  toYard();
+  const cones = () => {
+    let count = 0;
+    rig.place().scene.traverse((one) => void (count += Number((one as Mesh).geometry?.type === 'ConeGeometry')));
+    return count;
+  };
+  rig.frame();
+  let had = cones();
+  const plain = Object.keys(STUFF).filter((stuff, i) => {
+    bring({ stuff, kg: 10 }, -2 + (i % 5) * 0.9, 9 + Math.floor(i / 5) * 0.9);
+    rig.frame();
+    const more = cones() > had;
+    had = cones();
+    return more;
+  });
+  expect(plain).toEqual([]);
 });
 
 it('nothing that comes into the world in the middle of play has a shader to wait for', () => {

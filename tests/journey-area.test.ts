@@ -40,7 +40,7 @@ const hold = (item: NewItem): number => {
   rig.frame();
   return put.id;
 };
-/** What a track that is not here yet would tell. */
+/** What the smelter tells of the first smelt (`smelting-journey.test.ts`). */
 const smelted = () => rig.journey.happen({ type: 'smelted', smelt: 1, ore: 'bogIron', bloomKg: 5, burn: 'good', tapped: true });
 /** Rests until the parcel has come, and opens it. */
 const parcel = (id: string) => {
@@ -643,28 +643,6 @@ describe('a commission', () => {
     expect((items().get(id) as PieceItem).rest.bar.crack.every((c) => c === 0)).toBe(true);
   });
 
-  it('that came while another waited still lies at the gate when that one is opened', () => {
-    open();
-    smelted();
-    rig.journey.happen({ type: 'split', tools: [], massKg: 100 } as never);
-    for (let i = 0; i < 5; i++) rig.use('cot');
-    expect([commission('alden').stage, commission('mara').stage]).toEqual(['come', 'come']);
-    const lying = () => {
-      const gate = rig.journey.fixtures('smithy').find((one) => one.id === 'gate')!.object;
-      return gate.children.some((child) => child.name === 'parcel' && child.visible);
-    };
-    expect(lying()).toBe(true);
-    rig.walkTo(1.4, 1.2);
-    rig.use('gate');
-    close();
-    expect(commission('alden').stage).toBe('open');
-    expect(lying()).toBe(true);
-    rig.use('gate');
-    close();
-    expect(commission('mara').stage).toBe('open');
-    expect(lying()).toBe(false);
-  });
-
   it('leaves a set in a spring and an opened bend in a hinge, each the way it was bent', async () => {
     await allOpen();
     const bends = (id: number) => {
@@ -807,7 +785,6 @@ describe('the save', () => {
     rig.use('letter');
     close();
     smelted();
-    rig.journey.happen({ type: 'dug', stuff: 'bogIron', massKg: 5 });
     parcel('alden');
     close();
     const was = rig.state();

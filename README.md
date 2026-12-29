@@ -2,11 +2,14 @@
 
 *A tactile study in stone, iron, and ash*
 
-Ember & Vein is a first-person blacksmithing simulator built with TypeScript and Three.js. In a small workshop at dusk, you light the hearth, work the bellows, carry hot iron to the anvil and shape it one blow at a time. Turn the bar over and the marks you made are still there.
+Ember & Vein is a first-person game about mining and blacksmithing, built with TypeScript and Three.js. You split ore out of a hill along the joints of its rock, smelt it in a clay furnace, and shape the iron one blow at a time. Turn the bar over and the marks you made are still there. Its make-up is still there too: iron from ore that was never roasted tears under the hammer, however well you strike.
 
-**Playable today** — One workshop and one piece at a time, from bar stock to a hardened, sharpened blade. Choose mild or high-carbon steel, forge it freehand or against one of four optional guides, harden it in water or oil, temper it on a plate by colour, then saw, file, drill, grind and hone it at the bench. You decide when a piece is finished, and the game saves as you go. This is a desktop WebGL2 prototype.
+The title card offers two games. Each keeps its own save.
 
-**Being built** — The Journey: a ruined smithy, a hill you mine by splitting real blocks of rock along their joints, a bloomery, and tools forged from your own iron. Today's game stays as Free forge. See the [base game plan](./docs/19_base_game_plan.md).
+- **The Journey** starts in a ruined smithy with a worn pick, two old bars and a letter. Dig bog iron, burn charcoal, build a furnace and beat its bloom into bars. Forge the drill and wedges that open the hill, prop the roof as you go in, and rebuild the workshop. Neighbours send broken tools to the gate, and the break tells you what was wrong with the iron. It ends when a blade of your own ore and steel hangs over the hearth.
+- **Free forge** is the finished smithy at dusk, with mild and high-carbon steel on the rack. Forge one piece at a time, freehand or against a guide, harden it in water or oil, temper it by colour, then saw, file, drill, grind and hone it at the bench.
+
+This is a desktop WebGL2 prototype. What was decided for the Journey, and why, is in the [base game plan](./docs/19_base_game_plan.md).
 
 ## Run locally
 
@@ -19,7 +22,21 @@ npm run dev
 
 Open the local URL printed by Vite. Click the game to capture the mouse and enable audio. Press `Esc` to pause and release the pointer. Click again to resume. The game saves itself in the browser a second after each change, every 10 seconds while you play (every second while the piece is in a quench, on the temper plate or still hot), and at once when you pause, switch to another window or leave the page, so a reload brings back the piece, its heat, where it lies (in the tub or the oil pot, as deep as you held it) and where you stand.
 
-## Your first session
+## Your first day on a Journey
+
+The game never tells you what to do next. This is one way to begin:
+
+1. Read the letter by the door with `E`. It opens the ledger, the old smith's book. `Tab` opens it again whenever you like, and the world stands still while you read. It holds your letters, what you have seen so far, the plans of everything that can be built, a page for each piece you make, and the hill.
+2. The old pick's point has rolled over. Light the hearth, lay the pick in the coals, and draw the point out again at the anvil. Put its handle back on at the chopping block.
+3. Follow the stream to where it runs rusty: that is bog iron. With the pick in your hands, hold the left mouse button and let go to swing. `E` takes up what comes loose. Put the basket on first, it holds far more than your hands.
+4. Iron needs charcoal. Choose the clamp among the plans, set it out in the yard, stack it with cordwood, cover it and light it. Watch the smoke, stop the cracks, and close the vents when it runs thin and blue.
+5. Build the bloomery the same way. Break and sort your ore at the dressing stone, dry the furnace with a small fire, then charge charcoal and ore in turns and keep the bellows going. Tap the slag when it gurgles. When no ore is left in the shaft, break it open and carry the bloom to the stump while it is hot.
+6. Beat it solid with light blows first, draw it out, fold it if there is still much slag in it, and cut it into bars.
+7. Those bars become your drill, your wedges and a better pick, and with them the hill opens. Tap the rock and listen before you strike it, and tap the roof before you walk under it. Take a lamp. When its flame sinks, the air is going: turn round.
+
+Rest on the cot to sleep until morning. Fires, clamps and drying timber go on meanwhile. There is no deadline, and no mistake ends a Journey: a broken bar goes back into the furnace, a fallen drift can be cleared, and the old pick can always be drawn out again.
+
+## Your first session in Free forge
 
 1. Walk with `W A S D` and look with the mouse. Face the hearth and press `E` to light it.
 2. Take a bar from the rack with `E`. Return to the hearth and press `E` to put it in the coals.
@@ -40,8 +57,8 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | Left mouse at the bellows or with the bar in the hearth | Click to pump: each click is a full stroke |
 | Hold Shift while looking at the bar in the hearth | Zoom in to watch the metal heat up |
 | Wheel with the bar in the hearth | Scrolling down draws it back, scrolling up pushes it deeper again, a centimetre a notch. It never goes deeper than where it rests, and each time it goes into the coals it starts at full depth. The tongs keep about 10 cm of an ordinary bar out of the fire, and half the free length of a short one (never less than their jaws); held well up the bar, slide the tongs toward its end at the anvil (`G`) to put more in |
-| Backspace twice within 3 s | Discard the current piece and put fresh stock of the same steel on the rack. The guide you chose stays |
-| Q at the rack, before the piece there is worked | Swap it for the other steel: mild or high-carbon |
+| Backspace twice within 3 s | Free forge only: discard the current piece and put fresh stock of the same steel on the rack. The guide you chose stays |
+| Q at the rack, before the piece there is worked | Free forge only: swap it for the other steel: mild or high-carbon |
 | E at the magnet with the bar in hand | Touch the magnet to the steel; aiming the bar at it swings it over too. It clicks on while the steel is magnetic and stops pulling once it turns non-magnetic, the sign that it is ready to quench. Mild steel lets go near 770 °C; high-carbon lets go when it turns to austenite, about 730–750 °C, and grabs again as it cools |
 | E at the oil pot / temper plate | Quench the piece in oil / lay it on the plate to temper |
 | Shift + E at the tub or the oil pot | Lay the piece in flat instead of tip-first. It goes under whole |
@@ -69,10 +86,12 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | G | Tap to take the other end in the tongs. The aim stays on the same metal; if that leaves it hanging over the step, the bar slides toward the heel just far enough to lie on the face. Hold and move left or right to slide the tongs up the bar |
 | Hold V | Sight down the bar in the cross-section view |
 | R | Cycle the hammer: face, cross-peen across the bar (draws), cross-peen along the bar (spreads) |
-| P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand. The remark names the guide now drawn and the next one. With the bar anywhere but on the anvil, `P` says how to get it there |
+| P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand. The remark names the guide now drawn and the next one. With the bar anywhere but on the anvil, `P` says how to get it there. On a Journey the guides are for tools and parts, and Shift + P goes back one |
 | F | Mark any shape finished or reopen it while the hammer is idle |
 | H | Show or hide the decorative grip on a finished piece |
-| C | Enter or cancel the cut preview |
+| C | Enter or cancel the cut preview (Free forge only) |
+| T | On a Journey: take the hardy, the eye punch or the drift, or the hammer alone. The hardy cuts a bar in two, the punch opens an eye from both sides, the drift widens it |
+| B | On a Journey: lay the bar across the horn, to bend it round, or along the face again |
 | E | Lift the bar and leave the anvil view |
 
 | Input | At the vise |
@@ -99,7 +118,41 @@ To take a blade further, harden, temper and sharpen it: see [Hardening and tempe
 | T | Fill the trough. A wet wheel carries away most of the heat; dry grinding can draw a hardened blade's temper |
 | E | Take the piece away from the wheel |
 
-Settings are on the title (pause) screen: **Heating pace** (Workshop, the default, heats the coals 3.5× faster; Realistic uses true forge times) and **Real damage** (off by default; burnt steel crumbles, cracks grow in the quench, and a crack worked to its end snaps the bar).
+The rest belongs to the Journey. The prompt names the keys for whatever you are looking at.
+
+| Input | On your back and in your hands |
+| --- | --- |
+| Tab | Open or close the ledger. In it, A / D turn to another part of the book and W / S or the wheel to another page. F turns a page over, E does what the page offers, and T changes the handwriting to plain type |
+| B | Hang what you hold on your belt, or take the last thing from it. It has room for a few small tools |
+| V / Shift + V | Put what you hold in the basket on your back, or take something out / set the whole basket down |
+| Hold left mouse, then release | One stroke with whatever the work needs: axe, saw, trowel, spade, drawknife |
+| Wheel | Turn what you are placing, or choose another cut at the trestles |
+| Right mouse | Leave off placing it |
+| Shift + E at something marked out or half built | Take it down again and get its materials back |
+
+| Input | In the hill |
+| --- | --- |
+| 1 / 2 / 3 / 4 / 5 | Pick or sledge / hammer / drill / wedges / pry bar, from your belt or from the ground beside you |
+| Left mouse, a quick tap | Listen to the rock. It rings, knocks, drums or rattles for what is really behind it |
+| Hold left mouse, then release | Swing. With the drill or a wedge you strike it with the hammer on your belt. With the hammer or the sledge you can knock out a prop |
+| Wheel | Turn the drill between blows, or it jams |
+| Hold right mouse | Lean on the pry bar at a crack or under a loose block. With the drill: draw it out, and its dust with it |
+| Shift | A lighter blow and a lighter push |
+| L / hold L | Hang the lamp on a prop or a wall, or take it back / hold it out before you. Near laid firewood, `L` lights it |
+| Space | Climb a ledge, or out of a hole |
+
+| Input | At the furnace, the stone and the stump |
+| --- | --- |
+| Left mouse | Pump the furnace's bellows / break a lump on the dressing stone / strike the bloom on the stump |
+| Right mouse | Throw in charcoal / throw a bad piece out / turn the bloom |
+| R | Ore into the furnace / sand on a folded seam before you weld it |
+| T | Limestone into the furnace |
+| F | Light the furnace, and tap its slag once it burns / sweep up and lay out more ore / cut a long bloom half through and fold it |
+| Hold G / G | Break the furnace open / cut the bloom into bars |
+| A / D | Go along the seam as you weld it |
+| E | Step back, or lift the bloom |
+
+Settings are on the title (pause) screen: **Heating pace** (Workshop, the default, heats the coals 3.5× faster; Realistic uses true forge times) and **Real damage** (off by default in Free forge, on in a Journey; burnt steel crumbles, cracks grow in the quench, and a crack worked to its end snaps the bar).
 
 ### Editing the shape
 

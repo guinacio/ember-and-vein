@@ -1,5 +1,6 @@
 /** Small builders for the HUD's DOM. Text always goes in through textContent. */
-import { CONTROL_GROUPS, TITLE } from './logic';
+import type { GameMode } from '../contracts/presentation';
+import { controlsIn, TITLE } from './logic';
 
 export function element<K extends keyof HTMLElementTagNameMap>(
   doc: Document,
@@ -34,25 +35,35 @@ export function chargeArc(doc: Document): { svg: SVGSVGElement; fill: SVGPathEle
   return { svg, fill: path('ev-fill') };
 }
 
-export function titleCard(doc: Document, modes: HTMLElement, settings: HTMLElement): HTMLElement {
-  const card = element(doc, 'div', 'ev-title');
+export interface TitleCard {
+  node: HTMLElement;
+  /** Its first words and its keys are those of this game. */
+  show(mode: GameMode): void;
+}
+
+export function titleCard(doc: Document, modes: HTMLElement, settings: HTMLElement): TitleCard {
+  const node = element(doc, 'div', 'ev-title');
+  const first = element(doc, 'p', 'ev-first');
   const controls = element(doc, 'div', 'ev-controls');
-  for (const group of CONTROL_GROUPS) {
-    const list = element(doc, 'dl');
-    list.append(element(doc, 'h2', '', group.heading));
-    for (const [keys, action] of group.controls) {
-      list.append(element(doc, 'dt', '', keys), element(doc, 'dd', '', action));
-    }
-    controls.append(list);
-  }
-  card.append(
+  node.append(
     element(doc, 'h1', '', TITLE.name),
     element(doc, 'p', 'ev-mood', TITLE.mood),
-    element(doc, 'p', 'ev-first', TITLE.first),
+    first,
     modes,
     element(doc, 'p', 'ev-enter', TITLE.enter),
     controls,
     settings,
   );
-  return card;
+  const show = (mode: GameMode) => {
+    first.textContent = TITLE.first[mode];
+    controls.dataset.mode = mode;
+    controls.replaceChildren(...controlsIn(mode).map((group) => {
+      const list = element(doc, 'dl');
+      list.append(element(doc, 'h2', '', group.heading));
+      for (const [keys, action] of group.controls) list.append(element(doc, 'dt', '', keys), element(doc, 'dd', '', action));
+      return list;
+    }));
+  };
+  show('forge');
+  return { node, show };
 }

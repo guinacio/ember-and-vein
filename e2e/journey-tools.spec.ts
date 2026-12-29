@@ -3,6 +3,7 @@ import { expect, test, watchErrors, type Page } from './fixtures';
 
 interface Item { id: number; kind: string; name?: string; stuff?: string; handle?: { wood: string; loose01: number }; where: { at: string } }
 interface State {
+  place?: 'smithy' | 'mine'; lamp?: { carried: boolean; lit: boolean }; digging?: string | null;
   pose: { x: number; z: number; yaw: number; pitch: number };
   hands: { id: number; kind: string } | null;
   aimed: string | null; live: number | null; location: string; work: string | null; atH: number; rockReady: boolean; saves: boolean; lit: boolean;
@@ -38,11 +39,14 @@ const pointM = (page: Page) => page.evaluate(() => {
   return Math.min(across(0), across(1)) * endScale;
 });
 
-async function enter(page: Page) {
+/** As a player does: the first click takes the (pretended) mouse. */
+async function takeMouse(page: Page) {
   await page.waitForFunction(() => '__ev' in window);
-  // As a player does: the first click takes the (pretended) mouse.
   await page.mouse.click(800, 40);
   await expect.poll(() => page.evaluate(() => document.pointerLockElement !== null)).toBe(true);
+}
+async function enter(page: Page) {
+  await takeMouse(page);
   await expect.poll(async () => (await state(page)).rockReady).toBe(true);
 }
 async function use(page: Page, fixture: string) {
@@ -236,7 +240,7 @@ for (const { phosphorus, tried, stage } of [{ phosphorus: 0.28, tried: 'snapped'
     await expect.poll(async () => (await state(page)).work).toBe('trial');
     await page.waitForTimeout(1500);
     await shot(page, '3-trial');
-    const over = page.getByText('step back');
+    const over = page.getByText('E — step back');
     for (let i = 0; i < 40 && !(await over.isVisible()); i++) await stroke(page);
     await expect(over).toBeVisible();
     await page.waitForTimeout(1200);
@@ -251,3 +255,65 @@ for (const { phosphorus, tried, stage } of [{ phosphorus: 0.28, tried: 'snapped'
     expect(errors).toEqual([]);
   });
 }
+
+/** Holds W and steers for the point, as a player would. */
+async function walkTo(page: Page, x: number, z: number) {
+  await page.keyboard.down('w');
+  try {
+    await expect.poll(async () => {
+      const { pose } = await state(page);
+      const [dx, dz] = [x - pose.x, z - pose.z];
+      await ev(page, 'put', { yaw: Math.atan2(-dx, -dz), pitch: 0 });
+      return Math.hypot(dx, dz);
+    }, { intervals: [30], timeout: 30_000, message: `walking to ${x}, ${z}` }).toBeLessThan(0.35);
+  } finally {
+    await page.keyboard.up('w');
+  }
+}
+/** Out of the world, and into the other game by its button on the title card. */
+async function changeTo(page: Page, name: 'Free forge' | 'Journey') {
+  await page.evaluate(() => document.exitPointerLock());
+  await page.getByRole('button', { name }).click();
+  await page.waitForURL(name === 'Journey' ? /mode=journey/ : /mode=forge/);
+  await expect(page.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForFunction(() => '__ev' in window);
+}
+
+test('Free forge and a Journey are left and come back to, each as it was', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/?mode=journey');
+  await enter(page);
+  const lamp = (await ev(page, 'items')).find((item) => (item as { thing?: string }).thing === 'lamp')!;
+  await use(page, `item:${lamp.id}`);
+  await use(page, `item:${(await pick(page)).id}`);
+  for (const [x, z] of [[1.4, 1.8], [1.4, 3.8], [8, 7], [12.4, 7], [15, 5.3], [19.4, 5.2]] as const) await walkTo(page, x, z);
+  await ev(page, 'put', { yaw: -Math.PI / 2, pitch: -0.2 });
+  await expect.poll(async () => (await state(page)).digging).toBeTruthy();
+  const newPick = await pick(page), newM = await pointM(page);
+  for (let i = 0; i < 6; i++) await stroke(page, 900);
+  await shot(page, '1-mine');
+  const there = await state(page);
+  expect(there).toMatchObject({ place: 'mine', lamp: { carried: true, lit: true }, hands: { id: newPick.id } });
+
+  await changeTo(page, 'Free forge');
+  await takeMouse(page);
+  await station(page, 'rack');
+  await press(page, 'e');
+  await expect.poll(async () => (await state(page)).location).toBe('held');
+  await page.waitForTimeout(1500);
+
+  await changeTo(page, 'Journey');
+  await enter(page);
+  const back = await state(page);
+  expect(back).toMatchObject({ place: 'mine', lamp: there.lamp, hands: { id: newPick.id }, live: null });
+  expect(back.pose.x).toBeCloseTo(there.pose.x, 2);
+  expect(back.atH).toBeCloseTo(there.atH, 1);
+  expect((await pick(page)).handle!.loose01, 'six blows on the handle').toBeGreaterThan(newPick.handle!.loose01 + 0.005);
+  expect(await pointM(page), 'and on the point').toBeGreaterThan(newM);
+  await stroke(page, 900);
+  await shot(page, '2-back');
+
+  await changeTo(page, 'Free forge');
+  expect((await state(page)).location, 'the bar from the rack is still in the tongs').toBe('held');
+  expect(errors).toEqual([]);
+});

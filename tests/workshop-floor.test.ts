@@ -122,7 +122,7 @@ describe('on a tool rack', () => {
     open();
     items().move(named('basket').id, { at: 'back' });
     const { id: rack } = place('toolRack', 1.6, 1.36, -Math.PI / 2);
-    const tools = ['axe', 'sledge', 'woodSaw', 'pryBar', 'Pick'].map((name) => named(name).id);
+    const TOOLS = ['axe', 'sledge', 'woodSaw', 'pryBar', 'Pick'], tools = TOOLS.map((name) => named(name).id);
     tools.forEach((id, slot) => expect(items().move(id, { at: 'holder', holder: rack, slot }).ok).toBe(true));
     rig.frame(2);
     const { slots } = provides().holders.find((one) => one.id === rack)!;
@@ -136,6 +136,10 @@ describe('on a tool rack', () => {
       expect(x - box.min.x, `${slot}: out from the wall`).toBeLessThan(0.12);
       expect(box.max.x, `${slot}: out of the wall`).toBeLessThan(ROOM.maxX);
       expect(Math.max(box.max.z - z, z - box.min.z), `${slot}: to the side`).toBeLessThan(0.25);
+      if (TOOLS[slot] !== 'sledge') return;
+      const parts = object.children.map((part) => new Box3().setFromObject(part)), wideM = ({ min, max }: Box3) => max.z - min.z;
+      const head = parts.reduce((a, b) => (wideM(b) > wideM(a) ? b : a));
+      expect(head.min.y, 'the head of the sledge is at the pegs').toBeGreaterThan(y - 0.1);
     });
   });
 });

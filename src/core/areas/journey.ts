@@ -218,12 +218,14 @@ export function createJourney(host: Host, options: JourneyOptions): Journey {
     if (!rock.settled()) return null;
     const smithyPart = side().save();
     if (!smithyPart) return null;
-    const parts: JourneySave['parts'] = { items: items.save(), smithy: smithyPart };
+    const parts: JourneySave['parts'] = { smithy: smithyPart };
     for (const [id, one] of [['mine', mine], ['building', building], ['smelting', smelting], ['journey', journeyArea]] as const) {
       const part = one.save?.();
       if (part === null) return null;
       if (part) parts[id] = part;
     }
+    // After the areas': each writes into its items first what it had gathered for them.
+    parts.items = items.save();
     // The rock answers later, and play goes on meanwhile: everything else is copied now.
     const now = structuredClone({ version: JOURNEY_SAVE_VERSION as typeof JOURNEY_SAVE_VERSION, atH: clock.atH, rockAtH, place, stance: { ...host.player }, parts });
     return { ...now, rock: rock.save() };

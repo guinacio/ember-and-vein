@@ -1,7 +1,7 @@
 /** The main thread's handle on the rock, and the rules of walking on what it reports. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BODY } from '../src/contracts/place';
-import { ROCK, type CreateRockCore, type RockEvent, type RockSnapshot } from '../src/contracts/rock';
+import { ROCK, type CreateRockCore, type RockChunk, type RockEvent, type RockSnapshot } from '../src/contracts/rock';
 import { createRockClient, rockWorker, type RockPort } from '../src/core/rockClient';
 import { chunkId, rockWalk } from '../src/core/rockWalk';
 import { createRockCore } from '../src/rock';
@@ -75,6 +75,35 @@ describe('the rock client', () => {
     client.subscribe({ changed: (snapshot) => void (first ??= snapshot) });
     expect(first!.chunks.length).toBe(client.near().chunks.size);
     expect(first!.chunks.length).toBeGreaterThan(0);
+  });
+
+  it('takes in ground that changed while its rock did not: the rock stays, and walking knows', () => {
+    const open = new Uint8Array(ROCK.openCells ** 3 / 8).fill(255);
+    let tell = false;
+    const { client, deliver } = connect((options) => {
+      const core = createRockCore(options);
+      let key: RockChunk['key'] | null = null;
+      return {
+        ...core,
+        snapshot() {
+          const said = core.snapshot();
+          key ??= said.chunks[0]!.key;
+          return tell ? { ...said, opens: [{ key, open }, { key: [99, 0, 99], open }] } : said;
+        },
+      };
+    });
+    deliver();
+    const [id, was] = [...client.near().chunks][0]!;
+    const changed: RockSnapshot[] = [];
+    client.subscribe({ changed: (snapshot) => void changed.push(snapshot) });
+    tell = true;
+    client.send(tap);
+    deliver();
+    const now = client.near().chunks.get(id)!;
+    expect(now.open).toEqual(open);
+    expect(now.positions).toBe(was.positions);
+    expect(changed.at(-1)!.opens).toHaveLength(2);
+    expect(client.near().chunks.has(chunkId(99, 0, 99)), 'of a chunk it does not have it wants nothing').toBe(false);
   });
 
   it('starts a fresh hill when the saved one cannot be read, and says so', () => {

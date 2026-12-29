@@ -6,12 +6,22 @@ import { newPit } from '../src/smelt/roast';
 import { newShaft, noSlag } from '../src/smelt/shaft';
 import { newBox } from '../src/smelt/steeling';
 import type { SmeltState } from '../src/smelt/types';
+import { countingPipeline } from './helpers/countingGl';
 import { make, RIGHT, STEEL } from './helpers/madePieces';
 import { createStubRenderer } from './helpers/stubRenderer';
 import { bring, items, named, open, place, raise, rig } from './helpers/workshop';
 
 vi.setConfig({ testTimeout: 60_000 });
-afterEach(() => rig.close());
+const { game } = vi.hoisted(() => ({ game: {} as { pipeline?: ReturnType<typeof countingPipeline> | undefined } }));
+// The rig has no renderer. With a pipeline, the places make their shaders while they are loaded, as in the game.
+vi.mock('../src/core/shaders', async (actual) => {
+  const real = await actual<typeof import('../src/core/shaders')>();
+  return { makeShaders: (...[host, scene]: Parameters<typeof real.makeShaders>) => real.makeShaders({ ...host, renderer: game.pipeline?.renderer ?? host.renderer }, scene) };
+});
+afterEach(() => {
+  rig.close();
+  game.pipeline = undefined;
+});
 
 const look = (x: number, z: number, atX: number, atZ: number, y = 1.2) => {
   Object.assign(rig.player, { x, z });
@@ -75,23 +85,22 @@ describe('with everything built and in use', () => {
   });
 });
 
-it('no part of the Journey that comes in the middle of play has a shader to wait for', async () => {
+it('no part of the Journey has a shader to wait for once it is loaded', async () => {
   open();
   const first = await rig.leaveAndSave();
   rig.close();
   const { commissions } = (first.parts.journey as { data: { commissions: { stage: string }[] } }).data;
   commissions.forEach((one, i) => void (one.stage = i ? 'open' : 'come'));
+  const { renderer, render } = game.pipeline = countingPipeline();
   open({ saved: first });
-  const draw = drawing();
-  /** Everywhere in the room and the yard, so that all there is has been drawn. */
-  for (const [x, z] of [[-0.5, 0.1], [1.4, 6.8]] as const) for (const [dx, dz] of [[0, 1], [1, 0], [0, -1], [-1, 0]] as const) {
-    look(x, z, x + 3 * dx, z + 3 * dz);
-    draw();
-  }
+  const newest = () => Math.max(...renderer.info.programs!.map((one) => (one as unknown as { id: number }).id));
+  render(rig.place().scene, rig.host.cameraRig.camera);
+  const loaded = newest();
   const ready = (what: string) => {
     for (let i = 0; i < 2; i++) {
       rig.frame();
-      expect(draw().compiled, what).toBe(0);
+      render(rig.place().scene, rig.host.cameraRig.camera);
+      expect(newest() - loaded, what).toBe(0);
     }
   };
   const hold = (item: NewItem) => {

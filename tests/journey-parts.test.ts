@@ -201,6 +201,7 @@ describe('the props of the smithy', () => {
     // What comes and goes is a mesh of its own.
     props.parcel(true);
     expect(drawn(props.gate)).toHaveLength(2);
+    expect(drawn(props.gate).some(({ material }) => material === mats.hessian), 'the parcel is sewn up in sacking').toBe(true);
     props.stick(1.2);
     expect(drawn(props.block)).toHaveLength(2);
   });

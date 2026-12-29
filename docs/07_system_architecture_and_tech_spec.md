@@ -91,19 +91,21 @@ The one thing that passes between systems. `contracts/item.ts` has the types and
 
 ## 5. The rock core
 
-`contracts/rock.ts` has the types. A core handles commands, advances one tick, and gives its events, what changed near the player, and a save. Until the real one is there, `src/rock/fake.ts` answers every command in a plausible way, and `tests/helpers/rockRules.ts` holds both to the same promises.
+`contracts/rock.ts` has the types. A core handles commands, advances one tick, and gives its events, what changed near the player, and a save. `src/rock/rockCore.ts` is that core. `tests/helpers/rockRules.ts` holds what every core promises, alone and behind its worker.
 
 - **Commands** say what was done to the rock, in physical terms: a blow at a point, with a direction, an energy and an edge; a turn of the drill; a tap on a wedge; a push with the bar; a prop set; a fire lit; a tap to listen.
 - **Events** say what happened: chipped, jammed, sparked, split, came free, landed, warned, fell, and what the tap sounded like.
+- **Nothing that belongs to the player vanishes without a word.** Every hole that goes is named once: in `split` if its wedge did the work, else in `holesLost`, whose `at` is where a wedge that stood in it lies now. `split.beside` is true when the block parted next to a crack and not along it. A prop that is knocked out comes in `propOut`, as it was set, so that whoever stood it there can give its timber back; one that breaks comes in `propBroke`.
+- **A roof speaks to a player who could walk under it.** `roof` comes for each stretch of bad roof within 10 m, in the space that is joined to the player's, and `at` is where that stretch hangs nearest to them. What comes down together is one `fell`. Earth that slides from a bank is no roof and has no word of its own.
 - **The rock knows nothing of tools, only of edges.** `game/tools` turns a piece into a `ToolEdge`, and turns the `ToolWear` in the event back into changes to the piece.
 
 **Blocks** ([03](./03_mining_and_geology_system.md) section 2). Untouched cells are computed from three plane numbers and a hash. Touched blocks are kept in a map with their planes. Block solids come from clipping a convex solid by planes, at most 24 faces.
 
 **Neighbours** are found by asking which cells meet a face, not by a stored graph, because beds with different joint spacing do not line up.
 
-**Meshes** are made in the worker for 4 m chunks: every block face that touches open space, with edges slightly broken and the layer, ore, damp and heat of the block in the vertices. Only changed chunks are rebuilt, and buffers are transferred, not copied.
+**Meshes** are made in the worker for 4 m chunks: every block face that touches open space, with edges slightly broken and the layer, ore, damp and heat of the block in the vertices. Buffers are transferred, not copied. A chunk is sent whole in `chunks` only when it looks another way. When only its open space changed, because a heap grew or a prop was set, that alone comes in `opens`. A heap is walked on and drawn as a cone with the slope `ROCK.heapSlope`.
 
-**Loose blocks** use a small rigid drop of our own, in the manner of `world/offcutBody.ts`: fall, tip, slide, settle, then stand still for good. No physics library.
+**Loose blocks** use a small rigid drop of our own, in the manner of `world/offcutBody.ts`: fall, tip, slide, settle, then stand still for good. No physics library. After a rest (`advance`) everything has already come to rest.
 
 | Work | Budget |
 | --- | --- |
@@ -117,8 +119,8 @@ The one thing that passes between systems. `contracts/item.ts` has the types and
 
 The same shape: `handle`, `step`, `snapshot`, `save`, at 20 Hz.
 
-- **The shaft** is a column of about twelve cells from tuyere to throat. Each has temperature, charcoal, ore, reduced iron, slag and gas. Air burns charcoal at the bottom, gas rises and gives up heat and carbon monoxide, and solids sink.
-- **The bloom** is a lump with mass, temperature, porosity, slag and composition, and a rough shape for the eye. It is not a bar. It becomes one when it leaves the stump.
+- **The shaft** is a column of about twelve cells from tuyere to throat. Each has temperature, charcoal, ore, reduced iron and slag. Air burns charcoal at the bottom, and solids sink. Gas is not simulated as such: its heat and its work on the ore follow from the blast.
+- **The bloom** is a lump with mass, temperature, porosity, slag and composition, and a rough shape for the eye. It is not a bar. It becomes one when it leaves the stump. Its rules are in the core's folder, but they run on the main thread, on the item itself: a second copy in the worker would have to be kept in step across saves.
 - **Slow jobs** are functions of the day's clock. `advance(hours)` must give the same result in one call as in many. This core has the clamp, roast, lime, brick and steeling. Seasoning and mortar follow the same rule in `game/building`.
 - The hearth's bed temperature is passed in when a bloom or a folded block is reheated there. The core does not simulate the hearth.
 
