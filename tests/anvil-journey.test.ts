@@ -11,9 +11,10 @@ import { openJourney, type JourneyRig } from './helpers/journeyRig';
 vi.setConfig({ testTimeout: 60_000 });
 
 let rig: JourneyRig;
+// The first one builds the whole smithy, which takes a busy machine longer than a hook's own 10 s.
 beforeEach(() => {
   open();
-});
+}, 30_000);
 afterEach(() => rig.close());
 function open(options?: Parameters<typeof openJourney>[0]) {
   rig = openJourney(options);
