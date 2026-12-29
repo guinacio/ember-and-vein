@@ -5,7 +5,7 @@
 import type { Amount, Item, ItemId, NewItem } from '../../contracts/item';
 import { PARTS, STUFF, THINGS, WOODS } from '../../contracts/stuff';
 import { buildOf, type Build, type Need, type Step } from './builds';
-import { CHIMNEY, dries, FULL_FIRE_K, NIGHT_H, STEAMS_K, type PotM } from './hearth';
+import { CHIMNEY, dries, NIGHT_H, STEAMS_K, type Binder, type HearthFire, type PotM } from './hearth';
 import { JOINT_DRY, SEASON_H, SEASONED } from './timber';
 
 export interface DoneStep {
@@ -37,14 +37,14 @@ export type Next =
   | { is: 'tighten'; act: string }
   | { is: 'done' };
 
-const REPAIR: Readonly<Record<'mortar' | 'clay', Need>> = { mortar: { stuff: 'mortar', kg: 4 }, clay: { stuff: 'clay', kg: 3 } };
+const REPAIR: Readonly<Record<Binder, Need>> = { mortar: { stuff: 'mortar', kg: 4 }, clay: { stuff: 'clay', kg: 3 } };
 
 export function next(site: Readonly<Site>): Next {
   const { steps } = buildOf(site.build);
   const index = site.steps.findIndex((one) => one.cracked);
   if (index >= 0) {
-    const mortar = steps[index]!.binder === 'mortar';
-    return { is: 'repair', index, takes: [REPAIR[mortar ? 'mortar' : 'clay']], act: mortar ? 'point the blown joints' : 'patch the cracks with clay', mortar };
+    const binder = steps[index]!.binder!, mortar = binder === 'mortar';
+    return { is: 'repair', index, takes: [REPAIR[binder]], act: mortar ? 'point the blown joints' : 'patch the cracks with clay', mortar };
   }
   const begun = site.steps.length;
   const current = steps[begun - 1];
@@ -57,6 +57,10 @@ export function next(site: Readonly<Site>): Next {
 export const takesOf = (what: Next): readonly Need[] => (what.is === 'begin' ? what.step.takes : what.is === 'repair' ? what.takes : []);
 
 const isGreen = (item: NewItem): boolean => item.kind === 'timber' && item.moisture01 > JOINT_DRY;
+/** What went into it, as it is by now: green wood dries where it stands, as far as its joints have shrunk. */
+const byNow = ({ steps, shrinksH }: Readonly<Site>): DoneStep[] => (shrinksH === null ? [...steps] : steps.map((one) => ({
+  ...one, used: one.used.map((item) => (item.kind === 'timber' && isGreen(item) ? { ...item, moisture01: SEASONED + (item.moisture01 - SEASONED) * (shrinksH / SEASON_H) } : item)),
+})));
 
 /** One act. `used` is what was taken for it; only the first act of a step and a repair take anything. */
 export function act(site: Readonly<Site>, used: readonly NewItem[]): Site {
@@ -69,9 +73,9 @@ export function act(site: Readonly<Site>, used: readonly NewItem[]): Site {
       return { ...site, steps };
     case 'tighten': return { ...site, shrinksH: null, steps: steps.map((one) => ({ ...one, used: one.used.map((item) => (isGreen(item) ? { ...item, moisture01: SEASONED } as NewItem : item)) })) };
     case 'begin': {
-      steps.push({ used: [...used], wetH: what.step.binder ? NIGHT_H : 0, cracked: false });
-      const shrinksH = used.some(isGreen) ? SEASON_H : site.shrinksH;
-      return { ...site, steps, acts: 1, shrinksH };
+      const step = { used: [...used], wetH: what.step.binder ? NIGHT_H : 0, cracked: false };
+      // One clock for all its wood: what stood there before keeps the dryness it had reached.
+      return used.some(isGreen) ? { ...site, steps: [...byNow(site), step], acts: 1, shrinksH: SEASON_H } : { ...site, steps: [...steps, step], acts: 1 };
     }
     case 'act':
       steps[steps.length - 1] = { ...steps.at(-1)!, wetH: what.step.binder ? NIGHT_H : 0 };
@@ -89,32 +93,22 @@ export const isWet = (site: Readonly<Site>): boolean => site.steps.some((one) =>
 /** Built, dry, whole and tight: it does what it is for. */
 export const works = (site: Readonly<Site>): boolean => isBuilt(site) && !isWet(site) && !site.steps.some((one) => one.cracked) && site.shrinksH !== 0;
 
-export interface HearthFire {
-  lit: boolean;
-  bedK: number;
-}
 /** Hours pass. `fire` is the hearth's, for masonry round it. The same object when nothing changed. */
-export function pass(site: Readonly<Site>, hours: number, fire: HearthFire | null): Site {
+export function pass(site: Readonly<Site>, hours: number, fire: Readonly<HearthFire> | null): Site {
   const { steps: plan } = buildOf(site.build);
-  const hot = fire?.lit ? fire.bedK : 0;
-  const steps = site.steps.map((one, i) => {
-    if (one.wetH <= 0) return one;
-    if (hot > FULL_FIRE_K) return { ...one, wetH: 0, cracked: true };
-    return { ...one, wetH: dries(one.wetH, hours, plan[i]!.binder!, hot > 0) };
-  });
+  const steps = site.steps.map((one, i) => (one.wetH <= 0 ? one : { ...one, wetH: dries(one.wetH, hours, plan[i]!.binder!, !!fire?.lit) }));
   const shrinksH = site.shrinksH ? Math.max(0, site.shrinksH - hours) : site.shrinksH;
   if (shrinksH === site.shrinksH && steps.every((one, i) => one === site.steps[i])) return site as Site;
   return { ...site, steps, shrinksH };
 }
-export const steams = (site: Readonly<Site>, fire: HearthFire): boolean => fire.lit && fire.bedK > STEAMS_K && isWet(site);
+export const steams = (site: Readonly<Site>, fire: Readonly<HearthFire>): boolean => fire.lit && fire.bedK > STEAMS_K && isWet(site);
+/** A full fire was in it for too long: every joint that is still wet blows. The same object when none is. */
+export const blown = (site: Readonly<Site>): Site =>
+  (isWet(site) ? { ...site, steps: site.steps.map((one) => (one.wetH > 0 ? { ...one, wetH: 0, cracked: true } : one)) } : site as Site);
 
 /** What taking it down gives back: all that went in but the mortar and the clay, which are rubble now (docs/05 §9.5). */
-export function takenDown(site: Readonly<Site>): NewItem[] {
-  return site.steps.flatMap((one) => one.used).filter((item) => !(item.kind === 'heap' && (item.stuff === 'mortar' || item.stuff === 'clay')))
-    // Green wood dried where it stood.
-    .map((item) => (isGreen(item) && site.shrinksH !== null
-      ? { ...item, moisture01: SEASONED + ((item as { moisture01: number }).moisture01 - SEASONED) * (site.shrinksH / SEASON_H) } as NewItem : item));
-}
+export const takenDown = (site: Readonly<Site>): NewItem[] =>
+  byNow(site).flatMap((one) => one.used).filter((item) => !(item.kind === 'heap' && (item.stuff === 'mortar' || item.stuff === 'clay')));
 
 // ---------------------------------------------------------------- the hearth's masonry
 
@@ -188,10 +182,11 @@ export function gather(needs: readonly Need[], supply: readonly Readonly<Item>[]
   });
 }
 
-/** All that a build still needs, summed by kind. */
+/** All that a build still needs, summed by kind: for its joints that blew, and for the steps to come. */
 export function stillNeeds(build: Build, site: Readonly<Site> | null): Need[] {
   const sums = new Map<string, Need>();
-  for (const need of build.steps.slice(site?.steps.length ?? 0).flatMap((step) => step.takes)) {
+  const repairs = site?.steps.flatMap((one, i) => (one.cracked ? REPAIR[build.steps[i]!.binder!] : [])) ?? [];
+  for (const need of [...repairs, ...build.steps.slice(site?.steps.length ?? 0).flatMap((step) => step.takes)]) {
     const name = 'timber' in need ? `${need.timber}:${need.wood}` : 'stuff' in need ? need.stuff : 'part' in need ? need.part : need.thing;
     const was = sums.get(name);
     if (was && 'kg' in was && 'kg' in need) sums.set(name, { ...was, kg: was.kg + need.kg });

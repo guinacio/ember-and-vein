@@ -1,14 +1,17 @@
 /** The claims of docs/05 §9 that are the workshop's, as rules: the fire, the builds, what they are made of, and where things stand. */
+import { Mesh, MeshStandardMaterial, Vector3, type BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { FINISHED_HEARTH, RUINED_HEARTH } from '../src/contracts/building';
 import type { Item, NewItem } from '../src/contracts/item';
 import { STUFF, WOODS } from '../src/contracts/stuff';
-import { BUILDS, buildOf, type Build, type Need } from '../src/game/building/builds';
-import { burnFuel, burning, CHIMNEY, FUEL, FULL_FIRE_K, hearthCurve, NIGHT_H, type PotM } from '../src/game/building/hearth';
+import { BUILDS, binSize, buildOf, type Build, type Need } from '../src/game/building/builds';
+import { banked, burnFuel, burning, burnsAs, CHIMNEY, FUEL, FULL_FIRE_K, hearthCurve, inFullFireS, NIGHT_H, warmHours, type PotM } from '../src/game/building/hearth';
 import { covers, waysThrough, whyNot, type Surroundings } from '../src/game/building/placing';
-import { act, chimneyM, gather, isBuilt, lacking, newSite, next, pass, potM, stillNeeds, takenDown, takesOf, works, type Site } from '../src/game/building/site';
+import { act, blown, chimneyM, gather, isBuilt, lacking, newSite, next, pass, potM, stillNeeds, takenDown, takesOf, works, type Site } from '../src/game/building/site';
 import { CUTS, GREEN, log, saw, SEASON_H, SEASONED, seasoned, timberKg } from '../src/game/building/timber';
 import { HEARTH } from '../src/sim/tuning';
+import { DOOR } from '../src/world/layout';
+import { createFurniture } from '../src/world/workshop/furniture';
 
 /** The sim's rule for the bed (`bedTargetK`), with the masonry's numbers in it. */
 const bedK = ({ embersK, peakK }: { embersK: number; peakK: number }, flow01: number) => embersK + (peakK - embersK) * flow01 ** HEARTH.flowExponent;
@@ -39,6 +42,14 @@ const raise = (build: string, { steps = Infinity, moisture01 = SEASONED } = {}):
   throw new Error(`${build} has no end`);
 };
 const night = (site: Site) => pass(site, NIGHT_H, null);
+/** Of a closed shape, by its triangles (m3). */
+const volumeOf = (shape: BufferGeometry): number => {
+  const g = shape.index ? shape.toNonIndexed() : shape, at = g.getAttribute('position');
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+  let m3 = 0;
+  for (let i = 0; i < at.count; i += 3) m3 += a.fromBufferAttribute(at, i).dot(b.fromBufferAttribute(at, i + 1).cross(c.fromBufferAttribute(at, i + 2))) / 6;
+  return m3;
+};
 
 describe('the fire follows the masonry (docs/05 §3.1)', () => {
   it('1: built to 4.5 m with an 18 cm pot it is today\'s hearth, exactly, at every air flow', () => {
@@ -99,6 +110,21 @@ describe('the fire follows the masonry (docs/05 §3.1)', () => {
     expect(once.charcoal).toBe(0);
   });
 
+  it('is warm only as long as it has something to burn, and a banked fire is no hotter than its embers', () => {
+    const lit = { lit: true, bedK: 1350 }, calm = banked(lit, RUINED_HEARTH);
+    expect(calm).toEqual({ lit: true, bedK: RUINED_HEARTH.embersK });
+    expect(warmHours({ charcoal: 1, cordwood: 1 }, 10, calm, RUINED_HEARTH)).toBeCloseTo(5, 6);
+    expect(warmHours({ charcoal: 6, cordwood: 0 }, 10, calm, RUINED_HEARTH)).toBe(10);
+    expect(warmHours({ charcoal: 6, cordwood: 0 }, 10, { lit: false, bedK: 293 }, RUINED_HEARTH)).toBe(0);
+  });
+
+  it('burns every fuel there is: charcoal, and all the rest as smoky wood', () => {
+    for (const [stuff, row] of Object.entries(STUFF)) {
+      expect(burnsAs(stuff), stuff).toBe(row.is !== 'fuel' ? null : stuff === 'charcoal' ? 'charcoal' : 'cordwood');
+    }
+    expect(burnsAs('brands')).toBe('cordwood');
+  });
+
   it('reaches 1150 K at most on split wood, and goes to ash on nothing', () => {
     for (const curve of [RUINED_HEARTH, FINISHED_HEARTH]) {
       expect(burning(curve, { charcoal: 0, cordwood: 5 }).peakK).toBe(1150);
@@ -116,13 +142,19 @@ describe('wet joints (docs/05 §3.2)', () => {
     site = act(site, supply({ stuff: 'buildingStone', kg: 51 }));
     while (next(site).is === 'act') site = act(site, []);
     expect(chimneyM([site])).toBe(2.1);
-    site = pass(site, 0.01, full);
+    expect(chimneyM([pass(site, 0.01, full)]), 'not at once').toBe(2.1);
+    site = blown(site);
     expect(site.steps.map((one) => one.cracked)).toEqual([false, false, false, true]);
     expect(chimneyM([site])).toBe(1.8);
     expect(next(site)).toMatchObject({ is: 'repair', takes: [{ stuff: 'mortar' }] });
     site = night(act(site, []));
     expect(chimneyM([site])).toBe(2.1);
-    expect(pass(site, 1, full), 'set mortar stands any fire').toBe(site);
+    expect(blown(site), 'set mortar stands any fire').toBe(site);
+    let hotS = 0;
+    for (let i = 0; i < 20; i++) hotS = inFullFireS(hotS, 0.1, full);
+    expect(hotS).toBeCloseTo(2, 6);
+    for (let i = 0; i < 30; i++) hotS = inFullFireS(hotS, 0.1, small);
+    expect(hotS, 'who stops blowing in time has lost nothing').toBe(0);
   });
 
   it('a small fire dries a clay pot in a little over an hour, and does nothing for lime', () => {
@@ -133,8 +165,9 @@ describe('wet joints (docs/05 §3.2)', () => {
   });
 
   it('a cracked pot is as shallow as the old pit until it is patched', () => {
-    const pot = pass(raise('firepot14'), 0.1, full);
+    const pot = blown(raise('firepot14'));
     expect(potM([pot])).toBe(0.08);
+    expect(stillNeeds(buildOf('firepot14'), pot), 'and says with what').toEqual([{ stuff: 'clay', kg: 12 }]);
     let patched = pot;
     while (next(patched).is === 'repair') patched = act(patched, []);
     expect(potM([patched])).toBe(0.14);
@@ -153,6 +186,7 @@ describe('timber (docs/05 §4)', () => {
     for (const wood of Object.keys(WOODS)) {
       const one = log(wood);
       expect(timberKg(one)).toBeLessThanOrEqual(50);
+      expect(saw(one, 'firewood'), 'or all of it for the fire').toEqual({ pieces: [], offcutsKg: timberKg(one) });
       for (const cut of ['post', 'beam', 'plank', 'billet'] as const) {
         const { pieces, offcutsKg } = saw(one, cut);
         expect(offcutsKg, `${wood} ${cut}`).toBeGreaterThan(0);
@@ -185,6 +219,16 @@ describe('timber (docs/05 §4)', () => {
     expect(works(pass(raise('workbench'), 1000, null))).toBe(true);
   });
 
+  it('what had dried where it stood stays dry when green wood is added to it', () => {
+    let rack = pass(raise('dryingRack', { steps: 1, moisture01: GREEN }), SEASON_H - 1, null);
+    const wetOf = (form: string) => takenDown(rack).flatMap((item) => (item.kind === 'timber' && item.form === form ? item.moisture01 : []));
+    const was = wetOf('post');
+    expect(Math.max(...was)).toBeLessThan(0.17);
+    rack = act(rack, takesOf(next(rack)).flatMap((need) => supply(need, GREEN)));
+    expect(wetOf('post')).toEqual(was);
+    expect(wetOf('plank')).toEqual([GREEN, GREEN, GREEN]);
+  });
+
   it('a build takes the seasoned timber first', () => {
     const [green] = supply({ timber: 'post', count: 1, wood: 'oak' }, GREEN), [dry] = supply({ timber: 'post', count: 1, wood: 'oak' });
     expect(gather([{ timber: 'post', count: 1, wood: 'oak' }], [green!, dry!])).toEqual([{ id: dry!.id, amount: null }]);
@@ -202,6 +246,30 @@ describe('building', () => {
       expect(lacking(wentIn, back.map((item, i) => ({ ...item, id: i }) as Item))).toBeNull();
       expect(back.reduce((sum, item) => sum + massKg(item), 0)).toBeCloseTo(wentIn.flatMap((need) => supply(need)).reduce((sum, item) => sum + massKg(item), 0), 6);
     }
+  });
+
+  it('bins and the door are of no more board than was brought for them', () => {
+    const { lengthM, widthM, thicknessM } = CUTS.plank, board = { timber: 'plank', wood: 'larch' };
+    const planks = (id: string, step = 0) => buildOf(id).steps[step]!.takes.find((need) => 'timber' in need && need.timber === board.timber) as { count: number };
+    const wood = new MeshStandardMaterial();
+    for (const id of ['oreBin', 'bunker']) {
+      const { group } = createFurniture(id, { timber: wood, oak: wood, iron: wood });
+      let drawnM3 = 0;
+      group.traverse((part) => {
+        if (part instanceof Mesh) drawnM3 += volumeOf(part.geometry);
+      });
+      expect(drawnM3, id).toBeGreaterThan(0.03);
+      expect(planks(id).count * lengthM * widthM * thicknessM, id).toBeGreaterThan(drawnM3);
+    }
+    expect(planks('door').count * widthM, 'side by side in the doorway').toBeGreaterThan(DOOR.maxX - DOOR.minX);
+  });
+
+  it('a bin takes what it has room for, by weight or by volume', () => {
+    for (const id of ['oreBin', 'bunker']) {
+      const { w, d, h } = binSize(buildOf(id))!;
+      expect(w * d * h * STUFF.charcoal!.heapDensity!, 'not even the bunker is full by weight before it is full to the rim').toBeLessThan(buildOf(id).holder!.maxKg + 5);
+    }
+    expect(binSize(buildOf('barRack'))).toBeNull();
   });
 
   it('takes nothing while anything is lacking, and says what is still needed', () => {
@@ -282,6 +350,19 @@ describe('7: a placed thing never blocks the door, a station or the player', () 
     const row = [{ minX: 0, maxX: 2.6, minZ: 1.8, maxZ: 2.2 }];
     const walkable = (x: number, z: number) => free(x, z) && !(x < 2.95 && z > 1.45 && z < 2.55);
     expect(whyNot(bin, at(3.4, 1.4), around({ obstacles: row, player: { x: 0.5, z: 3.3 } }, walkable))).toBe('It would block the anvil.');
+  });
+
+  it('stays off what another part of the game has standing there, and is not put off by the wall behind it', () => {
+    const cot = { minX: 1.2, maxX: 2.6, minZ: 3.3, maxZ: 4 };
+    // As a body feels it: a wall or a thing within its own half width.
+    const taken = (x: number, z: number) => x < 0.25 || x > 3.75 || z < 0.25 || z > 3.75
+      || Math.hypot(Math.max(cot.minX - x, 0, x - cot.maxX), Math.max(cot.minZ - z, 0, z - cot.maxZ)) < 0.25;
+    const rack = { widthM: 0.9, depthM: 0.35, heightM: 1.1, on: 'againstWall', yard: false } as const;
+    const open = around({ taken, ways: null });
+    expect(whyNot(rack, at(3.4, 3.825, Math.PI), open), 'a free wall').toBeNull();
+    expect(whyNot(rack, at(1.9, 3.825, Math.PI), open), 'the head of the bed').toBe('Something stands there already.');
+    expect(whyNot(bin, at(1.9, 3.1), open), 'its side').toBe('Something stands there already.');
+    expect(whyNot(bin, at(1.9, 2.4), open)).toBeNull();
   });
 
   it('leaves a way 0.7 m wide wherever it is allowed', () => {

@@ -12,6 +12,7 @@ import { buildFixedParts } from './masonry';
 import { PartBatch } from './parts';
 import { createTimberPiles } from './piles';
 import { roomOf, showInRoom, type RoomPart } from './room';
+import { createJointSteam } from './steam';
 import { drawnOnce, noShape } from './warm';
 
 const ROOM_PARTS: readonly RoomPart[] = ['hood', 'door', 'stock', 'spare', 'bench', 'grindstone', 'oil', 'plate'];
@@ -38,7 +39,8 @@ export function createWorkshopWorld(scenes: Readonly<Record<PlaceId, Scene>>, sp
   const faint = faintOf(room.mats);
   const warm = drawnOnce(new Mesh(noShape(), faint.timber));
   warm.receiveShadow = true;
-  scene.add(group, warm);
+  const steam = createJointSteam((label, at01) => indoors.parts.corner(label, at01), mulberry32(79));
+  scene.add(group, warm, steam.mesh);
   // The room as the old smith left it. What stands in it now is shown by whoever knows what is built.
   for (const part of ROOM_PARTS) showInRoom(room, part, false);
   return {
@@ -50,6 +52,8 @@ export function createWorkshopWorld(scenes: Readonly<Record<PlaceId, Scene>>, sp
     furniture: (build: string) => createFurniture(build, room.mats),
     /** The same, faint, while the player looks for its place. */
     ghost: (build: string) => createFurniture(build, faint, false),
+    /** Every frame, with the parts of the hearth whose wet joints steam. */
+    steam: steam.update,
     /** A part of a build in a fixed place, or of the ruin. */
     show(label: string, on: boolean) {
       for (const batch of [indoors, outdoors]) batch.parts.show(label, on);

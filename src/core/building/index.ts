@@ -5,15 +5,16 @@
 import * as THREE from 'three';
 import { createWorkshopSound, streamGain, type WorkSound } from '../../audio/workshop';
 import type { Holder, Provides, SmeltUnit } from '../../contracts/building';
-import type { NewItem } from '../../contracts/item';
+import type { NewItem, TimberItem } from '../../contracts/item';
 import type { SavedPart } from '../../contracts/journey';
 import { SITE } from '../../contracts/site';
+import { STUFF } from '../../contracts/stuff';
 import type { FloorBox, InteractableId } from '../../contracts/world';
 import { binSize, buildOf, YARD_SPOTS } from '../../game/building/builds';
-import { burnFuel, burning, FUEL, hearthCurve, isFuel } from '../../game/building/hearth';
+import { banked, burnFuel, burning, burnsAs, FUEL, hearthCurve, inFullFireS, STANDS_S, warmHours, type HearthFire } from '../../game/building/hearth';
 import { readWorkshop, saveWorkshop, type WorkshopState } from '../../game/building/save';
-import { chimneyM, isBuilt, isWet, pass, potM, steams, works, type Site } from '../../game/building/site';
-import { seasoned, type Air } from '../../game/building/timber';
+import { blown, chimneyM, isBuilt, isWet, pass, potM, steams, works, type Site } from '../../game/building/site';
+import { seasoned } from '../../game/building/timber';
 import { DOOR, RACK, ROOM } from '../../world/layout';
 import { createWorkshopWorld } from '../../world/workshop';
 import { TREES, type TreeWood } from '../../world/yard';
@@ -39,6 +40,8 @@ const PEGS: Holder = {
 const HEARTH_BUILDS = new Set(['firepot14', 'firepot18', 'chimney30', 'chimney45', 'steelBox']);
 /** What lay under the fallen hood (docs/05 §1.1): what of it there are items for. */
 const UNDER_THE_HOOD = ['temperPlate', 'oilPot', 'compass'] as const;
+/** Wet joints hiss again after this (s). */
+const HISS_S = 1.5;
 /** The clock's steps for wet joints and the fire, and for timber (h). */
 const STEP_H = 0.01, DRYING_STEP_H = 1;
 
@@ -166,66 +169,84 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
     id: 'fuel', place: 'smithy', object: coals,
     prompt() {
       const held = items.inHands();
-      return held?.kind === 'heap' && isFuel(held.stuff) ? `E — put ${held.stuff === 'charcoal' ? 'charcoal' : 'split wood'} on the hearth` : null;
+      return held?.kind === 'heap' && burnsAs(held.stuff) ? `E — put ${STUFF[held.stuff]!.name.toLowerCase()} on the hearth` : null;
     },
     use() {
-      const held = items.inHands();
-      if (held?.kind !== 'heap' || !isFuel(held.stuff)) return;
+      const held = items.inHands(), as = held?.kind === 'heap' ? burnsAs(held.stuff) : null;
+      if (held?.kind !== 'heap' || !as) return;
       const roomKg = FUEL.roomKg - state.fuel.charcoal - state.fuel.cordwood;
       if (roomKg < 0.5) return host.say('The hearth is heaped full.');
       const kg = Math.min(roomKg, held.massKg);
       const lot = items.split(held.id, { massKg: kg }, { at: 'away', why: 'on the fire' });
       if (!lot.ok) return host.say(lot.why);
       items.remove(lot.id, 'fire');
-      state.fuel[held.stuff] += kg;
+      state.fuel[as] += kg;
       sound('pour');
       stale = true;
     },
   };
 
   // ---- time
-  const airAt = (item: Parameters<typeof supply.spotOf>[0]): Air => {
-    const at = supply.spotOf(item);
-    if (!at || at.place === 'mine') return 'none';
-    if (at.z < ROOM.maxZ + 0.1) return Math.hypot(at.x + 1, at.z + 1.6) < 1.9 && chimneyM(state.sites) > 1 ? 'chimney' : 'cover';
-    return item.where.at === 'holder' ? 'cover' : 'open';
+  const curve = () => hearthCurve(chimneyM(state.sites), potM(state.sites));
+  /** Hours since timber last dried in which the hearth was warm. */
+  let warmH = 0;
+  /** Hours pass over the fuel and what is wet or green in the builds, with the fire as it was in them. */
+  const live = (hours: number, fire: HearthFire) => {
+    warmH += warmHours(state.fuel, hours, fire, curve());
+    const had = state.fuel.charcoal + state.fuel.cordwood;
+    state.fuel = burnFuel(state.fuel, hours, fire, curve());
+    const left = state.fuel.charcoal + state.fuel.cordwood;
+    if (had > FUEL.lowKg && left <= FUEL.lowKg) host.say('The fire is burning low. It wants charcoal.');
+    if (had > 0 && left === 0) host.say('Nothing is left on the hearth but ash. Put charcoal on, and it will catch again.');
+    state.sites.forEach((site, i) => {
+      const now = state.sites[i] = pass(site, hours, HEARTH_BUILDS.has(site.build) ? fire : null);
+      if (isWet(site) && !isWet(now) && isBuilt(now) && buildOf(site.build).unit) host.say(`${buildOf(site.build).name}: dry, and ready for work.`);
+      if (now.shrinksH === 0 && site.shrinksH !== 0) host.say(`The green wood of the ${buildOf(site.build).name.toLowerCase()} has shrunk. Its joints are loose.`);
+    });
+    stale = true;
   };
-  const live = () => {
-    const { atH } = host.clock;
-    const hours = atH - state.atH;
-    if (hours >= STEP_H) {
-      state.atH = atH;
-      const fire = host.forge.fire(), curve = hearthCurve(chimneyM(state.sites), potM(state.sites));
-      const had = state.fuel.charcoal + state.fuel.cordwood;
-      state.fuel = burnFuel(state.fuel, hours, fire, curve);
-      const left = state.fuel.charcoal + state.fuel.cordwood;
-      if (had > FUEL.lowKg && left <= FUEL.lowKg) host.say('The fire is burning low. It wants charcoal.');
-      if (had > 0 && left === 0) host.say('Nothing is left on the hearth but ash. Put charcoal on, and it will catch again.');
-      state.sites.forEach((site, i) => {
-        const masonry = HEARTH_BUILDS.has(site.build);
-        if (masonry && steams(site, fire)) host.caption('Steam hisses out of the wet joints.');
-        const now = pass(site, hours, masonry ? fire : null);
-        if (now === site) return;
-        state.sites[i] = now;
-        const blew = now.steps.some((step, k) => step.cracked && !site.steps[k]!.cracked);
-        if (blew) {
-          const mortar = buildOf(site.build).steps[0]!.binder === 'mortar';
-          host.say(mortar ? 'The wet mortar blew out of the joints. They must be pointed again.' : 'The wet clay cracked in the heat. It wants patching.');
-          if (mortar) host.happen({ type: 'mortarFailed' });
-          sound('stone');
-        } else if (isWet(site) && !isWet(now) && isBuilt(now) && buildOf(site.build).unit) host.say(`${buildOf(site.build).name}: dry, and ready for work.`);
-        if (now.shrinksH === 0 && site.shrinksH !== 0) host.say(`The green wood of the ${buildOf(site.build).name.toLowerCase()} has shrunk. Its joints are loose.`);
-      });
-      stale = true;
+  /** Wet joints over the fire hiss and steam first. In a full fire they blow, but not at once. */
+  let fullS = 0, hissInS = 0;
+  const heat = (dtS: number) => {
+    const fire = host.forge.fire(), wet = state.sites.filter((site) => HEARTH_BUILDS.has(site.build) && isWet(site));
+    const steaming = wet.filter((site) => steams(site, fire));
+    world.steam(dtS, steaming.flatMap(({ id, steps }) => steps.flatMap((step, i) => (step.wetH > 0 ? `${id}:${i}` : []))));
+    hissInS = Math.max(0, hissInS - dtS);
+    if (steaming.length > 0 && hissInS === 0 && host.place() === 'smithy') {
+      hissInS = HISS_S;
+      sound('hiss');
+      host.caption('Steam hisses out of the wet joints.');
     }
-    if (atH - state.driedAtH >= DRYING_STEP_H) {
-      for (const item of items.all()) {
-        if (item.kind !== 'timber') continue;
-        const moisture01 = seasoned(item.moisture01, atH - state.driedAtH, airAt(item));
-        if (moisture01 !== item.moisture01) items.change(item.id, { moisture01 } as Partial<NewItem>, 'air');
-      }
-      state.driedAtH = atH;
+    fullS = wet.length > 0 ? inFullFireS(fullS, dtS, fire) : 0;
+    if (fullS < STANDS_S) return;
+    fullS = 0;
+    for (const site of wet) {
+      state.sites[state.sites.indexOf(site)] = blown(site);
+      const mortar = buildOf(site.build).steps[0]!.binder === 'mortar';
+      host.say(mortar ? 'The wet mortar blew out of the joints. They must be pointed again.' : 'The wet clay cracked in the heat. It wants patching.');
+      if (mortar) host.happen({ type: 'mortarFailed' });
+      sound('stone');
     }
+    stale = true;
+  };
+  const inDraught = ({ x, z }: { x: number; z: number }) => Math.hypot(x + 1, z + 1.6) < 1.9 && chimneyM(state.sites) > 1;
+  /** Moisture after the hours since timber last dried: beside the chimney it dries faster while there is a fire. */
+  const dried = (item: Readonly<TimberItem>, hours: number): number => {
+    const at = supply.spotOf(item);
+    if (!at || at.place === 'mine') return item.moisture01;
+    if (at.z >= ROOM.maxZ + 0.1) return seasoned(item.moisture01, hours, item.where.at === 'holder' ? 'cover' : 'open');
+    const warm = inDraught(at) ? Math.min(hours, warmH) : 0;
+    return seasoned(seasoned(item.moisture01, warm, 'chimney'), hours - warm, 'cover');
+  };
+  const dry = () => {
+    const { atH } = host.clock, hours = atH - state.driedAtH;
+    if (hours < DRYING_STEP_H) return;
+    for (const item of items.all()) {
+      const moisture01 = item.kind === 'timber' ? dried(item, hours) : null;
+      if (moisture01 !== null && moisture01 !== (item as TimberItem).moisture01) items.change(item.id, { moisture01 } as Partial<NewItem>, 'air');
+    }
+    state.driedAtH = atH;
+    warmH = 0;
   };
 
   // ---- the area
@@ -267,7 +288,15 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
       if (stage && !speaker) speaker = createWorkshopSound(stage);
       const free = asked;
       asked = false;
-      if (frame.active) live();
+      if (frame.active) {
+        const hours = host.clock.atH - state.atH;
+        if (hours >= STEP_H) {
+          state.atH = host.clock.atH;
+          live(hours, host.forge.fire());
+        }
+        heat(frame.dtS);
+        dry();
+      }
       if (frame.active) barrow?.update();
       const stands = barrow !== null && !barrow.pushed();
       if (stale || stands !== barrowStood) {
@@ -287,6 +316,11 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
         world.yard.update(frame.active ? frame.dtS : 0);
       }
       speaker?.around(outside ? streamGain(SITE.stream.minZ + 0.7 - z, z < ROOM.maxZ && Math.abs(x) < ROOM.maxX) : 0, barrow?.rolling01() ?? 0);
+    },
+    /** Nobody blows the fire while they sleep or fell a tree. */
+    advance(hours) {
+      state.atH += hours;
+      live(hours, banked(host.forge.fire(), curve()));
     },
     save: () => saveWorkshop(state),
     debugState: () => ({

@@ -2,7 +2,7 @@
 import type { AudioStage } from '../../contracts/presentation';
 import { burst, createShotPool, glide, noiseLayer, tone, type BurstSpec, type ToneSpec } from '../graph';
 
-export type WorkSound = 'stone' | 'mortar' | 'clay' | 'mallet' | 'nail' | 'saw' | 'earth' | 'wood' | 'slate' | 'axe' | 'dig' | 'pour';
+export type WorkSound = 'stone' | 'mortar' | 'clay' | 'mallet' | 'nail' | 'saw' | 'earth' | 'wood' | 'slate' | 'axe' | 'dig' | 'pour' | 'hiss';
 
 interface Voice {
   tones: readonly Omit<ToneSpec, 'at'>[];
@@ -22,6 +22,8 @@ export const VOICES: Readonly<Record<WorkSound, Voice>> = {
   axe: { tones: [knock(190, 120, 0.4, 0.13)], bursts: [{ filter: 'bandpass', freqHz: 1800, q: 0.9, gain: 0.34, decayS: 0.04 }] },
   dig: { tones: [], bursts: [{ filter: 'bandpass', freqHz: 1300, toHz: 600, q: 0.7, gain: 0.26, attackS: 0.03, decayS: 0.24 }] },
   pour: { tones: [], bursts: [{ filter: 'bandpass', freqHz: 1000, toHz: 500, q: 0.6, gain: 0.32, attackS: 0.08, decayS: 0.7 }] },
+  // Water that boils in a joint: thin and high, and it does not stop at once.
+  hiss: { tones: [], bursts: [{ filter: 'highpass', freqHz: 4200, gain: 0.14, attackS: 0.12, decayS: 1.1 }, { filter: 'bandpass', freqHz: 6500, toHz: 5200, q: 2.5, gain: 0.12, attackS: 0.05, decayS: 0.5, afterS: 0.45 }] },
 };
 
 /** How loud the stream is from here (m to its middle), behind a wall or not. */

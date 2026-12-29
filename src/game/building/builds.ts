@@ -125,7 +125,7 @@ export const BUILDS: readonly Build[] = [
   {
     id: 'door', name: 'Door and shutter', stand: fixed(at(1.75, 2.75, 0, 1.1)),
     steps: [
-      { acts: ['lay the planks together', 'nail the ledges', 'hang the door on its hinge'], sound: 'nail', takes: [{ timber: 'plank', count: 5, wood: 'larch' }, { part: 'nail', count: 10 }, { part: 'hinge', count: 1 }] },
+      { acts: ['lay the planks together', 'nail the ledges', 'hang the door on its hinge'], sound: 'nail', takes: [{ timber: 'plank', count: 9, wood: 'larch' }, { part: 'nail', count: 10 }, { part: 'hinge', count: 1 }] },
       { acts: ['nail up the shutter', 'hang it at the window'], sound: 'nail', takes: [{ timber: 'plank', count: 2, wood: 'larch' }, { part: 'nail', count: 6 }, { part: 'hinge', count: 1 }] },
     ],
   },
@@ -207,12 +207,12 @@ export const BUILDS: readonly Build[] = [
   },
   {
     id: 'oreBin', name: 'Ore bin', stand: free(0.8, 0.6, 0.6, 'floor', true),
-    steps: [{ acts: ['saw the boards', 'nail the sides', 'nail the bottom in'], sound: 'nail', takes: [{ timber: 'plank', count: 3, wood: 'larch' }, { part: 'nail', count: 8 }] }],
+    steps: [{ acts: ['saw the boards', 'nail the sides', 'nail the bottom in'], sound: 'nail', takes: [{ timber: 'plank', count: 8, wood: 'larch' }, { part: 'nail', count: 8 }] }],
     holder: { name: 'Ore bin', takes: ['heap'], maxKg: 300, slots: [lying(0, 0.04, 0)] },
   },
   {
     id: 'bunker', name: 'Charcoal bunker', stand: free(1, 0.7, 0.8, 'floor', true),
-    steps: [{ acts: ['saw the boards', 'nail the sides', 'nail the bottom in'], sound: 'nail', takes: [{ timber: 'plank', count: 4, wood: 'larch' }, { part: 'nail', count: 10 }] }],
+    steps: [{ acts: ['saw the boards', 'nail the sides', 'nail the bottom in'], sound: 'nail', takes: [{ timber: 'plank', count: 12, wood: 'larch' }, { part: 'nail', count: 10 }] }],
     holder: { name: 'Charcoal bunker', takes: ['heap'], maxKg: 90, slots: [lying(0, 0.04, 0)] },
   },
 ];

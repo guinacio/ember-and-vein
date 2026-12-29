@@ -3,6 +3,7 @@
  * it, so the two together set the top of the hearth's curve. What burns in it, and wet joints, are here too.
  */
 import { FINISHED_HEARTH, RUINED_HEARTH, type HearthCurve } from '../../contracts/building';
+import { STUFF } from '../../contracts/stuff';
 
 export const CHIMNEY = { stumpM: 0.9, courseM: 0.3 } as const;
 /** Depth of the pot (m): the ruin's open pit, and the two firebrick ones. */
@@ -33,10 +34,14 @@ export function hearthCurve(chimneyM: number, potM: PotM): HearthCurve {
 
 // ---------------------------------------------------------------- fuel
 
-/** What lies on the hearth to burn (kg). */
+/** What lies on the hearth to burn (kg). Split wood stands for all that smokes. */
 export interface Fuel {
   charcoal: number;
   cordwood: number;
+}
+export interface HearthFire {
+  lit: boolean;
+  bedK: number;
 }
 export const FUEL = {
   roomKg: 12,
@@ -51,8 +56,8 @@ export const FUEL = {
   ashK: 480,
   lowKg: 1,
 } as const;
-export type FuelKind = keyof Fuel;
-export const isFuel = (stuff: string): stuff is FuelKind => stuff === 'charcoal' || stuff === 'cordwood';
+/** What a stuff counts as on the hearth: everything that burns and is not charcoal is smoky wood. Null: it does not burn. */
+export const burnsAs = (stuff: string): keyof Fuel | null => (STUFF[stuff]?.is !== 'fuel' ? null : stuff === 'charcoal' ? 'charcoal' : 'cordwood');
 
 /** The masonry's curve with this fuel on it. */
 export function burning(curve: Readonly<HearthCurve>, fuel: Readonly<Fuel>): HearthCurve {
@@ -61,16 +66,24 @@ export function burning(curve: Readonly<HearthCurve>, fuel: Readonly<Fuel>): Hea
   return { ...curve, embersK: Math.min(curve.embersK, peakK), peakK };
 }
 
+/** The fire as nobody blows it: its bed sinks to the embers. */
+export const banked = (fire: Readonly<HearthFire>, curve: Readonly<HearthCurve>): HearthFire => ({ lit: fire.lit, bedK: Math.min(fire.bedK, curve.embersK) });
+
+/** Charcoal that a lit fire eats in an hour (kg). */
+const eatsKgPerH = ({ bedK }: Readonly<HearthFire>, { embersK, peakK }: Readonly<HearthCurve>): number =>
+  FUEL.bankedKgPerH + FUEL.blownKgPerH * Math.min(1, Math.max(0, (bedK - embersK) / Math.max(1, peakK - embersK)));
+/** A kilogram of wood burns away about twice as fast as one of charcoal. */
+const WOOD_FOR_COAL = 2;
+
 /** Fuel left after some hours. Charcoal burns first: it lies nearest the blast. */
-export function burnFuel(fuel: Readonly<Fuel>, hours: number, fire: { lit: boolean; bedK: number }, curve: Readonly<HearthCurve>): Fuel {
+export function burnFuel(fuel: Readonly<Fuel>, hours: number, fire: Readonly<HearthFire>, curve: Readonly<HearthCurve>): Fuel {
   if (!fire.lit || !(hours > 0)) return { ...fuel };
-  const blown01 = Math.min(1, Math.max(0, (fire.bedK - curve.embersK) / Math.max(1, curve.peakK - curve.embersK)));
-  const wanted = hours * (FUEL.bankedKgPerH + FUEL.blownKgPerH * blown01);
-  const charcoal = Math.max(0, fuel.charcoal - wanted);
-  // A kilogram of wood burns away about twice as fast as one of charcoal.
-  const cordwood = Math.max(0, fuel.cordwood - 2 * (wanted - (fuel.charcoal - charcoal)));
-  return { charcoal, cordwood };
+  const wanted = hours * eatsKgPerH(fire, curve), burnt = Math.min(wanted, fuel.charcoal);
+  return { charcoal: fuel.charcoal - burnt, cordwood: Math.max(0, fuel.cordwood - WOOD_FOR_COAL * (wanted - burnt)) };
 }
+/** For how many of these hours the fire has something to burn. A lit hearth over ash is cold. */
+export const warmHours = ({ charcoal, cordwood }: Readonly<Fuel>, hours: number, fire: Readonly<HearthFire>, curve: Readonly<HearthCurve>): number =>
+  (fire.lit ? Math.min(hours, (charcoal + cordwood / WOOD_FOR_COAL) / eatsKgPerH(fire, curve)) : 0);
 
 // ---------------------------------------------------------------- wet joints
 
@@ -80,6 +93,10 @@ export const NIGHT_H = 8;
 export const FULL_FIRE_K = 1200;
 /** Wet joints steam from here, which is the warning. */
 export const STEAMS_K = 1050;
+/** Seconds of full fire that wet joints stand: time to hear them hiss and stop blowing. */
+export const STANDS_S = 4;
+/** How long wet joints have been in a full fire by now (s). It passes as fast as it came when the bed sinks. */
+export const inFullFireS = (soFarS: number, dtS: number, fire: Readonly<HearthFire>): number => Math.max(0, soFarS + (fire.lit && fire.bedK > FULL_FIRE_K ? dtS : -dtS));
 /** A small fire dries a clay pot this many times faster than the air. It does nothing for lime. */
 const SMALL_FIRE_DRIES = 6;
 
