@@ -82,7 +82,7 @@ function written(what: Happening, known: Known, origin: Origin | undefined): Wri
     case 'toolFailed':
       return {
         dulled: { key: 'dulled', drawing: 'edge' as const, text: 'The edge went round and stopped biting.', advice: 'An edge that goes round is too soft for that rock. Harden it, or draw it sharp more often.' },
-        chipped: { key: 'chipped', drawing: 'edge' as const, text: 'A flake flew off the edge.', advice: 'An edge that chips is too hard. Harden the tip alone, take it out, and let the colours run to bronze before the rest goes in.' },
+        chipped: { key: 'chipped', drawing: 'edge' as const, text: 'A flake flew off the edge.', advice: 'An edge that chips is too hard. Harden the tip alone, take it out, and let the colours run before the rest goes in.' },
         bent: { key: 'bent', drawing: 'bent' as const, text: 'The tool took a bend and kept it.', advice: 'It is soft, or thin where it should be thick.' },
         snapped: { key: 'snapped', drawing: 'flat' as const, text: 'The tool snapped.', advice: 'Look at the break. Hard steel and bad iron both snap; soft clean iron bends.' },
         headSpread: { key: 'headSpread', drawing: 'head' as const, text: 'The struck head is spreading.' },

@@ -94,6 +94,33 @@ describe('beginning a Journey', () => {
 });
 
 describe('walking', () => {
+  it.each([-0.4, 0, 0.4])('whoever walks straight into the adit, %s m off its middle, is led round its bend by the lining, up to the face', (aside) => {
+    open();
+    const [[x, z]] = SITE.adit.line, end = SITE.adit.line.at(-1)!;
+    Object.assign(rig.player, { x: x + 0.5, y: 0, z: z + aside, yaw: -Math.PI / 2, pitch: 0 });
+    rig.hold('KeyW');
+    rig.seconds(12);
+    rig.hold();
+    expect(rig.place().id).toBe('mine');
+    expect(rig.player.x).toBeGreaterThan(end[0] - 1.5);
+  });
+
+  it('where the scenes change places, whoever has room on one side of the bend has it on the other', () => {
+    open();
+    rig.walkTo(12.6, 7);
+    rig.seconds(1);
+    const yard = rig.journey.walk('smithy'), mine = rig.journey.walk('mine'), { bendX } = SITE;
+    let both = 0;
+    for (let x = bendX - 0.5; x <= bendX + 0.5; x += 0.05) {
+      for (let z = 5; z < 7.5; z += 0.02) {
+        if (yard.blocked(x, z, 0, 1.7)) continue;
+        both++;
+        expect(mine.blocked(x, z, 0, 1.7), `${x.toFixed(2)}, ${z.toFixed(2)}`).toBe(false);
+      }
+    }
+    expect(both).toBeGreaterThan(500);
+  });
+
   it('goes from the anvil through the door, across the yard and round the bend into the mine, and back', () => {
     open();
     toMouth();

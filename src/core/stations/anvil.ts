@@ -543,6 +543,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
         guide: piece.guide,
         guides: tools ? guidesFrom(journeyPatterns, named?.() ?? null) : patterns,
         journey: tools !== undefined,
+        tongsFollow: tongs?.follows() ?? false,
         aimHalfWidthM: width.halfWidth,
         hasSnapshot: frame.snapshot !== null,
         plan: plan && { blocked: plan.blocked, removed: plan.removed, lengthAfterM: forge.lengthM(plan.shape) },

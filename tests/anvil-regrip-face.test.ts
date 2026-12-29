@@ -11,6 +11,7 @@ import { ANVIL_HOME } from '../src/game/pose';
 import { AIM_M_PER_PX, END_REMARK_SET_DOWN, stationAt } from '../src/game/stations/anvil';
 import { ANVIL_GEOMETRY } from '../src/world/layout';
 import { rig } from './helpers/anvilRig';
+import { drawnTo } from './helpers/madePieces';
 
 type Debug = { aimM: number; lastHit: number; bar: { x: number; z: number; tiltRad: number; rollRad: number } };
 const debug = (r: ReturnType<typeof rig>) => r.anvil.debugState() as Debug;
@@ -107,4 +108,21 @@ describe('G sets the aim back on the face when it would hang over the step (docs
       }
     }
   });
+});
+
+it.each([false, true])('where the tongs have gone up after the hammer they do not keep the bar off the face (a Journey: %s)', (tools) => {
+  const r = rig(1250, { tools });
+  // A short drill in the tongs by its struck end, worked near its edge: there a Journey's hand holds the tongs up.
+  r.store.load({ ...drawnTo('Drill', 0.22).piece, grip: { end: 'tang', fromEndM: r.store.piece().grip.fromEndM } }, 'anvil');
+  r.tick();
+  r.aim((0.85 * 0.22 - debug(r).aimM) / AIM_M_PER_PX);
+  for (let i = 0; i < 60; i++) r.tick();
+  expect(debug(r).bar.tiltRad > 0.01).toBe(tools);
+  r.hold('KeyG', 1);
+  expect(r.remarks.at(-1)).toBe(END_REMARK_SET_DOWN.tip);
+  expect(debug(r).bar.x).toBeGreaterThan(ANVIL_HOME.x);
+  for (let i = 0; i < 60; i++) r.tick();
+  const section = r.store.piece().shape.section.slice();
+  r.blow();
+  expect(r.store.piece().shape.section).not.toEqual(section);
 });

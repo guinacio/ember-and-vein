@@ -324,20 +324,26 @@ describe('lime and brick (docs/04 §3.1)', () => {
       const lime = night('limestone', 25, woodKg).quicklime ?? 0;
       expect(lime > 10, `${woodKg} kg of wood`).toBe(words({ stuff: 'limestone', massKg: 25 }, woodKg) === 'enough');
     }
-    const ore = raw('magnetite').ore!, fate = (woodKg: number) => {
-      const core = createSmeltCore();
-      core.handle({ type: 'loadPit', unit: 'pit', stuff: 'magnetite', massKg: 30, ore });
-      core.handle({ type: 'feedPit', unit: 'pit', massKg: woodKg });
-      core.handle({ type: 'lightPit', unit: 'pit' });
-      core.handle({ type: 'advance', hours: 3, resting: true });
-      core.handle({ type: 'emptyPit', unit: 'pit' });
-      return heard(core, 'pitEmptied').roasted?.stopped;
-    };
-    for (const [woodKg, says] of [[10, 'little'], [20, 'enough'], [25, 'enough'], [35, 'fierce']] as const) {
-      expect(words({ stuff: 'magnetite', massKg: 30, ore }, woodKg)).toBe(says);
-      expect(fate(woodKg) === 'fused', `${woodKg} kg of wood`).toBe(says === 'fierce');
-    }
     expect(woodFor({ ...newPit(), woodKg: 10, woodLaidKg: 10 })).toBeNull();
+  });
+  it.each([
+    ['broken', 0.3, { little: [10, 15], enough: [20, 25, 30], fierce: [35, 40] }],
+    ['as it was dug', 1, { little: [10, 15, 20, 25], enough: [30], fierce: [35, 40] }],
+  ] as const)('and so it does for ore, %s', (_, size01, by) => {
+    const says = (stuff: string, woodKg: number) => {
+      const core = createSmeltCore(), ore = { ...raw(stuff as Parameters<typeof raw>[0]).ore!, size01 };
+      core.handle({ type: 'loadPit', unit: 'pit', stuff, massKg: 30, ore });
+      core.handle({ type: 'feedPit', unit: 'pit', massKg: woodKg });
+      const said = woodFor(core.snapshot().state.pits.pit!);
+      core.handle({ type: 'lightPit', unit: 'pit' });
+      core.handle({ type: 'advance', hours: 8, resting: true });
+      core.handle({ type: 'emptyPit', unit: 'pit' });
+      const { stopped } = heard(core, 'pitEmptied').roasted!;
+      expect(said, `${stuff}, ${woodKg} kg of wood`).toBe({ haze: 'little', clear: 'enough', fused: 'fierce' }[stopped]);
+      return said;
+    };
+    for (const [word, weights] of Object.entries(by)) for (const kg of weights) expect(says('magnetite', kg), `${kg} kg`).toBe(word);
+    for (const stuff of ['bogIron', 'hematite']) for (let kg = 10; kg <= 40; kg += 5) says(stuff, kg);
   });
   it('dry bricks fire; damp ones burst', () => {
     expect(night('rawBrick', 30, 35).firebrick).toBeCloseTo(27.6, 1);

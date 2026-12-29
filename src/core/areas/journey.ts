@@ -140,6 +140,7 @@ export function createJourney(host: Host, options: JourneyOptions): Journey {
     mine: {
       floorAt: (x, z, fromY) => grounds.mine.find((g) => g.covers(x, z))?.walk.floorAt(x, z, fromY) ?? null,
       blocked: (x, z, y, heightM) => grounds.mine.find((g) => g.covers(x, z))?.walk.blocked(x, z, y, heightM) ?? true,
+      sidesteps: true,
     },
   };
 

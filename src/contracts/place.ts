@@ -38,4 +38,9 @@ export interface WalkSpace {
   floorAt(x: number, z: number, fromY: number): number | null;
   /** A body `heightM` tall, standing on `y` at (x, z), touches something solid or leaves the walkable area. */
   blocked(x: number, z: number, y: number, heightM: number): boolean;
+  /**
+   * Some of what stands here is round, or runs askew to the axes: a step that is blocked is tried a little to one side. Left
+   * out in Free forge's smithy, where everything is a box.
+   */
+  sidesteps?: boolean;
 }

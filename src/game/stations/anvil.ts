@@ -277,6 +277,8 @@ export interface AnvilFacts {
   aimHalfWidthM: number;
   /** Base game: bends, eyes and parting are on, and nothing is cut by a drawn line (docs/04 §8.3 to §8.5). */
   journey?: boolean;
+  /** The tongs go up and down after the hammer by themselves: how high they are is not where the smith holds them. */
+  tongsFollow?: boolean;
   /** The worker has a snapshot of the current bar: blows and cuts wait for one. */
   hasSnapshot: boolean;
   /** The plan on screen for `state.cut`, as the controller last drew it. */
@@ -382,7 +384,9 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
     state = { ...state, hammer: moveAim(state.hammer, 0, facts.lengthM, tap.grip) };
     // The aim stays on the same metal, now by the jaws: over the step at the home pose (docs/18 U1). Set it on the face.
     const ctx: PoseContext = { shape: facts.shape, grip: tap.grip, rollRad: state.hands.rollRad, anvil: facts.anvil, overFace: facts.journey };
-    const onFace = slideOntoFace(ctx, state.pose, stationAt(facts.shape, state.hammer.aimM));
+    // Tongs that follow the hammer are looked at level: they come down again as soon as the aim is on the face.
+    const pose = facts.tongsFollow ? { ...state.pose, tiltRad: 0 } : state.pose;
+    const onFace = slideOntoFace(ctx, pose, stationAt(facts.shape, state.hammer.aimM));
     if (onFace) {
       state = { ...state, pose: onFace };
       const said: StationEffect = { type: 'remark', text: END_REMARK_SET_DOWN[tap.grip.end] };

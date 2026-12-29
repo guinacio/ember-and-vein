@@ -130,3 +130,59 @@ describe('uneven ground', () => {
     expect(body.x).toBeGreaterThanOrEqual(-0.5);
   });
 });
+
+describe('where a place asks for a sidestep', () => {
+  const post = { x: 0, z: 0, r: 0.12 };
+  /** One post on an open floor, and a wall 2 m past it that runs askew. */
+  const standing = (sidesteps?: boolean): WalkSpace => ({
+    floorAt: () => 0,
+    blocked: (x, z) => Math.hypot(x - post.x, z - post.z) < post.r + PLAYER.radius || x + 0.5 * z > 2,
+    ...(sidesteps ? { sidesteps } : {}),
+  });
+  /** Straight at the middle of the post from 1 m off, `s` seconds long. */
+  const at = (headingRad: number, s: number, walk: WalkSpace, asideM = 0) => {
+    const dir = { x: -Math.sin(headingRad), z: -Math.cos(headingRad) };
+    let body = { x: -dir.x - dir.z * asideM, y: 0, z: -dir.z + dir.x * asideM };
+    for (let i = 0; i < s * 60; i++) body = stepPlayer(body, headingRad, { forward: 1, strafe: 0 }, 1 / 60, walk);
+    return { ...body, pastM: body.x * dir.x + body.z * dir.z };
+  };
+
+  it('nobody sticks at a post, from any side', () => {
+    let stuck = 0;
+    for (let k = 0; k < 48; k++) {
+      for (const asideM of [-0.1, 0, 0.1]) {
+        const heading = (k / 48) * 2 * Math.PI;
+        expect(at(heading, 2, standing(true), asideM).pastM, `${k}, ${asideM} m aside`).toBeGreaterThan(0.36);
+        if (at(heading, 2, standing(), asideM).pastM < 0) stuck++;
+      }
+    }
+    expect(stuck).toBeGreaterThan(0);
+  });
+
+  it('a wall that runs askew is walked along, whichever way it runs, but never over an edge', () => {
+    /** Four seconds at a wall 1 m off whose face is turned by `askewRad`; the ground ends 0.5 m to either side, or goes on. */
+    const along = (headingRad: number, askewRad: number, edge: boolean) => {
+      const dir = { x: -Math.sin(headingRad), z: -Math.cos(headingRad) }, n = { x: -Math.sin(headingRad + askewRad), z: -Math.cos(headingRad + askewRad) };
+      const walk: WalkSpace = {
+        floorAt: (x, z) => (edge && Math.abs(x * dir.z - z * dir.x) > 0.5 ? -2 : 0), blocked: (x, z) => x * n.x + z * n.z > 1, sidesteps: true,
+      };
+      let body = { x: 0, y: 0, z: 0, speed: 0, crouching: false };
+      for (let i = 0; i < 240; i++) body = stepPlayer(body, headingRad, { forward: 1, strafe: 0 }, 1 / 60, walk);
+      return { ...body, pastM: body.x * dir.x + body.z * dir.z };
+    };
+    for (let k = 0; k < 24; k++) {
+      const heading = (k / 24) * 2 * Math.PI;
+      for (const askew of [-1, -0.6, -0.4, 0.4, 0.6, 1]) expect(along(heading, askew, false).pastM, `${k}, ${askew}`).toBeGreaterThan(1.4);
+    }
+    // Due south the two axes alone never slide, so whatever moves the body aside is the sidestep.
+    expect(along(0, 0.6, true).y).toBe(0);
+  });
+
+  it('straight at a wall one still stands, and does not creep along it', () => {
+    const wall: WalkSpace = { floorAt: () => 0, blocked: (x) => x > 1, sidesteps: true };
+    let body = { x: 0, y: 0, z: 0, speed: 0, crouching: false };
+    for (let i = 0; i < 300; i++) body = stepPlayer(body, -Math.PI / 2, { forward: 1, strafe: 0 }, 1 / 60, wall);
+    expect(body.speed).toBeCloseTo(0, 9);
+    expect(Math.abs(body.z)).toBeLessThan(0.05);
+  });
+});

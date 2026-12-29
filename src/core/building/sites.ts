@@ -441,7 +441,8 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
   /** The place in the yard of the plan chosen last. Nothing else would show where that is before something stands there. */
   let staked: string | null = null;
   const mark = () => {
-    const spot = fixedSpots.find(({ id }) => id === staked && !sites.some((site) => site.id === id));
+    // A site begun and left again has nothing to show yet, and its stakes stay.
+    const spot = fixedSpots.find(({ id }) => id === staked && !sites.some((site) => site.id === id && (handedOver(id) || shownSteps(site) > 0)));
     if (!spot) return world.stake(null);
     const { min, max } = boxOfSpot(spot.build, spot.at, false);
     world.stake({ minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z });

@@ -65,6 +65,11 @@ it('the handle waits on the chopping block, and the words that say so are there 
   expect(handles()).toHaveLength(1);
   expect(handles()[0]!.where).toMatchObject({ at: 'floor', place: 'smithy', pose: HANDLE_LIES });
   expect(times('waits on the chopping block, under the window')).toBe(1);
+  // One line at a time: what the end wants comes once that has been read.
+  rig.seconds(3);
+  expect(rig.said.at(-1)).toContain('waits on the chopping block, under the window');
+  rig.seconds(3);
+  expect(rig.said.at(-1)).toMatch(/^Its end is 1[1-3] mm thick\./);
 });
 
 it('what is said of the bar is said of the pick', () => {
@@ -159,11 +164,32 @@ it('says when the point is a point again, once, and what would make it hard', ()
   rig.frame(2);
   expect(times('That is a point again. Heat it once more, and put only its tip in the water: then it is a hard one.')).toBe(1);
   // Turned between the blows, the end comes back over that thickness and goes under it again.
-  for (let i = 0; i < 8; i++) {
-    rig.press('KeyQ');
-    rig.swing(0.75);
-    rig.seconds(0.4);
-  }
+  const turned = (most: number, until = () => false) => {
+    for (let i = 0; i < most && !until(); i++) {
+      rig.press('KeyQ');
+      rig.swing(0.75);
+      rig.seconds(0.4);
+    }
+  };
+  turned(8);
+  expect(times('That is a point again')).toBe(1);
+  // Off the anvil a little over it, and back on: it is still a point.
+  lift();
+  rig.walkTo(1, 0.6);
+  rig.press('KeyE');
+  rig.frame(2);
+  const { piece } = pick(), section = piece.shape.section.slice();
+  for (let k = section.length - 4 * 2 * BILLET.radial; k < section.length; k++) section[k]! *= 0.0042 / endHalfM(piece.shape, 'tip');
+  // Nothing gains mass by itself, so it is a little shorter.
+  const ds = piece.shape.ds.map((m) => m * 0.98);
+  expect(items().change(pick().id, { piece: { ...piece, shape: { ...piece.shape, section, ds } } }, 'forge').ok).toBe(true);
+  expect(items().move(pick().id, { at: 'hands' }).ok).toBe(true);
+  rig.use('anvil');
+  if (rig.state().location === 'held') rig.use('anvil');
+  expect(thin()).toBeCloseTo(0.0042, 4);
+  rig.seconds(6);
+  turned(4);
+  expect(times('mm thick')).toBe(1);
   expect(times('That is a point again')).toBe(1);
 });
 
@@ -226,7 +252,7 @@ it('a pick is brought down on the face wherever the hammer is, until the smith t
 it('taken off the anvil without a point, it says how much is still to do', () => {
   lay(1400);
   // What it is to come to is said before the first blow, and not again while nothing has changed.
-  rig.frame(2);
+  rig.seconds(6);
   expect(rig.said.at(-1)).toMatch(/^Its end is 1[1-3] mm thick\. Drawn out to 7, it is a point again\.$/);
   lift();
   expect(times('Not a point yet')).toBe(0);

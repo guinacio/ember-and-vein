@@ -618,6 +618,20 @@ describe('welding heat', () => {
     expect(weldWords(1310, 1330, RUINED_HEARTH.peakK)).toContain('taller chimney');
   });
 
+  it.each([['the ruin', false], ['a hearth that welds', true]])('a fold struck cold at the stump is told what %s can do about it', (_, built) => {
+    open(undefined, built);
+    const [x, z] = PLACES.stump;
+    const { seam } = foldLump(lumpOf({ ...block(), id: 0 })).detail;
+    give({ ...block(), tempK: 1350, detail: { ...freshDetail(), drawn01: 1, seam: { ...seam!, sand: true } }, where: { at: 'floor', place: 'smithy', pose: { x, y: STUMP_TOP_M, z, yaw: 0 } } });
+    rig.frame(2);
+    rig.use('smelt:stump');
+    rig.swing(0.45);
+    rig.frame(4);
+    expect(said()).toContain('It only thuds.');
+    expect(said().includes('It wants a taller chimney and a deeper firepot.')).toBe(!built);
+    expect(said().includes('Blow at a quicker beat')).toBe(built);
+  });
+
   it('a clean fold struck too cold is said to be too cold, and a black sponge not to close at all', () => {
     open(undefined, true);
     const [x, z] = PLACES.stump, onStump = { at: 'floor', place: 'smithy', pose: { x, y: STUMP_TOP_M, z, yaw: 0 } } as const;

@@ -375,9 +375,9 @@ describe('a tool in use', () => {
   });
 
   it('a chip off an edge that was hardened and never tempered says what was left out, in the smithy', () => {
-    const chip = (record: Partial<PieceItem['record']>) => {
+    const chip = (record: Partial<PieceItem['record']>, name = 'Drill') => {
       const item = drill();
-      const id = hold({ ...item, record: { ...item.record, quenches: ['water'], ...record } } as NewItem);
+      const id = hold({ ...item, name, record: { ...item.record, quenches: ['water'], ...record } } as NewItem);
       other.host!.tools.wear(id, { ...none, chipM: 1e-3 });
       rig.seconds(3);
       expect(items().move(id, { at: 'floor', place: 'smithy', pose: { x: 1, y: 0, z: 1, yaw: 0 } }).ok).toBe(true);
@@ -387,7 +387,12 @@ describe('a tool in use', () => {
     expect(chip({ temperedK: 560 })).toBe(0);
     expect(chip({ quenches: [] })).toBe(0);
     expect(chip({})).toBe(1);
-    expect(rig.said).toContain('That drill was hardened and never tempered, so it chips. Heat it again, dip only the tip, and let the colours run to bronze.');
+    expect(rig.said).toContain('That drill was hardened and never tempered, so it chips. Heat it again, dip only the tip, and let the colours run to golden straw.');
+    // To the colour the anvil asks of each, and all of it where all of it is to be hard.
+    chip({}, 'Chisel');
+    expect(rig.said).toContain('That chisel was hardened and never tempered, so it chips. Heat it again, dip only the tip, and let the colours run to purple.');
+    chip({}, 'Knife');
+    expect(rig.said).toContain('That knife was hardened and never tempered, so it chips. Heat it again, plunge it, and temper it to bronze.');
   });
 
   it('that breaks leaves both its halves', () => {

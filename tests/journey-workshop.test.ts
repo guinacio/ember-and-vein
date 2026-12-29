@@ -7,7 +7,7 @@ import { YARD_SPOTS } from '../src/game/building/builds';
 import { COT, LAID, NAILS, STAND } from '../src/world/journey';
 import { ROOM } from '../src/world/layout';
 import { make, STEEL } from './helpers/madePieces';
-import { canTake, choose, items, named, open, page, raise, rig, toMine, toYard } from './helpers/workshop';
+import { bring, canTake, choose, items, named, open, page, raise, rig, toMine, toYard } from './helpers/workshop';
 
 /** What an item fills of the room (m). The reticle's box is a little larger than the thing. */
 const boxOf = (id: number) => new Box3().setFromObject(rig.journey.fixtures('smithy').find((one) => one.id === `item:${id}`)!.object).expandByScalar(-0.04);
@@ -106,6 +106,15 @@ describe('a plan chosen in the ledger', () => {
     choose('clearHearth');
     expect(stakes()).toBeNull();
     choose('roastPit');
+    // Begun and left again, nothing stands there yet.
+    bring({ stuff: 'fieldstone', kg: 40 }, YARD_SPOTS.roastPit.x + 1.6, YARD_SPOTS.roastPit.z + 0.2);
+    toYard();
+    rig.use('site:roastPit');
+    expect(rig.state().work).not.toBeNull();
+    rig.press('KeyE');
+    rig.frame(2);
+    expect(rig.state().work).toBeNull();
+    expect(stakes()).not.toBeNull();
     raise('roastPit');
     expect(stakes()).toBeNull();
   });

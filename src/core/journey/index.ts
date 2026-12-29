@@ -3,6 +3,7 @@ import type { Happening, SavedPart } from '../../contracts/journey';
 import type { Where } from '../../contracts/item';
 import type { Handle } from '../../contracts/tool';
 import { forge } from '../../forge';
+import { untemperedRemark } from '../../game/anvilTools';
 import { morningsAt, untilMorning } from '../../game/journey/clock';
 import { notTheBlade } from '../../game/journey/ending';
 import { noted } from '../../game/journey/known';
@@ -28,6 +29,8 @@ const LETTER_AFTER_S = 15;
 const PICK_AFTER_S = 6;
 /** Whoever has put the pick together again and does not go digging hears where (s of play). */
 const DIG_AFTER_S = 6;
+/** Where the handle lies is read before the next words come (s). */
+const READS_S = 5;
 /**
  * Drawn out to this, half the thickness at its end, the pick has a point again (m). The rolled-over stub had 5.7 mm. A hammer
  * that stays where it was aimed gets no further than 3.3 mm, because the end grows on past it. A blow after a quarter turn
@@ -114,6 +117,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
     if (item.where.at === 'live' && item.handle?.kind === 'eye') {
       strip(item.id, item.handle, HANDLE_LIES);
       host.say('The head slips off its handle, which waits on the chopping block, under the window.');
+      readsS = READS_S;
     }
     if (item.where.at === 'holder' && host.holder(item.where.holder)?.takes.join() === 'blade') hungUp.add(item.id);
   });
@@ -140,8 +144,12 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
     if (lit && !was && dull()) later = { inS: PICK_AFTER_S, text: 'That is fire enough for the pick. Its point is rolled over.', seen: () => !dull() };
   };
 
-  /** The pick on the anvil: whether it still wants a point, and how long it was when it was laid down. Null: it does not lie there. */
-  let point: { stub: boolean; laidM: number } | null = null;
+  /** The pick on the anvil: whether it still wants a point, how long it was when it was laid down, and whether that has been spoken of. Null: it does not lie there. */
+  let point: { stub: boolean; laidM: number; spoken: boolean } | null = null;
+  /** The pick that has its point, on the anvil or off it, until it is blunt again. */
+  let pointed: number | null = null;
+  /** Where the handle went is still being read (s). */
+  let readsS = 0;
   /** How thick its end was when that was last said (mm). */
   let toldMm = 0;
   /** Says when the old pick has a point again, or is taken off without one: nobody can see from its outline how thin is thin enough. */
@@ -158,12 +166,17 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       }
       return void (point = null);
     }
-    if (!point && endM > POINT_M && endMm !== toldMm) {
+    if (endM <= POINT_M) {
+      if (point?.stub) host.say('That is a point again. Heat it once more, and put only its tip in the water: then it is a hard one.');
+      pointed = item.id;
+    } else if (endM > BLUNT_M) pointed = null;
+    point = { laidM: lengthM, spoken: false, ...point, stub: pointed !== item.id };
+    if (point.spoken || readsS > 0) return;
+    point.spoken = true;
+    if (point.stub && endMm !== toldMm) {
       host.say(`Its end is ${endMm} mm thick. Drawn out to ${2000 * POINT_M}, it is a point again.`);
       toldMm = endMm;
     }
-    if (point?.stub && endM <= POINT_M) host.say('That is a point again. Heat it once more, and put only its tip in the water: then it is a hard one.');
-    point = { stub: endM > (point?.stub === false ? BLUNT_M : POINT_M), laidM: point?.laidM ?? lengthM };
   };
 
   return {
@@ -182,7 +195,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       if (tool?.kind === 'piece' && tool.record.quenches.length > 0 && tool.record.temperedK === undefined) {
         const { id } = tool, first = tool.record.quenches.length;
         later = {
-          inS: 1, text: `That ${(tool.name ?? 'edge').toLowerCase()} was hardened and never tempered, so it chips. Heat it again, dip only the tip, and let the colours run to bronze.`,
+          inS: 1, text: untemperedRemark(tool.name ?? null),
           seen: () => { const now = items.get(id); return now?.kind !== 'piece' || now.record.quenches.length > first; },
         };
       }
@@ -205,6 +218,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       if (!active) return;
       burnHandle();
       firstFire();
+      readsS = Math.max(0, readsS - dtS);
       watchPoint();
       if (host.input.pressed('Tab')) openLedger();
       const morning = morningsAt(clock.atH);

@@ -64,6 +64,8 @@ interface Step {
   parts?: true;
   /** That last step hardens it, which only iron with carbon in it does, and this is the colour it is tempered to. */
   temper?: TemperColour;
+  /** All of it is hardened, and not its end alone. */
+  whole?: true;
 }
 const STEEL_FIRST = 'This iron will not harden: there is too little carbon in it. Steel it first.';
 /** The last step of a tool that is hard at its end alone. The heat left in the rest of it draws the end (`game/runBack.ts`). */
@@ -72,7 +74,7 @@ const hardEnd = (temper: TemperColour, more = '', first = 'Now') => ({
 }) as const;
 /** And of one that is hard all through. */
 const hardAll = (temper: TemperColour, more = '') => ({
-  last: `Now harden it all: heat it to cherry, until the magnet lets go, and plunge it. Then temper it to ${temper}${more}.`, temper,
+  last: `Now harden it all: heat it to cherry, until the magnet lets go, and plunge it. Then temper it to ${temper}${more}.`, temper, whole: true,
 }) as const;
 const PART: Step = { last: 'Now part it: aim behind the shape, T for the hardy, and strike.', parts: true };
 const OVER_EDGE = 'aim past where it turns, slide it (D) until that hangs over the heel of the anvil, and strike.';
@@ -107,6 +109,13 @@ export const madeByParting = (pattern: Pattern | null): pattern is ToolPattern =
 
 /** The colour a piece of this name is tempered to. A piece with no use of its own yet stops where most tools do. */
 export const temperFor = (name: string | null): TemperColour => stepOf(name as Pattern | null)?.temper ?? 'bronze';
+
+/** What to do about a piece that was hardened and not tempered, and has chipped for it. */
+export function untemperedRemark(name: string | null): string {
+  const to = temperFor(name), what = (name ?? 'edge').toLowerCase();
+  const again = stepOf(name as Pattern | null)?.whole ? `plunge it, and temper it to ${to}` : `dip only the tip, and let the colours run to ${to}`;
+  return `That ${what} was hardened and never tempered, so it chips. Heat it again, ${again}.`;
+}
 
 /** What a piece still wants in a Journey once the hammer has brought it near its outline. Null where its guide is all there is to it. */
 export function nextStep(pattern: Pattern, piece: { eye: boolean; turnedRad: number; carbonPct: number }): string | null {

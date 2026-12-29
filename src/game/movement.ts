@@ -46,6 +46,9 @@ function footingAt(walk: WalkSpace, x: number, z: number, fromY: number): Footin
   return walk.blocked(x, z, y, BODY.crouchedM) ? null : { y, crouching: true };
 }
 
+/** A way round what blocks a step is looked for so far to each side, the nearest first, and it has to be open this far ahead there (m). */
+const ROUND_M = [0.2, 0.3, 0.4], SIDES = [1, -1], AHEAD_M = 0.1;
+
 /**
  * One frame of walking. Axes resolve separately so the player slides along walls. Standing still also follows the
  * floor and crouches or rises, since a place may change around the player.
@@ -81,6 +84,26 @@ export function stepPlayer(
   let { x, z } = from;
   if (enter(x + dx, z)) x += dx;
   if (enter(x, z + dz)) z += dz;
+  // Against a post, or a wall that runs askew, neither axis is free where a step a little to one side is.
+  const strideM = Math.hypot(dx, dz);
+  if (walk.sidesteps && here && Math.hypot(x - from.x, z - from.z) < strideM / 3) {
+    const ux = dx / strideM, uz = dz / strideM;
+    /** The footing there, unless it is over an edge: nobody is taken down one by walking at a wall. */
+    const level = (toX: number, toZ: number): Footing | null => {
+      const there = footingAt(walk, toX, toZ, from.y);
+      return there && there.y > from.y - BODY.stepM ? there : null;
+    };
+    round: for (const asideM of ROUND_M) {
+      for (const side of SIDES) {
+        const toX = from.x - dz * side, toZ = from.z + dx * side;
+        const next = level(from.x + ux * AHEAD_M - uz * side * asideM, from.z + uz * AHEAD_M + ux * side * asideM) && level(toX, toZ);
+        if (!next) continue;
+        footing = next;
+        [x, z] = [toX, toZ];
+        break round;
+      }
+    }
+  }
 
   return { x, z, speed: Math.hypot(x - from.x, z - from.z) / dtS, ...footing };
 }

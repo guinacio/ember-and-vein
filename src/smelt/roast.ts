@@ -69,12 +69,28 @@ export function loadPit(pit: Pit, load: NonNullable<Pit['load']>): void {
 const fireK = ({ load, woodKg, woodLaidKg }: Pit): number => AMBIENT_K
   + (load && !load.ore ? 1100 * (1 - Math.exp((-1.9 * woodLaidKg) / load.massKg)) : 1000 * (1 - Math.exp(-(woodKg / ROAST.woodH) / 14)));
 
+type Verdict = 'little' | 'enough' | 'fierce';
 /** What this much wood would do to the load, before it is lit. Null: no load, or no wood. */
-export function woodFor(pit: Pit): 'little' | 'enough' | 'fierce' | null {
+export function woodFor(pit: Pit): Verdict | null {
   if (!pit.load || pit.woodKg <= 0) return null;
-  const k = fireK(pit);
-  if (!pit.load.ore) return k < BURNS[pit.load.stuff]!.needsK + 40 ? 'little' : 'enough';
-  return k < 960 ? 'little' : k > ROAST.fuseK + 15 ? 'fierce' : 'enough';
+  return pit.load.ore ? oreWood(pit) : fireK(pit) < BURNS[pit.load.stuff]!.needsK + 40 ? 'little' : 'enough';
+}
+
+const STOPPED: Readonly<Record<ReturnType<typeof roastStopped>, Verdict>> = { haze: 'little', clear: 'enough', fused: 'fierce' };
+/** The last pit that was tried. It is asked for on every frame, and changes only when something is laid on. */
+let tried: { of: string; says: Verdict } | null = null;
+/**
+ * Ore is roasted in thought, to the end of its fire: how much wood it needs goes by the size of its lumps, by the water in it
+ * and by what an earlier fire has done, and a rule beside `tickPit` for all of that would only come to differ from it.
+ */
+function oreWood({ load, ...pit }: Pit): Verdict {
+  const of = JSON.stringify([load, pit]);
+  if (tried?.of !== of) {
+    const burnt: Pit = { ...pit, load: load && { ...load }, lit: true };
+    while (burnt.lit) tickPit(burnt);
+    tried = { of, says: STOPPED[roastStopped(burnt)] };
+  }
+  return tried.says;
 }
 
 export function tickPit(pit: Pit): void {
