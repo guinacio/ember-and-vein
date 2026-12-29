@@ -416,7 +416,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
     const { bend } = shape;
     const turnedRad = bend ? Math.max(Math.abs(bend.reduce((a, b, k) => (k % 2 ? a : a + b), 0)), Math.abs(bend.reduce((a, b, k) => (k % 2 ? a + b : a), 0))) : 0;
     // A shape that is near enough goes on to its eye, its bend or its hardening (docs/05 §6).
-    const next = tools && pattern && match !== null && match >= DONE_FIT ? nextStep(pattern, { eye: (piece.eyes?.length ?? 0) > 0, turnedRad }) : null;
+    const next = tools && pattern && match !== null && match >= DONE_FIT ? nextStep(pattern, { eye: (piece.eyes?.length ?? 0) > 0, turnedRad, carbonPct }) : null;
     if (!finished && state.tool !== 'hammer') {
       const { min, max } = billet.extent(i, rollRad);
       ({ advice, kerf: kerfShown } = toolReadout(piece, { tool: state.tool, aimM: hammer.aimM, kerf: state.kerf, rollRad: blowRoll, throughM: max - min, cold: tier === 'cold' }));

@@ -1,6 +1,6 @@
 /** Guides for the Journey's tools and parts (docs/05 §6): advice only, reachable, and with the steps after the hammer. */
-import { expect, it } from 'vitest';
-import { FORGE_PATTERNS, TOOL_PATTERNS } from '../src/contracts/billet';
+import { describe, expect, it } from 'vitest';
+import { FORGE_PATTERNS, TOOL_PATTERNS, type ToolPattern } from '../src/contracts/billet';
 import { BILLET, STOCK } from '../src/contracts/constants';
 import { forge } from '../src/forge';
 import { compareStation, fit, HANDLE_TO, journeyPatterns, patterns, profile } from '../src/forge/patterns';
@@ -35,15 +35,42 @@ it.each(TOOL_PATTERNS)('%s has an outline of its own that a hammer can reach, an
   }
   expect(fit(made, pattern)).toBeGreaterThan(0.97);
   expect(compareStation(made, pattern, 40)!.thicknessErrM).toBeCloseTo(0, 3);
-  expect(nextStep(pattern, { eye: false, turnedRad: 0 })).toBeTruthy();
+  expect(nextStep(pattern, { eye: false, turnedRad: 0, carbonPct: 0.05 })).toBeTruthy();
 });
 
 it('after the hammering, a pick wants its eye, then its curve, then hard points; a blade of Free forge nothing', () => {
-  expect(nextStep('Pick', { eye: false, turnedRad: 0 })).toMatch(/eye/);
-  expect(nextStep('Pick', { eye: true, turnedRad: 0 })).toMatch(/horn/);
-  expect(nextStep('Pick', { eye: true, turnedRad: 0.2 })).toMatch(/harden/);
-  expect(nextStep('Bracket', { eye: false, turnedRad: 0 })).toMatch(/square/);
-  expect(nextStep('Knife', { eye: false, turnedRad: 0 })).toBeNull();
+  const carbonPct = 0.6;
+  expect(nextStep('Pick', { eye: false, turnedRad: 0, carbonPct })).toMatch(/eye/);
+  expect(nextStep('Pick', { eye: true, turnedRad: 0, carbonPct })).toMatch(/horn/);
+  expect(nextStep('Pick', { eye: true, turnedRad: 0.2, carbonPct })).toMatch(/harden/);
+  expect(nextStep('Bracket', { eye: false, turnedRad: 0, carbonPct })).toMatch(/square/);
+  expect(nextStep('Knife', { eye: false, turnedRad: 0, carbonPct })).toBeNull();
+});
+
+describe('hardening', () => {
+  const done = { eye: true, turnedRad: 3 };
+  const line = (pattern: ToolPattern, carbonPct: number) => nextStep(pattern, { ...done, carbonPct })!;
+
+  it('is asked only of iron that has the carbon for it: the rest wants steeling first', () => {
+    const hardened = TOOL_PATTERNS.filter((pattern) => /temper it to/.test(line(pattern, 0.6)));
+    expect(hardened).toEqual(expect.arrayContaining(['Drill', 'Gad', 'Chisel', 'Pick', 'Pry bar', 'Pruning hook', 'Flat spring', 'Touchmark']));
+    expect(hardened).toHaveLength(8);
+    for (const pattern of hardened) {
+      expect(line(pattern, 0.05), pattern).toMatch(/will not harden.*Steel it first/);
+      expect(line(pattern, 0.29), pattern).toMatch(/Steel it first/);
+      expect(line(pattern, 0.3), pattern).toMatch(/temper it to/);
+      // Cherry is enough and orange makes the grain coarse: the magnet says when.
+      expect(line(pattern, 0.6), pattern).toMatch(/cherry, until the magnet lets go/);
+      expect(line(pattern, 0.6), pattern).not.toMatch(/orange/);
+    }
+    for (const pattern of TOOL_PATTERNS.filter((one) => !hardened.includes(one))) expect(line(pattern, 0.05), pattern).toBe(line(pattern, 0.6));
+  });
+
+  it('comes after the mark is cut: files skate on a hard touchmark', () => {
+    const words = line('Touchmark', 0.6);
+    expect(words.indexOf('cut the mark')).toBeGreaterThan(-1);
+    expect(words.indexOf('harden')).toBeGreaterThan(words.indexOf('cut the mark'));
+  });
 });
 
 it('P goes on and Shift + P goes back, both through no guide at all', () => {

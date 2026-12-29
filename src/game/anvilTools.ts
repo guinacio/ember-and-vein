@@ -60,14 +60,22 @@ interface Step {
   last: string;
   /** It is made on the end of a bar, and that last step parts it from the bar. */
   parts?: true;
+  /** That last step hardens it, which only iron with carbon in it does. */
+  hardens?: true;
 }
-const HARDEN = 'Now harden the last 3 cm (heat it to orange, dip only the edge), then temper it to';
+/** Carbon (%) from which a quench does something (docs/00). */
+const HARDENS_FROM_C = 0.3;
+const STEEL_FIRST = 'This iron will not harden: there is too little carbon in it. Steel it first.';
+const EDGE = 'harden the last 3 cm: heat it to cherry, until the magnet lets go, and dip only the edge. Then temper it to';
+const WHOLE = 'harden it all: heat it to cherry, until the magnet lets go, and plunge it. Then temper it to';
+/** The last step of a tool that is hardened. */
+const hard = (last: string) => ({ last, hardens: true }) as const;
 const PART: Step = { last: 'Now part it: aim behind the shape, T for the hardy, and strike.', parts: true };
 const OVER_EDGE = 'aim past where it turns, slide it (D) until that hangs over the heel of the anvil, and strike.';
 const STEPS: Readonly<Record<ToolPattern, Step>> = {
-  Drill: { last: `${HARDEN} straw. Leave the struck end soft.` },
-  Gad: { last: `${HARDEN} bronze.` },
-  Chisel: { last: `${HARDEN} purple.` },
+  Drill: hard(`Now ${EDGE} straw. Leave the struck end soft.`),
+  Gad: hard(`Now ${EDGE} bronze.`),
+  Chisel: hard(`Now ${EDGE} purple.`),
   Wedge: PART,
   Feather: PART,
   Nail: PART,
@@ -75,12 +83,12 @@ const STEPS: Readonly<Record<ToolPattern, Step>> = {
   Strap: { last: 'Now drill its holes at the vise.' },
   Bracket: { bendRad: 1.2, bend: `Now bend it square: ${OVER_EDGE}`, last: 'Now drill its two holes at the vise.' },
   'Strap hinge': { eye: true, bendRad: 1, bend: 'Now bend the hook: B lays it across the horn. Strike what hangs past.', last: 'Now drill its holes at the vise.' },
-  Pick: { eye: true, bendRad: 0.12, bend: 'Now give it a slight curve: B lays it across the horn. Two light blows past it.', last: `${HARDEN} bronze. The eye stays soft.` },
-  'Pry bar': { bendRad: 0.4, bend: `Now bend the foot: ${OVER_EDGE}`, last: 'Now harden it, and temper it to blue: it must spring, not snap.' },
+  Pick: { eye: true, bendRad: 0.12, bend: 'Now give it a slight curve: B lays it across the horn. Two light blows past it.', ...hard(`Now ${EDGE} bronze. The eye stays soft.`) },
+  'Pry bar': { bendRad: 0.4, bend: `Now bend the foot: ${OVER_EDGE}`, ...hard(`Now ${WHOLE} blue: it must spring, not snap.`) },
   Crank: { bendRad: 1.2, bend: `Now bend it square: ${OVER_EDGE}`, last: 'A crank needs no hardening.' },
-  'Pruning hook': { bendRad: 0.8, bend: 'Now curve it: B lays it across the horn. Strike what hangs past, a little at a time.', last: `${HARDEN} purple, then grind the edge.` },
-  'Flat spring': { last: 'Now harden it all, and temper it to blue.' },
-  Touchmark: { last: `${HARDEN} straw. The mark is cut into its end.` },
+  'Pruning hook': { bendRad: 0.8, bend: 'Now curve it: B lays it across the horn. Strike what hangs past, a little at a time.', ...hard(`Now ${EDGE} purple, and grind the edge.`) },
+  'Flat spring': hard(`Now ${WHOLE} blue.`),
+  Touchmark: hard(`Now cut the mark into its end, while it is soft. After that, ${EDGE} straw.`),
 };
 
 const stepOf = (pattern: Pattern | null): Step | null =>
@@ -90,10 +98,10 @@ const stepOf = (pattern: Pattern | null): Step | null =>
 export const madeByParting = (pattern: Pattern | null): pattern is ToolPattern => stepOf(pattern)?.parts === true;
 
 /** What the chosen tool still wants once the hammer has brought it near its outline; null for Free forge's guides. */
-export function nextStep(pattern: Pattern, piece: { eye: boolean; turnedRad: number }): string | null {
+export function nextStep(pattern: Pattern, piece: { eye: boolean; turnedRad: number; carbonPct: number }): string | null {
   const step = stepOf(pattern);
   if (!step) return null;
   if (step.eye && !piece.eye) return 'Now its eye: aim where the handle goes, T twice for the punch, and strike.';
   if (step.bendRad && piece.turnedRad < step.bendRad) return step.bend!;
-  return step.last;
+  return step.hardens && piece.carbonPct < HARDENS_FROM_C ? STEEL_FIRST : step.last;
 }
