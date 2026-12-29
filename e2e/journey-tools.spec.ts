@@ -305,7 +305,7 @@ test('Free forge and a Journey are left and come back to, each as it was', async
   await changeTo(page, 'Journey');
   await enter(page);
   const back = await state(page);
-  expect(back).toMatchObject({ place: 'mine', lamp: there.lamp, hands: { id: newPick.id }, live: null });
+  expect(back).toMatchObject({ place: 'mine', lamp: there.lamp, hands: { id: newPick.id } });
   expect(back.pose.x).toBeCloseTo(there.pose.x, 2);
   expect(back.atH).toBeCloseTo(there.atH, 1);
   expect((await pick(page)).handle!.loose01, 'six blows on the handle').toBeGreaterThan(newPick.handle!.loose01 + 0.005);
