@@ -103,7 +103,7 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
   /** Something fell off: the live item's own mass has to follow once the bar is shorter. */
   let shortened = false;
   /** It is about to fall off because the bar broke, not because it was cut. */
-  let broken = false;
+  let broken: BreakLook | null = null;
   /** The dressing of this visit to the bench is counted. */
   let dressed = false;
   /** The ledger has heard of the last temper, and of the finish. */
@@ -188,16 +188,18 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
     },
     tore(look, tempK) {
       const bar = item();
-      broken = true;
+      broken = look;
       if (bar) happen({ type: 'tore', item: bar.id, tempK, look });
     },
     keep(offcut) {
       const bar = item(), now = snapshot();
       if (!bar || !now) return;
       if (!broken) happen({ type: 'parted', item: bar.id });
-      broken = false;
-      shortened = true;
       const off = endPiece(piece(), offcut.atM, offcut.end);
+      // A hot tear scales over as it opens, on this half as on the other (`breaks.ts`).
+      if (off && broken && broken !== 'flatCold') delete off.piece.shape[offcut.end === 'tip' ? 'trimmedTang' : 'trimmed'];
+      broken = null;
+      shortened = true;
       const made = offcut.lengthM * offcut.areaM2 * IRON_KG_M3;
       const { composition, origin, guide } = piece();
       const where = { at: 'floor', place: 'smithy', pose: floor() } as const;
@@ -226,7 +228,8 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
     },
     reset() {
       quench = null;
-      shortened = broken = dressed = false;
+      shortened = dressed = false;
+      broken = null;
       told = item()?.record.temperedK !== undefined;
       finishedBefore = piece().status.finished;
     },

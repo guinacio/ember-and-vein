@@ -24,7 +24,7 @@ import {
 } from '../hammering';
 import { rollBy, rollSettled, snapQuarter, squareUp, turnBar, type HandsState } from '../hands';
 import { ANVIL_HOME, HORN_HOME, REACH, resolvePose, type PoseContext } from '../pose';
-import { isBent, metalAtReach } from '../spine';
+import { metalAtReach } from '../spine';
 
 export const AIM_M_PER_PX = 0.0005;
 
@@ -578,7 +578,7 @@ export function lastRestToHand(contact: Readonly<BarContact>, grip: Readonly<Gri
   return -1;
 }
 
-const BENT_LIFTED = 'The bend holds that part up. Turn the bar (Q), or slide it, until that part lies on the anvil.';
+const ACROSS_LIFTED = 'That part hangs between the tongs and the horn. Aim past the horn, or B lays the bar along the anvil.';
 
 /** A hung station hovering past the reach of a full blow: it is forged in the air. */
 const hungInAir = (support: StrikeSupport, contact: Readonly<BarContact>, at: number): boolean =>
@@ -595,8 +595,8 @@ export function deadAimWords(
   shape: Readonly<BilletShape>, grip: Readonly<Grip>, pose: Readonly<BarPose>, rollRad: number, rollTargetRad: number,
   anvil: AnvilGeometry, at: number, contact: Readonly<BarContact>, support: StrikeSupport,
 ): string {
-  // The ways out below are for a straight bar along the anvil.
-  if (isBent(shape) || (pose as Lay).across) return support === 'lifted' ? BENT_LIFTED : UNSUPPORTED_REMARK[support] ?? BENT_LIFTED;
+  // The ways out below are for a bar along the anvil.
+  if ((pose as Lay).across) return support === 'lifted' ? ACROSS_LIFTED : UNSUPPORTED_REMARK[support] ?? ACROSS_LIFTED;
   return unsupportedRemark(support, supportKind(contact.support[at]!), () =>
     propRemark(wayOut(shape, grip, pose, rollRad, anvil, at, rollTargetRad), propOf(shape, grip, contact, at)));
 }
@@ -613,7 +613,7 @@ function supportRemark(
     const text = deadAimWords(facts.shape, grip, pose, rollRad, rollTargetRad, facts.anvil, at, contact, support);
     return { type: 'remark', key: SUPPORT_REMARK.unsupported, everyS: 6, text };
   }
-  if (!hungInAir(support, contact, at) || isBent(facts.shape) || (pose as Lay).across) return null;
+  if (!hungInAir(support, contact, at) || (pose as Lay).across) return null;
   const prop = propOf(facts.shape, grip, contact, at);
   const advice = wayOut(facts.shape, grip, pose, rollRad, facts.anvil, at, rollTargetRad);
   return { type: 'remark', key: SUPPORT_REMARK.propped, everyS: 12, text: hungRemark(advice, prop) };

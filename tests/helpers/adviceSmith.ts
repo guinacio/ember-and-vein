@@ -36,7 +36,7 @@ export interface Sitting {
   store: ReturnType<typeof createWorkpieceStore>;
 }
 
-export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMinutes?: number; walkS?: number; thinkS?: number; tipK?: number; aimErrorM?: number; seed?: number } = {}): Sitting {
+export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMinutes?: number; walkS?: number; thinkS?: number; tipK?: number; aimErrorM?: number; seed?: number; journey?: boolean } = {}): Sitting {
   const { untilFit = 1, maxMinutes = 25, walkS = 5, thinkS = 0.5, tipK = 1420, aimErrorM = 0, seed = 1 } = opts;
   const store = createWorkpieceStore();
   store.setGuide(pattern);
@@ -61,7 +61,7 @@ export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMin
     place() {}, previewCut() {}, anvilLiftM: () => 0, probeLowest: () => ({ x: [], y: [], z: [] }),
   };
   const world = { anvil: ANVIL_GEOMETRY, billetAnchors: { anvil: { quaternion: new Quaternion() } } };
-  const anvil = createAnvil({ world, billet, hammerRig: { pose() {}, hide() {} }, hands } as never);
+  const anvil = createAnvil({ world, billet, hammerRig: { pose() {}, hide() {} }, hands, ...(opts.journey ? { tools: { show() {} } } : {}) } as never);
   const idle = (id: StationId): StationController => ({
     id, enter() {}, exit() {}, release() {}, reset() {}, debugState: () => ({}), pose: () => null,
     step: () => ({ effects: [], pumping: false, walkSpeed: 0, camera: { anvilFocus: false, watchHearth: false } }),
@@ -119,6 +119,7 @@ export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMin
       return tick();
     }
     if (/\(D\)|hold D/.test(line)) { down = 'KeyD'; wait(0.4); down = ''; return tick(); }
+    if (/hold A/.test(line)) { down = 'KeyA'; wait(0.3); down = ''; return tick(); }
     if (/\(tap G\)/.test(line)) { down = 'KeyG'; tick(); down = ''; return tick(); }
     if (/X levels|\(X\)/.test(line)) tick('KeyX');
     if (/\(Q/.test(line)) tick('KeyQ');
@@ -153,7 +154,7 @@ export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMin
       if (move) { hud = aimAt(aimM() + (move[2] === 'tongs' ? -1 : 1) * toFree() * Number(move[1]) / 100); pass(0.6); if (++moves > 12) break; continue; }
       moves = 0;
       if (/reheat/i.test(line) || /Too hot/.test(hud.stats)) break;
-      if (/holds? the bar (up )?off|holds the bar up|in the tongs' jaws|hangs over|Nothing under/.test(line)) {
+      if (/holds? the bar (up )?off|holds the bar up|in the tongs' jaws|hangs over|Nothing under|hold A/.test(line)) {
         hud = wayOut(line);
         continue;
       }

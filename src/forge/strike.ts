@@ -217,7 +217,8 @@ export function applyStrike(
     const bent = strike.bends === true && isBent(shape);
     // A part that hangs steeply takes only what falls square on it.
     if (bent) energy *= squareShare(shape, aim, rest.held, nu, nv);
-    if (strike.bends === true && energy > 0 && (bent ? gaps[aim]! > SUPPORT.contactM : gaps[aim]! > SUPPORT.reachM)) {
+    // A straight bar with the anvil under it is set down as ever: hammering a guide out must not kink a thin tip.
+    if (strike.bends === true && energy > 0 && (bent ? gaps[aim]! > SUPPORT.contactM : gaps[aim] === Infinity)) {
       const turned = turnBar(shape, state, rest, gaps, aim, nu, nv, energy, carbonPct);
       result.setDownM = turned.downM;
       result.bendJ = turned.bendJ;

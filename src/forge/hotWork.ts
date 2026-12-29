@@ -39,7 +39,7 @@ export const EYE = {
 } as const;
 
 /** Work to drive the hardy in, over flow stress × width × depth × the wedge it opens. */
-const HARDY = { work: 9, slope: 0.36, holdsM: 0.0012 } as const;
+const HARDY = { work: 5, slope: 0.36, holdsM: 0.0012 } as const;
 
 /** Distance of an eye's middle from the tang (m). */
 export function eyeAtM(shape: Readonly<BilletShape>, eye: Readonly<Eye>): number {

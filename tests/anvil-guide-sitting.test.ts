@@ -26,3 +26,11 @@ describe('the Knife is finished in one sitting by following the advice line', ()
     expect(followAdvice('Paddle', { untilFit: 0.8, maxMinutes: 15, aimErrorM: 0.006, seed: 7 }).fit).toBeGreaterThanOrEqual(0.8);
   });
 });
+
+describe('in a Journey, where a bar past the edge bends, the same player still gets there', () => {
+  it.each([['Knife', 0.8], ['Wedge', 0.8], ['Pick', 0.8], ['Drill', 0.77]] as const)('%s', (pattern, least) => {
+    const s = followAdvice(pattern, { journey: true, untilFit: least, maxMinutes: 10 });
+    expect(s.fit, s.lines.slice(-8).join('\n')).toBeGreaterThanOrEqual(least);
+    expect(s.blows).toBeLessThanOrEqual(100);
+  });
+});

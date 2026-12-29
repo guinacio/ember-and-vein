@@ -158,7 +158,7 @@ export function turnedOver(grip: Readonly<Workpiece['grip']>, rollTargetRad: num
  */
 export function supportLabel(kind: string, clearanceM: number, support: StrikeSupport, prop: Readonly<Prop> | null = null): string {
   if (support === 'none') return 'Nothing under the bar';
-  if (kind === 'hardy') return 'Over the hardy hole';
+  if (kind === 'hardy') return 'On the hardy';
   if (kind === 'pritchel') return 'Over the pritchel hole';
   const name = SURFACE_NAME[kind];
   if (!name || !Number.isFinite(clearanceM)) return 'Nothing under it here';
@@ -501,7 +501,11 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
         eye: eye ? { depth01: eye.depth01, widthM: eye.widthM, cheekM: cheekM(shape, eye), full: eye.widthM >= EYE.drift.widthM - 1e-6, faceUp: Math.abs(facing) < 0.7 ? 'side' : facing > 0 ? 'first' : 'other' } : null,
       });
     } else if (!cut && !finished && tools && aimSupport === 'air' && lastRestToHand(contact, piece.grip, i) >= 0) {
-      advice = tier === 'cold' ? 'Too cold to bend: it only springs. Back to the fire.' : `Hanging past the ${state.pose.across ? 'horn' : 'edge'}: a blow bends it there.`;
+      // Hammering toward a guide, a bar that has grown past the anvil wants to come back; otherwise it is there to be bent.
+      const place = state.pose.across ? 'horn' : 'edge';
+      advice = tier === 'cold' ? 'Too cold to bend, it only springs: reheat it.'
+        : pattern && next === null && !state.pose.across ? 'Past the edge here, so a blow bends it. To hammer it flat, hold A until it lies on the anvil.'
+          : `Hanging past the ${place}: a blow bends it there.`;
     } else if (next !== null && !cut && !finished) advice = next;
     else if (!cut && !finished && !strikeMovesMetal(aimSupport)) {
       // A blow here would move nothing (lifted, tilted, over nothing): no die or blow is worth naming, only the way
