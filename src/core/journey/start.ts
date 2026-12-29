@@ -1,43 +1,62 @@
-/** What lies about when a Journey begins (docs/05 §1.1): so far only what the first digging and forging need. */
-import { TEMP_K, BILLET } from '../../contracts/constants';
-import type { MassSource, NewItem, PieceAtRest, PieceRecord, Where } from '../../contracts/item';
+/** What lies about when a Journey begins: the only list of salvage (docs/05 §1.1). */
+import type { MassSource, NewItem, Where } from '../../contracts/item';
 import { DAY } from '../../contracts/journey';
-import type { Handle } from '../../contracts/tool';
-import { forge } from '../../forge';
-import { newPiece } from '../workpiece';
+import { oldPiece, shaped, type OldPiece } from './pieces';
 
-const N = BILLET.stations;
-
-/** A bar that has lain here for years. */
-function cold(): PieceAtRest {
-  const all = (value: number) => new Float32Array(N).fill(value);
-  return {
-    atH: DAY.startH,
-    bar: { surfaceK: all(TEMP_K.ambient), coreK: all(TEMP_K.ambient), scale01: all(0.6), workHardening: all(0), crack: all(0), burn: all(0) },
-  };
-}
-
-function piece(name: string, lengthM: number, thickM: number, where: Where, handle?: Handle): NewItem {
-  const record: PieceRecord = { blows: 0, heats: 0, hottestK: TEMP_K.ambient, quenches: [], dressings: 0, uses: {} };
-  const shape = forge.createStock({ lengthM, widthM: thickM, thicknessM: thickM });
-  return { kind: 'piece', name, piece: { ...newPiece(), shape }, rest: cold(), record, where, ...(handle ? { handle } : {}) };
-}
-
-const floor = (x: number, z: number, yaw = 0): Where => ({ at: 'floor', place: 'smithy', pose: { x, y: 0, z, yaw } });
+const floor = (x: number, z: number, yaw = 0, y = 0): Where => ({ at: 'floor', place: 'smithy', pose: { x, y, z, yaw } });
 const thing = (name: string, where: Where): NewItem => ({ kind: 'thing', thing: name, where });
+const heap = (stuff: string, massKg: number, x: number, z: number): NewItem => ({ kind: 'heap', stuff, massKg, where: floor(x, z) });
+
+/** Hung on nails in the front wall, over the cot. */
+const WALL_Z = 2.3;
+const hung = (name: string, x: number, y: number): NewItem => thing(name, floor(x, WALL_Z, 0, y));
+/** What went down with the hood. It is there, and nobody can reach it until the rubble is cleared: whoever clears it moves it. */
+export const UNDER_THE_HOOD: Where = { at: 'away', why: 'under the fallen hood' };
+
+/** Wrought iron from before, as good as it was then. */
+const OLD_IRON = { c: 0.12, s: 0.015, p: 0.05, slag: 2.2 } as const;
+const before = { from: "the old smith's rack" };
+
+/** The worn pick: one long point, rolled over to a stub a finger thick, and a blunt poll. */
+const pick: OldPiece = {
+  name: 'Pick',
+  shape: shaped(0.42, [[0, 0.02, 0.016], [0.3, 0.026, 0.024], [0.42, 0.036, 0.026], [0.54, 0.026, 0.024], [0.9, 0.015, 0.014], [1, 0.013, 0.011]]),
+  composition: { c: 0.45, s: 0.012, p: 0.03, slag: 1.2 },
+  eyes: [{ station: 20, along01: 0, axisRad: Math.PI / 2, acrossM: 0, lengthM: 0.032, widthM: 0.018, depth01: 1 }],
+};
+const bar = (lengthM: number): OldPiece => ({ name: 'Bar', shape: shaped(lengthM, [[0, 0.024, 0.024], [1, 0.024, 0.024]]), composition: { ...OLD_IRON }, origin: before });
 
 export function startingItems(): { item: NewItem; from: MassSource }[] {
   const salvage: NewItem[] = [
-    piece('Pick', 0.4, 0.026, floor(0.35, 1.2, 0.6), { wood: 'ash', moisture01: 0.12, kind: 'eye', loose01: 0.2 }),
-    piece('Bar', 0.3, 0.024, { at: 'holder', holder: 'rack', slot: 0 }),
-    piece('Bar', 0.26, 0.024, { at: 'holder', holder: 'rack', slot: 1 }),
-    thing('sledge', floor(0.5, 1.6)),
-    thing('pryBar', floor(0.5, 1.85)),
-    thing('lamp', floor(0.75, 1.3)),
+    { ...oldPiece(pick, DAY.startH, floor(0.35, 1.2, 0.6)), handle: { wood: 'ash', moisture01: 0.12, kind: 'eye', loose01: 0.2 } },
+    oldPiece(bar(0.3), DAY.startH, { at: 'holder', holder: 'rack', slot: 0 }),
+    oldPiece(bar(0.26), DAY.startH, { at: 'holder', holder: 'rack', slot: 1 }),
+    thing('sledge', floor(1, 0.55, 0.3)),
+    thing('hammer', floor(2.1, 0.8)),
+    thing('hardy', floor(2.1, 1)),
+    thing('nailPlate', floor(2.1, 1.2)),
+    thing('eyePunch', floor(2.45, 0.8)),
+    thing('drift', floor(2.45, 1)),
+    hung('pryBar', -0.9, 1.75),
+    hung('woodSaw', -0.9, 1.5),
+    hung('axe', -0.9, 1.25),
+    hung('woodChisel', -0.2, 1.75),
+    hung('drawknife', -0.2, 1.5),
+    hung('waterFlask', -0.2, 1.25),
+    thing('lamp', floor(1.85, 1.45)),
+    thing('basket', floor(2.6, 1.3)),
+    thing('temperPlate', UNDER_THE_HOOD),
+    thing('oilPot', UNDER_THE_HOOD),
+    thing('compass', UNDER_THE_HOOD),
   ];
   const yard: NewItem[] = [
-    { kind: 'heap', stuff: 'cordwood', massKg: 300, where: floor(-1.5, 4.5) },
-    { kind: 'heap', stuff: 'charcoal', massKg: 30, where: floor(-0.2, 4) },
+    heap('cordwood', 300, -1.5, 4.5),
+    heap('charcoal', 30, -0.2, 4),
+    heap('fieldstone', 400, 3.4, 3.7),
+    heap('oldBrick', 80, 4.8, 3.6),
+    heap('slate', 200, 6, 3.6),
+    thing('brickMould', floor(4.8, 4.4)),
   ];
   return [...salvage.map((item) => ({ item, from: 'salvage' as const })), ...yard.map((item) => ({ item, from: 'yard' as const }))];
 }
+

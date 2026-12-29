@@ -1,0 +1,157 @@
+/** The gate (docs/06 §3): parcels that come, and the stand beside it where the player's piece is tried. */
+import * as THREE from 'three';
+import type { NewItem, PartItem, PieceItem } from '../../contracts/item';
+import { COMMISSION, comesOn, meantFor, type CommissionId } from '../../game/journey/commissions';
+import { hingeTrial, hookTrial, passes, springTrial, type Beat, type Trial } from '../../game/journey/trials';
+import { struckBody, struckPart } from '../../game/tools/struck';
+import { createRockCore } from '../../rock';
+import { GATE, type JourneyProps } from '../../world/journey';
+import type { Activity, AreaHost, Fixture } from '../areas/area';
+import { pageOf } from './ledger';
+import { BROKEN, oldPiece, reading } from './pieces';
+import { play } from './sounds';
+import type { JourneyState } from './state';
+import { strokeActivity } from './strokes';
+import type { Tools } from './tools';
+import { wedgeTrial, type WedgeTrial } from './wedgeTrial';
+
+export interface Gate {
+  fixture: Fixture;
+  /** A new morning. Says whether a parcel came. */
+  morning(n: number): boolean;
+  /** The player has a thing in the hands: is it one of the broken ones? */
+  lookedAt(id: number): void;
+}
+
+/** `read`: opens the ledger at the letters. */
+export function createGate(host: AreaHost, props: JourneyProps, tools: Tools, state: JourneyState, read: () => void): Gate {
+  const { items } = host;
+  const come = () => state.commissions.find((one) => one.stage === 'come');
+  const of = (id: CommissionId) => state.commissions.find((one) => one.id === id)!;
+  props.parcel(come() !== undefined);
+
+  /** The things at the gate lie in a row before it. */
+  let laid = 0;
+  const lay = (item: Omit<NewItem, 'where'>): number | undefined => {
+    const n = laid++ % 6;
+    const put = items.add({ ...item, where: { at: 'floor', place: 'smithy', pose: { x: GATE.x + 0.75 + 0.45 * (n % 3), y: 0, z: GATE.minZ - 0.5 - 0.5 * Math.floor(n / 3), yaw: 0 } } } as NewItem, 'gift');
+    return put.ok ? put.id : undefined;
+  };
+
+  /** What the hands hold, if it can go on trial, and for whom. */
+  const offered = (): { item: Readonly<PieceItem | PartItem>; id: CommissionId } | null => {
+    const item = items.inHands();
+    if (!item || (item.kind !== 'piece' && item.kind !== 'part')) return null;
+    if (state.commissions.some((one) => one.parcel === item.id)) return null;
+    // Nobody gives their own pick away by mistake, and a plain bar is not a piece of work.
+    if (item.kind === 'piece' && (item.name === 'Pick' || item.name === undefined || item.name === 'Bar')) return null;
+    if (item.kind === 'part') return item.part === 'wedge' && of('alden').stage === 'open' ? { item, id: 'alden' } : null;
+    const id = meantFor(item.name!, state.commissions);
+    return id && { item, id };
+  };
+
+  const settle = (id: CommissionId, itemId: number, trial: Trial, { how, damage }: NonNullable<Beat['end']>) => {
+    const { who, answers, gifts } = COMMISSION[id];
+    const commission = of(id);
+    commission.tries.push(how);
+    const item = items.get(itemId);
+    if (item?.kind === 'piece') items.change(itemId, { record: { ...item.record, uses: { ...item.record.uses, trial: (item.record.uses.trial ?? 0) + 1 } } });
+    if ('wear' in trial) tools.wear(itemId, (trial as WedgeTrial).wear());
+    if (damage) tools.damage(itemId, damage);
+    host.say(`${who}: “${answers[how] ?? ''}”`);
+    if (!passes(how)) return;
+    commission.stage = 'done';
+    const given = items.get(itemId);
+    if (given?.kind === 'piece') {
+      const made = state.made.find((one) => one.id === itemId);
+      if (made) made.gone = { to: who, ...pageOf(given, items.massKg(given)) };
+      items.remove(itemId, 'commission');
+    } else if (given?.kind === 'part') {
+      if (given.count > 1) items.change(itemId, { count: given.count - 1 }, 'commission');
+      else items.remove(itemId, 'commission');
+    }
+    for (const gift of gifts) lay(gift);
+    play(host.audio(), 'done');
+  };
+
+  const trialOf = (id: CommissionId, item: Readonly<PieceItem | PartItem>): Trial => {
+    if (id === 'alden' || item.kind === 'part') {
+      return wedgeTrial(createRockCore, tools.edgeOf(item)!, item.kind === 'part' ? struckPart(item.quality) : struckBody(reading(item)));
+    }
+    return { mara: hookTrial, miller: hingeTrial, corin: springTrial }[id](reading(item));
+  };
+
+  const begin = (id: CommissionId, item: Readonly<PieceItem | PartItem>) => {
+    const trial = trialOf(id, item);
+    const stand = props.stand(id)!;
+    stand.over(false);
+    stand.pose(0, 0);
+    let beat: Beat | null = null;
+    /** What is drawn follows what happened, a little behind it. */
+    let shown = 0;
+    const activity: Activity = strokeActivity(host, {
+      id: 'trial', view: props.standCamera,
+      prompt: () => (beat?.end ? 'E — step back' : `${trial.prompt()}   ·   E — take it back`),
+      stroke(power01) {
+        if (beat?.end) return host.end();
+        beat = trial.act(power01);
+        play(host.audio(), beat.sound);
+        if (beat.text) host.say(beat.text);
+        if (beat.end) stand.over(passes(beat.end.how));
+      },
+      use: () => host.end(),
+      pose(look, windup01, { dtS }) {
+        shown += ((beat?.moved ?? 0) - shown) * (1 - Math.exp(-dtS * 9));
+        stand.pose(shown, windup01);
+        if (!look) return;
+        if (look.parent !== stand.holds) stand.holds.add(look);
+        look.visible = true;
+        look.position.set(0, 0, 0);
+        look.quaternion.copy(new THREE.Quaternion());
+      },
+      ended() {
+        props.stand(null);
+        if (beat?.end) settle(id, item.id, trial, beat.end);
+      },
+    });
+    if (!host.begin(activity)) props.stand(null);
+  };
+
+  return {
+    fixture: {
+      id: 'gate', place: 'smithy', object: props.gate, reachM: 2.4,
+      prompt() {
+        const waiting = come();
+        if (waiting) return `E — open the parcel from ${COMMISSION[waiting.id].who.replace(/^The /, 'the ')}`;
+        const offer = offered();
+        return offer && `E — try it as ${COMMISSION[offer.id].wants}`;
+      },
+      use() {
+        const waiting = come();
+        if (waiting) {
+          waiting.stage = 'open';
+          props.parcel(false);
+          const { broken } = COMMISSION[waiting.id];
+          const parcel = lay(oldPiece({ name: broken, ...BROKEN[waiting.id]() }, host.clock.atH, { at: 'hands' }));
+          if (parcel !== undefined) waiting.parcel = parcel;
+          return read();
+        }
+        const offer = offered();
+        if (offer) begin(offer.id, offer.item);
+      },
+    },
+    morning(n) {
+      const id = comesOn(n, state.commissions, state.known.seen);
+      if (!id) return false;
+      Object.assign(of(id), { stage: 'come', came: n });
+      props.parcel(true);
+      return true;
+    },
+    lookedAt(id) {
+      const one = state.commissions.find(({ parcel }) => parcel === id);
+      if (!one || one.looked) return;
+      one.looked = true;
+      host.say(COMMISSION[one.id].seen);
+    },
+  };
+}

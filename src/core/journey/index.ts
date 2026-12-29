@@ -1,54 +1,193 @@
-/** The Journey (track J, docs/06): the day, the tools, the ledger, the letters. So far a cot to rest on. */
-import * as THREE from 'three';
-import type { Item } from '../../contracts/item';
-import type { Happening } from '../../contracts/journey';
-import type { MiningTool } from '../../contracts/mining';
-import { THINGS } from '../../contracts/stuff';
-import type { ToolEdge } from '../../contracts/tool';
-import { untilMorning } from '../../game/journey/clock';
+/** The Journey (track J, docs/06): the day, pieces as tools, the ledger, the letters and the four trials, and the end. */
+import type { Happening, SavedPart } from '../../contracts/journey';
+import type { Handle } from '../../contracts/tool';
+import { morningsAt, untilMorning, type RunningClock } from '../../game/journey/clock';
+import { notTheBlade } from '../../game/journey/ending';
+import { noted } from '../../game/journey/known';
+import { nameFor } from '../../game/tools/edge';
+import { createLedgerBook } from '../../ui/ledger';
+import { BLOCK, createJourneyProps, PEGS } from '../../world/journey';
 import type { AreaHost, Fixture, JourneyArea } from '../areas/area';
+import { createGate } from './gate';
+import { asPole, handleBlock } from './handles';
+import { ledgerActivity } from './ledger';
+import { compositionOf, reading } from './pieces';
+import { play } from './sounds';
+import { freshState, readState, saveState } from './state';
+import { createTools } from './tools';
 
-const COT = { minX: -2.95, maxX: -2.2, minZ: 0, maxZ: 1.6, topY: 0.42 } as const;
-/** Every forged tool digs like a fair old pick until the piece itself is read. */
-const FAIR_EDGE: ToolEdge = { hardnessHV: 250, toughness01: 0.8, radiusM: 0.001, angleRad: 0.7, widthM: 0.02, massKg: 2 };
-const MINING_THINGS: Readonly<Record<string, MiningTool>> = { sledge: 'sledge', hammer: 'hammer', pryBar: 'bar' };
-const MINING_NAMES: Readonly<Record<string, MiningTool>> = { Pick: 'pick', Drill: 'drill', Wedge: 'wedge' };
+/** A word about the morning's post waits until the morning itself has been said (s). */
+const POST_AFTER_S = 5;
+/** Where a bar at the forge has the hands, whatever the runner thinks. */
+const AT_WORK = ['anvil', 'vise', 'grindstone', 'held'];
 
-export function createJourneyArea(host: AreaHost): JourneyArea {
-  const cot = new THREE.Mesh(
-    new THREE.BoxGeometry(COT.maxX - COT.minX, COT.topY, COT.maxZ - COT.minZ),
-    new THREE.MeshStandardMaterial({ color: 0x5a4a38, roughness: 0.95 }),
-  );
-  cot.position.set((COT.minX + COT.maxX) / 2, COT.topY / 2, (COT.minZ + COT.maxZ) / 2);
-  cot.receiveShadow = true;
-  host.scenes.smithy.add(cot);
+export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyArea {
+  const state = saved ? readState(saved) : freshState();
+  const { items } = host;
+  const clock = host.clock as RunningClock;
+  const props = createJourneyProps(host.scenes.smithy);
+  props.letter.visible = !state.letterRead;
 
-  const fixtures: Fixture[] = [{
-    id: 'cot', place: 'smithy', object: cot,
-    prompt: () => 'E — rest until morning',
-    use() {
-      host.rest(untilMorning(host.clock));
-      host.say(`Morning, day ${host.clock.day}.`);
+  const root = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('#hud');
+  const ledger = ledgerActivity(host, () => state, root && createLedgerBook(root), () => play(host.audio(), 'page'), (on) => clock.hold(on));
+  // Tab must not walk the focus out of the game.
+  if (root) window.addEventListener('keydown', (event) => { if (event.code === 'Tab' && document.pointerLockElement) event.preventDefault(); });
+  /** The book was open a frame ago: the key that closed it is still down. */
+  let wasOpen = false;
+  const openLedger = (at?: 'letters') => {
+    if (AT_WORK.includes(host.forge.live()?.location ?? '')) return host.say('Your hands are full. Put the bar down first.');
+    if (at) ledger.openAt(at);
+    host.begin(ledger);
+  };
+
+  /** The head is off its handle, which is then a stick like any other. */
+  const strip = (id: number, handle: Handle, at: { x: number; y: number; z: number; yaw: number }) => {
+    items.change(id, { handle: undefined }, 'build');
+    items.add({ ...asPole(handle), where: { at: 'floor', place: host.place(), pose: at } }, 'build');
+  };
+  const tools = createTools(host, (id) => {
+    const item = items.get(id);
+    const { x, y, z, yaw } = host.player;
+    if (item?.kind === 'piece' && item.handle) strip(id, item.handle, { x, y, z, yaw });
+  });
+  const gate = createGate(host, props, tools, state, () => openLedger('letters'));
+
+  // ---- the pegs over the hearth
+  /** The workshop's own pegs, once it has them. */
+  const ownPegs = () => host.provides().holders.some(({ takes }) => takes.length === 1 && takes[0] === 'blade');
+  const blade = () => {
+    const item = items.inHands();
+    return item?.kind === 'piece' && ['Knife', 'Short sword'].includes(item.name ?? '') ? item : null;
+  };
+  const hung = (id: number) => {
+    const item = items.get(id);
+    if (item?.kind !== 'piece' || state.endedAtH !== null) return;
+    const why = notTheBlade(item.name, item.piece.origin, compositionOf(item.piece), reading(item));
+    if (why) return host.say(why);
+    state.endedAtH = clock.atH;
+    play(host.audio(), 'done');
+    host.say('It hangs over the hearth.');
+    openLedger('letters');
+  };
+
+  const fixtures: Fixture[] = [
+    {
+      id: 'cot', place: 'smithy', object: props.cot,
+      prompt: () => 'E — rest until morning',
+      use() {
+        host.rest(untilMorning(clock));
+        host.say(`Morning, day ${clock.day}.`);
+      },
     },
-  }];
+    {
+      id: 'letter', place: 'smithy', object: props.letter,
+      prompt: () => (state.letterRead ? null : 'E — read the letter'),
+      use() {
+        state.letterRead = true;
+        props.letter.visible = false;
+        openLedger('letters');
+      },
+    },
+    handleBlock(host, props),
+    gate.fixture,
+    {
+      id: 'pegs', place: 'smithy', object: props.pegs, reachM: 2.4,
+      prompt: () => (blade() && !ownPegs() ? 'E — hang it on the pegs' : null),
+      use() {
+        const item = blade();
+        if (!item) return;
+        const done = items.move(item.id, { at: 'floor', place: 'smithy', pose: { x: PEGS.x, y: PEGS.y + 0.03, z: PEGS.z + 0.05, yaw: 0 } });
+        if (done.ok) host.happen({ type: 'hung', item: item.id, holder: 'pegs' });
+        else host.say(done.why);
+      },
+    },
+  ];
+
+  // ---- what happens to pieces
+  /** Pieces that came out of the forge, to be named by what they have become. */
+  const forged = new Set<number>();
+  items.subscribe(({ type, item, from }) => {
+    if (type !== 'moved') return;
+    if (from?.at === 'live') forged.add(item.id);
+    if (item.where.at === 'hands') gate.lookedAt(item.id);
+    if (item.kind !== 'piece') return;
+    if (item.where.at === 'live' && item.handle?.kind === 'eye') {
+      strip(item.id, item.handle, { x: BLOCK.x + 0.55, y: 0, z: BLOCK.z, yaw: Math.PI / 2 });
+      host.say('The head slips off its handle, which stays by the block.');
+    }
+    if (item.where.at === 'holder' && host.holder(item.where.holder)?.takes.join() === 'blade') hung(item.id);
+  });
+  const nameForged = () => {
+    for (const id of forged) {
+      const item = items.get(id);
+      if (item?.kind !== 'piece' || item.where.at === 'live') continue;
+      const { guide, status } = item.piece;
+      if (!status.worked) continue;
+      const shape = nameFor(reading(item), item.name);
+      const name = shape !== 'Bar' && shape !== 'Pick' && guide ? guide : shape;
+      if (name !== item.name) items.change(id, { name });
+      const made = state.made.find((one) => one.id === id);
+      if (name === 'Bar') {
+        if (made) state.made.splice(state.made.indexOf(made), 1);
+      } else if (made?.name !== name) {
+        const nth = 1 + Math.max(0, ...state.made.filter((one) => one.name === name).map((one) => one.nth));
+        if (made) Object.assign(made, { name, nth });
+        else state.made.push({ id, name, nth });
+      }
+    }
+    forged.clear();
+  };
+  const burnHandle = () => {
+    const live = host.forge.live();
+    const item = live?.location === 'hearth' ? items.get(live.id) : null;
+    if (item?.kind !== 'piece' || !item.handle) return;
+    items.change(item.id, { handle: undefined }, 'fire');
+    host.say('The handle chars and falls away.');
+  };
+
   const happened: Happening[] = [];
+  /** Something to say a little later: when, and what. */
+  let later: { atS: number; text: string } | null = null;
 
   return {
     id: 'journey',
     fixtures: () => fixtures,
-    colliders: () => [COT],
-    tools: {
-      miningTool: (item: Readonly<Item>) => item.kind === 'thing' ? MINING_THINGS[item.thing] ?? null
-        : item.kind === 'piece' ? MINING_NAMES[item.name ?? ''] ?? null
-          : item.kind === 'part' && item.part === 'wedge' ? 'wedge' : null,
-      edgeOf: (item) => (item.kind === 'thing' ? THINGS[item.thing]?.edge ?? { ...FAIR_EDGE, radiusM: 0.02, widthM: 0.05 } : FAIR_EDGE),
-      wear() {},
-    },
+    colliders: () => props.colliders,
+    tools,
     happened(what) {
       happened.push(what);
       if (happened.length > 50) happened.shift();
+      const item = 'item' in what ? items.get(what.item) : undefined;
+      state.known = noted(state.known, what, clock.atH, item?.kind === 'piece' ? item.piece.origin : undefined);
+      if (what.type === 'split') {
+        for (const id of what.tools) {
+          const tool = items.get(id);
+          if (tool?.kind === 'piece') items.change(id, { record: { ...tool.record, uses: { ...tool.record.uses, split: (tool.record.uses.split ?? 0) + 1 } } });
+        }
+      }
+      if (what.type === 'hung') hung(what.item);
     },
-    update() {},
-    debugState: () => ({ happened: happened.map((what) => what.type) }),
+    update({ active, timeS }) {
+      if (forged.size) nameForged();
+      if (!active) return;
+      burnHandle();
+      if (host.input.pressed('Tab') && !wasOpen) openLedger();
+      wasOpen = ledger.shown() !== null;
+      const morning = morningsAt(clock.atH);
+      if (morning > state.morning) {
+        state.morning = morning;
+        if (gate.morning(morning)) later = { atS: timeS + POST_AFTER_S, text: 'There is a parcel at the gate.' };
+      }
+      if (later && timeS >= later.atS) {
+        host.say(later.text);
+        later = null;
+      }
+    },
+    save: () => saveState(state),
+    debugState: () => ({
+      happened: happened.map((what) => what.type), ledger: ledger.shown(),
+      notes: state.known.notes.map((one) => one.key), commissions: Object.fromEntries(state.commissions.map(({ id, stage, tries }) => [id, { stage, tries }])),
+      ended: state.endedAtH !== null,
+    }),
   };
 }
