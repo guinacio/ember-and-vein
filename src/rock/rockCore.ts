@@ -14,7 +14,7 @@ import { sound } from './sound';
 import { underside } from './span';
 import { add, clamp01, length, sub, unit } from './vec';
 import { blow, clearHole, drill, HAND_KG, pry, pullWedge, setWedge, tapWedge } from './work';
-import { bySeq, holeInWorld, lotOf, struck, tryUnsure, type Hole, type World } from './world';
+import { bySeq, holeInWorld, holesIn, loseHoles, lotOf, struck, tryUnsure, type Hole, type World } from './world';
 
 const VERSION = 1;
 /** Everything this near the player is told (m). */
@@ -217,7 +217,7 @@ export const createRock: CreateRockCore = (options, savedRock) => {
             break;
           }
           const heard = hit.body ? { kind: 'rattle' as const, pitchHz: 130, lastsS: 0.08, gain: 0.8 } : sound(mass, hit.block, command.at, unit(command.dir), roof.hanging.has(hit.block.id));
-          world.tell({ type: 'heard', at: command.at, ...heard, ...bySeq(seq) });
+          world.tell(heard ? { type: 'heard', at: command.at, ...heard, ...bySeq(seq) } : { type: 'refused', why: 'Soft ground swallows the tap.', ...bySeq(seq) });
           break;
         }
         case 'take': {
@@ -229,8 +229,8 @@ export const createRock: CreateRockCore = (options, savedRock) => {
             const taken = Object.fromEntries(Object.entries(body.kg).map(([stuff, one]) => [stuff, one * share]));
             if (share < 1) body.kg = Object.fromEntries(Object.entries(body.kg).map(([stuff, one]) => [stuff, one - taken[stuff]!]));
             else {
+              if (body.block) loseHoles(world, holesIn(world, body.block, body), body.at, seq);
               bodies.all.delete(body.id);
-              for (const [id, hole] of world.holes) if (hole.body === body.id) world.holes.delete(id);
               if (body.block) bodies.disturb(...boxOf(body));
             }
             world.tell({ type: 'taken', body: body.id, kg: taken, ...bySeq(seq) });

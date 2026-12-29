@@ -5,7 +5,7 @@ import { toBody, toWorld, type Bodies, type Body } from './bodies';
 import type { Layer } from './hill';
 import { comes, wayOut, type Way } from './hold';
 import { cutBlock, kgOf, massOf, type Block, type RockMass } from './mass';
-import { contains, rayInto, type Plane } from './solid';
+import { rayInto, type Plane } from './solid';
 import { add, chance, dot, scale, turned, inverse } from './vec';
 
 export interface Hole {
@@ -54,7 +54,7 @@ export function free(world: World, block: Block, way: Pick<Way, 'dir'>, seq?: nu
   const { mass, bodies } = world;
   // Asked before the rock forgets what stood round it.
   const { solid } = block;
-  const at = solid.centre, massKg = massOf(block);
+  const at = solid.centre, massKg = massOf(block), holes = holesIn(world, block, null);
   const soft = block.cell.layer.soft || massKg < 4;
   let body: Body;
   if (soft) {
@@ -64,14 +64,11 @@ export function free(world: World, block: Block, way: Pick<Way, 'dir'>, seq?: nu
     body = bodies.loosen(block, way.dir, speedMps);
     mass.replace(block, []);
   }
-  for (const [id, hole] of world.holes) {
-    if (hole.body !== null || !contains(solid, add(hole.at, hole.dir, 0.01), 0.004)) continue;
-    if (soft) world.holes.delete(id);
-    else hole.body = body.id;
-  }
   world.opened.push(at);
   unsettle(world, solid.min, solid.max);
   world.tell({ type: 'freed', body: body.id, at, massKg, ...bySeq(seq) });
+  if (soft) loseHoles(world, holes, body.at, seq);
+  else for (const hole of holes) hole.body = body.id;
   if (soft) world.tell({ type: 'landed', body: body.id, at: body.at, massKg, speedMps: Math.sqrt(19.62 * Math.max(0, at[1] - body.at[1])), ...bySeq(seq) });
   return body;
 }
@@ -94,27 +91,28 @@ export function tryUnsure(world: World, cells = Infinity): void {
 
 /** A block falls on somebody: it lands broken where it hung. */
 export function bury(world: World, block: Block, at: Vec3): void {
+  const holes = holesIn(world, block, null);
   world.mass.replace(block, []);
-  for (const [id, hole] of world.holes) if (hole.body === null && !world.mass.blockAt(add(hole.at, hole.dir, 0.012))) world.holes.delete(id);
-  world.bodies.pour(kgOf(block.solid.volume, block.cell), at);
+  loseHoles(world, holes, world.bodies.pour(kgOf(block.solid.volume, block.cell), at).at);
   world.opened.push(at);
   unsettle(world, block.solid.min, block.solid.max);
 }
 
 /** Rock beaten to pieces: part of its ore is lost as dust. */
 export function crushed(volume: number, block: Block): Record<string, number> {
-  const { ore, waste, dust01 } = block.cell.layer;
+  const { ore, dust01, dustAs } = block.cell.layer;
   const kg = kgOf(volume, block.cell);
-  if (ore && dust01 > 0) {
+  if (ore && dustAs) {
     const dust = kg[ore.stuff]! * dust01;
     kg[ore.stuff]! -= dust;
-    kg[waste]! += dust;
+    kg[dustAs] = (kg[dustAs] ?? 0) + dust;
   }
   return kg;
 }
 
 /** Takes a corner off a block, standing or loose, and pours it out at `at`. Gives what fell. */
-export function chip(world: World, block: Block, body: Body | null, plane: Plane, at: Vec3): Record<string, number> {
+export function chip(world: World, block: Block, body: Body | null, plane: Plane, at: Vec3, seq?: number): Record<string, number> {
+  const holes = holesIn(world, block, body);
   let left = cutBlock(block, plane);
   // The last lump of a block goes with the chips.
   if (left && massOf(left) < 4) left = null;
@@ -130,20 +128,33 @@ export function chip(world: World, block: Block, body: Body | null, plane: Plane
     world.mass.replace(block, left ? [left] : []);
     world.opened.push(at);
   }
-  tidyHoles(world, body?.id ?? null, block, left ? [left] : []);
   if (!body) unsettle(world, block.solid.min, block.solid.max);
-  world.bodies.pour(kg, at);
+  const heap = world.bodies.pour(kg, at);
+  keepHoles(world, holes, left ? [left] : [], heap.at, seq);
   return kg;
 }
 
-/** After a block changed: holes keep what rock is left round them, and those in no rock are gone. */
-export function tidyHoles(world: World, body: number | null, was: Block, now: readonly Block[]): void {
-  for (const [id, hole] of world.holes) {
-    if (hole.body !== body || !contains(was.solid, add(hole.at, hole.dir, 0.01), 0.004)) continue;
-    const depth = now.map(({ solid }) => rayInto(solid, add(hole.at, hole.dir, -0.01), hole.dir)).find((t) => t !== null && t < hole.depthM - 0.01);
-    if (depth === undefined || depth === null) world.holes.delete(id);
-    else if (depth > 0.012) Object.assign(hole, { at: add(hole.at, hole.dir, depth - 0.01), depthM: hole.depthM - depth + 0.01 });
-  }
+// ---- whose hole it is
+
+/** The holes in this rock. Asked before the rock changes: a hole drilled along a crack lies a hair from the block beside it. */
+export function holesIn(world: World, block: Block, body: Body | null): Hole[] {
+  const { min, max } = block.solid, near = ({ at }: Hole) => at.every((v, i) => v > min[i]! - 0.05 && v < max[i]! + 0.05);
+  return [...world.holes.values()].filter((hole) => (body ? hole.body === body.id : hole.body === null && near(hole) && rockOf(world, hole)?.block === block));
+}
+/** These holes went with their rock. What stood in them lies at `at`. */
+export function loseHoles(world: World, holes: readonly Hole[], at: Vec3, seq?: number): void {
+  if (!holes.length) return;
+  for (const { id } of holes) world.holes.delete(id);
+  world.tell({ type: 'holesLost', holes: holes.map(({ id }) => id), at, ...bySeq(seq) });
+}
+/** The rock of these holes is another now: each keeps what is left round it, and those in none of it are lost at `at`. */
+export function keepHoles(world: World, holes: readonly Hole[], now: readonly Block[], at: Vec3, seq?: number): void {
+  loseHoles(world, holes.filter((hole) => {
+    const depth = Math.min(...now.map(({ solid }) => rayInto(solid, add(hole.at, hole.dir, -0.01), hole.dir) ?? Infinity));
+    if (depth >= hole.depthM - 0.01) return true;
+    if (depth > 0.012) Object.assign(hole, { at: add(hole.at, hole.dir, depth - 0.01), depthM: hole.depthM - depth + 0.01 });
+    return false;
+  }), at, seq);
 }
 
 /** The rock a hole is in. */

@@ -161,7 +161,7 @@ describe('the old air shaft', () => {
     expect(air.report().oxygen).toBeLessThan(FLAME_OUT);
     const choke = bench.mass.near([25.7, 3.15, 5], [26.5, 3.65, 5.8]);
     const low = choke.find((block) => block.solid.min[1] < 3.11 && Math.abs(block.solid.centre[0] - 26.1) < 0.3 && Math.abs(block.solid.centre[2] - 5.4) < 0.3)!;
-    expect(sound(bench.mass, low, [low.solid.centre[0], 3.1, low.solid.centre[2]], [0, 1, 0]).kind).toBe('drum');
+    expect(sound(bench.mass, low, [low.solid.centre[0], 3.1, low.solid.centre[2]], [0, 1, 0])!.kind).toBe('drum');
     for (const block of choke) bench.mass.replace(block, []);
     run(600);
     expect(air.report().oxygen).toBeGreaterThan(19.5);

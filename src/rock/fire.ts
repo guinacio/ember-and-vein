@@ -4,7 +4,7 @@ import type { Air } from './air';
 import { massOf } from './mass';
 import { middleOf, reach, type Plane } from './solid';
 import { add, clamp01, distance, dot, scale } from './vec';
-import { bySeq, split, tidyHoles, unsettle, type World } from './world';
+import { bySeq, holesIn, keepHoles, split, unsettle, type World } from './world';
 
 /** An hour of the day: six minutes of play. */
 export const BURNS_S = 360;
@@ -91,8 +91,9 @@ function heatFace(world: World, fire: Fire): void {
     cold.open = swells(cold.planes, cold.open);
     slab.open = swells(slab.planes, slab.open).map((v) => Math.max(v, CRACKED * heat01));
     slab.heat01 = Math.max(block.heat01, heat01);
+    const holes = holesIn(world, block, null);
     mass.replace(block, [cold, slab]);
-    tidyHoles(world, null, block, [cold, slab]);
+    keepHoles(world, holes, [cold, slab], add(at, n, 0.1));
     unsettle(world, block.solid.min, block.solid.max);
   }
   world.opened.push(scale(add(fire.at, middle), 0.5));

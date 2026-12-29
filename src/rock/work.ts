@@ -3,10 +3,10 @@ import type { PlaneKind, RockCommand, Vec3 } from '../contracts/rock';
 import { kgOfBody, type Body } from './bodies';
 import { biteOf, breakingJ, givesRad, keen, NO_WEAR, pastJ, wearOf } from './edge';
 import { heated, wayOut, comes } from './hold';
-import { kgOf, massOf, type Block } from './mass';
+import { massOf, type Block } from './mass';
 import { MAX_FACES, planeTaking, reach, sectionArea, middleOf, type Plane } from './solid';
 import { add, clamp, clamp01, cross, distance, dot, length, scale, sub, turned, unit } from './vec';
-import { bySeq, chip, free, holeInWorld, isBuildingStone, rockOf, split, struck, tidyHoles, tryFree, unsettle, type Hole, type World } from './world';
+import { bySeq, chip, crushed, free, holeInWorld, holesIn, isBuildingStone, keepHoles, loseHoles, rockOf, split, struck, tryFree, unsettle, type Hole, type World } from './world';
 
 type Command<T extends RockCommand['type']> = Extract<RockCommand, { type: T }>;
 
@@ -83,7 +83,7 @@ export function blow(world: World, { at, dir, energyJ, edge }: Command<'blow'>, 
   let kg: Record<string, number> = {};
   let left: Block | null = block;
   if (block.owedM3 > CHIP_M3) {
-    kg = chip(world, block, null, chipPlane(block, hit.face, at), add(at, face.n, 0.15));
+    kg = chip(world, block, null, chipPlane(block, hit.face, at), add(at, face.n, 0.15), seq);
     left = world.mass.blocks(block.cell).find((one) => one.id === block.id) ?? null;
   }
   world.tell({ type: 'chipped', at, kg, wear, bounced, sparks01, ...by });
@@ -122,24 +122,24 @@ function beat(world: World, body: Body, at: Vec3, energyJ: number, edge: Command
   const chipped = (kg: Record<string, number>) => world.tell({ type: 'chipped', at, kg, wear, bounced: false, sparks01: clamp01(layer.quartz01 * energyJ / FULL_J), ...by });
   if (body.beatenJ < needJ) return chipped({});
   if (massOf(block) <= HAND_KG) {
-    // Small enough to carry already: another blow makes rubble of it. The ore in it breaks out whole.
+    // Small enough to carry already: another blow makes rubble of it, and dust of much of its ore.
+    const holes = holesIn(world, block, body), kg = crushed(block.solid.volume, block);
     world.bodies.all.delete(body.id);
-    tidyHoles(world, body.id, block, []);
-    const kg = kgOf(block.solid.volume, block.cell);
-    world.bodies.pour(kg, body.at);
+    const heap = world.bodies.pour(kg, body.at);
     unsettle(world, add(body.at, [1, 1, 1], -0.4), add(body.at, [1, 1, 1], 0.4));
-    return chipped(kg);
+    chipped(kg);
+    return loseHoles(world, holes, heap.at, seq);
   }
   chipped({});
-  breakBody(world, body, { n: axis, d, kind: 'broken', bond: layer.tensile });
   world.tell({ type: 'split', at, normal: turned(body.turn, axis), plane: 'broken', beside: false, holes: [], clean: false, ...by });
+  breakBody(world, body, { n: axis, d, kind: 'broken', bond: layer.tensile }, at, seq);
 }
 
-/** Breaks a loose block in two. Pieces that are square and light enough are building stone. */
-function breakBody(world: World, body: Body, plane: Plane): Body[] {
+/** Breaks a loose block in two where it was struck. Pieces that are square and light enough are building stone. */
+function breakBody(world: World, body: Body, plane: Plane, at: Vec3, seq?: number): Body[] {
   const block = body.block!;
   const parts = split(world, block, plane);
-  tidyHoles(world, body.id, block, []);
+  loseHoles(world, holesIn(world, block, body), at, seq);
   const halves = world.bodies.halve(body, parts);
   for (const half of halves) {
     const stone = isBuildingStone(half.block!);
@@ -174,10 +174,7 @@ export function drill(world: World, command: Command<'drill'>, seq?: number): vo
     hole = { id: world.mass.newId(), body: body?.id ?? null, at: hit.at, dir: unit(hit.dir), depthM: 0, radiusM: edge.widthM / 2, dust01: 0, jammed: false, wedge: null };
   }
   const rock = rockOf(world, hole);
-  if (!rock) {
-    world.holes.delete(hole.id);
-    return world.tell({ type: 'refused', why: 'The hole is gone.', ...by });
-  }
+  if (!rock) return world.tell({ type: 'refused', why: 'The hole is gone.', ...by });
   if (hole.wedge) return world.tell({ type: 'refused', why: 'There is a wedge in that hole.', ...by });
   world.holes.set(hole.id, hole);
   const { layer } = rock.block.cell;
@@ -293,10 +290,7 @@ export function tapWedge(world: World, { hole: id, energyJ }: Command<'tapWedge'
   if (!hole?.wedge) return world.tell({ type: 'refused', why: 'There is no wedge in it.', ...by });
   const { wedge } = hole, { edge } = wedge;
   const before = lineOf(world, hole);
-  if (!before) {
-    world.holes.delete(id);
-    return world.tell({ type: 'refused', why: 'The hole is gone.', ...by });
-  }
+  if (!before) return world.tell({ type: 'refused', why: 'The hole is gone.', ...by });
   const others = before.holes.filter((one) => one !== hole).map((one) => one.wedge!.forceN);
   const ahead = others.length > 0 && wedge.forceN > 25_000 && wedge.forceN > 2.2 * (others.reduce((a, b) => a + b) / others.length) + 8000;
   const lot = world.lot();
@@ -344,10 +338,10 @@ function part(world: World, hole: Hole, { holes, plane, cracks }: Line, seq?: nu
   const middle = scale(holes.reduce<Vec3>((sum, one) => add(sum, add(one.at, one.dir, one.depthM / 2)), [0, 0, 0]), 1 / holes.length);
   const cutHere: Plane = { ...plane, n, d: dot(n, middle) };
   for (const one of ids) world.holes.delete(one);
-  if (rock.body) return void breakBody(world, rock.body, cutHere);
-  const parts = split(world, rock.block, cutHere);
+  if (rock.body) return void breakBody(world, rock.body, cutHere, at, seq);
+  const parts = split(world, rock.block, cutHere), others = holesIn(world, rock.block, null);
   world.mass.replace(rock.block, parts);
-  tidyHoles(world, null, rock.block, parts);
+  keepHoles(world, others, parts, at, seq);
   parts.forEach((block, i) => {
     if (world.mass.blocks(block.cell).includes(block)) tryFree(world, block, scale(n, i ? SPREAD_N : -SPREAD_N), seq);
   });

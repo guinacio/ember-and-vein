@@ -14,8 +14,9 @@ export interface Layer {
   /** What it is broken into, a key of `STUFF`, and the ore in it with its share of the volume. */
   waste: string;
   ore?: { stuff: string; share: Range };
-  /** Share of the ore that a beaten block loses as dust. A block that comes whole keeps it all. */
+  /** Share of the ore that a beaten block loses as dust, and the `STUFF` which that dust is. A block that comes whole keeps it all. */
   dust01: number;
+  dustAs?: string;
   bedM: Range;
   jointM: Range;
   bedBond: number;
@@ -50,11 +51,11 @@ export const LAYERS: readonly Layer[] = [
     roof: 8e4, grainHV: 120, quartz01: 0.05, ringHz: 660 },
   { id: 'limestone', waste: 'limestone', dust01: 0, bedM: [0.27, 0.39], jointM: [0.35, 0.47], bedBond: 8e5, jointBond: [4e5, 8e5], clay01: 0.3, tensile: 4e6,
     bite: 1.4e8, roof: 2e5, grainHV: 160, quartz01: 0, builds: 'buildingStone', ringHz: 780 },
-  { id: 'ironstone', waste: 'limestone', ore: { stuff: 'hematite', share: [0.24, 0.33] }, dust01: 0.67, bedM: [0.22, 0.33], jointM: [0.32, 0.43], bedBond: 9e5, jointBond: [7e5, 9.5e5],
+  { id: 'ironstone', waste: 'limestone', ore: { stuff: 'hematite', share: [0.24, 0.33] }, dust01: 0.67, dustAs: 'rubble', bedM: [0.22, 0.33], jointM: [0.32, 0.43], bedBond: 9e5, jointBond: [7e5, 9.5e5],
     clay01: 0.15, tensile: 5e6, bite: 1.7e8, roof: 2e5, grainHV: 260, quartz01: 0.05, ringHz: 820 },
   { id: 'hardRock', waste: 'rubble', dust01: 0, bedM: [0.4, 0.6], jointM: [0.6, 0.9], bedBond: 1.8e6, jointBond: [2.2e6, 2.8e6], clay01: 0, tensile: 1e7, bite: 3.2e8,
     roof: 6e5, grainHV: 620, quartz01: 0.6, ringHz: 900 },
-  { id: 'magnetite', waste: 'rubble', ore: { stuff: 'magnetite', share: [0.5, 0.68] }, dust01: 0.6, bedM: [0.4, 0.6], jointM: [0.6, 0.9], bedBond: 1.8e6, jointBond: [2.2e6, 2.8e6],
+  { id: 'magnetite', waste: 'rubble', ore: { stuff: 'magnetite', share: [0.5, 0.68] }, dust01: 0.6, dustAs: 'rubble', bedM: [0.4, 0.6], jointM: [0.6, 0.9], bedBond: 1.8e6, jointBond: [2.2e6, 2.8e6],
     clay01: 0, tensile: 9e6, bite: 3e8, roof: 6e5, grainHV: 600, quartz01: 0.4, ringHz: 880 },
 ];
 const row = (id: string) => LAYERS.findIndex((layer) => layer.id === id);

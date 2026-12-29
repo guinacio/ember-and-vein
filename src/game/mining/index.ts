@@ -4,7 +4,6 @@
  */
 import type { MiningIntent, MiningRules, MiningStep, MiningTool, RockHit, ToolPose } from '../../contracts/mining';
 import { ROCK, type RockCommand, type RockEvent, type Vec3 } from '../../contracts/rock';
-import type { ToolWear } from '../../contracts/tool';
 
 /** Seconds of holding the button for a full swing, by tool: weight takes time. */
 const WINDUP_S: Readonly<Record<MiningTool, number>> = { pick: 0.7, sledge: 0.95, hammer: 0.5, drill: 0.5, wedge: 0.5, bar: 1 };
@@ -53,8 +52,17 @@ function lies({ plane, normal, on }: RockHit): string {
   return plane === 'bed' || Math.abs(normal[1]) > 0.7 ? 'across the grain' : 'along the bed';
 }
 
+/** Over a prop only a hammer or a sledge does anything. */
+const AT_PROP: Readonly<Record<MiningTool, string>> = {
+  hammer: 'Hold and let go — knock the prop out', sledge: 'Hold and let go — knock the prop out',
+  pick: 'A prop   ·   a hammer or a sledge knocks it out', bar: 'A prop   ·   the bar slips on it, a hammer knocks it out',
+  drill: 'A prop   ·   the drill is for rock', wedge: 'A prop   ·   a wedge needs a hole in rock',
+};
+const knocksProps = (tool: MiningTool) => tool === 'hammer' || tool === 'sledge';
+
 function promptFor(state: State, tool: MiningTool, hit: RockHit): string {
   const { on } = hit;
+  if (on.is === 'prop') return AT_PROP[tool];
   const swing = 'Hold and let go — swing   ·   quick tap — listen';
   switch (tool) {
     case 'pick': case 'sledge': case 'hammer':
@@ -62,33 +70,35 @@ function promptFor(state: State, tool: MiningTool, hit: RockHit): string {
       if (on.is === 'body') return tool === 'hammer' ? 'Quick tap — listen' : 'Hold and let go — break it';
       return tool === 'hammer' ? 'Quick tap — listen   ·   hold and let go — strike' : swing;
     case 'drill': {
-      const { drilling } = state;
       if (on.is === 'hole' && on.wedged) return 'There is a wedge in this hole';
-      if (!drilling || !stillIn(state, hit)) return `Hold and let go — start a hole, ${lies(hit)}`;
-      if (drilling.jammed) return 'It sticks   ·   wheel — turn it';
-      if (drilling.dust01 > DUSTY) return 'Dust packs the hole   ·   right button — draw the drill out';
+      const hole = holeAt(state, hit), known = state.drilling?.hole === hole ? state.drilling : null;
+      if (hole === null) return `Hold and let go — start a hole, ${lies(hit)}`;
+      if (known?.jammed) return 'It sticks   ·   wheel — turn it';
+      if (known && known.dust01 > DUSTY) return 'Dust packs the hole   ·   right button — draw the drill out';
       return 'Hold and let go — strike   ·   wheel — turn it a little';
     }
     case 'wedge':
       if (on.is !== 'hole') return 'A wedge needs a hole';
       return on.wedged ? 'Hold and let go — drive it   ·   each in turn' : 'Click — set feathers and a wedge';
     case 'bar':
+      if (on.is === 'hole' && on.wedged) return 'Click — draw the wedge';
       return on.is === 'body' ? 'Hold right button — lever it over' : 'Hold right button at a crack — push   ·   quick tap — listen';
   }
 }
 
-const stillIn = ({ drilling }: State, hit: RockHit): boolean =>
-  drilling !== null && (hit.on.is === 'hole' ? hit.on.hole === drilling.hole : apart(hit.at, drilling.at) < SAME_HOLE_M);
+/** The hole the drill goes on with: the one under the reticle, or the one it stands in while the eye wanders a little. */
+const holeAt = ({ drilling }: State, { on, at }: RockHit): number | null =>
+  on.is === 'hole' ? on.hole : drilling && apart(at, drilling.at) < SAME_HOLE_M ? drilling.hole : null;
 
 /** What letting go of the button does. */
 function strike(state: State, intent: MiningIntent, hit: RockHit, tool: MiningTool, charge01: number, tapped: boolean): RockCommand | null {
   const { at, dir, on } = hit, { edge } = intent.tool!;
   const share = Math.max(LEAST_01, charge01), energyJ = FULL_J[tool] * share;
+  // Nobody brings a roof down by sounding it.
+  if (on.is === 'prop') return knocksProps(tool) && !tapped ? { type: 'knockProp', id: on.prop } : null;
   switch (tool) {
-    case 'drill': {
-      const hole = stillIn(state, hit) ? state.drilling!.hole : on.is === 'hole' ? on.hole : null;
-      return { type: 'drill', hole, at, dir: into(hit), energyJ, turnRad: state.turnRad, edge, wet: intent.wet };
-    }
+    case 'drill':
+      return { type: 'drill', hole: holeAt(state, hit), at, dir: into(hit), energyJ, turnRad: state.turnRad, edge, wet: intent.wet };
     case 'wedge':
       if (on.is !== 'hole') return null;
       return on.wedged ? { type: 'tapWedge', hole: on.hole, energyJ } : { type: 'setWedge', hole: on.hole, edge };
@@ -96,6 +106,7 @@ function strike(state: State, intent: MiningIntent, hit: RockHit, tool: MiningTo
       if (on.is === 'hole' && on.wedged) return { type: 'tapWedge', hole: on.hole, energyJ: tool === 'sledge' ? SLEDGE_ON_WEDGE_J * share : energyJ };
       break;
     case 'bar':
+      if (on.is === 'hole' && on.wedged) return { type: 'pullWedge', hole: on.hole };
       return tapped ? { type: 'tap', at, dir } : null;
   }
   return tapped ? { type: 'tap', at, dir } : { type: 'blow', at, dir, energyJ, edge };
@@ -120,11 +131,13 @@ function step(was: State, intent: MiningIntent): MiningStep<State> {
   }
 
   // Leaning in draws the drill out of its hole, and the dust with it.
-  if (tool.is === 'drill' && intent.lean && !was.leaned && hit && state.drilling && stillIn(state, hit)) {
-    commands.push({ type: 'clearHole', hole: state.drilling.hole });
-    state = { ...state, drilling: { ...state.drilling, dust01: 0, jammed: false } };
+  const hole = tool.is === 'drill' && hit && !(hit.on.is === 'hole' && hit.on.wedged) ? holeAt(state, hit) : null;
+  if (hole !== null && intent.lean && !was.leaned) {
+    commands.push({ type: 'clearHole', hole });
+    if (state.drilling?.hole === hole) state = { ...state, drilling: { ...state.drilling, dust01: 0, jammed: false } };
   }
-  const pushing = tool.is === 'bar' && intent.lean && hit !== null && !state.balked;
+  const atProp = hit?.on.is === 'prop';
+  const pushing = tool.is === 'bar' && intent.lean && hit !== null && !atProp && !state.balked;
   if (pushing) {
     // The rock counts pushes by its own ticks, whatever the frame rate is.
     let pushedS = state.pushedS + intent.dtS;
@@ -136,14 +149,14 @@ function step(was: State, intent: MiningIntent): MiningStep<State> {
   state = { ...state, leaned: intent.lean };
 
   const { drilling } = state;
-  const stands = tool.is === 'drill' && drilling && hit && stillIn(state, hit);
+  const stands = hole !== null && drilling?.hole === hole;
   const pose: ToolPose = {
     tool: tool.is, windup01: intent.workReleased ? 0 : Math.min(1, reach01),
     at: stands ? drilling.at : hit?.at ?? null, dir: hit ? (tool.is === 'drill' ? into(hit) : hit.dir) : null, rollRad: state.rollRad,
   };
   return {
     state, commands, prompt: hit ? promptFor(state, tool.is, hit) : null, pose, rooted: pushing,
-    charge01: intent.work && tool.is !== 'bar' && !(tool.is === 'wedge' && hit?.on.is === 'hole' && !hit.on.wedged) ? reach01 : null,
+    charge01: intent.work && tool.is !== 'bar' && !(atProp && !knocksProps(tool.is)) && !(tool.is === 'wedge' && hit?.on.is === 'hole' && !hit.on.wedged) ? reach01 : null,
     ...(remark ? { remark } : {}),
   };
 }
@@ -153,26 +166,18 @@ const HEARD: Readonly<Record<Extract<RockEvent, { type: 'heard' }>['kind'], stri
 };
 const ROOF = ['Grit trickles from the roof', 'The roof is cracking', 'A sharp crack overhead'] as const;
 
-/** What a blow did to the tool, if the hand would feel it. */
-function felt(wear: ToolWear): State['remark'] {
-  if (wear.broke) return { text: 'It snaps in the rock.', key: 'mining:broke' };
-  if (wear.chipM > 0) return { text: 'A flake flies off the edge. It is too brittle for this rock.', key: 'mining:chip' };
-  if (wear.bendRad > 0.004) return { text: 'The edge turns over. It is too soft for this rock.', key: 'mining:bend' };
-  return null;
-}
-
 function heard(state: State, event: RockEvent): State {
   switch (event.type) {
     case 'drilled': {
       const { hole, at, depthM, dust01, jammed } = event;
       const first = event.jammed && !state.drilling?.jammed ? { text: 'The bit has fallen back into its own slot. Turn it a little after each blow.', key: 'mining:jam' } : null;
-      return { ...state, drilling: { hole, at, depthM, dust01, jammed }, remark: felt(event.wear) ?? first ?? state.remark };
+      return { ...state, drilling: { hole, at, depthM, dust01, jammed }, remark: first ?? state.remark };
     }
     case 'chipped':
-      return { ...state, remark: felt(event.wear) ?? (event.bounced && event.sparks01 > 0.3 ? { text: 'It sparks and bounces. This rock is too hard for the pick as it is.', key: 'mining:bounce' } : state.remark) };
+      return event.bounced && event.sparks01 > 0.3 ? { ...state, remark: { text: 'It sparks and bounces. This rock is too hard for the pick as it is.', key: 'mining:bounce' } } : state;
     case 'wedged':
-      return { ...state, remark: felt(event.wear.broke ? event.wear : { ...event.wear, bendRad: 0 }) ?? (event.stuck ? { text: 'It binds: this wedge is far ahead of the others. Bring them up level.', key: 'mining:stuck' } : state.remark) };
-    case 'split':
+      return event.stuck ? { ...state, remark: { text: 'It binds: this wedge is far ahead of the others. Bring them up level.', key: 'mining:stuck' } } : state;
+    case 'split': case 'holesLost':
       return state.drilling && event.holes.includes(state.drilling.hole) ? { ...state, drilling: null } : state;
     case 'refused':
       return state.tool === 'bar' ? { ...state, balked: true } : state.tool === 'drill' ? { ...state, drilling: null } : state;

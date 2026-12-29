@@ -105,6 +105,97 @@ describe('the hands', () => {
   });
 });
 
+describe('at a prop', () => {
+  const post = () => wall([18.6, 1, 4.5], { is: 'prop', prop: -2 });
+  it('a hammer or a sledge knocks it out with a swing, and nothing else is done to it', () => {
+    const prompts = new Set<string>();
+    for (const tool of ['hammer', 'sledge', 'pick', 'drill', 'wedge', 'bar'] as const) {
+      const one = hands(tool, post);
+      one.swing(0.1);
+      expect(one.sent, `a quick tap with the ${tool}`).toEqual([]);
+      one.frame({ lean: true });
+      for (let i = 0; i < 20; i++) expect(one.frame({ lean: true }).rooted).toBe(false);
+      one.swing(1);
+      const knocks = tool === 'hammer' || tool === 'sledge';
+      expect(one.sent, tool).toEqual(knocks ? [{ type: 'knockProp', id: -2 }] : []);
+      expect(one.frame({ work: true }).charge01 !== null, `the ${tool} swings`).toBe(knocks);
+      expect(one.last().prompt).toMatch(/prop/i);
+      prompts.add(one.last().prompt!);
+    }
+    expect(prompts.size).toBe(5);
+  });
+  it('the old set in the drift goes at one swing of the sledge', () => {
+    const core = createRock({ scene: 'hill', drillGain: 8 });
+    core.handle({ type: 'player', at: [17.6, 0, 5.2], heightM: 1.75, lampLit: true });
+    const standing = core.snapshot().props.length;
+    const one = hands('sledge', post, (command) => core.handle(command, 1));
+    one.swing(1);
+    expect(core.snapshot().props.length).toBe(standing - 1);
+  });
+});
+
+describe('at a hole', () => {
+  const drilled = (hole: number, dust01: number, z: number): RockEvent => ({ tick: 1, type: 'drilled', hole, at: [20.2, 1, z], dir: [1, 0, 0], depthM: 0.1, stepM: 0.003, dust01, jammed: false, noteHz: 800, wear: { dullM: 0, chipM: 0, bendRad: 0, mushroomM: 0 } });
+  it('drilled before, the drill goes on with it and the right button draws its dust', () => {
+    let at = 1;
+    const one = hands('drill', () => wall([20.2, 1, 5 + at / 5], { is: 'hole', hole: at, wedged: false }));
+    one.hear(drilled(1, 0.9, 5.2));
+    one.hear(drilled(2, 0.3, 5.4));
+    expect(one.frame().prompt).toContain('turn it a little');
+    one.frame({ lean: true });
+    one.swing(0.6);
+    expect(one.sent).toMatchObject([{ type: 'clearHole', hole: 1 }, { type: 'drill', hole: 1 }]);
+    at = 2;
+    expect(one.frame().prompt).toContain('turn it a little');
+    one.frame({ lean: true });
+    expect(one.sent.at(-1)).toEqual({ type: 'clearHole', hole: 2 });
+  });
+  it('with a wedge in it, a click of the bar draws the wedge, and the drill leaves it be', () => {
+    const wedged = () => wall([20.2, 1, 5], { is: 'hole', hole: 4, wedged: true });
+    const bar = hands('bar', wedged);
+    expect(bar.frame().prompt).toContain('draw the wedge');
+    bar.swing(0.05);
+    expect(bar.sent).toEqual([{ type: 'pullWedge', hole: 4 }]);
+    const drill = hands('drill', wedged);
+    drill.frame({ lean: true });
+    expect(drill.sent).toEqual([]);
+  });
+  it('that went with its rock is forgotten', () => {
+    const one = hands('drill', () => wall([20.2, 1, 5.2]));
+    one.frame();
+    one.hear(drilled(1, 0.3, 5.2));
+    expect(one.frame().prompt).toContain('turn it a little');
+    one.hear({ tick: 2, type: 'holesLost', holes: [1], at: [20, 0, 5.2] });
+    expect(one.frame().prompt).toContain('start a hole');
+  });
+});
+
+it('every command that a tool can cause can be reached', () => {
+  const places: RockHit['on'][] = [{ is: 'rock' }, { is: 'crack' }, { is: 'body', body: 5, massKg: 30 }, { is: 'hole', hole: 3, wedged: false }, { is: 'hole', hole: 3, wedged: true }, { is: 'prop', prop: 1 }];
+  const sent = new Set<string>();
+  for (const tool of Object.keys(EDGE) as MiningTool[]) for (const on of places) {
+    const one = hands(tool, () => wall([20.2, 1, 5], on));
+    one.swing(0.05);
+    one.swing(1);
+    one.frame({ lean: true }, 0.1);
+    for (const { type } of one.sent) sent.add(type);
+  }
+  expect([...sent].sort()).toEqual(['blow', 'clearHole', 'drill', 'knockProp', 'pry', 'pullWedge', 'setWedge', 'tap', 'tapWedge']);
+});
+
+it('what a blow does to an edge is said by the tools and not here', () => {
+  const one = hands('pick', () => wall([20.2, 1, 5]));
+  for (const wear of [{ dullM: 0, chipM: 0.001, bendRad: 0, mushroomM: 0 }, { dullM: 0, chipM: 0, bendRad: 0.03, mushroomM: 0 }, { dullM: 0, chipM: 0, bendRad: 0, mushroomM: 0, broke: 'edge' as const }]) {
+    one.hear({ tick: 1, type: 'chipped', at: [20.2, 1, 5], kg: {}, wear, bounced: false, sparks01: 0.5 });
+    one.hear({ tick: 1, type: 'wedged', hole: 1, load01: 0, noteHz: 180, wear, stuck: false });
+    one.frame();
+  }
+  expect(one.remarks).toEqual([]);
+  one.hear({ tick: 1, type: 'chipped', at: [20.2, 1, 5], kg: {}, wear: { dullM: 0, chipM: 0, bendRad: 0, mushroomM: 0 }, bounced: true, sparks01: 0.5 });
+  one.frame();
+  expect(one.remarks).toEqual(['mining:bounce']);
+});
+
 describe('with the real rock', () => {
   /** A miner at the bare face, whose reticle rests where `aim` says. The rock runs along with the frames. */
   const atFace = (tool: MiningTool, aim: { at: Vec3; on?: RockHit['on'] }, core = createRock({ scene: 'hill', drillGain: 8 })) => {
