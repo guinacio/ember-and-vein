@@ -2,6 +2,7 @@
 import type { Composition, PieceRecord, Origin } from '../../contracts/item';
 import type { Handle } from '../../contracts/tool';
 import { STUFF, WOODS } from '../../contracts/stuff';
+import { colourName, FILM_FROM } from '../temper';
 import { isGreen } from '../tools/handle';
 
 export interface RecordLine {
@@ -22,7 +23,13 @@ const a = (word: string) => `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word}`;
 /** Hottest heat, in a smith's colours. */
 const colour = (k: number) => (k < 750 ? 'black' : k < 950 ? 'dull red' : k < 1150 ? 'cherry' : k < 1300 ? 'orange' : k < 1500 ? 'bright yellow' : 'white');
 /** The film a temper of a minute or so leaves on bright steel. */
-const temper = (k: number) => (k < 480 ? 'pale straw' : k < 505 ? 'straw' : k < 530 ? 'bronze' : k < 553 ? 'purple' : k < 590 ? 'blue' : 'grey, past the colours');
+const minuteAt = (k: number) => (k < 480 ? 'pale straw' : k < 505 ? 'straw' : k < 530 ? 'bronze' : k < 553 ? 'purple' : k < 590 ? 'blue' : 'grey, past the colours');
+/** What it was tempered to, by the colour its edge came to: the heat behind a hard edge is always further on. */
+const temper = ({ temperedK, temperFilm01: film }: Readonly<PieceRecord>): string => {
+  if (temperedK === undefined) return 'not tempered';
+  if (film === undefined) return `tempered to ${minuteAt(temperedK)}`;
+  return film <= FILM_FROM ? 'hardly tempered' : `tempered to ${colourName(film) ?? 'grey, past the colours'}`;
+};
 const slagWords = (slag: number) => (slag < 1 ? 'clean' : slag < 2.5 ? 'a little slag left' : slag < 5 ? 'streaks of slag in it' : 'full of slag');
 
 export interface PieceFacts {
@@ -43,7 +50,7 @@ export function recordLines({ record, origin, composition, handle }: PieceFacts)
     say('record.blows', `${record.blows} ${record.blows === 1 ? 'blow' : 'blows'}${record.heats > 0 ? ` in ${plural(record.heats, 'heat')}, hottest ${a(colour(record.hottestK))}` : ''}.`);
   }
   const last = record.quenches.at(-1);
-  if (last) say('record.quenches', `${cap(last)}${record.temperedK === undefined ? ', not tempered' : `, tempered to ${temper(record.temperedK)}`}.`);
+  if (last) say('record.quenches', `${cap(last)}, ${temper(record)}.`);
   if (record.dressings > 0) say('record.dressings', `Dressed ${times(record.dressings)}.`);
   const { split = 0, drilledM = 0, trial = 0 } = record.uses;
   if (drilledM >= 0.01) say('record.uses.drilledM', `Drilled ${drilledM < 1 ? `${Math.round(drilledM * 100)} cm` : `${drilledM.toFixed(1)} m`} of rock.`);

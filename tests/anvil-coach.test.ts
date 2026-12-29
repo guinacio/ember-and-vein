@@ -116,7 +116,7 @@ describe('while the aim moves the line has the numbers of the spot under it, and
   it('a place to go stays where it is on the bar, and its distance follows the aim', () => {
     const r = rigWith(forge.createStock(STOCK), 'Knife');
     r.aimAt(0.02);
-    const cm = (hud: StationHud) => Number(/the most to do is (\d+) cm toward the free end/.exec(advice(hud))?.[1]);
+    const cm = (hud: StationHud) => Number(/^Aim (\d+) cm toward the free end/.exec(advice(hud))?.[1]);
     const from = r.aimM(), told = cm(r.read());
     expect(told).toBeGreaterThan(8);
     for (let k = 1; k <= 8; k++) {
@@ -153,7 +153,7 @@ describe('a span already short of the guide is not squeezed further (finding 18)
     expect(thicknessErrM).toBeLessThan(-0.001);
     const r = rigWith(shape, 'Knife');
     r.aimAt(middleOf(shape, 29));
-    expect(advice(r.read())).toMatch(/^Leave it here|strike the edge/);
+    expect(advice(r.read())).toMatch(/^Aim |strike the edge/);
   });
 });
 

@@ -26,10 +26,12 @@ import {
 import { forge } from '../../forge';
 import { criticalK, settledHRC } from '../../sim/phases';
 import { METALLURGY, OIL, WATER } from '../../sim/tuning';
+import { REST_GOES_IN_REMARK } from '../../game/runBack';
 import type { createBilletRig } from '../billetRig';
 import type { createTargeting } from '../targeting';
 import { carbonOf } from '../workpiece';
 import type { Hands } from './hands';
+import { createRunBack } from './runBack';
 import type { StationController, StationFrame } from './station';
 
 /** The steel's critical points, as the quench watch reads them. */
@@ -94,6 +96,8 @@ export interface RoamDeps {
     rooted(): boolean;
     /** The hands hold something that is not the bar: they can neither use a station nor pump. */
     handsFull(): boolean;
+    /** What the piece in the tongs is called. */
+    named(): string | null;
   };
 }
 
@@ -115,6 +119,8 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
    * of it), what it was like going in and what has been said. `generation` is the bar's: new stock ends it.
    */
   let quench: { at: PieceLocation | null; span: StationSpan; tipOnly: boolean; generation: number; watch: QuenchWatch } | null = null;
+
+  const back = journey && createRunBack(journey.named);
 
   /** The temper plate under the piece this frame, or undefined away from the plate or before a snapshot. */
   const plateOf = (frame: StationFrame): PlateReading | undefined => frame.location === 'plate' && frame.snapshot
@@ -231,7 +237,7 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
     const keepOut = (w: QuenchWatch) => !w.done && w.entry.hardening && WATCHED_OUT_OF_BATH.includes(location);
     if (!inBath && quench && !keepOut(quench.watch)) quench = null;
     if (!snapshot || (!inBath && !quench)) return [];
-    const steel = steelPoints(carbonOf(piece));
+    const steel = steelPoints(carbonOf(piece)), said: StationEffect[] = [];
     if (inBath) {
       // Round 3b: the stations under the bath, every frame: a re-dip after G holds others.
       const span = spanUnder(frame), tipOnly = dipOf(frame)?.canDeeper ?? false;
@@ -239,9 +245,13 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
         const entry = entering(frame, span, restoredIn === location);
         // Carried in hand, its watch not done (before its verdict, or before the finish that comes with it): the same
         // quench goes on.
-        quench = quench && quench.at === null
-          ? { ...quench, watch: { ...quench.watch, entry: mergeEntries(quench.watch.entry, entry) } }
-          : { at: location, span, tipOnly, generation: snapshot.generation, watch: newQuenchWatch(entry) };
+        if (quench && quench.at === null) quench = { ...quench, watch: { ...quench.watch, entry: mergeEntries(quench.watch.entry, entry) } };
+        else {
+          // In a Journey a bar whose end is hard goes in to stop what runs back into it, or to cool: no quench to judge.
+          const cools = restoredIn !== location && !!back?.read(frame)?.hard;
+          quench = { at: location, span, tipOnly, generation: snapshot.generation, watch: { ...newQuenchWatch(entry), done: cools } };
+          if (cools) said.push(...back!.into(frame, !tipOnly));
+        }
       }
       quench = { ...quench, at: location, span, tipOnly };
     } else quench!.at = null;
@@ -250,16 +260,29 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
     let maxSurfaceK = -Infinity;
     for (const k of snapshot.surfaceK) maxSurfaceK = Math.max(maxSurfaceK, k);
     // In a Journey the whole piece is wanted cold, for the hand and for its handle. The point is hard by then, and the end in
-    // the tongs goes in after it. A dip of the tip alone is left as it is: its heat is meant to run back.
-    const restGoesIn = !!journey && location === 'tub' && !q.tipOnly && plunge() === 'edge' && maxSurfaceK > HANDS_BEAR_K;
-    const out = stepQuench(q.watch, now, { maxSurfaceK, status: piece.status, inHand: !inBath, journey: !!journey, restGoesIn }, steel);
+    // the tongs goes in after it. After a dip of the tip alone it waits until it has lost its glow: until then its heat can
+    // run back, and water would harden it too.
+    const hot = !!journey && location === 'tub' && plunge() === 'edge' && maxSurfaceK > HANDS_BEAR_K;
+    const end = q.tipOnly && inBath ? back?.read(frame) : null;
+    const restGoesIn = hot && !q.tipOnly;
+    const out = stepQuench(q.watch, now, {
+      maxSurfaceK, status: piece.status, inHand: !inBath, journey: !!journey, restGoesIn, runsBack: !!end?.running && end.glows,
+    }, steel);
     q.watch = out.watch;
-    return restGoesIn && q.watch.done ? [{ type: 'move', to: 'tub', plunge: 'flat' }, ...out.effects] : out.effects;
+    const flat: StationEffect = { type: 'move', to: 'tub', plunge: 'flat' };
+    if (!q.watch.done) return [...said, ...out.effects];
+    if (hot && end && !end.glows) return [flat, ...(said.length > 0 ? said : [{ type: 'remark' as const, text: REST_GOES_IN_REMARK }])];
+    return [...(restGoesIn ? [flat] : []), ...said, ...out.effects];
   };
 
   /** Round 3: what lifting the piece out of the bath before its verdict means, said on the way out. */
   const liftOut = (frame: StationFrame): StationEffect[] => {
     if (!quench || !frame.snapshot || !QUENCHES.includes(frame.location)) return [];
+    const runs = back?.out(frame);
+    if (runs) {
+      quench = null;
+      return runs;
+    }
     const text = liftRemark(quench.watch, { ...frame.snapshot.phases, surfaceK: frame.snapshot.surfaceK }, quench.span,
       steelPoints(carbonOf(frame.piece)));
     return text ? [{ type: 'remark', text }] : [];
@@ -287,6 +310,8 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
     const { location, target, snapshot, piece } = frame;
     if (!snapshot || (target !== 'tub' && target !== 'oil') || (location !== target && location !== 'held')) return null;
     const { first, last } = location === target ? spanUnder(frame) : { first: 0, last: snapshot.surfaceK.length - 1 };
+    const shows = location === 'held' ? back?.tail(frame) : null;
+    if (shows) return shows;
     // In a Journey the word comes before the water, not after it.
     const tooCool = !!journey && location === 'held' && carbonOf(piece) >= HARDENS_FROM_C
       && tooCoolToHarden(entering(frame, spanUnder(frame, target, 'edge')), piece.shape.ds);
@@ -353,7 +378,7 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
       // C9: not on the frame the piece leaves: `frame.location` is still the quench, and "leave it in" would follow it
       // out. Round 3: leaving a quench before its verdict is said instead.
       const move = effects.find((e) => e.type === 'move');
-      if (!move) effects.push(...watchQuench(frame));
+      if (!move) effects.push(...watchQuench(frame), ...(back && frame.location === 'held' ? back.watch(frame) : []));
       else if (move.to === 'held') effects.push(...liftOut(frame), ...liftOffPlate(frame, plate));
       if (frame.snapshot) restoredIn = null;
       pumping = out.state.pumping;
@@ -390,6 +415,8 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
       if (prompt && plate && plate.bright01 >= SCALED_BELOW01) prompt = `${prompt}   ·   ${plateTail(plate)}`;
       // Q1: at the tub and the oil pot, how deep it goes and how hot it is, before the bar goes in as well.
       const atBath = act !== null && (target === 'tub' || target === 'oil');
+      const shows = active && location === 'held' && !atBath ? back?.tail(frame) : null;
+      if (shows) prompt = [prompt, shows].filter(Boolean).join(SEP);
       const done = finished && location === target;
       return {
         prompt: inCoals ? hearthHints(hold(frame), wantsAir(frame)) : atBath ? bathHints(done ? prompt! : act, done ? null : dipOf(frame), quenchTail(frame)) : prompt,
@@ -403,6 +430,7 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
     reset() {
       quench = null;
       leaning = false;
+      back?.reset();
     },
     debugState: () => ({}),
   };

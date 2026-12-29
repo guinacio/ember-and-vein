@@ -99,7 +99,7 @@ describe('on a bent bar', () => {
     const r = anvilWith(bentBar(0.7), 'Bracket');
     r.aimAt(cm / 100);
     let line = advice(r.read());
-    const go = /the most to do is (\d+) cm toward the (tongs|free end)/.exec(line);
+    const go = /^Aim (\d+) cm toward the (tongs|free end)/.exec(line);
     if (go) {
       r.aimAt(r.aimM() + (go[2] === 'tongs' ? -1 : 1) * Number(go[1]) / 100);
       line = advice(r.read());

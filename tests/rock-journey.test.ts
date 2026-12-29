@@ -29,7 +29,7 @@ it('walk in, sound the face, open the cracks with the pick, lever a block out wi
   rig.swing(0.1);
   rig.frame(3);
   expect(heard.some((event) => event.type === 'heard')).toBe(true);
-  expect(rig.said).toContain(rig.said.find((line) => ['It rings clear', 'A dull, heavy knock', 'It rattles: this piece is loose', 'Hollow behind'].includes(line)));
+  expect(rig.said).toContain(rig.said.find((line) => ['It rings clear: sound rock', 'A dull, heavy knock: ore, or something as heavy', 'It rattles: this piece is loose', 'Hollow behind'].includes(line)));
 
   const spots: [number, number][] = [];
   for (let y = 0.25; y < 1.5; y += 0.12) for (let z = 4.65; z < 5.8; z += 0.12) spots.push([y, z]);

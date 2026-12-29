@@ -167,18 +167,19 @@ export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMin
       place('anvil');
       // A moment to read the line; and while it has only the numbers, the blows are still being tried.
       let hud = wait(thinkS);
-      for (let t = 0; t < 3 && /here$/.test(hud.advice ?? ''); t += DT) hud = tick();
+      for (let t = 0; t < 3 && / here$/.test(hud.advice ?? ''); t += DT) hud = tick();
       const line = hud.advice ?? '';
       lines.push(`${blows} @${stationAt(store.piece().shape, aimM())} ${line}`);
-      if (line.startsWith(AS_NEAR_AS_IT_GETS)) return finish();
-      const move = /the most to do is (\d+) cm toward the (tongs|free end)/.exec(line);
+      // Done with the hammer: the next step is at the punch, the hardy or the water.
+      if (line.startsWith(AS_NEAR_AS_IT_GETS) || /^(Now |This iron will not harden)/.test(line)) return finish();
+      const move = /^Aim (\d+) cm toward the (tongs|free end)/.exec(line);
       if (move) { aimAt(aimM() + (move[2] === 'tongs' ? -1 : 1) * toFree() * Number(move[1]) / 100); if (++moves > 12) break; continue; }
       // Off the guide with nothing to read, back to the blade.
       if (!line) { aimAt(0.8 * forge.lengthM(store.piece().shape)); if (++moves > 12) break; continue; }
       moves = 0;
       if (/To reheat this part/.test(line)) { wayOut(line); break; }
       if (/reheat/i.test(line) || /Too hot/.test(hud.stats)) break;
-      if (/holds? the bar (up )?off|holds the bar up|in the tongs' jaws|hangs over|Nothing under|hold A/.test(line)) {
+      if (/holds? the bar (up )?off|holds the bar up|in their jaws|hangs over|Nothing under|hold A/.test(line)) {
         wayOut(line);
         continue;
       }

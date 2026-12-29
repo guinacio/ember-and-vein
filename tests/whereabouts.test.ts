@@ -9,7 +9,8 @@ const floor = (x: number, y: number, z: number, place: 'smithy' | 'mine' = 'smit
 const rack = (id: string) => (id === 'rack' ? { name: 'Tool rack' } as Holder : undefined);
 
 it('says where a thing hangs or lies, as somebody who saw it there would', () => {
-  expect(whereabouts(axe(floor(0, 1.9, 2.3)), rack)).toBe('hangs in the smithy');
+  expect(whereabouts(axe(floor(0, 1.9, 2.3)), rack)).toBe('hangs in the smithy, on the wall by the door');
+  expect(whereabouts(axe(floor(-1, 1.9, -2.2)), rack)).toBe('hangs in the smithy');
   expect(whereabouts(axe(floor(0, 0, 1)), rack)).toBe('lies in the smithy');
   expect(whereabouts(axe(floor(-1.4, 0, 6)), rack)).toBe('lies in the yard');
   expect(whereabouts(axe(floor(12, 0, 6.8)), rack)).toBe('lies in the mine');

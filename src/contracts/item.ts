@@ -114,6 +114,8 @@ export interface PieceRecord {
   quenches: ('water' | 'oil')[];
   /** Hottest it was tempered to after its last quench (K). */
   temperedK?: number;
+  /** The oxide film its edge showed then, as `SimSnapshot.oxide01`. Left out of games saved before it was kept. */
+  temperFilm01?: number;
   dressings: number;
   /** Uses that mattered, by kind: `split`, `drilledM`, `trial`. */
   uses: Record<string, number>;

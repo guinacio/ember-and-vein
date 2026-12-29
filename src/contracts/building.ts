@@ -43,7 +43,8 @@ export interface Plan {
   id: string;
   name: string;
   state: 'open' | 'begun' | 'done';
-  needs: readonly { what: string; unit: 'kg' | 'pieces'; want: number; have: number }[];
+  /** `whence`: a sentence on where it comes from, while there is none of it anywhere. */
+  needs: readonly { what: string; unit: 'kg' | 'pieces'; want: number; have: number; whence?: string }[];
 }
 
 /** Where things can be put down in order: a rack, a shelf, a bin, a hook, the pegs over the hearth. */

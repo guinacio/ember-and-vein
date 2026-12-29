@@ -291,7 +291,7 @@ describe('a quench is in the record and the ledger as it was on the screen', () 
     rig.press('KeyE');
     rig.frame(3);
     // In a Journey the file says it: the number is overleaf in the ledger.
-    expect(rig.said.filter((s) => s.startsWith('Hard')), rig.said.join(' | ')).toEqual(['Hard: a file skates off it. The rest goes in to cool.']);
+    expect(rig.said.filter((s) => s.startsWith('Hard')), rig.said.join(' | ')).toEqual(['Hard: a file skates off it. The rest goes in to cool. It is brittle like this, until it is tempered.']);
     expect(get(id).piece.status.finished).toBe(false);
     expect(get(id).record.quenches).toEqual(['water']);
     expect(rig.journey.live()?.id).toBe(id);

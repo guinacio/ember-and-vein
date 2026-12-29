@@ -171,7 +171,7 @@ function step(was: State, intent: MiningIntent): MiningStep<State> {
 }
 
 const HEARD: Readonly<Record<Extract<RockEvent, { type: 'heard' }>['kind'], string>> = {
-  ring: 'It rings clear', knock: 'A dull, heavy knock', drum: 'Hollow behind', rattle: 'It rattles: this piece is loose',
+  ring: 'It rings clear: sound rock', knock: 'A dull, heavy knock: ore, or something as heavy', drum: 'Hollow behind', rattle: 'It rattles: this piece is loose',
 };
 const ROOF = ['Grit trickles from the roof', 'The roof is cracking', 'A sharp crack overhead'] as const;
 

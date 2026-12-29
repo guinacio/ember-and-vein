@@ -2,12 +2,18 @@
  * The one repair of the first morning (docs/06 §2): the pick into the fire, a new point, hard again, and back on its
  * handle. Three players in a row never found the handle, and one of them never knew that the point was done.
  */
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BILLET } from '../src/contracts/constants';
 import type { PieceItem, TimberItem } from '../src/contracts/item';
+import { FINISH } from '../src/contracts/workpiece';
 import { HANDLE_LIES } from '../src/core/journey/handles';
+import { reading } from '../src/core/journey/pieces';
+import { recordLines } from '../src/game/journey/record';
+import { edgeAt } from '../src/game/tools/edge';
 import { endHalfM } from '../src/game/tools/wear';
 import { compareStation, HANDLE_TO } from '../src/forge/patterns';
 import { markOf } from '../src/game/guidance';
+import { HEARTH } from '../src/world/layout';
 import { followAdvice } from './helpers/adviceSmith';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
 
@@ -151,7 +157,7 @@ it('says when the point is a point again, once, and what would make it hard', ()
   }
   expect(blows).toBeLessThan(15);
   rig.frame(2);
-  expect(times('That is a point again. Hot and into the water, it would be a hard one.')).toBe(1);
+  expect(times('That is a point again. Heat it once more, and put only its tip in the water: then it is a hard one.')).toBe(1);
   // Turned between the blows, the end comes back over that thickness and goes under it again.
   for (let i = 0; i < 8; i++) {
     rig.press('KeyQ');
@@ -178,8 +184,50 @@ it('the pick is on its outline but for its end, and whoever does what the line s
   expect(done.lines.at(-1)).toMatch(/Now harden the last 3 cm/);
 });
 
+it('the tongs go after the hammer, so the point struck out as the line says is a straight one', () => {
+  const old = pick().piece;
+  // With the tongs still, the eye held the point over the face, and each blow bent it down before it forged it: 20 mm and more.
+  for (const [aimErrorM, seed] of [[0, 1], [0.006, 1], [0.006, 42], [0.012, 1], [0.012, 99]] as const) {
+    const sitting = followAdvice('Pick', { piece: old, journey: true, aimErrorM, seed, until: (shape) => endHalfM(shape, 'tip') <= 0.0035 });
+    const { offset } = sitting.store.piece().shape;
+    for (const axis of [0, 1]) {
+      const line = Array.from({ length: BILLET.stations - HANDLE_TO }, (_, k) => offset[2 * (HANDLE_TO + k) + axis]!);
+      expect(Math.max(...line) - Math.min(...line), `${aimErrorM} m, seed ${seed}`).toBeLessThan(0.008);
+    }
+    // The hand that holds it down never tells the smith to lower it.
+    expect(sitting.lines.join('\n')).not.toMatch(/holds? the bar|X levels/);
+  }
+});
+
+it('a pick is brought down on the face wherever the hammer is, until the smith tilts it themselves', () => {
+  lay(1400);
+  const tilt = () => (rig.state() as unknown as { bar: { tiltRad: number } }).bar.tiltRad;
+  const aim = (dx: number) => {
+    for (let i = 0; i < 30; i++) rig.mouse(dx);
+    rig.seconds(0.4);
+  };
+  aim(-30);
+  expect(tilt()).toBe(0);
+  aim(30);
+  expect(tilt()).toBeGreaterThan(0.02);
+  rig.right(true);
+  rig.mouse(0, 25);
+  rig.right(false);
+  const own = tilt();
+  expect(own).toBeLessThan(0.02);
+  aim(-30);
+  aim(30);
+  expect(tilt()).toBe(own);
+  rig.press('KeyX');
+  rig.seconds(0.6);
+  expect(tilt()).toBeGreaterThan(0.02);
+});
+
 it('taken off the anvil without a point, it says how much is still to do', () => {
   lay(1400);
+  // What it is to come to is said before the first blow, and not again while nothing has changed.
+  rig.frame(2);
+  expect(rig.said.at(-1)).toMatch(/^Its end is 1[1-3] mm thick\. Drawn out to 7, it is a point again\.$/);
   lift();
   expect(times('Not a point yet')).toBe(0);
   rig.use('anvil');
@@ -187,6 +235,20 @@ it('taken off the anvil without a point, it says how much is still to do', () =>
   rig.seconds(0.4);
   lift();
   expect(rig.said.at(-1)).toMatch(/^Not a point yet: its end is (9|1\d) mm thick\. At 7 it bites\.$/);
+  rig.use('anvil');
+  rig.frame(2);
+  expect(times('Drawn out to 7')).toBe(1);
+});
+
+it('whoever looks at the stones of the hearth with the pick in the tongs means its fire', () => {
+  rig.lightHearth();
+  lay(900);
+  lift();
+  rig.standAt('hearth');
+  for (const y of [0.3, 0.5, 0.7]) {
+    rig.lookAt(rig.player.x, y, HEARTH.maxZ);
+    expect(prompt(), `${y} m up`).toContain('E — bury the pick in the coals');
+  }
 });
 
 it('at the water it says before the quench that it would be for nothing', () => {
@@ -232,7 +294,7 @@ it('from the fire to the handle: nobody waits, and nobody is sent back', () => {
   rig.use('tub');
   expect(rig.state().location).toBe('tub');
   for (let s = 0; s < 30 && !times('Hard: a file skates off it.'); s++) rig.seconds(1);
-  expect(rig.said.at(-1)).toBe('Hard: a file skates off it. The rest goes in to cool.');
+  expect(rig.said.at(-1)).toBe('Hard: a file skates off it. The rest goes in to cool. It is brittle like this, until it is tempered.');
   // As long as it takes to read that and lift it out.
   rig.seconds(3);
   rig.press('KeyE');
@@ -248,6 +310,88 @@ it('from the fire to the handle: nobody waits, and nobody is sent back', () => {
   expect(pick().handle).toMatchObject({ kind: 'eye' });
   rig.seconds(8);
   expect(times('Out by the stream the ground runs rusty')).toBe(1);
+});
+
+describe('the tip alone hardened, and drawn by the heat behind it', () => {
+  const said = (text: string, mostS: number) => {
+    for (let s = 0; s < mostS * 5 && !times(text); s++) rig.seconds(0.2);
+    expect(times(text), rig.said.join(' | ')).toBe(1);
+  };
+  const out = () => {
+    rig.press('KeyE');
+    rig.frame(3);
+    expect(rig.journey.live()?.location).toBe('held');
+  };
+  /** Glowing, with only its tip under water, until a file skates off that. */
+  const hardTip = () => {
+    lay(1150);
+    lift();
+    rig.standAt('tub');
+    rig.press('KeyQ');
+    rig.press('KeyE');
+    said('Hard: a file skates off it. Take it out while the rest still glows.', 10);
+  };
+  const edge = () => {
+    const item = pick();
+    return edgeAt(reading(item, rig.journey.hoursNow()), 'tip', items().massKg(item));
+  };
+
+  it('the colour shows on it and is called, water stops it there, and the pick no longer chips', () => {
+    hardTip();
+    out();
+    expect(rig.said.at(-1)).toContain('when bronze comes, back into the water');
+    // Nothing shows through scale: the end is rubbed bright, and only the end.
+    const { finish } = rig.journey.live()!.piece.surface, of = (i: number) => finish[i * BILLET.radial]!;
+    expect(of(BILLET.stations - 1)).toBeGreaterThan(FINISH.forged);
+    expect(of(BILLET.stations >> 1)).toBeLessThanOrEqual(FINISH.forged);
+    const shown: string[] = [];
+    for (let s = 0; s < 40 && !times('Bronze.'); s++) {
+      rig.seconds(1);
+      shown.push(/its end: ([a-z ,]*[a-z])/.exec(prompt())?.[1] ?? '');
+      expect(prompt()).not.toContain('too cool to turn hard');
+    }
+    expect([...new Set(shown)].join(' > ')).toMatch(/no colour yet > pale straw.* > golden straw.* > bronze/);
+    // Long enough to be watched, and not to be waited for.
+    expect(shown.length).toBeGreaterThan(5);
+    expect(shown.length).toBeLessThan(30);
+    rig.press('KeyE');
+    rig.frame(3);
+    expect(rig.said.at(-1)).toBe('Stopped at bronze: hard, and no longer brittle. Leave it there until the glow behind it is out, and the rest goes in by itself.');
+    said('The glow behind it is out, and all of it goes in to cool.', 120);
+    rig.seconds(12);
+    out();
+    expect(pick().record.quenches).toEqual(['water']);
+    expect(recordLines(pick()).map((line) => line.text)).toContain('Water, tempered to bronze.');
+    rig.use('block');
+    const { hardnessHV, toughness01 } = edge();
+    expect(hardnessHV).toBeGreaterThan(560);
+    // `rock/edge.ts`: below this hardness, and above this toughness, no blow takes a flake off it.
+    expect(hardnessHV).toBeLessThan(640);
+    expect(toughness01).toBeGreaterThan(0.35);
+  });
+
+  it('back in the water too soon it is as brittle as before, and too late it is soft: both are said', () => {
+    hardTip();
+    out();
+    rig.seconds(1);
+    rig.press('KeyE');
+    rig.frame(3);
+    expect(rig.said.at(-1)).toContain('Stopped before any colour came: its end is as brittle as it was.');
+    out();
+    expect(rig.said.at(-1)).toContain('bronze');
+    rig.seconds(45);
+    rig.press('KeyE');
+    rig.frame(3);
+    expect(rig.said.at(-1)).toMatch(/^Stopped at (blue|grey-blue): tough, but it will blunt sooner\./);
+  });
+
+  it('left in the water, the rest follows it once it has lost its glow', () => {
+    hardTip();
+    said('The glow behind it is out, and all of it goes in to cool.', 150);
+    rig.seconds(12);
+    expect(rig.journey.live()!.hottestK).toBeLessThan(420);
+    expect(recordLines(pick()).map((line) => line.text)).toContain('Water, not tempered.');
+  });
 });
 
 it('a pick nobody has struck is sent neither to its handle nor to the ore', () => {
