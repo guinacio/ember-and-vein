@@ -12,10 +12,12 @@ import { freshState, readState, saveState } from '../src/core/mine/state';
 import { land, letFall, newSwing, stepSwing } from '../src/core/mine/swing';
 import { CLIMB_M, ledgeAhead, shutIn } from '../src/core/mine/ways';
 import { GROUND_IDS, layerLook, layerRow, stuffRow } from '../src/render/rock/grounds';
+import { flameFalloff, nearFlame } from '../src/render/glsl';
 import { createRockView } from '../src/render/rock';
+import { createRockMaterial, createTimberMaterial } from '../src/render/rock/material';
 import { heapBuffers, outline, OWN_ROWS, rockGeometry } from '../src/render/rock/shapes';
 import { heapShape } from '../src/rock/bodies';
-import { createFittings, foundTool } from '../src/world/mine';
+import { addMineLights, createFittings, createLampModel, foundTool } from '../src/world/mine';
 import { STUFF } from '../src/contracts/stuff';
 import { createRockCore } from '../src/rock';
 
@@ -50,6 +52,26 @@ describe('the flame', () => {
     expect(darkness('smithy', 5, 12)).toBe(0);
     expect(darkness('smithy', 5, 23)).toBe(1);
     expect(darkness('smithy', 5, 3)).toBe(1);
+  });
+});
+
+describe('the light of the flame', () => {
+  const lamp = addMineLights({ mine: new THREE.Scene(), smithy: new THREE.Scene() }).lamp.mine;
+  const at = (distanceM: number) => flameFalloff(distanceM, lamp.decay);
+  it('leaves the stone to be seen a hand\'s breadth from it, and the far wall as bright as ever', () => {
+    for (const nearM of [0.12, 0.16, 0.3]) expect(at(nearM) / at(3.5), `${nearM} m`).toBeLessThan(9);
+    for (const farM of [3, 4, 8]) expect(at(farM) / farM ** -lamp.decay, `${farM} m`).toBeGreaterThan(0.985);
+  });
+  it('falls on rock, on timber and on the lamp itself in that way', () => {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+    const iron = (createLampModel().object.children as THREE.Mesh[]).map(({ material }) => material as THREE.Material).filter((material) => material instanceof THREE.MeshStandardMaterial);
+    expect(iron.length).toBeGreaterThan(0);
+    for (const material of [createRockMaterial(), createTimberMaterial(0xffffff, 0), ...iron]) {
+      const shader = { uniforms: {}, vertexShader, fragmentShader };
+      material.onBeforeCompile(shader as never, null as never);
+      expect(shader.fragmentShader, material.name).toContain('lightDistance * lightDistance + ');
+    }
+    expect(nearFlame(fragmentShader)).not.toContain('#include <lights_pars_begin>');
   });
 });
 

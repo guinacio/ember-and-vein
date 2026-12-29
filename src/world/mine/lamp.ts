@@ -1,5 +1,6 @@
 /** The lamp (docs/02 §6.2): an old iron miner's lamp with an open flame behind four rods. Its flame tells of the air. */
 import * as THREE from 'three';
+import { byFlame } from '../../render';
 import { joined, shadowed, standard } from './build';
 
 export interface LampModel {
@@ -26,7 +27,7 @@ export function createLampModel(): LampModel {
     ...[0, 1, 2, 3].map((i) => [rod(), 0.036 * Math.cos(i * 1.571 + 0.785), 0.123, 0.036 * Math.sin(i * 1.571 + 0.785)] as const),
     [new THREE.ConeGeometry(0.047, 0.032, 16, 1, true), 0, 0.194],
     [new THREE.TorusGeometry(0.036, 0.0028, 6, 18), 0, 0.232],
-  ), standard({ color: 0x3c3835, roughness: 0.55, metalness: 0.6, side: THREE.DoubleSide }));
+  ), byFlame(standard({ color: 0x3c3835, roughness: 0.55, metalness: 0.6, side: THREE.DoubleSide })));
   // The flame stands in the middle of it: its own iron would only shade the lamp's light.
   iron.castShadow = false;
   const drop = new THREE.LatheGeometry([[0, 0], [0.0062, 0.006], [0.0078, 0.014], [0.0054, 0.028], [0.0022, 0.042], [0, 0.052]].map(([x, y]) => new THREE.Vector2(x, y)), 10);
