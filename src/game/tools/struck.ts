@@ -17,7 +17,7 @@ export interface StruckBody {
 }
 
 /** Work to break soft clean iron across (J/m²). */
-const BREAK_J_M2 = 6e5;
+const BREAK_J_M2 = 8e5;
 /** Share of the plastic work a body stores before it stays bent. */
 const BEND_SHARE = 0.2;
 
@@ -53,7 +53,8 @@ export function struckPart(quality: PartQuality): StruckBody {
 
 export function strikeTool(body: StruckBody, energyJ: number): ToolWear {
   const wear: ToolWear = { dullM: 0, chipM: 0, bendRad: 0, mushroomM: 0 };
-  if (energyJ > body.snapsJ) return { ...wear, broke: 'body' };
+  // Whichever comes first: tough iron gives before it breaks, brittle iron breaks before it gives.
+  if (energyJ > body.snapsJ && body.snapsJ < body.bendsJ) return { ...wear, broke: 'body' };
   // A hard head does not spread. It throws a chip.
   if (body.headHV > 500 && energyJ > 400 * body.headToughness01) return { ...wear, broke: 'head' };
   if (energyJ > body.bendsJ) wear.bendRad = Math.min(0.5, (0.1 * energyJ) / body.bendsJ);

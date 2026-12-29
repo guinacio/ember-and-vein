@@ -1,0 +1,218 @@
+/** Pieces as tools: the edge a piece really has, how it wears, bends and chips, and how a head comes loose (docs/05 §6, docs/06 §9). */
+import { describe, expect, it } from 'vitest';
+import type { ToolWear } from '../src/contracts/tool';
+import { forge } from '../src/forge';
+import { broken, reading } from '../src/core/journey/pieces';
+import { edgeAt, nameFor, workingEnd } from '../src/game/tools/edge';
+import { feel, fitted, handleWood, loosened, startFitting, stroke, tryOn, wedged } from '../src/game/tools/handle';
+import { coldShort, toughness01 } from '../src/game/tools/strength';
+import { strikeTool, struckBody } from '../src/game/tools/struck';
+import { endHalfM, wearWords, wornShape } from '../src/game/tools/wear';
+import { createSimCore } from '../src/sim/simCore';
+import { startingItems } from '../src/core/journey/start';
+import type { PieceItem } from '../src/contracts/item';
+import { asItem, CLEAN, make, RIGHT, STEEL } from './helpers/madePieces';
+
+const DRILL = [[0, 0.024, 0.024], [0.8, 0.022, 0.022], [1, 0.028, 0.004]] as const;
+const drill = (more = {}) => asItem(make({ name: 'Drill', lengthM: 0.3, outline: DRILL, iron: STEEL, ...more }));
+const edge = (item: PieceItem) => edgeAt(reading(item), workingEnd(reading(item)), 1.3);
+const NONE: ToolWear = { dullM: 0, chipM: 0, bendRad: 0, mushroomM: 0 };
+
+/** The drill through the real heat model: hardened in water, then tempered for a minute at `temperK`. */
+function treated(temperK: number | null): PieceItem {
+  const item = drill();
+  const core = createSimCore();
+  const N = item.piece.shape.ds.length;
+  const hot = (k: number) => new Float32Array(N).fill(k);
+  const geometry = forge.summarize(item.piece.shape);
+  const run = (s: number) => { for (let i = 0; i < s * 20; i++) core.step(); };
+  const at = (k: number, phases = core.snapshot().phases) =>
+    core.handle({ type: 'restore', state: { geometry, carbonPct: STEEL.c, bar: { ...item.rest.bar, surfaceK: hot(k), coreK: hot(k) }, phases, hearth: { lit: false, fire01: 0, bedK: 293 } } });
+  core.handle({ type: 'reset', geometry, carbonPct: STEEL.c });
+  at(1090);
+  // Held at the heat until it is all austenite, then into the water.
+  for (let i = 0; i < 20; i++) { at(1090); run(1); }
+  at(1090);
+  core.handle({ type: 'placement', placement: { medium: 'water', from01: 0.2, to01: 1, airSpeed: 0 } });
+  run(30);
+  if (temperK) {
+    core.handle({ type: 'placement', placement: { medium: 'air', from01: 0, to01: 1, airSpeed: 0 } });
+    for (let i = 0; i < 60; i++) { at(temperK); run(1); }
+  }
+  const { phases, surfaceK, coreK, crack } = core.snapshot();
+  return { ...item, rest: { ...item.rest, phases, bar: { ...item.rest.bar, surfaceK, coreK, crack } } };
+}
+
+describe('the edge of a piece', () => {
+  it('two drills that look alike and were tempered differently have different edges', () => {
+    const [untempered, straw, grey] = [treated(null), treated(500), treated(870)].map(edge);
+    expect(untempered!.radiusM).toBe(straw!.radiusM);
+    expect(untempered!.hardnessHV).toBeGreaterThan(straw!.hardnessHV + 40);
+    expect(straw!.hardnessHV).toBeGreaterThan(grey!.hardnessHV + 100);
+    expect(untempered!.toughness01).toBeLessThan(straw!.toughness01);
+    expect(straw!.toughness01).toBeLessThan(grey!.toughness01);
+    expect(straw!.hardnessHV).toBeGreaterThan(450);
+  });
+
+  it('is what the end is: a thin end is keen, a thick one blunt, and the thinner end works', () => {
+    const keen = drill(), blunt = drill({ outline: [[0, 0.024, 0.024], [1, 0.024, 0.014]] });
+    expect(edge(keen).radiusM).toBeLessThan(edge(blunt).radiusM / 2);
+    expect(edge(keen).widthM).toBeGreaterThan(0.024);
+    const turned = reading(drill({ outline: [[0, 0.026, 0.004], [1, 0.024, 0.024]] }));
+    expect(workingEnd(turned)).toBe('tang');
+  });
+
+  it('phosphorus makes plain iron harder, and brittle in the cold', () => {
+    const clean = edge(drill({ iron: CLEAN })), bog = edge(drill({ iron: { ...CLEAN, p: 0.25 } }));
+    expect(bog.hardnessHV - clean.hardnessHV).toBeCloseTo(88, 0);
+    expect(bog.toughness01).toBeLessThan(clean.toughness01 / 2);
+    expect(coldShort(0.03)).toBeGreaterThan(0.95);
+    expect(coldShort(0.3)).toBeLessThan(0.3);
+  });
+
+  it('a crack, burning and coarse grain cost toughness and nothing gives it back', () => {
+    const sound = { hv: 500, grain: 1, crack: 0, burn: 0, p: 0, slag: 0 };
+    for (const flaw of [{ crack: 0.5 }, { burn: 0.5 }, { grain: 3 }, { p: 0.2 }, { hv: 700 }]) expect(toughness01({ ...sound, ...flaw })).toBeLessThan(toughness01(sound));
+  });
+});
+
+describe('what a piece is called', () => {
+  it('follows from its shape', () => {
+    const name = (item: PieceItem, was?: string) => nameFor(reading(item), was);
+    expect(name(asItem(make({ lengthM: 0.3, outline: [[0, 0.024, 0.024], [1, 0.024, 0.024]] })))).toBe('Bar');
+    expect(name(drill())).toBe('Drill');
+    expect(name(asItem(RIGHT.alden()))).toBe('Wedge');
+    expect(name(asItem(RIGHT.mara()))).toBe('Pruning hook');
+    expect(name(asItem(RIGHT.miller()))).toBe('Strap hinge');
+    expect(name(asItem(RIGHT.corin()))).toBe('Flat spring');
+    expect(name(asItem(make({ lengthM: 0.3, outline: [[0, 0.024, 0.024], [0.6, 0.02, 0.02], [1, 0.005, 0.005]] })))).toBe('Gad');
+    expect(name(asItem(make({ lengthM: 0.32, outline: [[0, 0.016, 0.01], [0.3, 0.034, 0.006], [1, 0.03, 0.005]], bevelRad: 0.5 })))).toBe('Knife');
+  });
+
+  it('the old pick stays a pick, whatever the forge did to its eye', () => {
+    const pick = startingItems().find(({ item }) => item.kind === 'piece' && item.name === 'Pick')!.item as PieceItem;
+    const { eyes: _eyes, ...piece } = pick.piece;
+    expect(nameFor(reading({ ...pick, piece }), 'Pick')).toBe('Pick');
+  });
+});
+
+describe('wear', () => {
+  const volume = (item: PieceItem) => forge.volumeM3(item.piece.shape);
+
+  it('rounds the edge by what the blow took, and no iron comes from nowhere', () => {
+    for (const item of [drill(), { ...drill(), piece: { ...drill().piece, shape: { ...drill().piece.shape, endScale: 0.5 } } }]) {
+      const { shape } = item.piece;
+      const worn = wornShape(shape, 'tip', { ...NONE, dullM: 5e-4 });
+      expect(endHalfM(worn, 'tip') - endHalfM(shape, 'tip')).toBeCloseTo(5e-4, 5);
+      expect(forge.volumeM3(worn)).toBeCloseTo(volume(item), 11);
+      expect(forge.lengthM(worn)).toBeLessThan(forge.lengthM(shape));
+      expect(shape.ds, 'the old shape is not touched').toEqual(item.piece.shape.ds);
+    }
+  });
+
+  it('a chip takes iron away, a spread head only moves it, a bend moves nothing', () => {
+    const item = drill();
+    const { shape } = item.piece;
+    expect(forge.volumeM3(wornShape(shape, 'tip', { ...NONE, chipM: 1e-3 }))).toBeLessThan(volume(item));
+    const spread = wornShape(shape, 'tip', { ...NONE, mushroomM: 1e-3 });
+    expect(endHalfM(spread, 'tang') - endHalfM(shape, 'tang')).toBeCloseTo(5e-4, 5);
+    expect(forge.volumeM3(spread)).toBeCloseTo(volume(item), 11);
+    const bent = wornShape(shape, 'tip', { ...NONE, bendRad: 0.1 });
+    expect(bent.bend!.reduce((a, b) => a + b, 0)).toBeCloseTo(0.1, 6);
+    expect(wornShape(shape, 'tip', NONE), 'nothing happened').toBe(shape);
+  });
+
+  it('is said when it is worth a word, once', () => {
+    expect(wearWords(0.002, 0.0021, { ...NONE, dullM: 1e-4 })).toBeNull();
+    expect(wearWords(0.0029, 0.0031, { ...NONE, dullM: 2e-4 })).toMatchObject({ how: 'dulled' });
+    expect(wearWords(0.0031, 0.0032, { ...NONE, dullM: 1e-4 })).toBeNull();
+    expect(wearWords(0.002, 0.002, { ...NONE, broke: 'body' })).toMatchObject({ how: 'snapped' });
+  });
+
+  it('the salvaged pick can always be drawn out sharp again: hammering brings back what dulling took', () => {
+    const pick = startingItems().find(({ item }) => item.kind === 'piece' && item.name === 'Pick')!.item as PieceItem;
+    let { shape } = pick.piece;
+    for (let i = 0; i < 40; i++) shape = wornShape(shape, 'tip', { ...NONE, dullM: 1e-4 });
+    const bluntM = endHalfM(shape, 'tip');
+    expect(bluntM).toBeGreaterThan(0.006);
+    const N = shape.ds.length;
+    const state = { surfaceK: new Float32Array(N).fill(1350), coreK: new Float32Array(N).fill(1350), workHardening: new Float32Array(N) };
+    const before = forge.volumeM3(shape);
+    for (let blow = 0; blow < 60; blow++) {
+      forge.applyStrike(shape, state, { atM: forge.lengthM(shape) - 0.004 - 0.01 * (blow % 4), rollRad: blow % 8 < 4 ? 0 : Math.PI / 2, energyJ: 45, hammer: 'face' }, 0.2);
+    }
+    expect(endHalfM(shape, 'tip')).toBeLessThan(0.003);
+    expect(forge.volumeM3(shape) / before).toBeCloseTo(1, 4);
+  });
+});
+
+describe('a struck tool', () => {
+  it('snaps when a blow is more than that piece can take, and not from a count of blows', () => {
+    const bog = struckBody(reading(asItem(RIGHT.alden({ iron: { ...CLEAN, p: 0.25 } }))));
+    for (let i = 0; i < 500; i++) expect(strikeTool(bog, 40).broke).toBeUndefined();
+    expect(strikeTool(bog, 150).broke).toBe('body');
+    expect(strikeTool(struckBody(reading(asItem(RIGHT.alden()))), 150).broke).toBeUndefined();
+  });
+
+  it('a hard head throws a chip, a soft one spreads', () => {
+    const hard = struckBody(reading(asItem(RIGHT.alden({ iron: STEEL, hv: 750 }))));
+    expect(strikeTool(hard, 100).broke).toBeDefined();
+    expect(strikeTool(struckBody(reading(asItem(RIGHT.alden()))), 100).mushroomM).toBeGreaterThan(0);
+  });
+
+  it('breaks in two halves that weigh what it did', () => {
+    const item = drill();
+    const halves = broken(item, 30)!;
+    const otherM3 = halves.other.kind === 'piece' ? forge.volumeM3(halves.other.piece.shape) : halves.other.massKg / 7850;
+    expect(forge.volumeM3(halves.kept.piece.shape) + otherM3).toBeCloseTo(forge.volumeM3(item.piece.shape), 10);
+    expect(halves.other.kind, 'ten centimetres are a bar').toBe('piece');
+    expect(broken(item, 40)!.other).toMatchObject({ kind: 'heap', stuff: 'scrap', iron: STEEL });
+  });
+});
+
+describe('a handle', () => {
+  const ash = { wood: 'ash', moisture01: 0.12, shaped: false };
+  const shaveTo = (enough: (f: 'tight' | 'loose' | 'right') => boolean) => {
+    let state = startFitting('eye', ash);
+    while (state.step === 'split') state = stroke(state, 1);
+    while (!enough(feel(state))) state = stroke(state, 0.3);
+    return state;
+  };
+
+  it('is split, shaved until it fills the eye, and driven home', () => {
+    const tight = tryOn(shaveTo(() => true));
+    expect(tight.step, 'too thick to go on').toBe('shave');
+    let state = tryOn(shaveTo((f) => f !== 'tight'));
+    expect(feel(state)).toBe('right');
+    while (state.step === 'drive') state = stroke(state, 1);
+    expect(state.step).toBe('done');
+    expect(fitted(state)).toMatchObject({ wood: 'ash', kind: 'eye', loose01: 0 });
+  });
+
+  it('shaved too thin is loose from the start', () => {
+    let state = shaveTo((f) => f === 'loose');
+    for (let i = 0; i < 2; i++) state = stroke(state, 1);
+    expect(fitted(state).loose01).toBeGreaterThan(0.3);
+  });
+
+  it('of green wood lets go far sooner than of dry ash, and can be wedged again', () => {
+    const lasts = (moisture01: number, wood = 'ash') => {
+      let handle = { wood, moisture01, kind: 'eye' as const, loose01: 0 };
+      let blows = 0;
+      for (; handle.loose01 < 1; blows++) handle = { ...loosened(handle), kind: 'eye' };
+      return blows;
+    };
+    expect(lasts(0.12)).toBeGreaterThan(400);
+    expect(lasts(0.8)).toBeLessThan(lasts(0.12) / 4);
+    expect(lasts(0.12, 'oak')).toBeLessThan(lasts(0.12));
+    expect(wedged({ ...ash, kind: 'eye', loose01: 0.9 }).loose01).toBe(0);
+    expect(wedged({ wood: 'ash', moisture01: 0.8, kind: 'eye', loose01: 0.9 }).loose01).toBeGreaterThan(0);
+  });
+
+  it('comes from a billet or an old handle, not from a post', () => {
+    const timber = { id: 1, kind: 'timber' as const, wood: 'ash', lengthM: 0.9, widthM: 0.06, thicknessM: 0.06, moisture01: 0.1, where: { at: 'hands' as const } };
+    expect(handleWood({ ...timber, form: 'billet' })).toMatchObject({ shaped: false });
+    expect(handleWood({ ...timber, form: 'pole' })).toMatchObject({ shaped: true });
+    expect(handleWood({ ...timber, form: 'post' })).toBeNull();
+  });
+});

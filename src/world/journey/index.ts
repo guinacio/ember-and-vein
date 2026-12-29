@@ -173,6 +173,8 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
     peg.position.set(side * 0.1, 0, 0.05);
     return peg;
   }));
+  // Two pegs are little to aim at: the reticle rests on the space over them.
+  pegs.add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.14).translate(0, 0.05, 0.06), new THREE.MeshBasicMaterial({ visible: false })));
   pegs.position.set(PEGS.x, PEGS.y, PEGS.z);
 
   const stands = { alden: wedgeStand(), mara: hookStand(), miller: hingeStand(), corin: springStand() };

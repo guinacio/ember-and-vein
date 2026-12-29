@@ -1,0 +1,67 @@
+/** Pieces a player could have made, for the tests of the Journey: a shape, a make-up and a hardness, without the hours at the anvil. */
+import { BILLET } from '../../src/contracts/constants';
+import type { Composition, NewItem, Origin, PieceItem } from '../../src/contracts/item';
+import type { SteelPhases } from '../../src/contracts/sim';
+import type { Eye } from '../../src/contracts/workpiece';
+import { oldPiece, shaped, type Outline } from '../../src/core/journey/pieces';
+import { createPhases, PHASE_FIELDS } from '../../src/sim/phases';
+
+const N = BILLET.stations;
+export const CLEAN: Composition = { c: 0.1, s: 0.01, p: 0.03, slag: 1 };
+export const STEEL: Composition = { c: 0.6, s: 0.01, p: 0.03, slag: 0.5 };
+
+export interface Make {
+  name?: string;
+  lengthM: number;
+  outline: Outline;
+  iron?: Composition;
+  /** Hardness by place along the piece, 0 the tang (HV, before what phosphorus adds). Annealed when left out. */
+  hv?: number | ((t: number) => number);
+  bend?: { from: number; to: number; rad: number };
+  eye?: Partial<Eye>;
+  crack?: (i: number) => number;
+  /** An edge bevelled along the tip half, to this corner (rad). */
+  bevelRad?: number;
+  origin?: Origin;
+}
+
+export function make({ name = 'Bar', lengthM, outline, iron = CLEAN, hv, bend, eye, crack, bevelRad, origin }: Make): Extract<NewItem, { kind: 'piece' }> {
+  const shape = shaped(lengthM, outline);
+  if (bevelRad) for (let i = N >> 1; i < N; i++) bevel(shape.section, i, bevelRad);
+  if (bend) shape.bend = Float32Array.from({ length: 2 * N }, (_, k) => (k % 2 && k >> 1 >= bend.from && k >> 1 < bend.to ? bend.rad / (bend.to - bend.from) : 0));
+  const item = oldPiece({
+    name, shape, composition: iron, ...(crack ? { crack } : {}), ...(origin ? { origin } : {}),
+    ...(eye ? { eyes: [{ station: 4, along01: 0.5, axisRad: Math.PI / 2, acrossM: 0, lengthM: 0.016, widthM: 0.014, depth01: 1, ...eye }] } : {}),
+  }, 6, { at: 'hands' });
+  if (hv !== undefined) {
+    const phases = createPhases(N, iron.c);
+    phases.softHV.forEach((_, i) => void (phases.softHV[i] = typeof hv === 'number' ? hv : hv((i + 0.5) / N)));
+    item.rest = { ...item.rest, phases: Object.fromEntries(PHASE_FIELDS.map((key) => [key, Float32Array.from(phases[key])])) as unknown as SteelPhases };
+  }
+  return item;
+}
+
+/** Turns the right half of a rectangular outline into an edge: a wedge whose point is `rad` wide. */
+function bevel(section: Float32Array, i: number, rad: number): void {
+  const R = BILLET.radial;
+  let u1 = 0, v1 = 0;
+  for (let j = 0; j < R; j++) [u1, v1] = [Math.max(u1, section[(i * R + j) * 2]!), Math.max(v1, section[(i * R + j) * 2 + 1]!)];
+  for (let j = 0; j < R; j++) {
+    const k = (i * R + j) * 2;
+    const most = Math.tan(rad / 2) * (u1 - section[k]!);
+    section[k + 1] = Math.sign(section[k + 1]!) * Math.min(Math.abs(section[k + 1]!), most);
+  }
+}
+
+export const asItem = (made: Extract<NewItem, { kind: 'piece' }>, id = 1): PieceItem => ({ ...made, id });
+
+const WEDGE: Outline = [[0, 0.026, 0.022], [1, 0.024, 0.004]];
+/** The right piece for each commission, and the same one with the old flaw (docs/06 §3). */
+export const RIGHT = {
+  alden: (more: Partial<Make> = {}) => make({ name: 'Wedge', lengthM: 0.15, outline: WEDGE, iron: { ...CLEAN, p: 0.04 }, ...more }),
+  mara: (more: Partial<Make> = {}) => make({
+    name: 'Pruning hook', lengthM: 0.3, outline: [[0, 0.014, 0.01], [0.3, 0.022, 0.006], [1, 0.02, 0.004]], iron: STEEL, hv: 560, bend: { from: 26, to: 44, rad: 1.5 }, bevelRad: 0.5, ...more,
+  }),
+  miller: (more: Partial<Make> = {}) => make({ name: 'Strap hinge', lengthM: 0.28, outline: [[0, 0.034, 0.011], [1, 0.026, 0.011]], bend: { from: 30, to: 38, rad: 1.4 }, eye: {}, ...more }),
+  corin: (more: Partial<Make> = {}) => make({ name: 'Flat spring', lengthM: 0.5, outline: [[0, 0.02, 0.004], [1, 0.02, 0.0036]], iron: STEEL, hv: 450, ...more }),
+};

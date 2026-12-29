@@ -1,0 +1,156 @@
+/** The four trials (docs/06 §3.1 and §9.3): the right piece passes, the old flaw fails, by the laws the mine and the anvil use. */
+import { describe, expect, it } from 'vitest';
+import type { PieceItem } from '../src/contracts/item';
+import { reading } from '../src/core/journey/pieces';
+import { wedgeTrial } from '../src/core/journey/wedgeTrial';
+import { COMMISSION, COMMISSIONS, comesOn, meantFor, startCommissions } from '../src/game/journey/commissions';
+import { hingeTrial, hookTrial, passes, spring, springTrial, type Beat, type Trial } from '../src/game/journey/trials';
+import { edgeAt, partEdge, workingEnd } from '../src/game/tools/edge';
+import { struckBody, struckPart } from '../src/game/tools/struck';
+import { createRockCore } from '../src/rock';
+import { asItem, CLEAN, make, RIGHT, STEEL, type Make } from './helpers/madePieces';
+
+const trials: Readonly<Record<keyof typeof RIGHT, (item: PieceItem) => Trial>> = {
+  alden: (item) => { const read = reading(item); return wedgeTrial(createRockCore, edgeAt(read, workingEnd(read), 0.4), struckBody(read)); },
+  mara: (item) => hookTrial(reading(item)),
+  miller: (item) => hingeTrial(reading(item)),
+  corin: (item) => springTrial(reading(item)),
+};
+/** Plays a trial to its end, in at most a minute of full strokes. */
+function play(trial: Trial): Beat & { acts: number; end: NonNullable<Beat['end']> } {
+  for (let acts = 1; acts <= 45; acts++) {
+    const beat = trial.act(1);
+    if (beat.end) return { ...beat, acts, end: beat.end };
+  }
+  throw new Error('The trial has no end');
+}
+const how = (id: keyof typeof RIGHT, more: Partial<Make> = {}) => play(trials[id](asItem(RIGHT[id](more)))).end.how;
+
+describe('a piece made the right way', () => {
+  it.each(COMMISSIONS)('passes for %s, and its owner has a word for it', (id) => {
+    const outcome = how(id);
+    expect(passes(outcome), outcome).toBe(true);
+    expect(COMMISSION[id].answers[outcome]).toBeTruthy();
+  });
+});
+
+describe('the old flaw', () => {
+  it('phosphorus snaps the wedge, flat, under a cold full blow', () => {
+    expect(how('alden', { iron: { ...CLEAN, p: 0.28 } })).toBe('snapped');
+    expect(how('alden', { iron: { ...CLEAN, p: 0.2 } })).toBe('snapped');
+  });
+  it('plain iron cannot hold the hook\'s edge, and neither can steel that was never hardened', () => {
+    expect(how('mara', { iron: CLEAN, hv: 115 })).toBe('edgeRolled');
+    expect(how('mara', { hv: 220 })).toBe('edgeRolled');
+  });
+  it('sulphur left a crack at the bend, and the hinge tears there', () => {
+    expect(how('miller', { iron: { ...CLEAN, s: 0.12 }, crack: (i) => (i >= 31 && i <= 36 ? 0.6 : 0) })).toBe('tore');
+  });
+  it('slag opens the spring into leaves, and too soft a temper leaves it bent', () => {
+    expect(how('corin', { iron: { ...STEEL, slag: 6 } })).toBe('splitAlong');
+    expect(how('corin', { hv: 200 })).toBe('tookSet');
+  });
+});
+
+describe('other ways to be wrong', () => {
+  it('each fails as its own iron or shape says', () => {
+    expect(how('alden', { outline: [[0, 0.024, 0.024], [1, 0.024, 0.02]] }), 'no taper').toBe('blunt');
+    expect(how('alden', { outline: [[0, 0.024, 0.006], [1, 0.024, 0.003]] }), 'thin and soft').toBe('bent');
+    expect(['snapped', 'headBroke']).toContain(how('alden', { iron: STEEL, hv: 760 }));
+    expect(how('mara', { hv: 800 }), 'never tempered').toBe('edgeChipped');
+    expect(how('mara', { bend: { from: 26, to: 44, rad: 0 } }), 'straight').toBe('noHook');
+    expect(how('mara', { bevelRad: 0 }), 'no edge at all').toBe('edgeRolled');
+    expect(how('miller', { bend: { from: 30, to: 38, rad: 0 } })).toBe('noPin');
+    expect(how('miller', { outline: [[0, 0.034, 0.005], [1, 0.02, 0.005]] }), 'too thin').toBe('opened');
+    expect(how('miller', { eye: { acrossM: 0.009 } }), 'one thin cheek').toBe('tore');
+    expect(how('corin', { hv: 830 }), 'never tempered').toBe('springSnapped');
+    expect(how('corin', { lengthM: 0.25, outline: [[0, 0.02, 0.009], [1, 0.02, 0.008]] }), 'too thick for its length').not.toBe('held');
+  });
+
+  it('every way to end has words from the owner', () => {
+    const seen: Record<keyof typeof RIGHT, string[]> = {
+      alden: ['snapped', 'bent', 'blunt', 'headBroke', 'held', 'heldButSpread'], mara: ['edgeRolled', 'edgeChipped', 'noHook', 'held'],
+      miller: ['noPin', 'opened', 'tore', 'held'], corin: ['tookSet', 'splitAlong', 'springSnapped', 'held'],
+    };
+    for (const id of COMMISSIONS) expect(Object.keys(COMMISSION[id].answers).sort()).toEqual(seen[id].sort());
+  });
+
+  it('no trial asks what a piece is called: any name and any history give the same end', () => {
+    for (const id of COMMISSIONS) expect(how(id, { name: 'Bar', origin: { ore: 'bogIron' } })).toBe(how(id));
+  });
+});
+
+describe('a trial', () => {
+  it('takes a minute at most, at about a second and a half a stroke', () => {
+    for (const id of COMMISSIONS) expect(play(trials[id](asItem(RIGHT[id]()))).acts, id).toBeLessThanOrEqual(40);
+  });
+
+  it('of one wedge of a set goes by the set\'s own numbers', () => {
+    const set = (p: number) => ({ hardnessHV: 115 + 400 * p, toughness01: 0.95 / (1 + (p / 0.17) ** 2), fit01: 0.95, c: 0.1, s: 0.01, p, slag: 2 });
+    const run = (p: number) => play(wedgeTrial(createRockCore, partEdge(set(p), 0.35), struckPart(set(p)))).end.how;
+    expect(passes(run(0.03))).toBe(true);
+    expect(run(0.25)).toBe('snapped');
+  });
+
+  it('bends a spring by the same law at any angle: what comes back from half way comes back from less', () => {
+    const read = reading(asItem(RIGHT.corin({ hv: 260 })));
+    let last = 0;
+    for (let rad = 0.05; rad < 1; rad += 0.05) {
+      const { setRad } = spring(read, rad);
+      expect(setRad).toBeGreaterThanOrEqual(last);
+      last = setRad;
+    }
+    expect(spring(read, 0.05).setRad).toBe(0);
+    expect(last).toBeGreaterThan(0.1);
+  });
+
+  it('does not mind which end was the tang', () => {
+    const flipped = make({ name: 'Wedge', lengthM: 0.15, outline: [[0, 0.024, 0.004], [1, 0.026, 0.022]], iron: { ...CLEAN, p: 0.04 } });
+    expect(passes(play(trials.alden(asItem(flipped))).end.how)).toBe(true);
+  });
+});
+
+describe('parcels', () => {
+  const day = (list = startCommissions(), seen = {}, morning = 1) => comesOn(morning, list, seen);
+
+  it('come in the morning after what they are about has been met, the first after a smelt', () => {
+    expect(day()).toBeNull();
+    expect(day(startCommissions(), { smelted: 1 })).toBe('alden');
+  });
+
+  it('come one at a time, days apart, and in order', () => {
+    const list = startCommissions();
+    Object.assign(list[0]!, { stage: 'open', came: 3 });
+    const all = { smelted: 1, split: 1, folded: 1, steeled: 1 };
+    expect(day(list, all, 4)).toBeNull();
+    expect(day(list, all, 5)).toBe('mara');
+  });
+
+  it('never stop coming: a finished one always brings the next', () => {
+    const list = startCommissions();
+    let morning = 1;
+    const seen = { smelted: 1 };
+    for (const id of COMMISSIONS) {
+      let came = null;
+      for (let i = 0; i < 4 && !came; i++) came = comesOn(morning++, list, seen);
+      expect(came).toBe(id);
+      Object.assign(list.find((one) => one.id === id)!, { stage: 'done', came: morning - 1 });
+    }
+    expect(comesOn(99, list, seen)).toBeNull();
+  });
+
+  it('a letter says what happened and never the cause', () => {
+    for (const id of COMMISSIONS) {
+      const text = [...COMMISSION[id].letter, COMMISSION[id].seen, ...Object.values(COMMISSION[id].answers)].join(' ').toLowerCase();
+      for (const word of ['phosph', 'sulph', 'carbon', 'slag', 'roast', '%']) expect(text, `${id}: ${word}`).not.toContain(word);
+    }
+  });
+
+  it('offers the trial the piece is meant for, and the oldest open one for anything else', () => {
+    const list = startCommissions();
+    expect(meantFor('Wedge', list)).toBeNull();
+    for (const one of list) one.stage = 'open';
+    expect([meantFor('Wedge', list), meantFor('Pruning hook', list), meantFor('Strap hinge', list), meantFor('Flat spring', list), meantFor('Paddle', list)])
+      .toEqual(['alden', 'mara', 'miller', 'corin', 'alden']);
+  });
+});
