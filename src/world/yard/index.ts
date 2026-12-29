@@ -15,6 +15,7 @@ import { mulberry32, range } from '../rng';
 import { fbm } from '../textures';
 import type { PartBatch } from '../workshop/parts';
 import type { Room } from '../workshop/room';
+import { cliffMaterial } from './cliff';
 
 const { yard, stream, bog, hill, adit, door } = SITE;
 const v3 = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -311,10 +312,7 @@ export function createYard(room: Room, near: PartBatch, far: PartBatch, into: Gr
   const floor = new Mesh(ground(), room.mats.ground);
   floor.name = 'yard:ground';
   floor.receiveShadow = true;
-  const rockFace = new MeshStandardMaterial({
-    map: room.textures.block.map, normalMap: room.textures.block.normalMap, roughnessMap: room.textures.block.roughnessMap, vertexColors: true, side: DoubleSide,
-  });
-  const face = new Mesh(hillside(), rockFace);
+  const face = new Mesh(hillside(), cliffMaterial(room.textures.block));
   face.name = 'yard:hillside';
   face.receiveShadow = true;
   const ripples = room.textures.water.clone();
