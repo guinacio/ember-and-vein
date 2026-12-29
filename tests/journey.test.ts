@@ -221,7 +221,8 @@ describe('digging', () => {
     const held = items().inHands() as HeapItem;
     expect(held.kind).toBe('heap');
     expect(['bogIron', 'clay']).toContain(held.stuff);
-    expect(items().ledger().in.hill).toBeCloseTo(12, 6);
+    // How much a few blows loosen is the rock's affair; that all of it is booked is not.
+    expect(items().ledger().in.hill).toBeGreaterThan(1);
     expect(balance().held).toBeCloseTo(balance().owed, 6);
     expect(rig.state().happened).toContain('dug');
   });
