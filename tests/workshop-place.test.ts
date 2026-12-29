@@ -214,6 +214,21 @@ describe('the hearth\'s fuel', () => {
     expect(items().ledger().out.fire).toBeCloseTo(10, 6);
   });
 
+  it('is said to be too little when it is, for a fire that never was full gives no other warning', () => {
+    open();
+    rig.clearHearth();
+    rig.use('hearth');
+    nights(2);
+    const little = 'So little is soon burnt. The fire wants more than that.';
+    items().split(heap('charcoal')[0]!.id, { massKg: 0.6 }, { at: 'hands' });
+    rig.use('fuel');
+    expect(rig.said).toContain(little);
+    rig.said.length = 0;
+    items().split(heap('charcoal')[0]!.id, { massKg: 3 }, { at: 'hands' });
+    rig.use('fuel');
+    expect(rig.said).not.toContain(little);
+  });
+
   it('is banked while the player sleeps, however hot it was blown before', () => {
     open();
     rig.clearHearth();

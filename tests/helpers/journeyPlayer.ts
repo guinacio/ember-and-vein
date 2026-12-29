@@ -6,7 +6,7 @@
  */
 import { Box3, Vector3 } from 'three';
 import type { AnvilReadout, HeatReadout, Prompt } from '../../src/contracts/presentation';
-import type { Item, PieceItem } from '../../src/contracts/item';
+import type { HeapItem, Item, PieceItem } from '../../src/contracts/item';
 import { reading } from '../../src/core/journey/pieces';
 import { AIM_M_PER_PX } from '../../src/game/stations/anvil';
 import { PLAYER } from '../../src/game/movement';
@@ -371,9 +371,10 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
     return Math.min(...Array.from(strip).slice(Math.round(strip.length * (1 - share))));
   };
   let fedAt = 0;
-  /** An armful of charcoal for the hearth, with what does not go on laid back. The bar may lie in the coals. */
+  const wantsFuel = () => rig.said.slice(fedAt).some((line) => /burning low|nothing is left on the hearth/i.test(line));
+  /** An armful of the largest heap of charcoal for the hearth, with what does not go on laid back. The bar may lie in the coals. */
   const feed = () => {
-    const heap = items().all().find((item) => item.kind === 'heap' && item.stuff === 'charcoal' && item.where.at === 'floor');
+    const [heap] = items().all().filter((item): item is HeapItem => item.kind === 'heap' && item.stuff === 'charcoal' && item.where.at === 'floor').sort((a, b) => b.massKg - a.massKg);
     if (!heap) throw new Error('No charcoal is left for the hearth');
     use(`item:${heap.id}`);
     use('fuel');
@@ -393,7 +394,7 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
     use('hearth');
     // At a cold hearth that only lit the fire.
     if (state().location !== 'hearth') use('hearth');
-    if (rig.said.slice(fedAt).some((line) => /burning low|nothing is left on the hearth/i.test(line))) feed();
+    if (wantsFuel()) feed();
     count();
     const from = tally.playS;
     let was = 0, still = 0;
@@ -573,6 +574,10 @@ export function createPlayer(rig: JourneyRig, tally: Tally = { playS: 0, blows: 
       rig.seconds(0.35);
       rig.left(false);
       rig.seconds(restS);
+      if (wantsFuel()) {
+        feed();
+        go('bellows');
+      }
       still = lumpK() - was < 0.5 ? still + 1 : 0;
       was = lumpK();
     }

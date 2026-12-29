@@ -2,6 +2,7 @@
  * What a person standing there sees, hears and could say of a fire (docs/04 §2 to §4). Pictures, sound and words all read
  * these, so they never disagree, and none of them gives a number.
  */
+import { RUINED_HEARTH } from '../contracts/building';
 import { LUMP } from './bloom';
 import { CLAMP } from './clamp';
 import { ROAST, takesLoad, woodFor } from './roast';
@@ -31,18 +32,25 @@ const WELD_READY_K = LUMP.weldK + 50;
 /** A lump this near to a bed that is blown gets no hotter by waiting (K). */
 const AS_HOT_AS_K = 40, BLOWN_K = 1300;
 
+/** Even the ruin's masonry gives more than this. A hearth that does not has no charcoal on it. */
+const wantsCoal = (peakK: number) => peakK < RUINED_HEARTH.peakK;
 /**
- * What a weld still wants of a hearth that brings a bar to `peakK` at most. A bar's slow stroke brings the coals to yellow and
- * no further, and in a hearth that is too small no stroke does.
+ * What a weld still wants of a hearth that brings a bar to `peakK` at most, as it burns now. A bar's slow stroke brings the
+ * coals to yellow and no further, and in a hearth that is too small no stroke does.
  */
-export const weldHeat = (peakK: number): string => (peakK < WELD_READY_K
-  ? 'This hearth gives no more than yellow, and yellow does not weld. It wants a taller chimney and a deeper firepot.'
-  : 'Blow at a quicker beat until it looks wet and slick.');
+export const weldHeat = (peakK: number): string => (wantsCoal(peakK)
+  ? 'The hearth has no charcoal left, and nothing else burns hot enough.'
+  : peakK < WELD_READY_K
+    ? 'This hearth gives no more than yellow, and yellow does not weld. It wants a taller chimney and a deeper firepot.'
+    : 'Blow at a quicker beat until it looks wet and slick.');
 
-/** A folded lump in the coals: that it is ready, or what is wrong when waiting will not make it so. */
+/**
+ * A folded lump in the coals: that it is ready, or what is wrong when waiting will not make it so. That the charcoal has
+ * run out is told by the hearth itself.
+ */
 export function weldWords(tempK: number, bedK: number, peakK: number): string | null {
   if (tempK >= WELD_READY_K) return 'The fold looks wet and slick: it will weld now.';
-  if (bedK < BLOWN_K || tempK < bedK - AS_HOT_AS_K) return null;
+  if (bedK < BLOWN_K || wantsCoal(peakK) || tempK < bedK - AS_HOT_AS_K) return null;
   return `It is as hot as these coals are, and that is not enough to weld. ${weldHeat(peakK)}`;
 }
 

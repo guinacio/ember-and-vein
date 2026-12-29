@@ -6,13 +6,13 @@ import type { BloomItem, HeapItem, NewItem, PieceItem } from '../src/contracts/i
 import type { Happening } from '../src/contracts/journey';
 import { STUFF } from '../src/contracts/stuff';
 import { thicknessM } from '../src/core/smelting/fires';
-import { hearthCurve } from '../src/game/building/hearth';
+import { burning, hearthCurve } from '../src/game/building/hearth';
 import { foldLump, freshDetail, LUMP, lumpOf, type LumpDetail } from '../src/smelt/bloom';
 import { CLAMP, newClamp } from '../src/smelt/clamp';
 import { newPit, ROAST } from '../src/smelt/roast';
 import { newShaft, noSlag, SHAFT, stack01 } from '../src/smelt/shaft';
 import { BOX, newBox } from '../src/smelt/steeling';
-import { weldWords } from '../src/smelt/signs';
+import { weldHeat, weldWords } from '../src/smelt/signs';
 import type { SmeltState } from '../src/smelt/types';
 import { ROOM } from '../src/world/layout';
 import { STUMP_TOP_M } from '../src/world/smelting/units';
@@ -616,6 +616,16 @@ describe('welding heat', () => {
     expect(weldWords(1535, 1560, peakK)).toContain('will weld now');
     expect(weldWords(940, 950, peakK), 'nobody blows').toBeNull();
     expect(weldWords(1310, 1330, RUINED_HEARTH.peakK)).toContain('taller chimney');
+  });
+
+  it('blames the charcoal, and not the masonry, where the fire has burnt down to ash or split wood', () => {
+    for (const fuel of [{ charcoal: 0, cordwood: 0 }, { charcoal: 0, cordwood: 3 }]) {
+      const { peakK } = burning(hearthCurve(4.5, 0.18), fuel);
+      expect(weldHeat(peakK)).toContain('no charcoal');
+      expect(weldHeat(peakK)).not.toContain('chimney');
+      // The coals still glow for a while. That they have run out, the hearth says.
+      expect(weldWords(1380, 1400, peakK)).toBeNull();
+    }
   });
 
   it.each([['the ruin', false], ['a hearth that welds', true]])('a fold struck cold at the stump is told what %s can do about it', (_, built) => {

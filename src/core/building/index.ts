@@ -173,6 +173,7 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
       if (!lot.ok) return host.say(lot.why);
       items.remove(lot.id, 'fire');
       state.fuel[as] += kg;
+      if (state.fuel.charcoal + state.fuel.cordwood <= FUEL.lowKg) host.say('So little is soon burnt. The fire wants more than that.');
       sound('pour');
       stale = true;
     },
