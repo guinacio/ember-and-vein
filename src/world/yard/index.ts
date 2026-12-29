@@ -12,7 +12,7 @@ import { buildAdit } from '../adit';
 import { timber } from '../architecture';
 import { alongSegment, bevelBox, jitterGeometry, trs } from '../kit';
 import { mulberry32, range } from '../rng';
-import { fbm } from '../textures';
+import { cliffTextures, fbm } from '../textures';
 import type { PartBatch } from '../workshop/parts';
 import type { Room } from '../workshop/room';
 import { cliffMaterial } from './cliff';
@@ -373,7 +373,7 @@ export function createYard(room: Room, near: PartBatch, far: PartBatch, into: Gr
   const floor = new Mesh(ground(), room.mats.ground);
   floor.name = 'yard:ground';
   floor.receiveShadow = true;
-  const face = new Mesh(hillside(), cliffMaterial(room.textures.block));
+  const face = new Mesh(hillside(), cliffMaterial(cliffTextures() ?? room.textures.block));
   face.name = 'yard:hillside';
   face.receiveShadow = true;
   const ripples = room.textures.water.clone();
