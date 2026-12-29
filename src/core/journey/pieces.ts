@@ -1,5 +1,5 @@
 /** The Journey's way into a piece of iron: reading it, breaking it, and the shapes of things that were made before the player came. */
-import type { BilletShape } from '../../contracts/billet';
+import type { BilletShape, Pattern } from '../../contracts/billet';
 import { BILLET, STEELS, TEMP_K } from '../../contracts/constants';
 import type { Composition, HeapItem, NewItem, Origin, PieceItem, PieceRecord, Where } from '../../contracts/item';
 import type { SteelPhases } from '../../contracts/sim';
@@ -111,6 +111,8 @@ export interface OldPiece {
   composition: Composition;
   origin?: Origin;
   eyes?: Eye[];
+  /** The outline it was made to, shown when it lies on the anvil. */
+  guide?: Pattern;
   /** Crack by station, for a piece that failed. */
   crack?: (i: number) => number;
   /** Hardness by place, 0 the tang to 1 the tip (HV, before what phosphorus adds). Left out: as soft as it cooled. */
@@ -125,12 +127,12 @@ function hardened(carbonPct: number, hv: (t: number) => number): SteelPhases {
 }
 
 /** A piece that has lain cold for years, scaled all over. */
-export function oldPiece({ name, shape, composition, origin, eyes, crack = () => 0, hv }: OldPiece, atH: number, where: Where): Extract<NewItem, { kind: 'piece' }> {
+export function oldPiece({ name, shape, composition, origin, eyes, guide, crack = () => 0, hv }: OldPiece, atH: number, where: Where): Extract<NewItem, { kind: 'piece' }> {
   const all = (value: number) => new Float32Array(N).fill(value);
   const record: PieceRecord = { blows: 0, heats: 0, hottestK: TEMP_K.ambient, quenches: [], dressings: 0, uses: {} };
   return {
     kind: 'piece', name, where, record,
-    piece: { ...newPiece(), shape, composition, ...(origin ? { origin } : {}), ...(eyes ? { eyes } : {}) },
+    piece: { ...newPiece(), shape, composition, ...(guide ? { guide } : {}), ...(origin ? { origin } : {}), ...(eyes ? { eyes } : {}) },
     rest: {
       atH,
       ...(hv ? { phases: hardened(composition.c, hv) } : {}),

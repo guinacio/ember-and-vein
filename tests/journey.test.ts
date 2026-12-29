@@ -184,7 +184,8 @@ describe('the hands', () => {
     for (const id of bars) {
       expect(items().move(id, { at: 'hands' }).ok).toBe(true);
       rig.frame();
-      expect(rig.hud.setPrompt).toContain('E — set down the bar');
+      // The pick was the first thing, this is the second: whoever has done it twice knows.
+      expect(String(rig.hud.setPrompt).includes('E — set down the bar')).toBe(id === bars[0]);
       rig.press('KeyE');
       rig.frame();
     }
@@ -195,7 +196,7 @@ describe('the hands', () => {
     }
   });
 
-  it('say that there is no room before E is pressed for nothing', () => {
+  it('say that there is no room when E is pressed, and nobody is told of it before', () => {
     open();
     const { id } = named('Bar');
     Object.assign(rig.player, { x: 1.4, z: 1.2, yaw: 0, pitch: 0.4 });
@@ -204,20 +205,21 @@ describe('the hands', () => {
     }
     items().move(id, { at: 'hands' });
     rig.frame(2);
-    expect(rig.hud.setPrompt).toBe('There is no room to lay it down here.');
+    expect(rig.hud.setPrompt).not.toMatch(/set down|no room/);
     rig.press('KeyE');
+    expect(rig.said.at(-1)).toBe('There is no room to lay it down here.');
     expect(items().inHands()?.id).toBe(id);
   });
 
   it('take a small thing off the floor from as far as a stoop goes, and not from across the room', () => {
     open();
-    const lamp = items().all().find((item) => item.kind === 'thing' && item.thing === 'lamp')!;
-    const at = lamp.where.at === 'floor' ? lamp.where.pose : null;
+    const { id } = items().all().find((item) => item.kind === 'thing' && item.thing === 'lamp')!, at = { x: 1.85, y: 0, z: 1.45, yaw: 0 };
+    items().move(id, { at: 'floor', place: 'smithy', pose: at });
     const from = (backM: number, besideM = 0) => {
-      Object.assign(rig.player, { x: at!.x - backM, z: at!.z });
+      Object.assign(rig.player, { x: at.x - backM, z: at.z });
       // The eye follows the feet in a few frames.
       rig.frame(3);
-      rig.lookAt(at!.x, 0.1, at!.z + besideM);
+      rig.lookAt(at.x, 0.1, at.z + besideM);
       rig.frame(2);
       return String(rig.hud.setPrompt);
     };

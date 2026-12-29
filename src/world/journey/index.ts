@@ -55,6 +55,8 @@ export const STANDING: readonly FloorBox[] = [COT, { minX: BLOCK.x - BLOCK.radiu
 export const LETTER = { x: HEARTH.maxX - 0.06, y: 1.43, z: HEARTH.maxZ + 0.02 } as const;
 /** In the front wall over the cot, two for each of the old smith's tools, which hang from them head up. */
 export const NAILS = { x: [-1.2, -0.95, -0.68, -0.42, -0.2, 0], y: 1.8, z: 2.35 } as const;
+/** Beside the door, on the way out: the lamp hangs from it by its ring. */
+export const LAMP_NAIL = { x: 0.5, y: 1.72, z: 2.32 } as const;
 /** Inside the gate, before the wall: it stands on the ground that is kept clear there, as what is laid down does. */
 export const STAND = { x: GATE.x0 - 0.4, z: GATE.z + 0.85 } as const;
 /** Where what comes in at the gate is laid down, one beside the other: first the row by the wall's end, then the nearer one. */
@@ -207,7 +209,8 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
   letter.position.set(LETTER.x, LETTER.y, LETTER.z);
   letter.rotation.z = 0.04;
 
-  const nails = still(NAILS.x.flatMap((x) => [-0.03, 0.03].map((aside) => box(0.008, 0.008, 0.1, IRON, x + aside, NAILS.y, NAILS.z))), false);
+  const nails = still(NAILS.x.flatMap((x) => [-0.03, 0.03].map((aside) => box(0.008, 0.008, 0.1, IRON, x + aside, NAILS.y, NAILS.z)))
+    .concat(box(0.008, 0.008, 0.12, IRON, LAMP_NAIL.x, LAMP_NAIL.y, LAMP_NAIL.z + 0.03)), false);
 
   const { x0, x1, z } = GATE, wide = x1 - x0;
   // Sewn up in sacking, with a cord round it each way.

@@ -16,7 +16,7 @@ import { alongLength, drawRemark, FORGING_HEAT_K, hearthHints, heatLabel, type H
 import { HANDS_BEAR_K } from '../../game/items/cooling';
 import { SEP } from '../../game/lessons';
 import {
-  bathHints, dipRemark, liftRemark, newQuenchWatch, quenchEntry, quenchHeatTail, quenchNow, stationSpan, stepQuench,
+  bathHints, dipRemark, HARDENS_FROM_C, liftRemark, newQuenchWatch, quenchEntry, quenchHeatTail, quenchNow, stationSpan, stepQuench, tooCoolToHarden,
   type QuenchEntry, type QuenchedStations, type QuenchWatch, type StationSpan, type SteelPoints,
 } from '../../game/quench';
 import { placementFor, promptFor, QUENCHES } from '../../game/session';
@@ -207,11 +207,13 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
   };
 
   /** Q1: the stations under the water or the oil, by the same placement the heat solver gets (with the dip's depth). */
-  const spanUnder = (frame: StationFrame) => {
-    const { from01, to01 } = placementFor(frame.location, 0, frame.piece.grip, lengthOf(frame), 0,
-      plunge(), undefined, hands.state.quenchDepthM);
+  const spanUnder = (frame: StationFrame, bath = frame.location, how = plunge()) => {
+    const { from01, to01 } = placementFor(bath, 0, frame.piece.grip, lengthOf(frame), 0, how, undefined, hands.state.quenchDepthM);
     return stationSpan(frame.piece.shape.ds, from01, to01);
   };
+  /** The quench as it would begin now. */
+  const entering = ({ piece, snapshot }: StationFrame, span: StationSpan, restored = false): QuenchEntry =>
+    quenchEntry({ surfaceK: snapshot!.surfaceK, ...snapshot!.phases }, forge.summarize(piece.shape).area, span, steelPoints(carbonOf(piece)), restored);
 
   /**
    * Q1: remember the piece as it goes into a quench, then say why it came out hard or soft, and finish a worked piece
@@ -234,8 +236,7 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
       // Round 3b: the stations under the bath, every frame: a re-dip after G holds others.
       const span = spanUnder(frame), tipOnly = dipOf(frame)?.canDeeper ?? false;
       if (quench?.at !== location) {
-        const stations = { surfaceK: snapshot.surfaceK, ...snapshot.phases };
-        const entry = quenchEntry(stations, forge.summarize(piece.shape).area, span, steel, restoredIn === location);
+        const entry = entering(frame, span, restoredIn === location);
         // Carried in hand, its watch not done (before its verdict, or before the finish that comes with it): the same
         // quench goes on.
         quench = quench && quench.at === null
@@ -283,10 +284,13 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
 
   /** Q1: at the tub and the oil pot, the hottest heat: under the quench once in it, the whole bar before. */
   const quenchTail = (frame: StationFrame): string | null => {
-    const { location, target, snapshot } = frame;
+    const { location, target, snapshot, piece } = frame;
     if (!snapshot || (target !== 'tub' && target !== 'oil') || (location !== target && location !== 'held')) return null;
     const { first, last } = location === target ? spanUnder(frame) : { first: 0, last: snapshot.surfaceK.length - 1 };
-    return quenchHeatTail(Math.max(...snapshot.surfaceK.subarray(first, last + 1)));
+    // In a Journey the word comes before the water, not after it.
+    const tooCool = !!journey && location === 'held' && carbonOf(piece) >= HARDENS_FROM_C
+      && tooCoolToHarden(entering(frame, spanUnder(frame, target, 'edge')), piece.shape.ds);
+    return quenchHeatTail(Math.max(...snapshot.surfaceK.subarray(first, last + 1)), tooCool);
   };
 
   return {

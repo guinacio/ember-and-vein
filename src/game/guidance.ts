@@ -89,6 +89,8 @@ export interface AdviceFacts {
   /** The die in the hammer hand: what R has cycled to. */
   hammer: HammerDie;
   heat: HeatTier;
+  /** The aim is so near the tongs that it stays outside the coals, however deep the bar is laid. */
+  byTongs?: boolean;
   /** The power key the next blow is held to (1–3, `POWER_CAPS`). Omitted, 3: the full swing. */
   power?: PowerKey;
   /**
@@ -153,6 +155,12 @@ export function freehandAdvice(facts: { hammer: HammerDie; webM: number; power?:
 export const HEAT_ADVICE: Record<Exclude<HeatTier, 'ok'>, string> = {
   cooling: 'Cooling: strike now, then reheat',
   cold: 'Too cold here: it moves little and may crack. Reheat',
+};
+
+/** The same where the fire does not reach while the tongs hold that end: heating it again and again would change nothing. */
+export const BY_TONGS_ADVICE: Record<Exclude<HeatTier, 'ok'>, string> = {
+  cooling: 'Cooling: strike now. To reheat this part, take the other end in the tongs (tap G)',
+  cold: 'Too cold here. To reheat this part, take the other end in the tongs (tap G)',
 };
 
 /** Said after a blow below the steel's forging heat (`StrikeResult.cold`), keyed `cold`, at most every 8 s. */
@@ -244,17 +252,17 @@ export function moveAdvice(here: string, { moveM, underTongs, slide }: Readonly<
  * v2 C, item 3). Then the cooling words, and otherwise the guide's advice.
  */
 export function adviceFor(facts: Readonly<AdviceFacts>): string | null {
-  const { numbers: n, struck, hammer, coaching } = facts;
+  const { numbers: n, struck, hammer, coaching } = facts, heatWords = facts.byTongs ? BY_TONGS_ADVICE : HEAT_ADVICE;
   if (!n) {
     if (coaching.do === 'go') return moveAdvice('Outside the guide', coaching);
     // Nothing found on a bar gone cold says nothing about the guide.
     return coaching.do === 'done' && facts.heat === 'ok' ? doneAdvice(coaching) : null;
   }
-  if (facts.heat === 'cold') return HEAT_ADVICE.cold;
+  if (facts.heat === 'cold') return heatWords.cold;
   // The section along the blow: the guide's thickness flat, its width on edge. Under the peen, near the parting web.
   const along = struck === 'thickness' ? n.targetThicknessM + n.thicknessErrM : n.targetWidthM + n.widthErrM;
   if (partingNear(hammer, facts.webM ?? along, facts.power)) return PARTING_ADVICE;
-  if (facts.heat === 'cooling') return HEAT_ADVICE.cooling;
+  if (facts.heat === 'cooling') return heatWords.cooling;
   switch (coaching.do) {
     case 'look': return errorWords(n);
     case 'strike': return `${errorWords(n)}: ${stepsTo(coaching, facts)}`;

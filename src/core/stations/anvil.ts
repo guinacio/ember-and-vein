@@ -15,7 +15,7 @@ import { forge } from '../../forge';
 import { planCut, type CutPlan } from '../../forge/cut';
 import { dieOf } from '../../forge/dies';
 import { surfaceAtM } from '../../forge/strike';
-import { compareStation, fit, guideBounds, journeyPatterns, patterns } from '../../forge/patterns';
+import { compareStation, fit, guideBounds, journeyPatterns, patterns, type StationCompare } from '../../forge/patterns';
 import { sectionCentre, sectionScale } from '../../forge/shape';
 import type { BilletShape } from '../../contracts/billet';
 import {
@@ -26,7 +26,7 @@ import { fromHeld } from '../../game/grip';
 import {
   FACE_HALF_WIDTH_M, hammerDie, newHammer, powerKeyOf, rebaseAim, swingAngle, type HammerDie,
 } from '../../game/hammering';
-import { quarterTurnsOf, rollSettled } from '../../game/hands';
+import { hearthStandOffM, quarterTurnsOf, rollSettled } from '../../game/hands';
 import { lieOf, type Lie } from '../../game/lie';
 import { NEAR_BURN_K } from '../../game/narration';
 import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
@@ -88,7 +88,7 @@ const IDLE_CAMERA = { anvilFocus: true, watchHearth: false };
  * The die in the panel's title (strike v2 phase B: R cycles three). "Face", not "Flat face": "flat" means only how
  * the bar lies (docs/18 U3).
  */
-export const DIE_NAME: Record<HammerDie, string> = { face: 'Face', peenAcross: 'Peen across', peenAlong: 'Peen along' };
+export const DIE_NAME: Record<HammerDie, string> = { face: 'face', peenAcross: 'peen across', peenAlong: 'peen along' };
 /** The anvil's surfaces, qualified so "face" never reads as the bar's broad side (docs/18 U2). */
 const SURFACE_NAME: Record<string, string> = {
   face: 'anvil face', nearEdge: "anvil's near edge", farEdge: "anvil's far edge", step: 'step', horn: 'horn',
@@ -196,8 +196,14 @@ function fromHeldMid(piece: Readonly<Workpiece>, n: number): number {
   return fromHeld(piece.grip, forge.lengthM(piece.shape), s + piece.shape.ds[n]! / 2);
 }
 
-/** A shape this near its guide (%) is done with the hammer. */
+/** A shape this near its guide (%) is done with the hammer, once its working end is there too. */
 const DONE_FIT = 78;
+/** An end no more than this much over its guide, as a share of it, is there. The fit hardly sees it: it is a few stations of many. */
+const DONE_END = 0.2;
+const endThere = (compares: readonly (StationCompare | null)[]): boolean => {
+  const end = compares.at(-1);
+  return !end || (end.thicknessErrM <= DONE_END * end.targetThicknessM && end.widthErrM <= DONE_END * end.targetWidthM);
+};
 const TOOL_NAME = { hardy: 'Hardy', punch: 'Eye punch', drift: 'Drift' } as const;
 
 export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools, named }: AnvilDeps): StationController & {
@@ -370,7 +376,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
       fitSeen = { pattern, value: match };
     } else fitSeen = fitChange = null;
     struck = false;
-    const mode = pattern && match !== null ? `${pattern} · ${fitText(match, fitChange)}   /   Outline only` : 'Freehand';
+    const mode = pattern && match !== null ? `outline: ${pattern}, ${fitText(match, fitChange)}` : 'freehand, no outline';
     // Per station: how it stands against the guide (F1). `none` for the handle and without a guide.
     const compares = pattern ? Array.from(shape.ds, (_, j) => compareStation(shape, pattern, j)) : [];
     const marks = compares.map((c) => markOf(c));
@@ -419,7 +425,8 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
     let kerfShown: AnvilReadout['kerf'];
     const support = strikeSupport(shape, piece.grip, state.pose, contact, i);
     // A shape that is near enough goes on to its eye, its bend or its hardening (docs/05 §6).
-    const next = tools && pattern && match !== null && match >= DONE_FIT ? nextStep(pattern, { eye: (piece.eyes?.length ?? 0) > 0, turnedRad: turnOf(shape), carbonPct }) : null;
+    const after = tools && pattern && match !== null && match >= DONE_FIT ? nextStep(pattern, { eye: (piece.eyes?.length ?? 0) > 0, turnedRad: turnOf(shape), carbonPct }) : null;
+    const next = endThere(compares) ? after : null;
     if (!finished && state.tool !== 'hammer') {
       const { min, max } = billet.extent(i, rollRad);
       ({ advice, kerf: kerfShown } = toolReadout(piece, { tool: state.tool, aimM: hammer.aimM, kerf: state.kerf, rollRad: blowRoll, throughM: max - min, cold: tier === 'cold' }));
@@ -448,8 +455,9 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
           shape, state: snapshot, composition: piece.composition, grip: piece.grip, pose: state.pose, rollTargetRad, rollSettled: rollSettled(hands.state),
           aimM: hammer.aimM, acrossM: hammer.acrossM, journey: !!tools, off: dead || hungInAir(support, contact, i), die, power, pattern, carbonPct,
         }, frame.timeS) : NOT_LOOKED;
-        advice = adviceFor({
+        advice = after !== null && coaching.do === 'done' ? after : adviceFor({
           numbers: here ?? null, struck: side === 'width' ? 'width' : 'thickness', hammer: die, heat: tier, power, webM: dead ? Infinity : webM, coaching,
+          byTongs: fromHeld(piece.grip, length, hammer.aimM) < piece.grip.fromEndM + hearthStandOffM(length, piece.grip.fromEndM),
         }) ?? undefined;
       } else advice = freehandAdvice({ hammer: die, webM, power }) ?? undefined;
     }
@@ -457,8 +465,8 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
     const order = piece.grip.end === 'tang' ? (n: number) => n : (n: number) => shape.ds.length - 1 - n;
     return {
       name: cut ? `Cut   /   ${cut.mode}    ·    1 Bevel   2 Slope   3 Trim`
-        : `${stripTitle(side, lie, turnedOver(piece.grip, hands.state.rollTargetRad))}   /   P  ·  ${mode}     /     ${state.tool === 'hammer' ? DIE_NAME[hammerDie(hammer)] : TOOL_NAME[state.tool]}`,
-      stats: cutStats ?? `[1–3] ${current} / ${limit} J   ·   ${Math.round(temp - 273.15)}°C   ·   ${status}`,
+        : `${stripTitle(side, lie, turnedOver(piece.grip, hands.state.rollTargetRad))}   /   P — ${mode}   /   ${state.tool === 'hammer' ? `R — hammer: ${DIE_NAME[hammerDie(hammer)]}` : TOOL_NAME[state.tool]}`,
+      stats: cutStats ?? `1–3 — blow: ${current} of ${limit} J   ·   ${Math.round(temp - 273.15)}°C   ·   ${status}`,
       section: outline(shape, tip, sample, scale),
       cut: cut ? {
         after: trim ? [] : outline(cut.shape, tip, sample, scale),

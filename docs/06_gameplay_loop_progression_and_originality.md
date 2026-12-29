@@ -31,7 +31,9 @@ They give a reason to look round, one thing to mend, and something to see for it
 3. **The repair.** Six strokes lift the stones off. It wants no material and no tool, and nobody can do it wrong. Until then nothing can be lit. The dry kindling comes to light, and with it what went down under the hood: the temper plate, the oil pot and the compass.
 4. **The payoff.** The flint, and tall flames that light the whole room. They burn down in a minute and a half, and by then the player has found the bellows.
 5. **The pick.** Its point is as thick as a finger, and in the bog about one blow in three brings nothing up. The fire points to it: "That is fire enough for the pick." Drawn out at the anvil it wins about half as much again. This is the first forging, and it matters at once. To the forge it is an ordinary tapered bar, held by the eye, so it needs no new rule. Who goes digging first hears from the pick what it wants.
-   - The game says when the end is thin enough: "That is a point again." Nobody can tell from an outline how thin that is.
+   - Its outline is there when it comes to the anvil, and the pick lies along it but for its end. So there is one thing to do, and it takes one heat.
+   - The game says when the end is thin enough: "That is a point again." Nobody can tell from an outline how thin that is. Taken off the anvil too soon, the pick says so as well: "Not a point yet: its end is 14 mm thick. At 7 it bites."
+   - At the tub it is said before the dip if the steel is too cool to turn hard, while there is still time to go back to the fire.
    - Quenched, it is told what a file would tell: hard, harder than it was, or as soft as it went in, and then what it wanted. After that the rest of the piece goes into the tub by itself, so that it comes out cool enough to hold.
    - Its handle waits on the chopping block under the window. Whoever carries the bare head about hears so, once the head has been worked, and the block takes the head straight out of the tongs. It may still be warm, up to about 200 °C, where wood begins to char.
 6. **The stream runs rusty** where the bog is, and the mended pick points to it. The pick goes in.
@@ -48,7 +50,7 @@ Nobody is asked to learn keys before they start. The title card keeps its list f
 - **By its name.** What the forge says of "the bar" it says of the pick or the hinge.
 - **With where it is.** A thing that is missed is said with its place: "That wants an axe. One hangs in the smithy."
 - **When it is due.** Nothing is said about a later step before the one in hand is done. A stroke that is known already comes back only when it is needed and is not being made: "The fire wants air."
-- **Nothing that cannot be done.** A prompt that would only be refused gives the reason instead: "There is no room to lay it down here."
+- **Nothing that cannot be done.** A key that would only be refused is not offered. Whoever presses it anyway hears why: "There is no room to lay it down here."
 - **Kept with the game.** What has been learnt is remembered, for Free forge and for the Journey apart. A fresh game begins at the beginning.
 
 What a station can do is listed in one place, `src/game/lessons.ts`, in the order it is taught. A new station adds its hints there.

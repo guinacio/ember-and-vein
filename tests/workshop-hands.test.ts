@@ -435,8 +435,14 @@ describe('what the hands hold', () => {
       rig.use(`item:${id}`);
       Object.assign(rig.player, { x: 0.9, z: 4.6, yaw: 0, pitch: -1 });
       rig.frame();
-      expect(prompt(), name).toContain('E — set down');
-      expect([prompt().includes('B — on the belt'), prompt().includes('V — in the basket')], name).toEqual([belt, basket]);
+      expect(prompt(), name).toMatch(/E — set down|B — on|V — in/);
+      // One at a time, each in its turn.
+      const said: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        said.push(prompt());
+        rig.seconds(26);
+      }
+      expect([said.some((one) => one.includes('B — on the belt')), said.some((one) => one.includes('V — in the basket'))], name).toEqual([belt, basket]);
       rig.press('KeyB');
       rig.press('KeyV');
       expect(items().get(id)!.where.at, name).toBe(belt ? 'belt' : 'hands');
