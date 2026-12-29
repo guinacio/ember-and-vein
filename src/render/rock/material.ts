@@ -51,7 +51,7 @@ flat varying int vPlane;
 flat varying float vTone;
 uniform sampler3D uNoise;
 uniform vec4 uBase[${rows.length}];
-uniform vec3 uDark[${rows.length}];
+uniform vec4 uDark[${rows.length}];
 uniform vec4 uSurf[${rows.length}];
 uniform vec3 uOre[${rows.length}];
 uniform vec4 uOreSurf[${rows.length}];
@@ -77,7 +77,7 @@ Rock rockAt(vec3 p) {
 
   Rock rock;
   float shade = mix(.55 + (mid.g - .5) * 1.4, band, surf.y * .8) + (fine.r - .5) * .5 + (broad.g - .5) * .5;
-  rock.colour = mix(uDark[vRow], uBase[vRow].rgb, clamp(shade, 0., 1.));
+  rock.colour = mix(uDark[vRow].rgb, uBase[vRow].rgb, clamp(shade, 0., 1.));
   // Veins of white quartz, which glitters and stands proud.
   float vein = uBase[vRow].w * smoothstep(.93, .97, 1. - 8. * abs(ev_vnoise(p * 2.3 + 7.) - .5)) * smoothstep(.45, .53, broad.g);
   rock.colour = mix(rock.colour, vec3(.37, .36, .33), vein);
@@ -119,7 +119,7 @@ Rock rockAt(vec3 p) {
   }
 
   // The outline of the block: open cracks are dark, and their edges are worn round.
-  float off = min(vEdge.x, min(vEdge.y, vEdge.z)) + (mid.g - .5) * .008 + (fine.g - .5) * .004;
+  float off = min(vEdge.x, min(vEdge.y, vEdge.z)) + (mid.g - .5) * .008 + (fine.g - .5) * .004 + uDark[vRow].w;
   // Some gape, some are a hair, and along one crack it changes.
   float gapes = smoothstep(.34, .66, texture(uNoise, p * .57 + .3).g);
   rock.height += .004 * gapes * smoothstep(0., .011, off);
@@ -151,7 +151,11 @@ export function createRockMaterial(): MeshStandardMaterial {
       const { r, g, b } = new Color(row.base).multiplyScalar(REFLECTS);
       return new Vector4(r, g, b, row.veins01 ?? 0);
     }) },
-    uDark: { value: rows.map((row) => new Color(row.dark).multiplyScalar(REFLECTS)) },
+    uDark: { value: rows.map((row) => {
+      const { r, g, b } = new Color(row.dark).multiplyScalar(REFLECTS);
+      // Where there are no cracks, every point is a metre from one.
+      return new Vector4(r, g, b, row.close ? 1 : 0);
+    }) },
     uSurf: { value: rows.map((row) => new Vector4(row.roughness, row.bands01, row.bandsPerM, row.glint01)) },
     uOre: { value: rows.map((row) => new Color(row.ore.colour).multiplyScalar(REFLECTS)) },
     uOreSurf: { value: rows.map(({ ore }) => new Vector4(ore.roughness, ore.metalness, ore.glint01, FORM[ore.form])) },

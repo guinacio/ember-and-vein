@@ -12,6 +12,8 @@ export interface GroundLook {
   bandsPerM: number;
   /** Small bright faces that flash as the lamp moves, 0..1. */
   glint01: number;
+  /** Earth: it lies close and shows no cracks between its lumps. */
+  close?: true;
   /** White quartz in veins, 0..1. */
   veins01?: number;
   /** How a tool finds it, for the ear: 0 peat, 0.5 limestone, 1 quartz. */
@@ -38,11 +40,11 @@ const TABLE = {
   hardRock: { base: 0x6d776c, dark: 0x3e463f, roughness: 0.66, bands01: 0.25, bandsPerM: 4, glint01: 0.5, veins01: 1, hard01: 1, ore: MAGNETITE },
   /** Hard rock with a pod of black ore in it. */
   magnetite: { base: 0x5c655d, dark: 0x363d38, roughness: 0.66, bands01: 0.2, bandsPerM: 4, glint01: 0.5, veins01: 1, hard01: 1, ore: MAGNETITE },
-  bog: { base: 0x594433, dark: 0x32261c, roughness: 0.97, bands01: 0.5, bandsPerM: 14, glint01: 0, hard01: 0.05, ore: BOG_IRON },
-  bogCrust: { base: 0x6a4a2c, dark: 0x3a2818, roughness: 0.95, bands01: 0.4, bandsPerM: 18, glint01: 0, hard01: 0.15, ore: BOG_IRON },
-  peat: { ...plain(0x3d2f24, 0x211912, 0, 0.98), bands01: 0.6, bandsPerM: 22, ore: BOG_IRON },
-  clay: { ...plain(0x8b7a67, 0x5d5146, 0.05, 0.86), ore: BOG_IRON },
-  sand: plain(0xa8976f, 0x7d6f50, 0, 0.97),
+  bog: { close: true,  base: 0x594433, dark: 0x32261c, roughness: 0.97, bands01: 0.5, bandsPerM: 14, glint01: 0, hard01: 0.05, ore: BOG_IRON },
+  bogCrust: { close: true,  base: 0x6a4a2c, dark: 0x3a2818, roughness: 0.95, bands01: 0.4, bandsPerM: 18, glint01: 0, hard01: 0.15, ore: BOG_IRON },
+  peat: { close: true,  ...plain(0x3d2f24, 0x211912, 0, 0.98), bands01: 0.6, bandsPerM: 22, ore: BOG_IRON },
+  clay: { close: true,  ...plain(0x8b7a67, 0x5d5146, 0.05, 0.86), ore: BOG_IRON },
+  sand: { close: true, ...plain(0xa8976f, 0x7d6f50, 0, 0.97) },
   fieldstone: plain(0x77756d, 0x4d4b46, 0.6),
   rubble: { ...plain(0x827b6d, 0x524d44, 0.4), bands01: 0.3 },
   bogIron: { ...plain(0x8a5b28, 0x553617, 0.3), ore: BOG_IRON },
