@@ -1,14 +1,16 @@
-/** Making the rest of a set to match the first one (docs/05 §6.1). It costs a bar and a stretch of the day. */
-import type { PieceItem } from '../../contracts/item';
+/** Making the rest of a set to match the first one (docs/05 §6.1). It costs a bar, or a heavy first, and a stretch of the day. */
+import type { Composition, Origin, PieceItem } from '../../contracts/item';
 import { PARTS } from '../../contracts/stuff';
 import { fit } from '../../forge/patterns';
 import { cooled, hottestK } from '../../game/items/cooling';
-import { firstOf, PART_OF, setFrom } from '../../game/tools/sets';
+import { firstOf, mixed, PART_OF, setFrom, unlike } from '../../game/tools/sets';
 import type { AreaHost } from '../areas/area';
-import { compositionOf, reading } from './pieces';
+import { compositionOf, madeOf, reading } from './pieces';
 
 const HOURS = 2;
 const COLD_K = 330;
+/** Less iron than this is hammer scale (kg). */
+const CRUMB_KG = 1e-3;
 
 export interface Sets {
   /** What `E` would do with this piece; null when it is not the first of a set. */
@@ -16,43 +18,72 @@ export interface Sets {
   make(item: Readonly<PieceItem>): void;
 }
 
+/** What would come of a first piece here and now. */
+interface Plan {
+  part: string;
+  count: number;
+  leftKg: number;
+  /** The bar that goes into it, when one makes the set bigger. */
+  bar: Readonly<PieceItem> | null;
+  /** The make-up of all of it, and whether the bar changed that. */
+  iron: Composition;
+  mix: boolean;
+  origin: Origin | undefined;
+}
+
 export function createSets(host: AreaHost): Sets {
   const { items } = host;
-  /** A cold bar on a rack or the floor, nearest in make-up to the first: like goes with like. */
-  const barFor = (first: Readonly<PieceItem>): Readonly<PieceItem> | null => {
-    const p = compositionOf(first.piece).p;
-    const bars = items.all().filter((item): item is PieceItem => item.kind === 'piece' && item.name === 'Bar' && !item.handle
-      && (item.where.at === 'holder' || (item.where.at === 'floor' && item.where.place === 'smithy')) && hottestK(cooled(item.rest, host.clock.atH)) < COLD_K);
-    return bars.sort((a, b) => Math.abs(compositionOf(a.piece).p - p) - Math.abs(compositionOf(b.piece).p - p))[0] ?? null;
+  const isBar = (item: Readonly<PieceItem>) => item.name === 'Bar' && !item.handle
+    && (item.where.at === 'holder' || (item.where.at === 'floor' && item.where.place === 'smithy')) && hottestK(cooled(item.rest, host.clock.atH)) < COLD_K;
+
+  const planFor = (first: Readonly<PieceItem>): Plan | null => {
+    const part = first.piece.status.worked ? PART_OF[first.name ?? ''] : undefined;
+    if (!part) return null;
+    const ownKg = items.massKg(first), own = compositionOf(first.piece);
+    const alone = setFrom(part, ownKg);
+    /** Like goes with like: of the cold bars that make more of it, the one nearest in make-up. */
+    let bar: Plan['bar'] = null, apart = Infinity;
+    for (const item of items.all()) {
+      if (item.kind !== 'piece' || !isBar(item) || setFrom(part, ownKg + items.massKg(item)).count <= alone.count) continue;
+      const far = unlike(own, compositionOf(item.piece));
+      if (far < apart) [bar, apart] = [item, far];
+    }
+    if (!bar) return { part, ...alone, bar, iron: own, mix: false, origin: first.piece.origin };
+    const barKg = items.massKg(bar);
+    return {
+      part, ...setFrom(part, ownKg + barKg), bar, iron: mixed(own, ownKg, compositionOf(bar.piece), barKg), mix: apart > 1,
+      origin: (barKg > ownKg ? bar : first).piece.origin,
+    };
   };
-  const partOf = ({ name = '', piece }: Readonly<PieceItem>) => (piece.status.worked ? PART_OF[name] : undefined);
+  /** One piece that is already made is only put away. Anything more is forging. */
+  const forges = ({ count, bar }: Plan) => count > 1 || bar !== null;
 
   return {
     prompt(item) {
-      const part = partOf(item);
-      if (!part) return null;
+      const plan = planFor(item);
+      if (!plan) return null;
+      const { part, count, bar, leftKg, mix } = plan;
       const { name, massKg } = PARTS[part]!;
-      const bar = barFor(item);
-      const { count } = setFrom(part, items.massKg(item) + (bar ? items.massKg(bar) : 0));
       if (count === 0) return `There is not the iron of one ${name.toLowerCase()} in it (${massKg} kg)`;
-      return bar && count > 1 ? `E — make ${count} to match it, from a bar and two hours` : `E — put it with the small parts`;
+      return [
+        !forges(plan) ? 'E — put it with the small parts' : bar ? `E — make ${count} to match it, from a bar and two hours` : `E — make ${count} of it, in two hours`,
+        ...(leftKg >= 0.05 ? [`${leftKg.toFixed(1)} kg of scrap`] : []),
+        ...(mix ? ['the bar is not the same iron: they will be a mix'] : []),
+      ].join('   ·   ');
     },
     make(item) {
-      const part = partOf(item);
-      if (!part) return;
-      const bar = barFor(item);
-      if (bar && !host.forge.fire().lit) return host.say('It wants a fire in the hearth.');
-      const quality = firstOf(reading(item), part, fit(item.piece.shape, item.piece.guide ?? 'Strap'));
-      const iron = { ...compositionOf(item.piece) }, origin = item.piece.origin;
-      const { count, leftKg } = setFrom(part, items.massKg(item) + (bar ? items.massKg(bar) : 0));
-      if (count === 0) return;
+      const plan = planFor(item);
+      if (!plan || plan.count === 0) return;
+      const { part, count, bar, leftKg, iron, mix, origin } = plan;
+      if (forges(plan) && !host.forge.fire().lit) return host.say('It wants a fire in the hearth.');
+      const quality = firstOf(reading(madeOf(item, iron)), part, fit(item.piece.shape, item.piece.guide ?? 'Strap'));
       items.remove(item.id, 'forge');
       if (bar) items.remove(bar.id, 'forge');
       items.add({ kind: 'part', part, count, quality, where: { at: 'hands' } }, 'forge');
       const { x, y, z, yaw } = host.player;
-      if (leftKg > 0.01) items.add({ kind: 'heap', stuff: 'scrap', massKg: leftKg, iron, ...(origin ? { origin } : {}), where: { at: 'floor', place: 'smithy', pose: { x, y, z, yaw } } }, 'forge');
-      if (bar) host.rest(HOURS);
-      host.say(count > 1 ? `${count} of them, like the first.` : 'One.');
+      if (leftKg > CRUMB_KG) items.add({ kind: 'heap', stuff: 'scrap', massKg: leftKg, iron: { ...iron }, ...(origin ? { origin } : {}), where: { at: 'floor', place: 'smithy', pose: { x, y, z, yaw } } }, 'forge');
+      if (forges(plan)) host.rest(HOURS);
+      host.say(count === 1 ? 'One.' : mix ? `${count} of them, shaped like the first. The iron is a mix.` : `${count} of them, like the first.`);
     },
   };
 }

@@ -12,6 +12,8 @@ export interface StruckBody {
   headHV: number;
   headToughness01: number;
   headAreaM2: number;
+  /** The thinnest place in it (m). */
+  thickM: number;
   /** Share of a blow that goes into driving it: none for a blunt end, all for an even taper. */
   drives01: number;
 }
@@ -38,16 +40,26 @@ export function struckBody(reading: PieceReading): StruckBody {
     snapsJ: Math.min(...out.map((one) => BREAK_J_M2 * one.areaM2 * toughness01(one))),
     bendsJ: Math.min(...out.map((one) => BEND_SHARE * yieldPa(one.hv) * one.areaM2 * one.thickM)),
     headHV: head.hv, headToughness01: toughness01(head), headAreaM2: head.areaM2,
+    thickM: Math.min(...out.map((one) => one.thickM)),
     drives01: drive(edge.radiusM, edge.angleRad),
   };
 }
 
-/** One wedge of a set: 24 mm wide and half as thick where it stands out. */
-export function struckPart(quality: PartQuality): StruckBody {
-  const areaM2 = 0.024 * 0.012;
+/** One wedge of a set, where it stands out of the rock (m). */
+const PART_M = { wide: 0.024, thick: 0.012 } as const;
+
+/**
+ * How well shaped a set is whose first wedge is this one: 1 drives fully, 0.5 not at all. A body thinner than a set's own
+ * counts against it as well, so that a first which bends makes a set which bends. `struckPart` reads it back.
+ */
+export const partFit01 = ({ drives01, thickM }: StruckBody): number =>
+  Math.max(0, Math.min(0.5 + drives01 / 2, (2 * thickM) / PART_M.thick - 1));
+
+export function struckPart({ hardnessHV, toughness01: tough, fit01 }: PartQuality): StruckBody {
+  const thickM = (PART_M.thick * (1 + fit01)) / 2, areaM2 = PART_M.wide * thickM;
   return {
-    snapsJ: BREAK_J_M2 * areaM2 * quality.toughness01, bendsJ: BEND_SHARE * yieldPa(quality.hardnessHV) * areaM2 * 0.012,
-    headHV: quality.hardnessHV, headToughness01: quality.toughness01, headAreaM2: areaM2, drives01: Math.max(0, 1 - 2 * (1 - quality.fit01)),
+    snapsJ: BREAK_J_M2 * areaM2 * tough, bendsJ: BEND_SHARE * yieldPa(hardnessHV) * areaM2 * thickM,
+    headHV: hardnessHV, headToughness01: tough, headAreaM2: areaM2, thickM, drives01: Math.max(0, 2 * fit01 - 1),
   };
 }
 

@@ -1,6 +1,6 @@
 /** The Journey's area in the real game, played without a browser: the first ten minutes, parcels, trials, the end, and the save. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { NewItem, PieceItem } from '../src/contracts/item';
+import type { HeapItem, NewItem, PartItem, PieceItem } from '../src/contracts/item';
 import type { JourneySave } from '../src/contracts/journey';
 import { DEFAULT_SETTINGS } from '../src/contracts/settings';
 import type { AreaHost, CreateArea } from '../src/core/areas/area';
@@ -239,37 +239,124 @@ describe('a tool in use', () => {
 });
 
 describe('a set', () => {
-  const first = (p: number) => {
-    const made = RIGHT.alden({ iron: { c: 0.1, s: 0.01, p, slag: 2 } });
+  const worked = (made: ReturnType<typeof make>) => {
     made.piece.status.worked = true;
     return made;
+  };
+  /** As the bars on the old smith's rack. */
+  const OLD = { c: 0.12, s: 0.015, p: 0.05, slag: 2.2 };
+  const first = (iron = OLD) => worked(RIGHT.alden({ iron }));
+  const fire = () => {
+    rig.use('hearth');
+    rig.seconds(2);
+  };
+  const bars = () => items().all().filter((item): item is PieceItem => item.kind === 'piece' && item.name === 'Bar');
+  const noBars = () => bars().forEach(({ id }) => items().remove(id, 'lost'));
+  /** Grams of phosphorus and of slag in everything. */
+  const grams = () => items().all().reduce(([p, slag], item) => {
+    const iron = item.kind === 'piece' ? item.piece.composition : item.kind === 'part' ? item.quality : item.kind === 'heap' ? item.iron : undefined;
+    const kg = iron ? items().massKg(item) - (item.kind === 'piece' && item.handle ? 0.6 : 0) : 0;
+    return [p! + kg * 10 * (iron?.p ?? 0), slag! + kg * 10 * (iron?.slag ?? 0)];
+  }, [0, 0]);
+  const scrap = () => items().all().find((item) => item.kind === 'heap' && item.stuff === 'scrap') as HeapItem | undefined;
+  /** What `E` at the block says now, and then does. */
+  const atBlock = () => {
+    rig.standAt('block');
+    const prompt = String(rig.hud.setPrompt);
+    const atH = rig.journey.hoursNow();
+    rig.use('block');
+    return { prompt, hours: rig.journey.hoursNow() - atH };
   };
 
   it('is made to match its first piece, in hardness, chemistry and shape, and costs a bar and two hours', () => {
     open();
-    rig.use('hearth');
-    rig.seconds(2);
-    hold(first(0.2));
-    const bars = () => items().all().filter((item) => item.kind === 'piece' && item.name === 'Bar').length;
-    const [before, atH] = [bars(), rig.journey.hoursNow()];
+    fire();
+    hold(first());
+    const before = bars().length;
     const edge = other.host!.tools.edgeOf(items().inHands()!)!;
-    rig.use('block');
+    const { prompt, hours } = atBlock();
+    expect(prompt).toMatch(/make 3 to match it, from a bar and two hours {3}· {3}0\.\d kg of scrap$/);
     const set = items().inHands();
-    expect(set).toMatchObject({ kind: 'part', part: 'wedge', count: 3, quality: { p: 0.2, slag: 2, c: 0.1 } });
+    expect(set).toMatchObject({ kind: 'part', part: 'wedge', count: 3, quality: { p: expect.closeTo(0.05, 9), slag: expect.closeTo(2.2, 9), c: expect.closeTo(0.12, 9) } });
     expect(set!.kind === 'part' && set!.quality.hardnessHV).toBeCloseTo(edge.hardnessHV, 6);
     expect(other.host!.tools.miningTool(set!)).toBe('wedge');
-    expect(bars()).toBe(before - 1);
-    expect(rig.journey.hoursNow() - atH).toBeCloseTo(2, 0);
+    expect(bars()).toHaveLength(before - 1);
+    expect(hours).toBeCloseTo(2, 0);
+    balanced();
+  });
+
+  it('of a clean first and a bog bar is a mix of the two, and says so before and after', () => {
+    open();
+    fire();
+    for (const { id, piece } of bars()) items().change(id, { piece: { ...piece, composition: { c: 0.05, s: 0.02, p: 0.25, slag: 7 } } });
+    hold(first({ c: 0.1, s: 0.01, p: 0.03, slag: 1 }));
+    const { massKg } = items();
+    const ownKg = massKg(items().inHands()!);
+    const [p, slag] = grams();
+    const tough = other.host!.tools.edgeOf(items().inHands()!)!.toughness01;
+    const { prompt } = atBlock();
+    expect(prompt).toContain('the bar is not the same iron: they will be a mix');
+    const set = items().inHands() as PartItem;
+    const [nowP, nowSlag] = grams();
+    expect(nowP).toBeCloseTo(p!, 3);
+    expect(nowSlag).toBeCloseTo(slag!, 2);
+    const allKg = massKg(set) + massKg(scrap()!);
+    expect(set.quality.p).toBeCloseTo((ownKg * 0.03 + (allKg - ownKg) * 0.25) / allKg, 4);
+    expect(scrap()!.iron).toMatchObject({ p: set.quality.p, slag: set.quality.slag, c: set.quality.c, s: set.quality.s });
+    expect(set.quality.toughness01, 'a brittle bar makes brittle wedges').toBeLessThan(tough - 0.2);
+    expect(rig.said.at(-1)).toContain('mix');
+    balanced();
+  });
+
+  it('takes the bar nearest in make-up, and none that would not make it bigger', () => {
+    open();
+    const [near, far] = bars();
+    items().change(far!.id, { piece: { ...far!.piece, composition: { ...OLD, slag: 6 } } });
+    fire();
+    hold(first({ ...OLD, p: 0.06 }));
+    atBlock();
+    expect(bars().map(({ id }) => id)).toEqual([far!.id]);
+    expect(near!.id).not.toBe(far!.id);
+    items().remove(items().inHands()!.id, 'lost');
+    items().remove(scrap()!.id, 'lost');
+
+    // A strap is one piece, whatever lies on the rack. It wants no fire either.
+    const strap = make({ name: 'Strap', lengthM: 0.52, outline: [[0, 0.036, 0.0095], [1, 0.036, 0.0095]], iron: OLD });
+    hold(worked(strap));
+    const { prompt, hours } = atBlock();
+    expect(prompt).toMatch(/put it with the small parts {3}· {3}0\.2 kg of scrap$/);
+    expect(hours).toBeLessThan(0.1);
+    expect(items().inHands()).toMatchObject({ kind: 'part', part: 'strap', count: 1 });
+    expect(bars()).toHaveLength(1);
+    balanced();
+  });
+
+  it('cut from one heavy piece wants the fire and the hours too', () => {
+    open();
+    noBars();
+    const hinge = hold(worked(RIGHT.miller({ lengthM: 0.52, eye: { lengthM: 0.03 }, iron: OLD })));
+    items().change(hinge, { piece: { ...(items().get(hinge) as PieceItem).piece, eyes: [] } });
+    expect(items().massKg(items().inHands()!)).toBeGreaterThan(1.2);
+    let { prompt, hours } = atBlock();
+    expect(prompt).toMatch(/make 2 of it, in two hours/);
+    expect(rig.said.at(-1)).toContain('wants a fire');
+    expect(items().inHands()?.id).toBe(hinge);
+    items().move(hinge, { at: 'floor', place: 'smithy', pose: { x: 1, y: 0, z: 6, yaw: 0 } });
+    fire();
+    items().move(hinge, { at: 'hands' });
+    ({ prompt, hours } = atBlock());
+    expect(items().inHands()).toMatchObject({ kind: 'part', part: 'hinge', count: 2 });
+    expect(hours).toBeCloseTo(2, 0);
     balanced();
   });
 
   it('without a fire or a bar is no set', () => {
     open();
-    const id = hold(first(0.05));
+    const id = hold(first());
     rig.use('block');
     expect(rig.said.at(-1)).toContain('wants a fire');
     expect(items().inHands()?.id).toBe(id);
-    for (const item of items().all()) if (item.kind === 'piece' && item.name === 'Bar') items().remove(item.id, 'lost');
+    noBars();
     rig.use('block');
     expect(items().inHands()).toMatchObject({ kind: 'part', count: 1 });
     balanced();

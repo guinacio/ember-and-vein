@@ -6,6 +6,7 @@ import { wedgeTrial } from '../src/core/journey/wedgeTrial';
 import { COMMISSION, COMMISSIONS, comesOn, meantFor, startCommissions } from '../src/game/journey/commissions';
 import { hingeTrial, hookTrial, passes, spring, springTrial, type Beat, type Trial } from '../src/game/journey/trials';
 import { edgeAt, nameFor, partEdge, workingEnd } from '../src/game/tools/edge';
+import { firstOf } from '../src/game/tools/sets';
 import { struckBody, struckPart } from '../src/game/tools/struck';
 import { createRockCore } from '../src/rock';
 import { asItem, CLEAN, ground, make, RIGHT, STEEL, type Make } from './helpers/madePieces';
@@ -138,6 +139,15 @@ describe('a trial', () => {
     const run = (p: number) => play(wedgeTrial(createRockCore, partEdge(set(p), 0.35), struckPart(set(p)))).end.how;
     expect(passes(run(0.03))).toBe(true);
     expect(run(0.25)).toBe('snapped');
+  });
+
+  it.each([0.012, 0.01, 0.006])('of one of a set made from a first %f m thick ends as badly as the first one\'s', (thickM) => {
+    const first = asItem(RIGHT.alden({ outline: [[0, 0.024, thickM], [1, 0.024, 0.003]] }));
+    const quality = firstOf(reading(first), 'wedge', 1);
+    expect(quality.fit01).toBeLessThan(0.7);
+    const how = play(wedgeTrial(createRockCore, partEdge(quality, 0.35), struckPart(quality))).end.how;
+    expect(passes(play(trials.alden(first)).end.how)).toBe(false);
+    expect(passes(how), how).toBe(false);
   });
 
   it('bends a spring by the same law at any angle: what comes back from half way comes back from less', () => {

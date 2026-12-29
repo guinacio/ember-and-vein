@@ -34,6 +34,13 @@ export function reading(item: Readonly<Pick<PieceItem, 'piece' | 'rest'>>): Piec
   return read;
 }
 
+/** The same piece out of other iron: forged to the same shape, and cooled the same way. */
+export function madeOf({ piece, rest }: Readonly<Pick<PieceItem, 'piece' | 'rest'>>, composition: Composition): Pick<PieceItem, 'piece' | 'rest'> {
+  const { phases } = rest;
+  const harderHV = hvCoarse(composition.c) - hvCoarse(compositionOf(piece).c);
+  return { piece: { ...piece, composition }, rest: { ...rest, ...(phases ? { phases: { ...phases, softHV: phases.softHV.map((hv) => hv + harderHV) } } : {}) } };
+}
+
 // ---------------------------------------------------------------- breaking
 
 const follow = <T extends Float32Array>(values: T, source: Uint8Array): Float32Array => Float32Array.from(source, (from) => values[from]!);
