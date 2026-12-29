@@ -30,8 +30,9 @@ export interface SaveGame {
   sim: SavedSim;
   /**
    * docs/18 review: how the hand holds the piece, where the location alone does not say. `quenchDepthM` is the dip
-   * depth at the tub or the oil pot (m of bar under, from the free end); null or absent is a full dip. Written wherever
-   * the piece is, whenever a depth is set. Absent in older version 3 saves, which load as a full dip.
+   * depth at the tub or the oil pot (m of bar under, from the free end); null or absent is a full dip, and the bar's whole
+   * length, which no tip-first dip reaches, is a piece laid in flat. Written wherever the piece is, whenever a depth is
+   * set. Absent in older version 3 saves, which load as a full dip.
    */
   hold?: { quenchDepthM: number | null };
 }
