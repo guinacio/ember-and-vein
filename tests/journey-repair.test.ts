@@ -37,6 +37,18 @@ const lift = () => {
   rig.frame(3);
   expect(rig.journey.live()?.location).toBe('held');
 };
+/** Struck in an earlier heat: it has been seen to. */
+const struck = () => void items().change(pick().id, { record: { ...pick().record, blows: 6 } });
+/** Slow strokes at the bellows until the fire has done its work. */
+const pump = (until: () => boolean, mostS = 90) => {
+  for (let s = 0; s < mostS && !until(); s++) {
+    rig.left(true);
+    rig.frame(2);
+    rig.left(false);
+    rig.seconds(0.9);
+  }
+  expect(until()).toBe(true);
+};
 const WAITS = 'It wants its handle again, which lies on the chopping block';
 
 it('the handle waits on the chopping block, and the words that say so are there to be read', () => {
@@ -63,6 +75,7 @@ it('what is said of the bar is said of the pick', () => {
 });
 
 it('whoever carries the bare head about hears where its handle is, again and again, but not while it is hot', () => {
+  struck();
   lay(700);
   lift();
   rig.walkTo(1, 0.6);
@@ -88,6 +101,7 @@ it('whoever carries the bare head about hears where its handle is, again and aga
 });
 
 it('the head goes on at the block straight out of the tongs, once it is cold', () => {
+  struck();
   lay(290);
   lift();
   rig.standAt('block');
@@ -108,7 +122,7 @@ it('a hot head is kept off the wood, and says what to do about it', () => {
   lay(900);
   lift();
   rig.standAt('block');
-  expect(prompt()).toContain('It would char the wood. Let it cool, or quench it.');
+  expect(prompt()).toContain('It would char the wood   ·   Shift + E at the tub cools all of it');
   rig.press('KeyE');
   rig.frame(2);
   expect(rig.state().work).toBeNull();
@@ -135,6 +149,206 @@ it('says when the point is a point again, once, and what would make it hard', ()
   expect(blows).toBeLessThan(15);
   rig.frame(2);
   expect(times('That is a point again. Hot and into the water, it would be a hard one.')).toBe(1);
-  for (let i = 0; i < 3; i++) rig.swing(0.4);
+  // Turned between the blows, the end comes back over that thickness and goes under it again.
+  for (let i = 0; i < 8; i++) {
+    rig.press('KeyQ');
+    rig.swing(0.75);
+    rig.seconds(0.4);
+  }
   expect(times('That is a point again')).toBe(1);
+});
+
+it('from the fire to the handle: nobody waits, and nobody is sent back', () => {
+  rig.clearHearth();
+  items().move(pick().id, { at: 'hands' });
+  rig.use('hearth');
+  // The fire is lit with the pick in the hand, and it stays there.
+  expect(rig.said.at(-1)).toContain('The kindling catches.');
+  expect(items().inHands()?.id).toBe(pick().id);
+  expect(pick().handle).toBeDefined();
+  rig.standAt('hearth');
+  expect(prompt()).toContain('E — bury the pick in the coals');
+  rig.press('KeyE');
+  rig.frame(3);
+  const tipK = () => rig.journey.live()!.hottestK;
+  pump(() => tipK() > 1240);
+  rig.press('KeyE');
+  rig.frame(2);
+  rig.use('anvil');
+  expect(rig.state().location).toBe('anvil');
+  for (let i = 0; i < 5; i++) {
+    rig.swing(0.75);
+    rig.seconds(0.4);
+  }
+  lift();
+  rig.use('hearth');
+  pump(() => tipK() > 1240);
+  rig.press('KeyE');
+  rig.frame(2);
+  rig.use('tub');
+  expect(rig.state().location).toBe('tub');
+  for (let s = 0; s < 30 && !times('Hard: a file skates off it.'); s++) rig.seconds(1);
+  expect(rig.said.at(-1)).toBe('Hard: a file skates off it. The rest goes in to cool.');
+  // As long as it takes to read that and lift it out.
+  rig.seconds(3);
+  rig.press('KeyE');
+  rig.frame(3);
+  expect(rig.journey.live()?.location).toBe('held');
+  rig.standAt('block');
+  expect(prompt()).toContain('E — put the pick on its handle');
+  // One quench, whatever went in after the point.
+  rig.press('KeyE');
+  rig.frame(3);
+  expect(pick().record.quenches).toEqual(['water']);
+  for (let i = 0; i < 5 && rig.state().work; i++) rig.swing(0.7);
+  expect(pick().handle).toMatchObject({ kind: 'eye' });
+  rig.seconds(8);
+  expect(times('Out by the stream the ground runs rusty')).toBe(1);
+});
+
+it('a pick nobody has struck is sent neither to its handle nor to the ore', () => {
+  lay(290);
+  lift();
+  rig.walkTo(1, 0.6);
+  rig.seconds(10);
+  expect(times(WAITS)).toBe(0);
+  rig.standAt('block');
+  rig.press('KeyE');
+  for (let i = 0; i < 5 && rig.state().work; i++) rig.swing(0.7);
+  expect(pick().handle).toBeDefined();
+  rig.seconds(8);
+  expect(times('Out by the stream')).toBe(0);
+});
+
+it('a pick that went into the water too cold is said to be soft', () => {
+  lay(870);
+  lift();
+  rig.use('tub');
+  rig.seconds(12);
+  expect(times('As soft as it went in: a file bites easily. It wanted more heat, up to a full orange.')).toBe(1);
+  expect(rig.said.filter((one) => /file/.test(one))).toHaveLength(1);
+  expect(rig.journey.live()!.hottestK).toBeLessThan(470);
+});
+
+it('a hard pick that is only cooled again is told nothing', () => {
+  lay(1150);
+  lift();
+  rig.use('tub');
+  rig.seconds(12);
+  expect(times('Hard: a file skates off it.')).toBe(1);
+  rig.press('KeyE');
+  rig.frame(3);
+  const said = rig.said.length;
+  rig.use('tub');
+  rig.seconds(12);
+  expect(rig.said.slice(said).filter((one) => /file|hard|soft/i.test(one))).toEqual([]);
+});
+
+it('its handle is still its handle when it lies somewhere else, and goes back on the block', () => {
+  lay(290);
+  struck();
+  lift();
+  const [handle] = handles();
+  items().move(handle!.id, { at: 'floor', place: 'smithy', pose: { x: 1, y: 0, z: 6, yaw: 0 } });
+  rig.walkTo(1, 0.6);
+  rig.seconds(5);
+  expect(rig.said.at(-1)).toBe('It wants its handle again, which lies in the yard. They go together at the chopping block, under the smithy\'s window.');
+  rig.standAt('block');
+  expect(prompt()).toContain('It wants its handle   ·   it lies in the yard');
+  rig.walkTo(1, 0.6);
+  Object.assign(rig.player, { yaw: 0, pitch: 0.3 });
+  rig.frame(2);
+  rig.press('KeyE');
+  rig.frame(2);
+  items().move(handle!.id, { at: 'hands' });
+  rig.standAt('block');
+  expect(prompt()).toContain('E — lay the handle on the block');
+  rig.press('KeyE');
+  rig.frame(2);
+  expect(handles()[0]!.where).toMatchObject({ pose: HANDLE_LIES });
+});
+
+it('the name of the pick in the fire is not given to the bars on the rack', () => {
+  rig.clearHearth();
+  rig.use('hearth');
+  items().move(pick().id, { at: 'hands' });
+  rig.use('hearth');
+  expect(rig.journey.live()).toMatchObject({ id: pick().id, location: 'hearth' });
+  const bar = items().all().find((item) => item.kind === 'piece' && item.where.at === 'holder' && (item.name ?? 'Bar') === 'Bar')!;
+  rig.standAt(`item:${bar.id}`);
+  expect(prompt()).toMatch(/E — pick up the (?!pick)/);
+  rig.press('KeyE');
+  rig.frame(2);
+  Object.assign(rig.player, { pitch: 0.5 });
+  rig.frame(2);
+  expect(prompt()).toMatch(/E — set down the (?!pick)/);
+});
+
+it('a fire nobody blows into is said to want air, once the bellows are known', () => {
+  rig.clearHearth();
+  rig.use('hearth');
+  items().move(pick().id, { at: 'hands' });
+  rig.use('hearth');
+  rig.standAt('hearth');
+  expect(prompt()).toContain('pump the bellows');
+  expect(prompt()).not.toContain('wants air');
+  for (let i = 0; i < 3; i++) {
+    rig.left(true);
+    rig.frame(2);
+    rig.left(false);
+    rig.seconds(1);
+  }
+  expect(prompt()).not.toContain('wants air');
+  rig.seconds(4);
+  expect(prompt()).toContain('The fire wants air: left mouse, in a slow rhythm');
+  pump(() => rig.journey.live()!.hottestK > 1240);
+  rig.seconds(4);
+  expect(prompt()).not.toContain('wants air');
+});
+
+it('the first outline P shows is that of the piece', () => {
+  lay(1300);
+  rig.press('KeyP');
+  rig.frame(2);
+  expect(rig.said.at(-1)).toContain('Guide: Pick');
+});
+
+it('the ledger stays shut while the bar is held up to be looked at', () => {
+  lay(290);
+  lift();
+  rig.press('KeyI');
+  rig.frame(2);
+  expect(rig.place().at()).toBe('inspect');
+  rig.press('Tab');
+  rig.frame(2);
+  expect(rig.state().work).toBeNull();
+  expect(rig.said.at(-1)).toBe('Step back from the work first.');
+  rig.press('KeyI');
+  rig.press('Tab');
+  rig.frame(2);
+  expect(rig.state().work).toBe('ledger');
+  rig.press('Tab');
+  rig.frame(2);
+  expect(rig.state().work).toBeNull();
+});
+
+it('with the steady view on, a blow at the anvil does not knock the eyes', () => {
+  const kick = vi.spyOn(rig.host.cameraRig, 'kick');
+  lay(1300);
+  rig.swing(0.8);
+  rig.seconds(0.5);
+  expect(kick).toHaveBeenCalledTimes(1);
+  const now = rig.host.settings.current();
+  vi.spyOn(rig.host.settings, 'current').mockReturnValue({ ...now, steadyView: true });
+  rig.swing(0.8);
+  rig.seconds(0.5);
+  expect(kick).toHaveBeenCalledTimes(1);
+});
+
+it('a piece that an older save calls finished is worked on like any other', () => {
+  const { piece } = pick();
+  items().change(pick().id, { piece: { ...piece, status: { ...piece.status, finished: true } } });
+  lay(1300);
+  expect(rig.journey.live()!.piece.status.finished).toBe(false);
+  expect(prompt()).not.toContain('finished');
 });

@@ -152,6 +152,7 @@ export function createJourney(host: Host, options: JourneyOptions): Journey {
     look: looks.of,
     forge: {
       live: () => side().forge.live(),
+      atWork: () => side().forge.atWork(),
       fire: () => side().forge.fire(),
       take: (id) => side().forge.take(id),
       putAway: (to) => side().forge.putAway(to),

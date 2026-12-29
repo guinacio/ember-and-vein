@@ -27,13 +27,12 @@ const LETTER_AFTER_S = 15;
 const PICK_AFTER_S = 6;
 /** Whoever has put the pick together again and does not go digging hears where (s of play). */
 const DIG_AFTER_S = 6;
-/** Where a bar at the forge has both hands and the eyes, whatever the runner thinks. */
-const AT_WORK = ['anvil', 'vise', 'grindstone'];
 /**
  * Drawn out to this, half the thickness at its end, the pick has a point again (m). The rolled-over stub had 5.7 mm. A hammer
- * that stays where it was aimed gets no further than 3.3 mm, because the end grows on past it.
+ * that stays where it was aimed gets no further than 3.3 mm, because the end grows on past it. A blow after a quarter turn
+ * brings it back over 4 mm; past `BLUNT_M` it is a stub again.
  */
-const POINT_M = 0.0035;
+const POINT_M = 0.0035, BLUNT_M = 0.005;
 
 export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyArea {
   const state = saved ? readState(saved) : freshState();
@@ -47,7 +46,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
   if (root) window.addEventListener('keydown', (event) => { if (event.code === 'Tab' && host.input.active()) event.preventDefault(); });
   /** Says why when it cannot, and whether it did. */
   const openLedger = (at?: 'letters'): boolean => {
-    if (AT_WORK.includes(host.forge.live()?.location ?? '')) {
+    if (host.forge.atWork()) {
       host.say('Step back from the work first.');
       return false;
     }
@@ -140,16 +139,16 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
     if (lit && !was && dull()) later = { inS: PICK_AFTER_S, text: 'That is fire enough for the pick. Its point is rolled over.', seen: () => !dull() };
   };
 
-  /** The end of the pick on the anvil, as the last frame had it (m). Null: it does not lie there. */
-  let endWasM: number | null = null;
+  /** The pick on the anvil still wants a point. Null: it does not lie there. */
+  let stub: boolean | null = null;
   /** Says when the old pick has a point again: nobody can see from its outline how thin is thin enough. */
   const watchPoint = () => {
     const live = host.forge.live(), item = live?.location === 'anvil' ? items.get(live.id) : null;
-    if (item?.kind !== 'piece' || item.name !== 'Pick') return void (endWasM = null);
+    if (item?.kind !== 'piece' || item.name !== 'Pick') return void (stub = null);
     const { shape } = live!.piece;
     const endM = Math.min(endHalfM(shape, 'tip'), endHalfM(shape, 'tang'));
-    if (endWasM !== null && endWasM > POINT_M && endM <= POINT_M) host.say('That is a point again. Hot and into the water, it would be a hard one.');
-    endWasM = endM;
+    if (stub && endM <= POINT_M) host.say('That is a point again. Hot and into the water, it would be a hard one.');
+    stub = endM > (stub === false ? BLUNT_M : POINT_M);
   };
 
   return {
@@ -164,7 +163,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       if (happened.length > 50) happened.shift();
       const item = 'item' in what ? items.get(what.item) : undefined;
       state.known = noted(state.known, what, clock.atH, item?.kind === 'piece' ? item.piece.origin : undefined);
-      if (what.type === 'handled' && item?.kind === 'piece' && item.name === 'Pick') {
+      if (what.type === 'handled' && item?.kind === 'piece' && item.name === 'Pick' && item.record.blows > 0) {
         later = { inS: DIG_AFTER_S, text: 'Out by the stream the ground runs rusty. That is ore, and the pick is for it.', seen: () => (state.known.seen.dug ?? 0) > 0 };
       }
       if (what.type === 'split') {

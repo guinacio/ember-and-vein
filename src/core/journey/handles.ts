@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import type { HeapItem, Item, PieceItem, TimberItem } from '../../contracts/item';
 import type { Handle } from '../../contracts/tool';
 import type { Workpiece } from '../../contracts/workpiece';
-import { cooled, hottestK } from '../../game/items/cooling';
+import { cooled, HANDS_BEAR_K, hottestK } from '../../game/items/cooling';
+import { whereabouts } from '../../game/items/whereabouts';
 import { BLADES } from '../../game/tools/edge';
-import { feel, fitted, handleWood, isGreen, startFitting, stroke, tryOn, wedged, type Fitting, type Wood } from '../../game/tools/handle';
+import { CHARS_K, feel, fitted, handleWood, isGreen, startFitting, stroke, tryOn, wedged, type Fitting, type Wood } from '../../game/tools/handle';
 import { BLOCK, type JourneyProps } from '../../world/journey';
 import type { Activity, AreaHost, Fixture } from '../areas/area';
 import { createSets, isFirst } from './sets';
@@ -17,9 +18,7 @@ import type { Tools } from './tools';
 const NEAR_M = 3.5;
 /** A stick split from the woodpile, when there is nothing better. */
 const STICK = { kg: 1.2, wood: { wood: 'larch', moisture01: 0.2, shaped: false } satisfies Wood } as const;
-/** Hotter than this (K), a head chars its handle. */
-const TOO_HOT_K = 330;
-const CHARS = 'It would char the wood. Let it cool, or quench it.';
+const CHARS = 'It would char the wood   ·   Shift + E at the tub cools all of it, or lay it down a while';
 /** A handle that has some play is worth a new wedge. */
 const PLAY = 0.15;
 
@@ -43,27 +42,41 @@ export const asTimber = ({ wood, moisture01 }: Handle): Omit<TimberItem, 'id' | 
 interface Carried {
   piece: Readonly<PieceItem>;
   inTongs: boolean;
-  hot: boolean;
+  hottestK: number;
 }
 function carriedBy({ items, forge, clock }: AreaHost): Carried | null {
   const inHands = items.inHands();
-  if (inHands) return inHands.kind === 'piece' ? { piece: inHands, inTongs: false, hot: hottestK(cooled(inHands.rest, clock.atH)) > TOO_HOT_K } : null;
+  if (inHands) return inHands.kind === 'piece' ? { piece: inHands, inTongs: false, hottestK: hottestK(cooled(inHands.rest, clock.atH)) } : null;
   const live = forge.live(), item = live?.location === 'held' ? items.get(live.id) : null;
-  return item?.kind === 'piece' ? { piece: { ...item, piece: live!.piece as Workpiece }, inTongs: true, hot: live!.hottestK > TOO_HOT_K } : null;
+  return item?.kind === 'piece' ? { piece: { ...item, piece: live!.piece as Workpiece }, inTongs: true, hottestK: live!.hottestK } : null;
+}
+
+type LooseHandle = Readonly<TimberItem>;
+const isHandle = (item: Readonly<Item>): item is LooseHandle => item.kind === 'timber' && item.form === 'handle';
+const onBlock = ({ where }: LooseHandle): boolean => where.at === 'floor' && where.pose.x === HANDLE_LIES.x && where.pose.y === HANDLE_LIES.y;
+/** A handle that lies somewhere, best the one on the block, and where that is: "lies in the yard". */
+function looseHandle({ items, holder }: AreaHost): { onBlock: boolean; where: string } | null {
+  const loose = items.all().filter(isHandle);
+  if (loose.some(onBlock)) return { onBlock: true, where: 'lies on the chopping block' };
+  for (const one of loose) {
+    const where = whereabouts(one, holder);
+    if (where) return { onBlock: false, where };
+  }
+  return null;
 }
 
 /** A pick's head carried about: it is no tool, and whoever has it hears where it gets its handle. */
 export function bareHead(host: AreaHost): { with(): Activity | null } {
-  const { items } = host;
   let waitS = TELL_AFTER_S, told: number | null = null;
   const carried = () => {
     const now = carriedBy(host);
     return now?.piece.name === 'Pick' && !now.piece.handle ? now : null;
   };
   const tell = () => {
-    const waits = items.all().some(({ where }) => where.at === 'floor' && where.pose.x === HANDLE_LIES.x && where.pose.y === HANDLE_LIES.y);
-    host.say(waits ? 'It wants its handle again, which lies on the chopping block, under the smithy\'s window.'
-      : 'It is no tool without a handle. Handles are made at the chopping block, under the smithy\'s window.');
+    const handle = looseHandle(host);
+    host.say(!handle ? 'It is no tool without a handle. Handles are made at the chopping block, under the smithy\'s window.'
+      : handle.onBlock ? 'It wants its handle again, which lies on the chopping block, under the smithy\'s window.'
+        : `It wants its handle again, which ${handle.where}. They go together at the chopping block, under the smithy's window.`);
     waitS = TELL_EVERY_S;
   };
   const activity: Activity = {
@@ -74,7 +87,8 @@ export function bareHead(host: AreaHost): { with(): Activity | null } {
     release() {},
     step({ dtS }) {
       const now = carried();
-      if (!now || now.hot) return;
+      // One that was never struck wants the fire first, and is told so (`firstFire`).
+      if (!now || now.hottestK > CHARS_K || now.piece.record.blows === 0) return;
       if (told !== now.piece.id) [told, waitS] = [now.piece.id, TELL_AFTER_S];
       if (Math.hypot(host.player.x - BLOCK.x, host.player.z - BLOCK.z) < AT_BLOCK_M) return;
       // Swung as if it were whole.
@@ -111,6 +125,12 @@ export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools, n
   const held = (): Readonly<PieceItem> | null => {
     const item = items.inHands();
     return item?.kind === 'piece' ? item : null;
+  };
+
+  /** The hands hold a handle, and none waits on the block yet. */
+  const mayLay = (): boolean => {
+    const item = items.inHands();
+    return !!item && isHandle(item) && !items.all().some((one) => isHandle(one) && onBlock(one));
   };
 
   /** The head, by what it is called. */
@@ -176,27 +196,30 @@ export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools, n
   return {
     id: 'block', place: 'smithy', object: props.block,
     prompt() {
+      if (mayLay()) return 'E — lay the handle on the block';
       const now = carriedBy(host);
       if (!now) return null;
-      const { piece, inTongs } = now;
+      const { piece, inTongs, hottestK } = now;
       if (piece.handle) return piece.handle.loose01 >= PLAY && !inTongs ? 'E — wedge the head tight' : null;
       if (!handleKind(piece)) {
         if (!inTongs) return sets.prompt(piece);
-        return !isFirst(piece) ? null : now.hot ? 'It is too warm for this yet   ·   let it cool' : 'E — take it in the hand';
+        return !isFirst(piece) ? null : hottestK > HANDS_BEAR_K ? 'It is too warm for this yet   ·   let it cool' : 'E — take it in the hand';
       }
-      if (now.hot) return CHARS;
-      const found = findWood();
-      return !found ? 'It wants a handle   ·   lay ash or a stick of firewood by the block'
+      if (hottestK > CHARS_K) return CHARS;
+      const found = findWood(), handle = found ? null : looseHandle(host);
+      return handle ? `It wants its handle   ·   it ${handle.where}`
+        : !found ? 'It wants a handle   ·   lay ash or cordwood by the block'
         : found.wood.shaped ? `E — put the ${the(piece)} on its handle` : `E — make a handle for the ${the(piece)}`;
     },
     use() {
+      if (mayLay()) return void items.move(items.inHands()!.id, { at: 'floor', place: 'smithy', pose: HANDLE_LIES });
       const now = carriedBy(host);
       if (!now) return;
       const wants = handleKind(now.piece);
-      if (now.hot && !now.piece.handle && wants) return host.say(CHARS);
+      if (now.hottestK > CHARS_K && !now.piece.handle && wants) return host.say(CHARS);
       if (now.inTongs) {
         // This is work for the hands.
-        if (!wants && (now.hot || !isFirst(now.piece))) return;
+        if (!wants && (now.hottestK > HANDS_BEAR_K || !isFirst(now.piece))) return;
         const put = host.forge.putAway({ at: 'hands' });
         if (!put.ok) return host.say(put.why);
         named();

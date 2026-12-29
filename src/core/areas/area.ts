@@ -47,6 +47,8 @@ export interface Fixture {
   readonly reachM?: number;
   /** What `E` does here now: "E — stack the clamp". Null: nothing to do here, and no prompt. */
   prompt(): string | null;
+  /** What to say of it while `prompt` has nothing to offer. `E` stays with what the hands hold. */
+  aside?(): string | null;
   /** `E` was pressed. Usually begins an activity or moves an item. */
   use(): void;
 }
@@ -151,6 +153,8 @@ export type CreateArea<A extends Area = Area> = (host: AreaHost, saved?: SavedPa
 export interface ForgePort {
   /** Null: the forge is empty. `piece`: as it is now, which its item hears of only when it is put away. */
   live(): { id: ItemId; location: PieceLocation; hottestK: number; piece: Readonly<Workpiece> } | null;
+  /** The smith is at the anvil, the vise or the wheel, or holds the bar up to look at it: hands and eyes are taken. */
+  atWork(): boolean;
   /** The hearth's fire as it is, wherever the player is. The bed is hotter than its embers alone while it is blown. */
   fire(): { lit: boolean; fire01: number; bedK: number };
   /** A piece at rest goes into the tongs, as hot as the clock has left it. Needs free hands and an empty forge. */

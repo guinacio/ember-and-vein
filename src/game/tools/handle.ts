@@ -5,6 +5,8 @@ import type { Handle } from '../../contracts/tool';
 
 /** Wetter than this, wood shrinks in the eye. */
 const GREEN = 0.25;
+/** Wood browns and chars against iron hotter than this (K). */
+export const CHARS_K = 470;
 export const isGreen = (moisture01: number): boolean => moisture01 > GREEN;
 
 export interface Wood {

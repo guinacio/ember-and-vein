@@ -283,6 +283,12 @@ export function nextGuide<G extends string>(guides: readonly G[], current: G | n
   return guides[current ? guides.indexOf(current) + 1 : 0] ?? null;
 }
 
+/** The guides in their order, from the one that has the piece's own name on: a pick on the anvil is first shown a pick. */
+export function guidesFrom<G extends string>(guides: readonly G[], name: string | null): readonly G[] {
+  const i = guides.findIndex((guide) => guide === name);
+  return i > 0 ? [...guides.slice(i), ...guides.slice(0, i)] : guides;
+}
+
 /** The one before, for Shift + P: a Journey has twenty guides. */
 export function lastGuide<G extends string>(guides: readonly G[], current: G | null): G | null {
   return (current ? guides[guides.indexOf(current) - 1] : guides.at(-1)) ?? null;

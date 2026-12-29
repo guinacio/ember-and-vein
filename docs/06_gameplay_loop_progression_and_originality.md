@@ -32,8 +32,8 @@ They give a reason to look round, one thing to mend, and something to see for it
 4. **The payoff.** The flint, and tall flames that light the whole room. They burn down in a minute and a half, and by then the player has found the bellows.
 5. **The pick.** Its point is as thick as a finger, and in the bog about one blow in three brings nothing up. The fire points to it: "That is fire enough for the pick." Drawn out at the anvil it wins about half as much again. This is the first forging, and it matters at once. To the forge it is an ordinary tapered bar, held by the eye, so it needs no new rule. Who goes digging first hears from the pick what it wants.
    - The game says when the end is thin enough: "That is a point again." Nobody can tell from an outline how thin that is.
-   - Quenched, it is told what a file would tell: hard, harder than it was, or as soft as it went in, and then what it wanted.
-   - Its handle waits on the chopping block under the window. Whoever carries the bare head about hears so, and the block takes the head straight out of the tongs once it is cold.
+   - Quenched, it is told what a file would tell: hard, harder than it was, or as soft as it went in, and then what it wanted. After that the rest of the piece goes into the tub by itself, so that it comes out cool enough to hold.
+   - Its handle waits on the chopping block under the window. Whoever carries the bare head about hears so, once the head has been worked, and the block takes the head straight out of the tongs. It may still be warm, up to about 200 °C, where wood begins to char.
 6. **The stream runs rusty** where the bog is, and the mended pick points to it. The pick goes in.
 
 The ledger opens by itself once, when the letter is read, and never again unasked.
@@ -47,6 +47,7 @@ Nobody is asked to learn keys before they start. The title card keeps its list f
 - **Always there.** `K` shows every key of the place the player is at, and hides them again.
 - **By its name.** What the forge says of "the bar" it says of the pick or the hinge.
 - **With where it is.** A thing that is missed is said with its place: "That wants an axe. One hangs in the smithy."
+- **When it is due.** Nothing is said about a later step before the one in hand is done. A stroke that is known already comes back only when it is needed and is not being made: "The fire wants air."
 - **Nothing that cannot be done.** A prompt that would only be refused gives the reason instead: "There is no room to lay it down here."
 - **Kept with the game.** What has been learnt is remembered, for Free forge and for the Journey apart. A fresh game begins at the beginning.
 
@@ -149,7 +150,7 @@ Every failure can be recovered from, and costs material and time, never the Jour
 | **Pace** | Workshop (default) or Realistic: heating and drilling rates |
 | **Real damage** | As today, off by default in Free forge. **On in a Journey**, because the commissions rest on it. It can be turned off, and then a break is only announced |
 | **Captions** | On. Words for the sounds that matter: "Hollow behind" |
-| **Steady view** | Off. Turned on, the view does not jolt with blows, landings and falling rock |
+| **Steady view** | Off. Turned on, the view does not jolt with blows at the rock or the anvil, landings and falling rock |
 
 The title card shows each game the settings that do something in it. Captions and Steady view belong to the Journey.
 

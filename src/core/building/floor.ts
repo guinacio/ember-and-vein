@@ -76,8 +76,14 @@ export function createFloor(host: AreaHost) {
       .every((along) => at(x + Math.cos(yaw + by) * along, z - Math.sin(yaw + by) * along, y) !== null));
     return turn === undefined ? null : { x, y, z, yaw: yaw + turn };
   };
+  /** Nothing stands between the feet and a spot: what is laid down does not go through a wall. */
+  const clear = ({ x, y, z }: Readonly<{ x: number; y: number; z: number }>, to: Readonly<{ x: number; z: number }>): boolean => {
+    const n = Math.ceil(Math.hypot(to.x - x, to.z - z) / (CELL_M / 2));
+    return Array.from({ length: n }, (_, i) => (i + 1) / n).every((t) => open(x + (to.x - x) * t, z + (to.z - z) * t, y) !== null);
+  };
   return {
     open,
+    clear,
     lie,
     /** The spot nearest to the one wanted that the player can walk to from here, and where a thing this long fits. At the feet when there is none. */
     nearest(lengthM: number, wanted: Lies): Pose {

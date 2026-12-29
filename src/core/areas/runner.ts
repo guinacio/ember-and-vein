@@ -59,6 +59,8 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
   /** What was in the hands when the tool was found. */
   let toolFor: ItemId | null = null;
   let aimed: { fixture: Fixture; distanceM: number } | null = null;
+  /** What the thing under the reticle says of itself, when `E` does nothing with it. */
+  let aside: string | null = null;
   let held: THREE.Object3D | null = null;
   const raycaster = new THREE.Raycaster();
   const centre = new THREE.Vector2();
@@ -87,15 +89,19 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
   };
   const aim = (place: PlaceId) => {
     raycaster.setFromCamera(centre, camera);
-    aimed = null;
+    aimed = aside = null;
+    let asideM = Infinity;
     for (const area of areas) for (const fixture of area.fixtures()) {
       if (fixture.place !== place) continue;
       raycaster.far = Math.min(alongSight(raycaster.ray.direction, fixture.reachM), aimed?.distanceM ?? Infinity);
       fixture.object.updateWorldMatrix(true, true);
       const hit = raycaster.intersectObject(fixture.object, true)[0];
-      if (hit && fixture.prompt() !== null) aimed = { fixture, distanceM: hit.distance };
+      if (!hit) continue;
+      if (fixture.prompt() !== null) aimed = { fixture, distanceM: hit.distance };
+      else if (hit.distance < asideM) [aside, asideM] = [fixture.aside?.() ?? null, hit.distance];
     }
     if (aimed && walled(place, aimed.distanceM)) aimed = null;
+    if (aimed || (aside !== null && walled(place, asideM))) aside = null;
   };
   /** Something solid stands nearer than this under the reticle. */
   const walled = (place: PlaceId, withinM: number): boolean => {
@@ -151,7 +157,7 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
       work = null;
       was?.end();
       setTool(null);
-      aimed = null;
+      aimed = aside = null;
       letGo();
     },
     step(frame, place, taken) {
@@ -174,7 +180,7 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
     },
     pose(frame, place) {
       camera.updateMatrixWorld();
-      if (work) aimed = null;
+      if (work) aimed = aside = null;
       else aim(place);
       // It left the hands since the tool worked: nobody may pose it there again.
       if (tool && (inHands()?.id ?? null) !== toolFor) findTool(place);
@@ -189,7 +195,7 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
       const here = taken ? null : aimed ? aimed.fixture.prompt() : elsewhere(place)?.prompt() ?? null;
       if (!own && here === null) return null;
       return {
-        prompt: joined(here, own?.prompt),
+        prompt: joined(aside, here, own?.prompt),
         reticle: aimed && !taken ? 'active' : own?.reticle ?? 'idle',
         charge01: own?.charge01 ?? null,
       };
