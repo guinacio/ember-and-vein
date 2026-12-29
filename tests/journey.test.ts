@@ -423,7 +423,7 @@ describe('saving', () => {
     rig.use('hearth');
     expect(rig.state().live).toBe(bar.id);
     const saved = await rig.leaveAndSave();
-    expect(Object.keys(saved.parts).sort()).toEqual(['items', 'rock', 'smithy']);
+    expect(Object.keys(saved.parts).sort()).toEqual(['items', 'rock', 'smelting', 'smithy']);
     const was = { items: structuredClone(items().all()), atH: rig.journey.hoursNow(), player: { ...rig.player } };
     rig.close();
     open({ saved });
