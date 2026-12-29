@@ -6,6 +6,10 @@ import type { Eye } from '../src/contracts/workpiece';
 import { forge } from '../src/forge';
 import { cheekM, cutOnHardy, driftEye, EYE, eyeAtM, punchEye, swell, type EyeBlow } from '../src/forge/hotWork';
 import { drawnHoles, drawnShape } from '../src/core/barLook';
+import { endPiece } from '../src/core/stations/history';
+import { createWorkpieceStore } from '../src/core/workpiece';
+import { sever } from '../src/forge/sever';
+import { toolLine } from '../src/game/anvilTools';
 
 const N = BILLET.stations;
 const HOT = 1350;
@@ -111,5 +115,55 @@ describe('the hardy', () => {
     expect(cut(1350)).toBeLessThan(16);
     expect(cut(1100)).toBeGreaterThan(cut(1350));
     expect(cut(293)).toBeGreaterThan(4 * cut(1350));
+  });
+});
+
+describe('a cut near an eye', () => {
+  const EYE_AT = 0.15;
+  /** A bar of uneven slabs with a drifted eye in the middle of it, cut at `atM`: what stays, and what falls. */
+  function cutBar(atM: number, slabsM: readonly [number, number] = [0.0044, 0.0081]) {
+    const store = createWorkpieceStore();
+    const { shape } = store.piece();
+    shape.ds.forEach((_, i) => { shape.ds[i] = slabsM[i % 2]!; });
+    let station = 0, begins = 0;
+    while (begins + shape.ds[station]! < EYE_AT) begins += shape.ds[station++]!;
+    store.setEyes([{ station, along01: (EYE_AT - begins) / shape.ds[station]!, axisRad: 0, acrossM: 0, lengthM: EYE.drift.lengthM, widthM: EYE.drift.widthM, depth01: 1 }]);
+    const whole = forge.volumeM3(shape), lengthM = forge.lengthM(shape);
+    const fell = endPiece(store.piece(), atM, 'tip')!.piece;
+    const cut = sever(shape, atM, 'tang');
+    if ('blocked' in cut) throw new Error(cut.blocked);
+    store.remove(cut.shape, cut.source);
+    const kept = store.piece();
+    // An eye is no metal, so none goes with it.
+    expect(forge.volumeM3(kept.shape) + forge.volumeM3(fell.shape)).toBeCloseTo(whole, 10);
+    const where = (piece: typeof fell) => (piece.eyes ?? []).map((eye) => eyeAtM(piece.shape, eye));
+    return { kept: where(kept), fell: where(fell), lengthM };
+  }
+
+  it('leaves the eye where it was, on the piece that holds all of it', () => {
+    for (const atM of [0.17, 0.1701, 0.18, 0.2, 0.25]) {
+      const { kept, fell } = cutBar(atM);
+      expect(fell, `${atM}`).toEqual([]);
+      expect(kept[0], `${atM}`).toBeCloseTo(EYE_AT, 6);
+    }
+    for (const atM of [0.05, 0.1, 0.12, 0.13]) {
+      const { kept, fell } = cutBar(atM);
+      expect(kept, `${atM}`).toEqual([]);
+      expect(fell[0], `${atM}`).toBeCloseTo(EYE_AT - atM, 6);
+    }
+  });
+  it('finds it on a slab that was itself cut, as long slabs of a drawn bar are', () => {
+    // The eye's slab runs from 0.130 to 0.1515, and then from 0.148 to 0.168.
+    expect(cutBar(0.1325, [0.029, 0.0215]).fell[0]).toBeCloseTo(EYE_AT - 0.1325, 6);
+    expect(cutBar(0.167, [0.036, 0.02]).kept[0]).toBeCloseTo(EYE_AT, 6);
+  });
+  it('through it leaves two open forks, and no eye on either', () => {
+    for (let mm = 135; mm <= 165; mm++) expect(cutBar(mm / 1000), `${mm} mm`).toMatchObject({ kept: [], fell: [] });
+  });
+  it('is said at the hardy before the blow, and again while it goes on', () => {
+    const facts = { tool: 'hardy', cold: false, fallsM: 0.15, eye: null } as const;
+    expect(toolLine({ ...facts, kerf01: 0, throughEye: true })).toMatch(/That goes through the eye\./);
+    expect(toolLine({ ...facts, kerf01: 0.4, throughEye: true })).toMatch(/^That goes through the eye\. 40 % through/);
+    expect(toolLine({ ...facts, kerf01: 0, throughEye: false })).not.toMatch(/eye/);
   });
 });

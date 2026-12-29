@@ -26,20 +26,21 @@ export function eyeBlowRemark(said: 'sinks' | 'solid' | 'through' | 'opens' | 'f
 export interface AnvilToolFacts {
   tool: Exclude<AnvilTool, 'hammer'>;
   cold: boolean;
-  /** Cut on the hardy so far, 0..1, and what would fall (m). */
+  /** Cut on the hardy so far, 0..1, what would fall (m), and whether the cut runs into an eye, which ends it. */
   kerf01: number;
   fallsM: number;
+  throughEye: boolean;
   /** The eye under the punch or the drift. */
   eye: { depth01: number; widthM: number; cheekM: number; full: boolean; faceUp: 'first' | 'other' | 'side' } | null;
 }
 
 /** The advice line while a tool is in use: one line, what to do next. */
-export function toolLine({ tool, cold, kerf01, fallsM, eye }: AnvilToolFacts): string {
+export function toolLine({ tool, cold, kerf01, fallsM, throughEye, eye }: AnvilToolFacts): string {
   if (cold) return 'Too cold here: back to the fire, to a bright orange.';
   if (tool === 'hardy') {
-    return kerf01 > 0 ? `${Math.round(kerf01 * 100)} % through. Keep striking.`
-      : fallsM < 0.01 ? 'Nothing lies past the hardy. Hold D to slide the bar over it.'
-      : `${Math.round(fallsM * 100)} cm would fall. A / D moves the cut, then strike.`;
+    if (kerf01 === 0 && fallsM < 0.01) return 'Nothing lies past the hardy. Hold D to slide the bar over it.';
+    const line = kerf01 > 0 ? `${Math.round(kerf01 * 100)} % through. Keep striking.` : `${Math.round(fallsM * 100)} cm would fall. A / D moves the cut, then strike.`;
+    return throughEye ? `That goes through the eye. ${line}` : line;
   }
   const mm = (m: number) => (m * 1000).toFixed(0);
   if (!eye) return tool === 'punch' ? 'A / D and the mouse set the place. Strike to start an eye.' : 'No eye here. Press T until the punch is in hand.';

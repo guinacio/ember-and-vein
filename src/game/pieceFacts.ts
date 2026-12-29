@@ -2,6 +2,7 @@
 import type { BilletShape } from '../contracts/billet';
 import { BILLET } from '../contracts/constants';
 import type { Eye, Workpiece } from '../contracts/workpiece';
+import { metalAfter } from './holes';
 
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const eyeOk = (eye: Eye): boolean =>
@@ -19,15 +20,16 @@ export function soundPiece(piece: Workpiece): Workpiece {
   return piece;
 }
 
-/** Eyes after a `remove`, on the slabs that hold their metal now. One whose slab was cut away is gone. */
-export function remapEyes(eyes: readonly Eye[], after: Readonly<BilletShape>, source: Uint8Array): Eye[] {
+/**
+ * Eyes after a `remove`, each where its own metal is now (`metalAfter`). An eye with an end past an end of the bar was cut
+ * through: what is left of it is an open fork, and no eye.
+ */
+export function remapEyes(eyes: readonly Eye[], before: Readonly<BilletShape>, after: Readonly<BilletShape>, source: Uint8Array): Eye[] {
   return eyes.flatMap((eye) => {
-    const slabs = [...source.keys()].filter((i) => source[i] === eye.station);
-    let left = eye.along01 * slabs.reduce((sum, i) => sum + after.ds[i]!, 0);
-    for (const i of slabs) {
-      if (left <= after.ds[i]! || i === slabs.at(-1)) return [{ ...eye, station: i, along01: Math.min(1, left / after.ds[i]!) }];
-      left -= after.ds[i]!;
-    }
-    return [];
+    const place = metalAfter(eye, before, after, source);
+    if (!place) return [];
+    const beginsM = after.ds.subarray(0, place.station).reduce((sum, ds) => sum + ds, 0);
+    const atM = beginsM + place.along01 * after.ds[place.station]!, lengthM = after.ds.reduce((sum, ds) => sum + ds, 0);
+    return atM < eye.lengthM / 2 || lengthM - atM < eye.lengthM / 2 ? [] : [{ ...eye, ...place }];
   });
 }

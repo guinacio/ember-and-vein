@@ -78,7 +78,7 @@ export function endPiece(piece: Readonly<Workpiece>, atM: number, end: 'tang' | 
       grip: { end: 'tang', fromEndM: 0 },
       status: { ...piece.status, finished: false },
       ...(holes?.length ? { holes: remapHoles(holes, piece.shape, shape, source) } : {}),
-      ...(eyes?.length ? { eyes: remapEyes(eyes, shape, source) } : {}),
+      ...(eyes?.length ? { eyes: remapEyes(eyes, piece.shape, shape, source) } : {}),
     },
   };
 }
