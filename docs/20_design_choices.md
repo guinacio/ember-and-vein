@@ -96,3 +96,29 @@ Numbers follow the order in which things were decided. Anything here can be reve
 | 49 | Docs 08 to 18 stay as records | Rewrite or delete them | They say what shipped and why | Low |
 | 62 | Every file that exists has one owner among the seven of us | Let agents edit shared files and resolve conflicts | Six PRs at once would collide | Low |
 | 63 | A save that cannot be read is set aside. Today the game deletes it | Keep deleting it | A ten-hour Journey must not vanish because of one bad part | Low |
+
+## Settled while building the skeleton
+
+| # | Chosen | Other options considered | Why this one | Cost to change |
+| --- | --- | --- | --- | --- |
+| 64 | The title offers both games, opens in Free forge the first time, then in whichever was played last. Changing over loads the page again | Start in the Journey; ask every time; swap games without a reload | Free forge is finished and the Journey is not yet. A reload cannot leave half of one game behind | Low |
+| 65 | The yard lies south of the smithy, the hill rises at its east edge, and the way in is about 9 m from the door. The stream runs along the far edge | The hill behind the smithy; a longer walk through the wood | The mouth is in sight from the door, and carrying ore home takes well under a minute | Medium |
+| 66 | Hands hold one thing. Loose stuff goes by the armful of 25 kg, a single thing up to 50 kg | A list of things carried without weight; a real limit for each arm | The mass of what you dug is felt, and the basket and barrow become worth making | Low |
+| 67 | The basket is worn on the back and hands stay free | Carried in the hands | A hand is needed for the lamp or a tool | Low |
+| 68 | `E` on nothing sets down what is held, right there on the ground | A key of its own for dropping; a menu | One key for taking and putting | Low |
+| 69 | A bar cooler than about 57 °C is carried by hand, and goes into the tongs when you bring it to a station. A hotter one needs the tongs and cannot be racked | Tongs always; or gloves | It is what a smith does, and a hot bar on a wooden rack would burn it | Low |
+| 70 | The tongs stop at the bend of the adit: lay the bar down first | Let a live bar go into the mine | Nothing in the mine works hot iron, and it keeps one place in charge of the bar | Low |
+| 71 | The hearth burns on while you are in the mine, and a bar left in it can burn | Pause the smithy when you leave | One world, one cause. It is also the first lesson about leaving iron in a fire | Low |
+| 72 | A bar on the ground or a rack cools to about a third of its heat in ten minutes of the day, one minute of play | Full simulation of every bar; or no cooling at all | Close to the real rate for a bar this thick, for no work at all | Low |
+| 73 | In a Journey no key scraps a bar for fresh stock, and damage is always real | Keep both as in Free forge | A bar is iron you dug | Low |
+| 74 | The old adit is lined to a little past the bend, and cannot be dug there | Let it be dug from the mouth on | The change of scene stays hidden, and nobody digs through it | Low |
+| 75 | Two heaps mix into one with averaged chemistry. A mixed heap counts as washed only if both were | Keep every lot apart; or refuse to mix | Bad ore can be diluted with good, as in life, and nothing is cleaned by mixing | Low |
+| 76 | Sets of small parts join only when they are equally good | Average their quality | Nails do not change by lying in one box | Low |
+| 77 | Water and gas that leave wood and ore are counted as going "to the air" | Let the mass simply fall | The ledger then accounts for every kilogram, and a test can prove it | Low |
+| 78 | A part of a save that cannot be read starts afresh, you are told, and that session is not saved | Refuse to open it; or save over it | You can still look around, and the old save waits for a fixed version | Low |
+| 79 | Closing the page keeps the last complete save, at most about ten seconds old | Block closing until a new one is written | Browsers do not wait. The rock answers from another thread | Low |
+| 80 | Captions are one small brass line above the prompt | Speech-bubble style at the source; a log | It is read without looking away | Low |
+| 81 | Things on the ground can be picked up from 4 cm beside them | Exact aim | A bar on the floor is two fingers thick | Low |
+| 82 | The cot stands by the west wall | Outside; or in a room to be built | It is out of the way of the stations | Low |
+| 83 | Work begun at a thing (`E`) and a tool in the hands are two kinds of activity, above the forge's stations | Make every new activity a station like the anvil | The forge's stations all assume a bar. This way they stay as they are | High |
+| 84 | The browser tests on a machine without a GPU draw a small picture once a second while the game keeps real time | Skip them there; or slow the game's clock | They then test the same game that is played | Low |
