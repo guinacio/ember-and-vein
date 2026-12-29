@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { WalkSpace } from '../src/contracts/place';
 import { PLANES } from '../src/contracts/rock';
-import { passes } from '../src/core/mine/aim';
+import { createAim, passes } from '../src/core/mine/aim';
 import { AIR, bodyIn, flameIn } from '../src/core/mine/breath';
 import { onRock, newPose } from '../src/core/mine/grips';
 import { darkness } from '../src/core/mine/lamp';
@@ -144,6 +144,24 @@ describe('the reticle on a hole', () => {
     expect(besideM).toBeCloseTo(0.03, 6);
     expect(alongM).toBeGreaterThan(1.39);
     expect(passes(eye, new THREE.Vector3(-1, 0, 0), ...wedge).besideM, 'behind the back').toBeGreaterThan(1);
+  });
+});
+
+describe('a point out before the rock', () => {
+  it('is as far off as asked, or in a narrow slot the middle of it', () => {
+    const solid = new THREE.Group();
+    const wallAt = (x: number) => {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(1, 4, 4));
+      wall.position.x = x;
+      solid.add(wall);
+      solid.updateMatrixWorld(true);
+    };
+    const aim = createAim({ rock: {}, camera: new THREE.PerspectiveCamera() } as never, { solid, group: solid } as never);
+    const face = { at: [1, 1, 0], normal: [-1, 0, 0] } as never;
+    wallAt(1.5);
+    expect(aim.before(face, 0.25)[0]).toBeCloseTo(0.75, 1);
+    wallAt(0.2);
+    expect(aim.before(face, 0.25)[0], 'the far side is 0.3 m away').toBeCloseTo(0.85, 1);
   });
 });
 

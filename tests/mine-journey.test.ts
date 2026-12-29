@@ -290,6 +290,21 @@ describe('loads', () => {
     expect(rig.journey.fixtures('mine').some((one) => one.id.startsWith('rock:'))).toBe(true);
   });
 
+  it.each([['the bare face', 21, 1.3, 5.2], ['the bare face, higher up', 21, 1.6, 5.2], ['the side wall', 19.4, 1.4, 7], ['the other side wall', 19.4, 1.4, 3], ['the roof', 19.9, 3, 5.2]])('of rubble tipped out at %s lie on the floor', (_what, x, y, z) => {
+    open();
+    toFace();
+    give({ kind: 'heap', stuff: 'rubble', massKg: 18, where: { at: 'hands' } });
+    rig.lookAt(x, y, z);
+    rig.frame(2);
+    expect(rig.hud.setPrompt).toContain('tip it out');
+    rig.swing(0.1);
+    rig.seconds(1);
+    const [heap, ...more] = rig.rock.near().bodies;
+    expect(more).toEqual([]);
+    expect(heap!.massKg).toBeCloseTo(18, 6);
+    expect(heap!.position[1]).toBeCloseTo(0, 1);
+  });
+
   it('of cordwood are stacked at the face and lit from the lamp, which must be there', () => {
     open();
     const wood = give({ kind: 'heap', stuff: 'cordwood', massKg: 25, where: { at: 'hands' } });

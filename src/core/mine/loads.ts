@@ -10,6 +10,8 @@ import type { Kit } from './kit';
 
 /** What the rock takes back as ground (`RockCommand` put). */
 const GOES_BACK = new Set(['rubble', 'buildingStone']);
+/** Tipped out so far before the rock: it falls to the ground from there, and does not hang on a wall (m). */
+const TIPS_M = 0.25;
 /** Less room than this in the basket is none (kg). */
 const ROOM_KG = 0.5;
 
@@ -90,7 +92,7 @@ export function createLoads(host: AreaHost, view: RockView, aim: Aim, kit: Kit) 
       const { stuff, massKg, id } = load;
       if (!items.remove(id, 'hill').ok) return;
       load = null;
-      rock.send({ type: 'put', stuff, massKg, at: hit.at });
+      rock.send({ type: 'put', stuff, massKg, at: aim.before(hit, TIPS_M) });
     },
     hud: () => ({ prompt: canTip() ? 'Click — tip it out there' : null, reticle: 'idle', charge01: null }),
   };

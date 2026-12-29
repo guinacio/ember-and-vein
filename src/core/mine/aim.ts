@@ -53,12 +53,20 @@ export function createAim(host: AreaHost, view: RockView) {
     return least;
   };
 
+  const along = (from: THREE.Vector3, dir: THREE.Vector3, farM: number): THREE.Intersection | null => {
+    raycaster.set(from, dir);
+    raycaster.far = farM;
+    return raycaster.intersectObject(view.solid, true)[0] ?? null;
+  };
+
   return {
     /** The rock along any line, for hanging a lamp or finding the face behind a pile of wood. */
-    along(from: THREE.Vector3, dir: THREE.Vector3, farM: number): THREE.Intersection | null {
-      raycaster.set(from, dir);
-      raycaster.far = farM;
-      return raycaster.intersectObject(view.solid, true)[0] ?? null;
+    along,
+    /** A point so far out before what the reticle rests on, or in a narrow place the middle of it. */
+    before({ at, normal }: RockHit, outM: number): Vec3 {
+      const out = a.fromArray(normal), from = b.fromArray(at).addScaledVector(out, 0.01);
+      const roomM = along(from, out, outM * 2)?.distance ?? Infinity;
+      return tuple(from.addScaledVector(out, Math.min(outM, roomM / 2)));
     },
     /** `cracks`: say so when it rests on a crack, which only a bar asks. */
     look(cracks: boolean): RockHit | null {
