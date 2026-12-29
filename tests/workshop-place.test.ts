@@ -286,6 +286,19 @@ describe('storing', () => {
     expect(balance().held).toBeCloseTo(balance().owed, 5);
   });
 
+  it('what there is none of is said with where it comes from, there and in the plan', () => {
+    open();
+    rig.clearHearth();
+    choose('firepot14');
+    const words = 'Firebrick is clay, sand and old brick, pressed in the mould at the dressing stone, dried for a night and burnt in the roast pit.';
+    expect(rig.said.at(-1)).toContain(words);
+    const need = () => built.area!.plans().find((plan) => plan.id === 'firepot14')!.needs.find(({ what }) => what === 'firebrick')!;
+    expect(need().whence).toBe(words);
+    // Some of it lies somewhere: it is only to be fetched.
+    expect(items().add({ kind: 'heap', stuff: 'firebrick', massKg: 5, where: { at: 'floor', place: 'smithy', pose: { x: 1, y: 0, z: 12, yaw: 0 } } }, 'gift').ok).toBe(true);
+    expect(need().whence).toBeUndefined();
+  });
+
   it('a place only marked out can be walked through, waits for its wood, and can be given up', () => {
     open();
     const at = { x: 0.55, z: 0.7, yaw: Math.PI, pitch: -0.3 };

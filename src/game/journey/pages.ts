@@ -7,7 +7,7 @@ export const FIRST_LETTER = {
     'To whoever has the key now.',
     'The hood came down the winter I left, and I was past lifting it. The fire is laid under it, dry. Take the stones off. The flint is on the ledge.',
     'Some of my things went down with it. What you find there is yours, and so is this book.',
-    'The pick has rolled its point. Heat it, draw it out thin again, and dig where the stream runs rusty. The hill beyond the bog has better ore, but it wants tools I had stopped making.',
+    'The pick has rolled its point. Heat it, draw it out thin again, and dig where the stream runs rusty. There is better ore in the hill, but it wants tools I had stopped making. My drift goes in across the yard, on your left as you come out of the door.',
     'The bench split. The grindstone is sound and wants a frame.',
     'The pegs over the hearth were for something I never finished.',
   ],

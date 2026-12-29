@@ -69,11 +69,16 @@ export const HOLDS: Readonly<Record<MiningTool, Hold>> = {
 };
 
 const [at, into, hands] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-/** One of those holds in the world, for the camera as it is. */
-export function inHands(out: Pose, tip: Readonly<THREE.Vector3>, hold: Hold['rest'], camera: THREE.Camera): Pose {
-  at.fromArray(hold.at).applyMatrix4(camera.matrixWorld);
+/** What is held stays this far off the rock before the eye (m), and no nearer to the eye than this. */
+const OFF_ROCK_M = 0.08, NEAREST_M = 0.45;
+/** How far a hold is to be drawn in with rock `rockM` ahead (m), so that the working end does not go into it. */
+export const drawnInM = (hold: Hold['rest'], rockM: number): number => Math.max(0, Math.min(-hold.at[2] - NEAREST_M, OFF_ROCK_M - hold.at[2] - rockM));
+
+/** One of those holds in the world, for the camera as it is, drawn in this far (m). */
+export function inHands(out: Pose, tip: Readonly<THREE.Vector3>, hold: Hold['rest'], camera: THREE.Camera, inM = 0): Pose {
+  at.fromArray(hold.at).setZ(hold.at[2] + inM).applyMatrix4(camera.matrixWorld);
   into.fromArray(hold.into).transformDirection(camera.matrixWorld);
-  hands.fromArray(hold.hands).applyMatrix4(camera.matrixWorld);
+  hands.fromArray(hold.hands).setZ(hold.hands[2] + inM).applyMatrix4(camera.matrixWorld);
   return onRock(out, tip, at, into, hands);
 }
 

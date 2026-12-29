@@ -220,8 +220,11 @@ export interface Dip {
  */
 export const bathHints = (act: string, dip: Dip | null, heat: string | null): readonly Hint[] => [
   { words: act },
-  ...(dip?.canDeeper ? [{ words: dip.inBath ? underCm(dip.underM) : `${underCm(dip.underM)} when it goes in` }] : []),
-  ...(heat ? [{ words: heat }] : []),
+  // With the tip alone in it, the heat is that of the tip: over the water it may well glow.
+  ...(dip?.canDeeper && dip.inBath ? [{ words: [underCm(dip.underM), heat].filter(Boolean).join(', ') }] : [
+    ...(dip?.canDeeper ? [{ words: `${underCm(dip.underM)} when it goes in` }] : []),
+    ...(heat ? [{ words: heat }] : []),
+  ]),
   ...(dip && (dip.canDeeper || dip.canLift) ? [
     teach('dipTip', ['KeyQ'], dip.canDeeper ? 'Q — all of it' : `Q — only the tip (${Math.round(TIP_DIP_M * 100)} cm)`),
     teach('dipDepth', ['wheel'], 'Wheel — how deep it goes'),
@@ -362,12 +365,19 @@ export function quenchVerdict(
   return { kind: 'hard', text };
 }
 
+const HARD_WORDS = 'Hard: a file skates off it.';
+/** What a Journey says after that word: what becomes of the rest, and that hard is brittle until it is tempered. */
+function journeyTail(word: string, hard: boolean, { restGoesIn, runsBack }: QuenchFacts): string {
+  if (hard && runsBack) return `${word} Take it out while the rest still glows.`;
+  if (!restGoesIn) return word;
+  return `${word} The rest goes in to cool.${hard ? ' It is brittle like this, until it is tempered.' : ''}`;
+}
 /**
  * The last word of a Journey's quench: what a file tells of the steel, and what it wanted. The number is on the back of the
  * piece's page in the ledger.
  */
 function byTheFile(came: CameOut, { hotEnough }: Pick<QuenchEntry, 'hotEnough'>, cooledFirst: boolean): string {
-  if (came === 'hard') return 'Hard: a file skates off it.';
+  if (came === 'hard') return HARD_WORDS;
   const how = came === 'partly' ? 'Harder than it was, but a file still bites.' : 'As soft as it went in: a file bites easily.';
   if (cooledFirst) return `${how} It had cooled on the way: take it straight from the fire, at a full orange.`;
   if (hotEnough === undefined) return how;
@@ -399,6 +409,8 @@ export interface QuenchFacts {
   journey?: boolean;
   /** The end in the tongs is still hot, and follows the rest into the water once this quench has had its last word. */
   restGoesIn?: boolean;
+  /** Only the end is under, and what glows over it can still run back into it. */
+  runsBack?: boolean;
 }
 
 /** How often "leave it in" may repeat while the piece cools (s). */
@@ -443,7 +455,7 @@ export function stepQuench(
   const cold = facts.maxSurfaceK < FINISH_BELOW_K;
   const finishes = !facts.journey && worked && !finished && cold && (!watch.entry.hardening || said.has('hard'));
   if (finishes) effects.push({ type: 'status', patch: { finished: true, decorativeGrip: false } });
-  if (finalText) effects.push({ type: 'remark', text: finishes ? `${finalText} ${FINISHED_TAIL}` : facts.restGoesIn ? `${finalText} The rest goes in to cool.` : finalText });
+  if (finalText) effects.push({ type: 'remark', text: finishes ? `${finalText} ${FINISHED_TAIL}` : journeyTail(finalText, finalText === HARD_WORDS, facts) });
   else if (finishes) effects.push({ type: 'remark', text: QUENCH_FINISHED_REMARK });
   const spoken = said.has('hard') || (!watch.entry.hardening && !tooCold);
   const done = spoken && (finishes || !worked || finished || !!facts.journey);

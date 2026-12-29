@@ -11,6 +11,7 @@ import type { FloorBox } from '../../contracts/world';
 import { BUILDS, buildOf, YARD_SPOTS, type ActSound, type Build, type Footprint, type Need } from '../../game/building/builds';
 import { covers, overlap, toWall, WAY_M, waysThrough, whyNot, type Spot, type StandingPlace, type Surroundings, type Ways } from '../../game/building/placing';
 import { PLAYER } from '../../game/movement';
+import { whence } from '../../game/building/whence';
 import { act, gather, have, isBuilt, lacking, needName, needWords, newSite, next, notYet, stepsDone, stillNeeds, takenDown, takesOf, wanted, type Site } from '../../game/building/site';
 import { COLLIDERS } from '../../world';
 import { STANDING } from '../../world/journey';
@@ -235,6 +236,8 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
       },
     });
   };
+  /** Where it comes from, if there is none of it to be fetched. */
+  const nowhere = (need: Need): string | null => (have(need, items.all().filter((item) => item.where.at !== 'away')) > 0 ? null : whence(need));
   const raw = (missing: Need, at: Site['at']) => notYet(missing, supply.near({ place: 'smithy', ...at }), host.clock.atH);
   const beginAt = (build: Build, at: Site['at'], id: string) => {
     if (host.forge.live()?.location === 'held') return host.say('Put the bar down first.');
@@ -242,7 +245,8 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
       const fresh = newSite(id, build.id, at);
       if (covered(fresh)) return host.say(`${build.name}: something lies in its place.`);
       const missing = wants(fresh), why = missing && raw(missing, at);
-      if (missing) return host.say(`${build.name}: ${needWords(missing)} must lie within reach.${why ? ` ${why[0]!.toUpperCase()}${why.slice(1)}.` : ''}`);
+      const more = missing && (why ? `${why[0]!.toUpperCase()}${why.slice(1)}.` : nowhere(missing));
+      if (missing) return host.say(`${build.name}: ${needWords(missing)} must lie within reach.${more ? ` ${more}` : ''}`);
       sites.push(fresh);
       refresh();
     }
@@ -383,7 +387,8 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
         sites.push(fresh);
         refresh();
         changed(fresh, false);
-        if (missing) host.say(`Marked out. It wants ${needWords(missing)} within reach.`);
+        const from = missing && nowhere(missing);
+        if (missing) host.say(`Marked out. It wants ${needWords(missing)} within reach.${from ? ` ${from}` : ''}`);
         else host.begin(work(id));
       },
       pose() {
@@ -407,7 +412,10 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
     return {
       id: build.id, name: build.name, state: begun ? 'begun' : done && !again ? 'done' : 'open',
       needs: done && !again ? [] : stillNeeds(build, (build.stand.at === 'fixed' && begun) || null)
-        .map((need) => ({ what: needName(need), unit: wanted(need).unit, want: wanted(need).amount, have: Math.round(have(need, all) * 10) / 10 })),
+        .map((need) => {
+          const from = nowhere(need);
+          return { what: needName(need), unit: wanted(need).unit, want: wanted(need).amount, have: Math.round(have(need, all) * 10) / 10, ...(from ? { whence: from } : {}) };
+        }),
     };
   });
   const startPlan = (id: string) => {

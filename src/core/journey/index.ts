@@ -142,18 +142,27 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
 
   /** The pick on the anvil: whether it still wants a point, and how long it was when it was laid down. Null: it does not lie there. */
   let point: { stub: boolean; laidM: number } | null = null;
+  /** How thick its end was when that was last said (mm). */
+  let toldMm = 0;
   /** Says when the old pick has a point again, or is taken off without one: nobody can see from its outline how thin is thin enough. */
   const watchPoint = () => {
     const live = host.forge.live(), item = live ? items.get(live.id) : null;
     if (item?.kind !== 'piece' || item.name !== 'Pick') return void (point = null);
     const { shape } = live!.piece;
-    const endM = Math.min(endHalfM(shape, 'tip'), endHalfM(shape, 'tang')), lengthM = forge.lengthM(shape);
+    const endM = Math.min(endHalfM(shape, 'tip'), endHalfM(shape, 'tang')), lengthM = forge.lengthM(shape), endMm = Math.ceil(2000 * endM);
     if (live!.location !== 'anvil') {
       // Every blow draws it out a little.
-      if (point?.stub && lengthM !== point.laidM) host.say(`Not a point yet: its end is ${Math.ceil(2000 * endM)} mm thick. At ${2000 * POINT_M} it bites.`);
+      if (point?.stub && lengthM !== point.laidM) {
+        host.say(`Not a point yet: its end is ${endMm} mm thick. At ${2000 * POINT_M} it bites.`);
+        toldMm = endMm;
+      }
       return void (point = null);
     }
-    if (point?.stub && endM <= POINT_M) host.say('That is a point again. Hot and into the water, it would be a hard one.');
+    if (!point && endM > POINT_M && endMm !== toldMm) {
+      host.say(`Its end is ${endMm} mm thick. Drawn out to ${2000 * POINT_M}, it is a point again.`);
+      toldMm = endMm;
+    }
+    if (point?.stub && endM <= POINT_M) host.say('That is a point again. Heat it once more, and put only its tip in the water: then it is a hard one.');
     point = { stub: endM > (point?.stub === false ? BLUNT_M : POINT_M), laidM: point?.laidM ?? lengthM };
   };
 
@@ -169,6 +178,14 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       if (happened.length > 50) happened.shift();
       const item = 'item' in what ? items.get(what.item) : undefined;
       state.known = noted(state.known, what, clock.atH, item?.kind === 'piece' ? item.piece.origin : undefined);
+      const tool = what.type === 'toolFailed' && what.how === 'chipped' ? items.get(what.tool) : null;
+      if (tool?.kind === 'piece' && tool.record.quenches.length > 0 && tool.record.temperedK === undefined) {
+        const { id } = tool, first = tool.record.quenches.length;
+        later = {
+          inS: 1, text: `That ${(tool.name ?? 'edge').toLowerCase()} was hardened and never tempered, so it chips. Heat it again, dip only the tip, and let the colours run to bronze.`,
+          seen: () => { const now = items.get(id); return now?.kind !== 'piece' || now.record.quenches.length > first; },
+        };
+      }
       if (what.type === 'handled' && item?.kind === 'piece' && item.name === 'Pick' && item.record.blows > 0) {
         later = { inS: DIG_AFTER_S, text: 'Out by the stream the ground runs rusty. That is ore, and the pick is for it.', seen: () => (state.known.seen.dug ?? 0) > 0 };
       }

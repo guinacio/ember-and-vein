@@ -12,7 +12,7 @@ import { IN_HAND } from '../../world/mine';
 import { wedgeOutM } from '../../world/mine/fittings';
 import type { Activity, AreaHost } from '../areas/area';
 import type { Aim } from './aim';
-import { belowSight, blend, endOf, HOLDS, inHands, newPose, onRock } from './grips';
+import { belowSight, blend, drawnInM, endOf, HOLDS, inHands, newPose, onRock } from './grips';
 import { inHole, type Kit } from './kit';
 import { land, letFall, newSwing, stepSwing } from './swing';
 
@@ -27,6 +27,8 @@ export interface Stroke {
 /** Strokes are answered within a tick or two; more than this are never open. */
 const OPEN_MOST = 64;
 const FULL_J = 90;
+/** Rock farther off than this (m) is in nobody's way. How fast the arms give way to it, and go out again. */
+const FAR_M = 2, GIVES_PER_S = 14;
 
 export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
   const { rock, items, camera } = host;
@@ -42,6 +44,8 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
   const swing = newSwing();
   /** The bar gives as the block moves. */
   let pried01 = 0;
+  /** How far ahead the rock is (m), eased: the arms give way to it. */
+  let rockM = FAR_M;
   /** Where the drill was last seen to stand, so that it does not jump with the eye between two blows. */
   let hit: RockHit | null = null;
 
@@ -92,6 +96,7 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
       const { input } = host;
       if (!held) return;
       hit = aim.look({ tool: true, cracks: held.is === 'drill' });
+      rockM += (Math.min(FAR_M, hit?.distanceM ?? FAR_M) - rockM) * (1 - Math.exp(-dtS * GIVES_PER_S));
       let tool: MiningIntent['tool'] = held;
       const hammer = kit.hammer();
       if (strikesWithHammer() && !hammer) {
@@ -128,7 +133,7 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
       eyeHands.set(0.3, -0.35, -0.1).applyMatrix4(camera.matrixWorld);
       const hold = HOLDS[held.is];
       const { tip } = held.end;
-      inHands(rest, tip, hold.rest, camera);
+      holdOut(rest, tip, hold.rest);
 
       if (held.is === 'drill') drawDrill(tool, hold);
       else if (held.is === 'bar') drawBar(tool, tip);
@@ -139,7 +144,7 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
         drawSwung(tool, tip, hold, lands);
       }
       if (!next || !second) return;
-      inHands(rest, second.end.tip, HOLDS.hammer.rest, camera);
+      holdOut(rest, second.end.tip, HOLDS.hammer.rest);
       drawSwung(next, second.end.tip, HOLDS.hammer, held.is === 'drill' ? drillsHead() : wedgeBack(target ?? hit));
     },
     hud: () => ({ prompt: last?.prompt ?? null, reticle: hit && last?.prompt ? 'active' : 'idle', charge01: last?.charge01 ?? null }),
@@ -149,6 +154,8 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
   const [rest, back, contact, now] = [newPose(), newPose(), newPose(), newPose()];
   const [toRock, into, eyeHands] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   const partAt = new THREE.Vector3();
+  /** Held so, and drawn in as far as the rock ahead asks for. */
+  const holdOut = (out: typeof now, tip: THREE.Vector3, at: Parameters<typeof drawnInM>[0]) => inHands(out, tip, at, camera, drawnInM(at, rockM));
   const [drillHead, drillInto] = [new THREE.Vector3(), new THREE.Vector3()];
   let drillStands = false;
   const roll = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
@@ -183,7 +190,7 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
   };
   /** From rest to drawn back, and from there onto `toRock` if it lands. `rest` is set. */
   const drawSwung = (tool: THREE.Object3D, tip: THREE.Vector3, hold: (typeof HOLDS)[MiningTool], lands: boolean) => {
-    blend(now, rest, inHands(back, tip, hold.back, camera), swing.lift);
+    blend(now, rest, holdOut(back, tip, hold.back), swing.lift);
     if (lands && swing.reach > 0) blend(now, now, onRock(contact, tip, toRock, into, eyeHands), swing.reach);
     show(tool, now);
   };
@@ -193,7 +200,7 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
     const { at, dir, rollRad } = last!.pose ?? {};
     if (!at || !dir || (hit && (hit.on.is === 'body' || hit.on.is === 'prop'))) {
       drillStands = false;
-      return show(tool, inHands(rest, tip, hold.rest, camera));
+      return show(tool, holdOut(rest, tip, hold.rest));
     }
     drillStands = true;
     toRock.fromArray(at);
@@ -210,7 +217,7 @@ export function createHands(host: AreaHost, aim: Aim, kit: Kit) {
   };
   const drawBar = (tool: THREE.Object3D, tip: THREE.Vector3) => {
     const pushing = last?.rooted === true && hit;
-    if (!pushing) return show(tool, blend(now, rest, inHands(back, tip, HOLDS.bar.back, camera), 0));
+    if (!pushing) return show(tool, blend(now, rest, holdOut(back, tip, HOLDS.bar.back), 0));
     toRock.fromArray(hit!.at);
     into.fromArray(hit!.dir);
     // The far end swings over as the block gives.

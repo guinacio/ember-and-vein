@@ -113,7 +113,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
   const stations: Record<StationId, StationController> = {
     roam: createRoam({
       world, player, billet, hands, findTarget, plunge: store.plunge, restoredAt: saved?.location,
-      ...(journey ? { journey: { walk: journey.walk('smithy'), rooted: () => journey.runner.rooted(), handsFull: () => journey.runner.work() !== null || barAt(journey, store.location()) === null } } : {}),
+      ...(journey ? { journey: { walk: journey.walk('smithy'), rooted: () => journey.runner.rooted(), handsFull: () => journey.runner.work() !== null || barAt(journey, store.location()) === null, named: () => pieceName() } } : {}),
     }),
     anvil,
     inspect: createInspect({ billet, hands }),

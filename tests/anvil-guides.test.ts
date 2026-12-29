@@ -4,7 +4,7 @@ import { FORGE_PATTERNS, TOOL_PATTERNS, type ToolPattern } from '../src/contract
 import { BILLET, STOCK } from '../src/contracts/constants';
 import { forge } from '../src/forge';
 import { compareStation, fit, HANDLE_TO, journeyPatterns, patterns, profile } from '../src/forge/patterns';
-import { nextStep } from '../src/game/anvilTools';
+import { nextStep, temperFor } from '../src/game/anvilTools';
 import { lastGuide, nextGuide } from '../src/game/guidance';
 
 const stock = () => forge.createStock(STOCK);
@@ -53,13 +53,14 @@ describe('hardening', () => {
   const line = (pattern: ToolPattern, carbonPct: number) => nextStep(pattern, { ...done, carbonPct })!;
 
   it('is asked only of iron that has the carbon for it: the rest wants steeling first', () => {
-    const hardened = TOOL_PATTERNS.filter((pattern) => /temper it to/.test(line(pattern, 0.6)));
+    const hardened = TOOL_PATTERNS.filter((pattern) => /magnet/.test(line(pattern, 0.6)));
     expect(hardened).toEqual(expect.arrayContaining(['Drill', 'Gad', 'Chisel', 'Pick', 'Pry bar', 'Pruning hook', 'Flat spring', 'Touchmark']));
     expect(hardened).toHaveLength(8);
     for (const pattern of hardened) {
       expect(line(pattern, 0.05), pattern).toMatch(/will not harden.*Steel it first/);
       expect(line(pattern, 0.29), pattern).toMatch(/Steel it first/);
-      expect(line(pattern, 0.3), pattern).toMatch(/temper it to/);
+      // At the end alone it is tempered by the heat left behind it, and all through on the plate. Either way to its own colour.
+      expect(line(pattern, 0.3), pattern).toMatch(new RegExp(`(back in when it shows|temper it to) ${temperFor(pattern)}`));
       // Cherry is enough and orange makes the grain coarse: the magnet says when.
       expect(line(pattern, 0.6), pattern).toMatch(/cherry, until the magnet lets go/);
       expect(line(pattern, 0.6), pattern).not.toMatch(/orange/);

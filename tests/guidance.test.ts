@@ -309,8 +309,8 @@ describe('game/guidance: advice', () => {
     expect(handle({ do: 'look' })).toBeNull();
     expect(handle(blow('face'))).toBeNull();
     expect(handle({ do: 'look' }, 'cold')).toBeNull();
-    expect(handle(go({ moveM: 0.1 }))).toBe('Outside the guide: the most to do is 10 cm toward the free end');
-    expect(handle(go({ moveM: 0.1 }), 'cold')).toBe('Outside the guide: the most to do is 10 cm toward the free end');
+    expect(handle(go({ moveM: 0.1 }))).toBe('Aim 10 cm toward the free end: the most to do is there');
+    expect(handle(go({ moveM: 0.1 }), 'cold')).toBe('Aim 10 cm toward the free end: the most to do is there');
     expect(handle(DONE_HERE)).toBe(AS_NEAR_AS_IT_GETS);
     expect(handle(DONE_HERE, 'cold')).toBeNull();
   });
@@ -342,12 +342,12 @@ describe('game/guidance: advice', () => {
   });
 
   it('with better work elsewhere it says where, and the key that puts the anvil or the hammer in reach of it', () => {
-    expect(adviceFor(facts({ coaching: go({ moveM: 0.062 }) }))).toBe('Leave it here: the most to do is 6 cm toward the free end');
-    expect(adviceFor(facts({ coaching: go({ moveM: -0.004 }) }))).toBe('Leave it here: the most to do is 1 cm toward the tongs');
+    expect(adviceFor(facts({ coaching: go({ moveM: 0.062 }) }))).toBe('Aim 6 cm toward the free end: the most to do is there');
+    expect(adviceFor(facts({ coaching: go({ moveM: -0.004 }) }))).toBe('Aim 1 cm toward the tongs: the most to do is there');
     expect(adviceFor(facts({ coaching: go({ moveM: 0.16, slide: 'A' }) })))
-      .toBe('Leave it here: the most to do is 16 cm toward the free end. Hold A to slide it back over the face');
+      .toBe('Aim 16 cm toward the free end: the most to do is there. Hold A to slide it back over the face');
     expect(adviceFor(facts({ coaching: go({ moveM: -0.1, underTongs: true }) })))
-      .toBe("Leave it here: the most to do is in the tongs' jaws. Take the other end in them (tap G)");
+      .toBe('Take the other end in the tongs (tap G): the most to do is in their jaws');
   });
 
   it('with no blow left anywhere, the words go by what is left: the bench takes metal off, and nothing puts any back', () => {

@@ -1,6 +1,7 @@
 /** What is said at the anvil in a Journey: at the hardy, the eye punch and the drift, and the step after the hammering. Pure. */
 import { TOOL_PATTERNS, type Pattern, type ToolPattern } from '../contracts/billet';
 import { HARDENS_FROM_C } from './quench';
+import type { TemperColour } from './runBack';
 import type { AnvilTool } from './stations/anvil';
 
 interface Remark { text: string; key?: string; everyS?: number }
@@ -61,20 +62,24 @@ interface Step {
   last: string;
   /** It is made on the end of a bar, and that last step parts it from the bar. */
   parts?: true;
-  /** That last step hardens it, which only iron with carbon in it does. */
-  hardens?: true;
+  /** That last step hardens it, which only iron with carbon in it does, and this is the colour it is tempered to. */
+  temper?: TemperColour;
 }
 const STEEL_FIRST = 'This iron will not harden: there is too little carbon in it. Steel it first.';
-const EDGE = 'harden the last 3 cm: heat it to cherry, until the magnet lets go, and dip only the edge. Then temper it to';
-const WHOLE = 'harden it all: heat it to cherry, until the magnet lets go, and plunge it. Then temper it to';
-/** The last step of a tool that is hardened. */
-const hard = (last: string) => ({ last, hardens: true }) as const;
+/** The last step of a tool that is hard at its end alone. The heat left in the rest of it draws the end (`game/runBack.ts`). */
+const hardEnd = (temper: TemperColour, more = '', first = 'Now') => ({
+  last: `${first} harden the last 3 cm: heat it to cherry, until the magnet lets go, and dip only the tip (Q at the water). Out again, and back in when it shows ${temper}.${more}`, temper,
+}) as const;
+/** And of one that is hard all through. */
+const hardAll = (temper: TemperColour, more = '') => ({
+  last: `Now harden it all: heat it to cherry, until the magnet lets go, and plunge it. Then temper it to ${temper}${more}.`, temper,
+}) as const;
 const PART: Step = { last: 'Now part it: aim behind the shape, T for the hardy, and strike.', parts: true };
 const OVER_EDGE = 'aim past where it turns, slide it (D) until that hangs over the heel of the anvil, and strike.';
 const STEPS: Readonly<Record<ToolPattern, Step>> = {
-  Drill: hard(`Now ${EDGE} straw. Leave the struck end soft.`),
-  Gad: hard(`Now ${EDGE} bronze.`),
-  Chisel: hard(`Now ${EDGE} purple.`),
+  Drill: hardEnd('golden straw', ' Leave the struck end soft.'),
+  Gad: hardEnd('bronze'),
+  Chisel: hardEnd('purple'),
   Wedge: PART,
   Feather: PART,
   Nail: PART,
@@ -82,12 +87,12 @@ const STEPS: Readonly<Record<ToolPattern, Step>> = {
   Strap: { last: 'Now drill its holes at the vise.' },
   Bracket: { bendRad: 1.2, bend: `Now bend it square: ${OVER_EDGE}`, last: 'Now drill its two holes at the vise.' },
   'Strap hinge': { eye: true, bendRad: 1, bend: 'Now bend the hook: B lays it across the horn. Strike what hangs past.', last: 'Now drill its holes at the vise.' },
-  Pick: { eye: true, ...hard(`Now ${EDGE} bronze. The eye stays soft.`) },
-  'Pry bar': { bendRad: 0.4, bend: `Now bend the foot: ${OVER_EDGE}`, ...hard(`Now ${WHOLE} blue: it must spring, not snap.`) },
+  Pick: { eye: true, ...hardEnd('bronze', ' The eye stays soft.') },
+  'Pry bar': { bendRad: 0.4, bend: `Now bend the foot: ${OVER_EDGE}`, ...hardAll('blue', ': it must spring, not snap') },
   Crank: { bendRad: 1.2, bend: `Now bend it square: ${OVER_EDGE}`, last: 'A crank needs no hardening.' },
-  'Pruning hook': { bendRad: 0.8, bend: 'Now curve it: B lays it across the horn. Strike what hangs past, a little at a time.', ...hard(`Now ${EDGE} purple, and grind the edge.`) },
-  'Flat spring': hard(`Now ${WHOLE} blue.`),
-  Touchmark: hard(`Now cut the mark into its end, while it is soft. After that, ${EDGE} straw.`),
+  'Pruning hook': { bendRad: 0.8, bend: 'Now curve it: B lays it across the horn. Strike what hangs past, a little at a time.', ...hardEnd('purple', ' Then grind the edge.') },
+  'Flat spring': hardAll('blue'),
+  Touchmark: hardEnd('golden straw', '', 'Now cut the mark into its end, while it is soft. After that,'),
 };
 
 const stepOf = (pattern: Pattern | null): Step | null =>
@@ -96,11 +101,14 @@ const stepOf = (pattern: Pattern | null): Step | null =>
 /** A part that is finished by cutting it from the end of its bar. */
 export const madeByParting = (pattern: Pattern | null): pattern is ToolPattern => stepOf(pattern)?.parts === true;
 
+/** The colour a piece of this name is tempered to. A piece with no use of its own yet stops where most tools do. */
+export const temperFor = (name: string | null): TemperColour => stepOf(name as Pattern | null)?.temper ?? 'bronze';
+
 /** What the chosen tool still wants once the hammer has brought it near its outline; null for Free forge's guides. */
 export function nextStep(pattern: Pattern, piece: { eye: boolean; turnedRad: number; carbonPct: number }): string | null {
   const step = stepOf(pattern);
   if (!step) return null;
   if (step.eye && !piece.eye) return 'Now its eye: aim where the handle goes, T twice for the punch, and strike.';
   if (step.bendRad && piece.turnedRad < step.bendRad) return step.bend!;
-  return step.hardens && piece.carbonPct < HARDENS_FROM_C ? STEEL_FIRST : step.last;
+  return step.temper && piece.carbonPct < HARDENS_FROM_C ? STEEL_FIRST : step.last;
 }

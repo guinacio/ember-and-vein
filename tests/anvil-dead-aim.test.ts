@@ -64,7 +64,7 @@ describe('a dead aim gets the way out, not blow advice (docs/18 U14)', () => {
     const hud = r.read();
     expect(under(hud)).toMatch(/^Lifted \d+ mm off the step$/);
     expect(hud.anvil!.stats).toMatch(/Outside pattern$/);
-    expect(advice(hud)).toMatch(/^Outside the guide: the most to do is \d+ cm toward the free end$/);
+    expect(advice(hud)).toMatch(/^Aim \d+ cm toward the free end: the most to do is there$/);
   });
 
   it.each([null, 'Spatula'] as const)('past the heel, over nothing: the line and the dead blow name A, which brings it back (guide: %s)', (guide) => {

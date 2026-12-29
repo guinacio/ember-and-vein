@@ -27,14 +27,16 @@ Parts overlap. A player who goes straight for the hard ground can, and will find
 They give a reason to look round, one thing to mend, and something to see for it. Everything needed is in view, and one thing leads to the next.
 
 1. **The first look.** The hearth is the only thing in the middle of the picture. Its hood has come down on the fire bed, and a letter is nailed to the post beside it. The worn pick lies on the floor below. After fifteen seconds without the letter the player is told once that it is there.
-2. **The letter** is from the smith who left. It says what to do with the hearth, and names what else there is: the pick with its rolled point, the stream that runs rusty, the hill behind the bog, the split bench, a sound grindstone without a frame, the empty pegs. Each is a reason to go and look.
+2. **The letter** is from the smith who left. It says what to do with the hearth, and names what else there is: the pick with its rolled point, the stream that runs rusty, his drift into the hill, the split bench, a sound grindstone without a frame, the empty pegs. Each is a reason to go and look.
 3. **The repair.** Six strokes lift the stones off. It wants no material and no tool, and nobody can do it wrong. Until then nothing can be lit. The dry kindling comes to light, and with it what went down under the hood: the temper plate, the oil pot and the compass.
 4. **The payoff.** The flint, and tall flames that light the whole room. They burn down in a minute and a half, and by then the player has found the bellows.
 5. **The pick.** Its point is as thick as a finger, and in the bog about one blow in three brings nothing up. The fire points to it: "That is fire enough for the pick." Drawn out at the anvil it wins about half as much again. This is the first forging, and it matters at once. To the forge it is an ordinary tapered bar, held by the eye, so it needs no new rule. Who goes digging first hears from the pick what it wants.
-   - Its outline is there when it comes to the anvil, and the pick lies along it but for its end. So there is one thing to do, and it takes one heat.
+   - Its outline is there when it comes to the anvil, and the pick lies along it but for its end. So there is one thing to do, and it takes one heat. What it is to come to is said when it is laid down: "Its end is 13 mm thick. Drawn out to 7, it is a point again."
    - The game says when the end is thin enough: "That is a point again." Nobody can tell from an outline how thin that is. Taken off the anvil too soon, the pick says so as well: "Not a point yet: its end is 14 mm thick. At 7 it bites."
    - At the tub it is said before the dip if the steel is too cool to turn hard, while there is still time to go back to the fire.
-   - Quenched, it is told what a file would tell: hard, harder than it was, or as soft as it went in, and then what it wanted. After that the rest of the piece goes into the tub by itself, so that it comes out cool enough to hold.
+   - Only its tip goes into the water (`Q` at the tub). It is told what a file would tell: hard, harder than it was, or as soft as it went in, and then what it wanted.
+   - Out of the water while the rest still glows, the end is bright, and that glow draws the temper: pale straw after some eight seconds, bronze after about fifteen. The colour is named as it comes, and the right one is called: "Bronze. Into the water with it." The pick no longer chips. Too soon it is as brittle as it was, and too late it is soft. Both are said, and both can be put right in one more heat.
+   - Once the glow behind it is out, the rest of the piece goes in by itself, so that it comes out cool enough to hold. A pick that is plunged whole is hard all through, and chips until it is tempered. It says so when it does.
    - Its handle waits on the chopping block under the window. Whoever carries the bare head about hears so, once the head has been worked, and the block takes the head straight out of the tongs. It may still be warm, up to about 200 °C, where wood begins to char.
 6. **The stream runs rusty** where the bog is, and the mended pick points to it. The pick goes in.
 
@@ -48,7 +50,7 @@ Nobody is asked to learn keys before they start. The title card keeps its list f
 - **Never stuck on one.** A hint nobody follows gives way after 25 seconds, and comes round again after the others.
 - **Always there.** `K` shows every key of the place the player is at, and hides them again.
 - **By its name.** What the forge says of "the bar" it says of the pick or the hinge.
-- **With where it is.** A thing that is missed is said with its place: "That wants an axe. One hangs in the smithy."
+- **With where it is.** A thing that is missed is said with its place: "That wants an axe. One hangs in the smithy, on the wall by the door." What a build wants and nobody has yet is said with how it is made.
 - **When it is due.** Nothing is said about a later step before the one in hand is done. A stroke that is known already comes back only when it is needed and is not being made: "The fire wants air."
 - **Nothing that cannot be done.** A key that would only be refused is not offered. Whoever presses it anyway hears why: "There is no room to lay it down here."
 - **Kept with the game.** What has been learnt is remembered, for Free forge and for the Journey apart. A fresh game begins at the beginning.
