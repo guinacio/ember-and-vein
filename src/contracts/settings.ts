@@ -16,7 +16,7 @@ export interface GameSettings {
   journeyDamage: boolean;
   /** Base game: words for sounds the player must act on: "Hollow behind". */
   captions: boolean;
-  /** Base game: no shaking of the view when rock comes down. */
+  /** Base game: the view does not jolt with blows, landings and falling rock. */
   steadyView: boolean;
 }
 

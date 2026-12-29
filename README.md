@@ -161,7 +161,7 @@ Settings are on the title (pause) screen, and each game shows its own:
 - **Real damage**, in Free forge, off by default: burnt steel crumbles, cracks grow in the quench, and a crack worked to its end snaps the bar.
 - **Tools really break**, in a Journey, on by default: the same rule for all your iron. Off, a break is only announced.
 - **Captions**, in a Journey, on by default: words for the sounds that matter, such as the knock of hollow rock.
-- **Steady view**, in a Journey, off by default: the view does not shake when rock comes down.
+- **Steady view**, in a Journey, off by default: the view does not jolt with blows, landings and falling rock.
 
 ### Editing the shape
 

@@ -15,7 +15,7 @@ const TOGGLES: readonly { setting: Toggle; in: GameMode; label: string; hint: st
   { setting: 'realDamage', in: 'forge', label: 'Real damage', hint: 'burnt steel crumbles, cracks grow in the quench' },
   { setting: 'journeyDamage', in: 'journey', label: 'Tools really break', hint: 'the commissions rest on it' },
   { setting: 'captions', in: 'journey', label: 'Captions', hint: 'words for sounds that matter' },
-  { setting: 'steadyView', in: 'journey', label: 'Steady view', hint: 'no shaking when rock falls' },
+  { setting: 'steadyView', in: 'journey', label: 'Steady view', hint: 'no jolts from blows and falling rock' },
 ];
 
 export interface SettingsPanel {
