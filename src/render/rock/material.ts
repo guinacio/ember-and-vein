@@ -61,9 +61,8 @@ ${noiseGlsl}${bumpGlsl}
 struct Rock { vec3 colour; float rough; float metal; float glint; float height; vec3 slope; vec3 grain; };
 /** Slope and tone of the chips. */
 vec4 chipsAt(vec3 p) { vec4 c = texture(uChips, p); return vec4((c.rgb * 2. - 1.) * ${STEEPEST.toFixed(2)}, c.a); }
-/** Where a pick has been, a hundred years ago: short furrows side by side, slanting down. They lie in the wall, whichever way it faces. */
-float furrowAt(vec3 p) {
-  vec3 facing = abs(cross(dFdx(p), dFdy(p)));
+/** Where a pick has been, a hundred years ago: short furrows side by side, slanting down. They lie in the wall, whichever way that faces. */
+float furrowAt(vec3 p, vec3 facing) {
   vec2 q = facing.x > max(facing.y, facing.z) ? p.zy : facing.z > facing.y ? p.xy : p.xz;
   const float laneM = .038, everyM = .23;
   vec2 at = vec2(dot(q, vec2(.42, .91)) / everyM, dot(q, vec2(.91, -.42)) / laneM);
@@ -83,7 +82,8 @@ Rock rockAt(vec3 p) {
   vec4 fine = texture(uNoise, p * 8.3);
   // Earth has no chips. Rock has large ones and small ones, whose edges the clouds bend.
   bool earth = uDark[vRow].w > .5;
-  float pixelM = max(length(dFdx(p)), length(dFdy(p)));
+  vec3 across = dFdx(p), down = dFdy(p);
+  float pixelM = max(length(across), length(down));
   vec4 large = vec4(0., 0., 0., .5), small = large;
   float chip = .5;
   if (!earth) {
@@ -135,8 +135,9 @@ Rock rockAt(vec3 p) {
     float rugged = broken ? 1.35 : bed ? .5 : cut ? 1. : .8;
     rock.slope = (large.xyz * .32 + small.xyz * (.12 + .26 * smoothstep(.4, .62, broad.r))) * rugged;
     rock.height = (fine.r - .5) * .003 + vein * .004 + band * surf.y * (bed ? 0. : .0012);
-    if (cut) {
-      float furrow = furrowAt(p) * smoothstep(.46, .56, broad.b) * (1. - smoothstep(.002, .006, pixelM));
+    float hewn = cut ? smoothstep(.46, .56, broad.b) * (1. - smoothstep(.002, .006, pixelM)) : 0.;
+    if (hewn > 0.) {
+      float furrow = hewn * furrowAt(p, abs(cross(across, down)));
       rock.height -= furrow * .0035;
       rock.colour *= 1. + .12 * furrow;
     }

@@ -112,6 +112,7 @@ The one thing that passes between systems. `contracts/item.ts` has the types and
 - How far a crack gapes comes from the core, in three steps, so a chunk is sent again only when the eye would see a difference.
 - Shadows are thrown by coarser triangles in the same buffers: `seen` and `castsFrom` say which are for the eye and which for the shadow maps.
 - Relief begins 20 cm past the end of the lining (`LINING_ENDS_X`), because `render/rock/shapes.ts` cuts the rock off there. Rock nearer to the yard, and earth, keep the plain shell.
+- It costs 1 to 2 ms of a frame on an Intel UHD at 1600 × 900, about a tenth, where the player stands and digs. That is shading: halving the triangles won nothing worth having.
 - What is finer than a hand is not shape but surface: chips, furrows and hairline joints are in the material (`render/rock/material.ts`).
 
 **Loose blocks** use a small rigid drop of our own, in the manner of `world/offcutBody.ts`: fall, tip, slide, settle, then stand still for good. No physics library. After a rest (`advance`) everything has already come to rest.
