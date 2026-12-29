@@ -1,10 +1,13 @@
 /** Pieces a player could have made, for the tests of the Journey: a shape, a make-up and a hardness, without the hours at the anvil. */
+import type { Pattern } from '../../src/contracts/billet';
 import { BILLET } from '../../src/contracts/constants';
 import type { Composition, NewItem, Origin, PieceItem } from '../../src/contracts/item';
 import type { Eye } from '../../src/contracts/workpiece';
 import { oldPiece, shaped, type Outline } from '../../src/core/journey/pieces';
 import { forge } from '../../src/forge';
 import { abrade, flatWidth, MEET_FLAT_M, toolNormal, workedEdge } from '../../src/forge/bench';
+import { profile } from '../../src/forge/patterns';
+import { sever } from '../../src/forge/sever';
 import { GRIND } from '../../src/game/stations/grindstone';
 
 const N = BILLET.stations;
@@ -47,6 +50,20 @@ function bevel(section: Float32Array, i: number, rad: number): void {
     const most = Math.tan(rad / 2) * (u1 - section[k]!);
     section[k + 1] = Math.sign(section[k + 1]!) * Math.min(Math.abs(section[k + 1]!), most);
   }
+}
+
+/** A bar drawn all along to a guide, and then perhaps parted: the last `partedM` of it. */
+export function drawnTo(pattern: Pattern, lengthM: number, partedM?: number): PieceItem {
+  const item = asItem(make({ lengthM, outline: [[0, 1, 1], [1, 1, 1]] }));
+  const { section } = item.piece.shape;
+  for (let k = 0; k < section.length; k += 2) {
+    const { width, height } = profile(pattern, Math.floor(k / (2 * BILLET.radial)));
+    section[k]! *= width;
+    section[k + 1]! *= height;
+  }
+  const cut = partedM === undefined ? null : sever(item.piece.shape, lengthM - partedM, 'tip');
+  if (cut && 'blocked' in cut) throw new Error(cut.blocked);
+  return { ...item, piece: { ...item.piece, guide: pattern, shape: cut?.shape ?? item.piece.shape, status: { ...item.piece.status, worked: true } } };
 }
 
 /** Its tip half ground on the wheel, this far tilted, on both faces of the edge toward +u, until the bevels meet or the wheel takes no more. */

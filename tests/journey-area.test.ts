@@ -5,7 +5,7 @@ import type { JourneySave } from '../src/contracts/journey';
 import { DEFAULT_SETTINGS } from '../src/contracts/settings';
 import type { AreaHost, CreateArea } from '../src/core/areas/area';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
-import { make, RIGHT, STEEL } from './helpers/madePieces';
+import { drawnTo, make, RIGHT, STEEL } from './helpers/madePieces';
 
 vi.setConfig({ testTimeout: 60_000 });
 /** An empty area in another track's place, to ask the ports as that track does. */
@@ -189,6 +189,19 @@ it('a hot piece that is laid down stops glowing as the clock passes', () => {
   rig.use('cot');
   rig.seconds(4);
   expect(hottest()).toBeLessThan(300);
+});
+
+it('a crank worked to its guide is a crank when it comes from the anvil, and no bar for the next set', () => {
+  open();
+  const { id: _id, where: _where, ...made } = drawnTo('Crank', 0.36);
+  const id = hold({ ...made, name: 'Bar', where: { at: 'hands' } });
+  expect(other.host!.forge.take(id).ok).toBe(true);
+  rig.frame(2);
+  expect(other.host!.forge.putAway({ at: 'hands' }).ok).toBe(true);
+  rig.frame(2);
+  expect(items().get(id)).toMatchObject({ name: 'Crank' });
+  rig.standAt('block');
+  expect(rig.hud.setPrompt).toContain('put it with the small parts');
 });
 
 describe('a tool in use', () => {

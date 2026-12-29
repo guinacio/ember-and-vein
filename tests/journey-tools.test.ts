@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { ToolWear } from '../src/contracts/tool';
 import { forge } from '../src/forge';
 import { broken, reading } from '../src/core/journey/pieces';
+import { TOOL_PATTERNS } from '../src/contracts/billet';
+import { fit } from '../src/forge/patterns';
 import { called, edgeAt, nameFor, workingEnd } from '../src/game/tools/edge';
 import { feel, fitted, handleWood, loosened, startFitting, stroke, tryOn, wedged } from '../src/game/tools/handle';
 import { coldShort, toughness01 } from '../src/game/tools/strength';
@@ -11,7 +13,7 @@ import { endHalfM, wearWords, wornShape } from '../src/game/tools/wear';
 import { createSimCore } from '../src/sim/simCore';
 import { startingItems } from '../src/core/journey/start';
 import type { PieceItem } from '../src/contracts/item';
-import { asItem, CLEAN, make, RIGHT, STEEL } from './helpers/madePieces';
+import { asItem, CLEAN, drawnTo, make, RIGHT, STEEL } from './helpers/madePieces';
 
 const DRILL = [[0, 0.024, 0.024], [0.8, 0.022, 0.022], [1, 0.028, 0.004]] as const;
 const drill = (more = {}) => asItem(make({ name: 'Drill', lengthM: 0.3, outline: DRILL, iron: STEEL, ...more }));
@@ -90,12 +92,29 @@ describe('what a piece is called', () => {
   });
 
   it('is the guide it was worked to, unless it is plainly no blade or still a bar', () => {
-    expect(called('Gad', 'Drill')).toBe('Drill');
-    expect(called('Knife', 'Short sword')).toBe('Short sword');
-    expect(called('Wedge', 'Knife')).toBe('Wedge');
-    expect(called('Bar', 'Drill')).toBe('Bar');
-    expect(called('Pick', 'Knife')).toBe('Pick');
-    expect(called('Wedge', null)).toBe('Wedge');
+    expect(called('Gad', 'Drill', 0.2)).toBe('Drill');
+    expect(called('Knife', 'Short sword', 1)).toBe('Short sword');
+    expect(called('Wedge', 'Knife', 1)).toBe('Wedge');
+    expect(called('Bar', 'Drill', 0.3), 'only begun').toBe('Bar');
+    expect(called('Bar', 'Crank', 0.8), 'a crank is no more than a drawn bar').toBe('Crank');
+    expect(called('Bar', 'Knife', 0.8)).toBe('Bar');
+    expect(called('Pick', 'Knife', 1)).toBe('Pick');
+    expect(called('Wedge', null, 0)).toBe('Wedge');
+  });
+
+  it.each(TOOL_PATTERNS)('drawn to the guide of a %s it is one, whole and parted from its bar', (pattern) => {
+    for (const item of [drawnTo(pattern, 0.3), drawnTo(pattern, 0.3, 0.15)]) {
+      expect(called(nameFor(reading(item)), pattern, fit(item.piece.shape, pattern))).toBe(pattern);
+    }
+    const stock = asItem(make({ lengthM: 0.3, outline: [[0, 0.024, 0.024], [1, 0.024, 0.024]] }));
+    expect(called(nameFor(reading(stock)), pattern, fit(stock.piece.shape, pattern)), 'a fresh bar under it is a bar').toBe('Bar');
+  });
+
+  it('a hinge laid down half made, with the bar still on it, is a hinge once its hook is bent', () => {
+    const half = asItem(make({ lengthM: 0.4, outline: [[0, 0.03, 0.008], [0.5, 0.03, 0.008], [0.52, 0.024, 0.024], [1, 0.024, 0.024]], eye: {} }));
+    const was = nameFor(reading(half));
+    expect(was, 'an eye in a tapered bar').toBe('Pick');
+    expect(nameFor(reading(asItem(RIGHT.miller())), was)).toBe('Strap hinge');
   });
 
   it('the old pick stays a pick, whatever the forge did to its eye', () => {

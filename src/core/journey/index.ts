@@ -1,6 +1,7 @@
 /** The Journey (track J, docs/06): the day, pieces as tools, the ledger, the letters and the four trials, and the end. */
 import type { Happening, SavedPart } from '../../contracts/journey';
 import type { Handle } from '../../contracts/tool';
+import { fit } from '../../forge/patterns';
 import { morningsAt, untilMorning, type RunningClock } from '../../game/journey/clock';
 import { notTheBlade } from '../../game/journey/ending';
 import { noted } from '../../game/journey/known';
@@ -136,7 +137,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       const { guide, status } = item.piece;
       if (!status.worked) continue;
       gate.reforged(id);
-      const name = called(nameFor(reading(item), item.name), guide);
+      const name = called(nameFor(reading(item), item.name), guide, guide ? fit(item.piece.shape, guide) : 0);
       if (name !== item.name) items.change(id, { name });
       const made = state.made.find((one) => one.id === id);
       if (name === 'Bar') {
