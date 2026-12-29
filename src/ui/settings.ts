@@ -1,11 +1,19 @@
-/** The settings block on the title card: heating pace (segmented) and real damage (toggle). */
+/** The settings block on the title card: the pace, and what can be turned on and off (docs/06 §7). */
 import type { GameSettings, HeatingPace } from '../contracts/settings';
 import { DEFAULT_SETTINGS } from '../contracts/settings';
 import { element } from './dom';
 
 const PACES: readonly { value: HeatingPace; label: string; hint: string }[] = [
-  { value: 'workshop', label: 'Workshop', hint: 'coals heat 3.5× faster' },
-  { value: 'realistic', label: 'Realistic', hint: 'true forge times' },
+  { value: 'workshop', label: 'Workshop', hint: 'heating 3.5× and drilling 8× faster' },
+  { value: 'realistic', label: 'Realistic', hint: 'true times' },
+];
+
+/** `colourWords` and `steadyView` get their rows here once something reads them: a switch that does nothing is worse than none. */
+type Toggle = Exclude<keyof GameSettings, 'heatingPace'>;
+const TOGGLES: readonly { setting: Toggle; label: string; hint: string }[] = [
+  { setting: 'realDamage', label: 'Real damage', hint: 'Free forge: burnt steel crumbles, cracks grow in the quench' },
+  { setting: 'journeyDamage', label: 'Real damage in a Journey', hint: 'the commissions rest on it' },
+  { setting: 'captions', label: 'Captions', hint: 'words for sounds that matter' },
 ];
 
 export interface SettingsPanel {
@@ -41,7 +49,7 @@ export function settingsPanel(doc: Document): SettingsPanel {
   const paceRow = element(doc, 'div', 'ev-setting');
   paceRow.dataset.setting = 'heatingPace';
   paceRow.setAttribute('role', 'group');
-  paceRow.setAttribute('aria-label', 'Heating pace');
+  paceRow.setAttribute('aria-label', 'Pace');
   const paceButtons = new Map<HeatingPace, HTMLButtonElement>();
   const paceHint = element(doc, 'span', 'ev-hint');
   const segments = element(doc, 'div', 'ev-segments');
@@ -52,29 +60,31 @@ export function settingsPanel(doc: Document): SettingsPanel {
     paceButtons.set(pace.value, b);
     segments.append(b);
   }
-  paceRow.append(element(doc, 'span', 'ev-label', 'Heating pace'), segments, paceHint);
+  paceRow.append(element(doc, 'span', 'ev-label', 'Pace'), segments, paceHint);
 
-  const damageRow = element(doc, 'div', 'ev-setting');
-  const damage = button('ev-option ev-toggle', 'Real damage');
-  damage.dataset.setting = 'realDamage';
-  damage.addEventListener('click', () => apply({ realDamage: !current.realDamage }));
-  const damageState = element(doc, 'span', 'ev-state');
-  damage.append(damageState);
-  damageRow.append(
-    damage,
-    element(doc, 'span', 'ev-hint', 'burnt steel crumbles, cracks grow in the quench'),
-  );
+  const toggles = TOGGLES.map(({ setting, label, hint }) => {
+    const row = element(doc, 'div', 'ev-setting');
+    const node = button('ev-option ev-toggle', label);
+    node.dataset.setting = setting;
+    node.addEventListener('click', () => apply({ [setting]: !current[setting] }));
+    const state = element(doc, 'span', 'ev-state');
+    node.append(state);
+    row.append(node, element(doc, 'span', 'ev-hint', hint));
+    return { setting, row, node, state };
+  });
 
   const render = () => {
     for (const pace of PACES) {
       paceButtons.get(pace.value)!.setAttribute('aria-pressed', String(current.heatingPace === pace.value));
     }
     paceHint.textContent = PACES.find((p) => p.value === current.heatingPace)!.hint;
-    damage.setAttribute('aria-pressed', String(current.realDamage));
-    damageState.textContent = current.realDamage ? 'on' : 'off';
+    for (const { setting, node: toggle, state } of toggles) {
+      toggle.setAttribute('aria-pressed', String(current[setting]));
+      state.textContent = current[setting] ? 'on' : 'off';
+    }
   };
 
-  node.append(element(doc, 'h2', '', 'Settings'), paceRow, damageRow);
+  node.append(element(doc, 'h2', '', 'Settings'), paceRow, ...toggles.map(({ row }) => row));
   render();
 
   return {
