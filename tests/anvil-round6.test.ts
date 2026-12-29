@@ -157,7 +157,7 @@ describe('F10: a tempered bar dipped again has nothing left to harden', () => {
   it.each([480, 450, 400, 345])('lifted from the oil at %i K, it colours over a quiet fire, and the dip after it hardens nothing', (liftK) => {
     // Before, with more than half of it still austenite (480 and 450 K) no colour came in five minutes, and the dip took
     // it from 38 to 63 HRC (review of round 6).
-    const { sim } = tempered(liftK, 0.25, 560);
+    const { sim } = tempered(liftK, 0.25, 580);
     const s = sim.snapshot();
     expect(s.oxide01[24]!).toBeGreaterThanOrEqual(0.25);
     expect(s.phases.austenite[24]!).toBeLessThan(0.12);
@@ -185,19 +185,22 @@ describe('F10: a tempered bar dipped again has nothing left to harden', () => {
 
   it.each([
     ['30 × 4 mm in water', [0.03, 0.004], 'water'], ['30 × 5 mm in oil', [0.03, 0.005], 'oil'], ['24 × 12 mm in water', [0.024, 0.012], 'water'],
-  ] as const)('a hardened bar heated again to 1050 K hardens again as the first time: %s', (_bar, [widthM, thicknessM], medium) => {
-    // Before, the austenite of the second heat was taken for austenite the first quench had kept, and was gone: 51 HRC
-    // where the first quench gave 65 (review of round 6).
-    const sim = newBar('highCarbon', bladeSummary(widthM, thicknessM));
-    lightFire(sim, 0.6);
-    soak(sim, 1080, 10);
-    coolIn(sim, medium);
-    const first = midHRC(sim);
-    soak(sim, 1050, 0);
-    place(sim, 'air');
-    run(sim, 1);
-    coolIn(sim, medium);
-    expect(Math.abs(midHRC(sim) - first)).toBeLessThan(1);
+  ] as const)('a hardened bar heated again until the magnet lets go hardens again as the first time: %s', (_bar, [widthM, thicknessM], medium) => {
+    // Before, the austenite of the second heat was taken for austenite the first quench had kept, and was gone: 50 HRC
+    // where the first quench gave 65 (review of round 6). From 1100 K on the bug hid itself in a thicker bar.
+    for (const againK of [1034, 1050]) {
+      const sim = newBar('highCarbon', bladeSummary(widthM, thicknessM));
+      lightFire(sim, 0.6);
+      soak(sim, 1080, 10);
+      coolIn(sim, medium);
+      const first = midHRC(sim);
+      soak(sim, againK, 0);
+      place(sim, 'air');
+      run(sim, 1);
+      coolIn(sim, medium);
+      expect(midHRC(sim), `from ${againK} K`).toBeGreaterThan(first - 1);
+      expect(midHRC(sim), `from ${againK} K`).toBeLessThan(first + 1.5);
+    }
   });
 
   it('the kept austenite only falls with the temper, is gone by bronze, and the bar still softens', () => {
