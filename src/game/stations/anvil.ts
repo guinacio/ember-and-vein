@@ -208,6 +208,8 @@ export interface AnvilState {
   sighting: boolean;
   /** The cut being edited, or null. */
   cut: CutSettings | null;
+  /** The cut begun on the hardy: where from the tang (m) and how deep. It goes with the bar to the fire and back. */
+  kerf: { atM: number; depthM: number } | null;
   /** Energy of the last blow that landed (J); 0 after a cut, a blow that only knocked the bar, or fresh stock. */
   lastHit: number;
   /**
@@ -323,7 +325,17 @@ const SLIDE_SCAN_M = 0.01;
 const SLIDE_BISECTIONS = 10;
 
 export const newAnvil = (hammer: HammerState, hands: HandsState): AnvilState =>
-  ({ hammer, hands, pose: { ...ANVIL_HOME }, tool: 'hammer', regrip: null, sighting: false, cut: null, lastHit: 0, queued: [] });
+  ({ hammer, hands, pose: { ...ANVIL_HOME }, tool: 'hammer', regrip: null, sighting: false, cut: null, kerf: null, lastHit: 0, queued: [] });
+
+/** The cut on the hardy goes on when the bar lies this near its place on the edge again (m). */
+const KERF_FOUND_M = 0.004;
+/** The cut begun at `atM`, or null for an unmarked place. */
+export const kerfUnder = (kerf: AnvilState['kerf'], atM: number): AnvilState['kerf'] =>
+  (kerf && Math.abs(kerf.atM - atM) < KERF_FOUND_M ? kerf : null);
+
+/** The cut after `removedM` of the bar fell from its tang end, which it is measured from; gone when it was in what fell. */
+export const rebaseKerf = (kerf: AnvilState['kerf'], removedM: number): AnvilState['kerf'] =>
+  (kerf && kerf.atM > removedM ? { ...kerf, atM: kerf.atM - removedM } : null);
 
 /** Station `i` holding the point `atM` metres from the tang. */
 export function stationAt(shape: Readonly<BilletShape>, atM: number): number {
@@ -367,6 +379,8 @@ export function stepAnvil(state: AnvilState, intents: AnvilIntents, facts: Anvil
       camera: { anvilFocus: false, watchHearth: false },
     };
   }
+  // A cut past the bar's end was in what broke off.
+  if (state.kerf && state.kerf.atM >= facts.lengthM) state = { ...state, kerf: null };
   let tap = resolveTap(state, intents, facts.grip);
   const done = (next: AnvilState, effects: StationEffect[] = [], cut: AnvilStep['cut'] = 'keep'): AnvilStep =>
     ({ state: next, effects: [...tap.effects, ...effects], cut, camera: FOCUS });

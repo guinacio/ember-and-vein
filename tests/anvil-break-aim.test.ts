@@ -16,12 +16,14 @@ import { createHands } from '../src/core/stations/hands';
 import type { StationController, StationFrame } from '../src/core/stations/station';
 import { createWorkpieceStore, newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
+import { sever, type Severance } from '../src/forge/sever';
 import { stationAt } from '../src/forge/bench';
 import { projectRange } from '../src/forge/section';
 import { HAMMERING } from '../src/game/hammering';
 import { AIM_M_PER_PX } from '../src/game/stations/anvil';
 import { createSimCore } from '../src/sim/simCore';
 import { ANVIL_GEOMETRY } from '../src/world/layout';
+import { rig as anvilRig } from './helpers/anvilRig';
 
 /** A flat bar 1.6 mm thick at 1300 K: one peen blow drives it through. */
 function rig(grip: Grip) {
@@ -128,4 +130,20 @@ describe('the aim after a break (review of strike v2 C, item 2)', () => {
     expect(r.offcuts[0]!.end).toBe('tip');
     expect(r.aim()).toBeCloseTo(0.1, 12);
   });
+});
+
+it('tip held, the tang end falls: a cut begun on the hardy stays where it was made', () => {
+  const r = anvilRig(1400, { tools: true });
+  r.hold('KeyG', 2);
+  expect(r.store.piece().grip.end).toBe('tip');
+  r.press('KeyT');
+  const begun = r.blow().anvil!;
+  expect(begun.kerf!.depth01).toBeGreaterThan(0.2);
+  const out = sever(r.store.piece().shape, 0.02, 'tip') as Severance;
+  r.store.remove(out.shape, out.source);
+  r.anvil.tangTrimmed!(0.02, r.store.piece());
+  // The bar lies as it lay in the tongs, so the hardy still stands in its cut.
+  const after = r.tick().anvil!;
+  expect(after.kerf?.depth01).toBeCloseTo(begun.kerf!.depth01, 6);
+  expect(after.advice).toMatch(/% through\. Keep striking/);
 });

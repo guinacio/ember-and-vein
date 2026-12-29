@@ -18,8 +18,8 @@ import { ANVIL_GEOMETRY } from '../../src/world/layout';
 
 export const DT = 1 / 60;
 
-/** A rig at `tempK` throughout, with the Spatula guide; `realDamage` is the setting the anvil reads. */
-export function rig(tempK = 1250, opts: { realDamage?: boolean } = {}) {
+/** A rig at `tempK` throughout, with the Spatula guide; `realDamage` is the setting the anvil reads, `tools` a Journey's. */
+export function rig(tempK = 1250, opts: { realDamage?: boolean; tools?: boolean } = {}) {
   const store = createWorkpieceStore();
   store.move('anvil');
   store.setGuide('Spatula');
@@ -38,6 +38,7 @@ export function rig(tempK = 1250, opts: { realDamage?: boolean } = {}) {
   const world = { anvil: ANVIL_GEOMETRY, billetAnchors: { anvil: { quaternion: new Quaternion() } } };
   const anvil = createAnvil({
     world, billet, hammerRig: { pose() {}, hide() {} }, hands, realDamage: () => opts.realDamage ?? false,
+    ...(opts.tools ? { tools: { show() {} } } : {}),
   } as never);
   const idle = (id: StationId): StationController => ({
     id, enter() {}, exit() {}, release() {}, reset() {}, debugState: () => ({}), pose: () => null,

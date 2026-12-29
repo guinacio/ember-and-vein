@@ -35,21 +35,19 @@ import {
 } from '../../game/guidance';
 import { promptFor } from '../../game/session';
 import {
-  deadAimWords, holdsRoll, hungRemark, lastRestToHand, materialRoll, newAnvil, releaseAnvil, stationAt, stepAnvil, type ToolStroke, type AnvilIntents, type AnvilState,
+  deadAimWords, holdsRoll, hungRemark, kerfUnder, lastRestToHand, materialRoll, newAnvil, rebaseKerf, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
 } from '../../game/stations/anvil';
 import type { createBilletRig } from '../billetRig';
 import type { createHammerRig } from '../hammerRig';
 import type { Input } from '../input';
-import { carbonOf, ironMaterial } from '../workpiece';
-import { HARDY_EDGE_M, type AnvilTools } from '../../world/anvilTools';
-import { cheekM, cutOnHardy, driftEye, EYE, eyeAtM, eyeNear, punchEye } from '../../forge/hotWork';
-import { sever } from '../../forge/sever';
-import { SUPPORT_KINDS } from '../../contracts/handling';
-import { eyeBlowRemark, hardyRemark, nextStep, toolLine } from '../../game/anvilTools';
+import { carbonOf } from '../workpiece';
+import type { AnvilTools } from '../../world/anvilTools';
+import { eyeAtM } from '../../forge/hotWork';
+import { nextStep } from '../../game/anvilTools';
 import type { Hands } from './hands';
 import { createCoach } from './coach';
 import { createDeadAim, createNextBlow } from './nextBlow';
-import { minHeldM } from './breaks';
+import { restOnHardy, throughTool, toEyeM, toolReadout } from './toolWork';
 import type { StationController, StationFrame, ToolBlowEffect } from './station';
 
 export interface AnvilDeps {
@@ -197,7 +195,6 @@ function fromHeldMid(piece: Readonly<Workpiece>, n: number): number {
 /** A shape this near its guide (%) is done with the hammer. */
 const DONE_FIT = 78;
 const TOOL_NAME = { hardy: 'Hardy', punch: 'Eye punch', drift: 'Drift' } as const;
-const HARDY_KIND = SUPPORT_KINDS.indexOf('hardy');
 
 export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools }: AnvilDeps): StationController & {
   probe(): BarProbe | null;
@@ -248,80 +245,9 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
   /** Rest the bar for the current pose and roll. */
   const solve = (piece: Readonly<Workpiece>) => {
     solveContact(piece.shape, piece.grip, state.pose, hands.state.rollRad, world.anvil, contact);
-    if (state.tool === 'hardy') restOnHardy(piece);
+    if (state.tool === 'hardy') restOnHardy(contact, stationAt(piece.shape, state.hammer.aimM), kerfUnder(state.kerf, state.hammer.aimM)?.depthM ?? 0);
     solvedFor = piece;
     return contact;
-  };
-
-  /** The hardy's cut under the bar (m deep) and where: it goes on while the bar stays on it. */
-  let kerf: { atM: number; depthM: number } | null = null;
-  const kerfHere = () => (kerf && Math.abs(kerf.atM - state.hammer.aimM) < 0.004 ? kerf : null);
-  /** The bar lies on the hardy's edge alone, and sinks onto it as the cut deepens. */
-  const restOnHardy = (piece: Readonly<Workpiece>) => {
-    const at = stationAt(piece.shape, state.hammer.aimM);
-    const lift = HARDY_EDGE_M - (kerfHere()?.depthM ?? 0) - (contact.bottomY[at]!);
-    contact.heldY += lift;
-    for (let i = 0; i < contact.clearanceM.length; i++) {
-      contact.bottomY[i]! += lift;
-      contact.clearanceM[i]! += lift;
-      contact.contact01[i] = 0;
-    }
-    contact.clearanceM[at] = 0;
-    contact.contact01[at] = 0.1;
-    contact.support[at] = HARDY_KIND;
-    contact.floating = false;
-  };
-
-  /** Works out a blow through a tool: what it does to the bar, and what is said of it. */
-  const throughTool = (stroke: ToolStroke, piece: Readonly<Workpiece>, snapshot: SimSnapshot): { blow?: ToolBlowEffect; effects: StationEffect[] } => {
-    const { shape, grip } = piece;
-    const material = ironMaterial(piece, snapshot), carbonPct = carbonOf(piece);
-    const { atM, energyJ, energy01 } = stroke;
-    if (stroke.tool === 'hardy') {
-      const from = kerfHere();
-      const cut = cutOnHardy(shape, material, stroke, from?.depthM ?? 0, carbonPct);
-      const blow: ToolBlowEffect = { type: 'toolBlow', atM, energyJ, energy01, result: cut };
-      if (cut.cold) return { blow, effects: [{ type: 'remark', ...hardyRemark('cold') }] };
-      kerf = { atM, depthM: cut.depthM };
-      if (!cut.parts) return { blow, effects: from ? [] : [{ type: 'remark', ...hardyRemark('begun') }] };
-      const out = sever(shape, atM, grip.end);
-      if ('blocked' in out || out.keptM < minHeldM(grip.fromEndM)) {
-        kerf = { atM, depthM: from?.depthM ?? 0 };
-        return { blow, effects: [{ type: 'remark', ...hardyRemark('short') }] };
-      }
-      kerf = null;
-      const lengthM = forge.lengthM(shape) - out.keptM;
-      return {
-        blow,
-        effects: [
-          { type: 'offcut', atM, end: grip.end === 'tang' ? 'tip' : 'tang', lengthM, areaM2: out.removedM3 / lengthM, tempK: cut.tempAtHitK },
-          { type: 'remove', shape: out.shape, source: out.source },
-          { type: 'remark', text: `It parts. ${(lengthM * 100).toFixed(0)} cm falls beside you.` },
-        ],
-      };
-    }
-    const out = stroke.tool === 'punch' ? punchEye(shape, material, piece.eyes ?? [], stroke, carbonPct)
-      : driftEye(shape, material, piece.eyes ?? [], stroke, carbonPct);
-    if ('blocked' in out) return { effects: [{ type: 'remark', text: out.blocked }] };
-    const said = eyeBlowRemark(out.said, out.cold);
-    return {
-      blow: { type: 'toolBlow', atM, energyJ, energy01, result: out, eyes: out.eyes },
-      effects: said ? [{ type: 'remark', ...said }] : [],
-    };
-  };
-
-  /** An eye near where the punch or the drift comes down draws it in: the smith feels for the hole. */
-  const snapToEye = (piece: Readonly<Workpiece>) => {
-    if (state.tool !== 'punch' && state.tool !== 'drift') return;
-    const eyes = piece.eyes ?? [];
-    let near = eyeNear(piece.shape, eyes, state.hammer.aimM);
-    if (state.tool === 'drift' && near < 0 && eyes.length > 0) {
-      near = eyes.reduce((best, eye, k) => (Math.abs(eyeAtM(piece.shape, eye) - state.hammer.aimM) < Math.abs(eyeAtM(piece.shape, eyes[best]!) - state.hammer.aimM) ? k : best), 0);
-    }
-    const eye = eyes[near];
-    if (!eye) return;
-    const off = fromHeld(piece.grip, forge.lengthM(piece.shape), eyeAtM(piece.shape, eye)) - fromHeld(piece.grip, forge.lengthM(piece.shape), state.hammer.aimM);
-    state = { ...state, pose: { ...state.pose, x: state.pose.x - off } };
   };
 
   /** The middle of the bar's width at the aim, from the tong axis, and half that width. */
@@ -492,15 +418,8 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
     // A shape that is near enough goes on to its eye, its bend or its hardening (docs/05 §6).
     const next = tools && pattern && match !== null && match >= DONE_FIT ? nextStep(pattern, { eye: (piece.eyes?.length ?? 0) > 0, turnedRad }) : null;
     if (!finished && state.tool !== 'hammer') {
-      const eye = piece.eyes?.[eyeNear(shape, piece.eyes, hammer.aimM)];
-      const facing = eye ? Math.cos(eye.axisRad) * Math.sin(blowRoll) - Math.sin(eye.axisRad) * Math.cos(blowRoll) : 0;
-      const kerf01 = kerfHere() ? kerfHere()!.depthM / Math.max(1e-6, billet.extent(i, rollRad).max - billet.extent(i, rollRad).min) : 0;
-      if (kerf01 > 0) kerfShown = { at: hammer.aimM / length, depth01: Math.min(1, kerf01) };
-      advice = toolLine({
-        tool: state.tool, cold: tier === 'cold', kerf01, fallsM: length - fromHeld(piece.grip, length, hammer.aimM),
-        throughEye: (piece.eyes ?? []).some((one) => Math.abs(eyeAtM(shape, one) - hammer.aimM) < one.lengthM / 2),
-        eye: eye ? { depth01: eye.depth01, widthM: eye.widthM, cheekM: cheekM(shape, eye), full: eye.widthM >= EYE.drift.widthM - 1e-6, faceUp: Math.abs(facing) < 0.7 ? 'side' : facing > 0 ? 'first' : 'other' } : null,
-      });
+      const { min, max } = billet.extent(i, rollRad);
+      ({ advice, kerf: kerfShown } = toolReadout(piece, { tool: state.tool, aimM: hammer.aimM, kerf: state.kerf, rollRad: blowRoll, throughM: max - min, cold: tier === 'cold' }));
     } else if (!cut && !finished && tools && aimSupport === 'air' && lastRestToHand(contact, piece.grip, i) >= 0) {
       // Hammering toward a guide, a bar that has grown past the anvil wants to come back; otherwise it is there to be bent.
       const place = state.pose.across ? 'horn' : 'edge';
@@ -600,13 +519,14 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
       });
       const before = state.tool;
       keep(out.state);
-      if (state.tool !== before) snapToEye(piece);
+      if (state.tool !== before) state = { ...state, pose: { ...state.pose, x: state.pose.x - toEyeM(state.tool, piece, state.hammer.aimM) } };
       hands.still = holdsRoll(out.state);
       const effects: StationEffect[] = out.effects;
       if (effects.some((e) => e.type === 'strike')) struck = true;
       let toolBlow: ToolBlowEffect | undefined;
       if (out.stroke && frame.snapshot) {
-        const did = throughTool(out.stroke, piece, frame.snapshot);
+        const did = throughTool(out.stroke, piece, frame.snapshot, state.kerf);
+        state = { ...state, kerf: did.kerf };
         toolBlow = did.blow;
         effects.push(...did.effects);
       }
@@ -678,9 +598,13 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
       struck = false;
     },
     tangTrimmed(removedM: number, piece: Readonly<Workpiece>) {
-      // The aim is the only thing here measured from the tang. A cut plan and the solved contact were for the longer
-      // bar; the roll, the queued taps and the regrip's pending travel are not positions along it.
-      state = { ...state, hammer: rebaseAim(state.hammer, removedM, forge.lengthM(piece.shape), piece.grip) };
+      // The aim and the hardy's cut are the only things here measured from the tang. A cut plan and the solved contact were
+      // for the longer bar; the roll, the queued taps and the regrip's pending travel are not positions along it.
+      state = {
+        ...state,
+        hammer: rebaseAim(state.hammer, removedM, forge.lengthM(piece.shape), piece.grip),
+        kerf: rebaseKerf(state.kerf, removedM),
+      };
       plan = null;
       solvedFor = null;
     },
@@ -689,7 +613,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
       kind: state.hammer.kind,
       tool: state.tool,
       across: state.pose.across === true,
-      kerfM: kerf?.depthM ?? 0,
+      kerfM: state.kerf?.depthM ?? 0,
       yawRad: state.hammer.yawRad,
       swing: state.hammer.phase,
       charge01: state.hammer.charge01,

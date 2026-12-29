@@ -45,16 +45,15 @@ function shapedTo(guide: ToolPattern): BilletShape {
   return shape;
 }
 /** Brings a bar to `tempK` as if out of the fire, of `composition` and changed by `work`, and lays it on the anvil. */
-function lay(tempK: number, composition?: Composition, work?: (piece: Workpiece) => void): number {
-  const bar = bars()[0]!;
+function lay(tempK: number, composition?: Composition, work?: (piece: Workpiece) => void, bar = bars()[0]!): number {
   const { rest } = bar;
   const all = new Float32Array(rest.bar.surfaceK.length).fill(tempK);
   const piece = { ...structuredClone(bar.piece), ...(composition ? { composition } : {}) } as Workpiece;
   work?.(piece);
-  items().change(bar.id, {
+  expect(items().change(bar.id, {
     piece,
     rest: { ...rest, atH: rig.journey.hoursNow(), bar: { ...rest.bar, surfaceK: all, coreK: all.slice() } },
-  });
+  }).ok).toBe(true);
   expect(items().move(bar.id, { at: 'hands' }).ok).toBe(true);
   rig.use('anvil');
   if (rig.state().location === 'held') rig.use('anvil');
@@ -99,6 +98,46 @@ describe('parting on the hardy', () => {
     // It falls hot, and is picked up as the bar it is.
     expect(Math.max(...off.rest.bar.surfaceK)).toBeGreaterThan(900);
     expect(get(id).record.blows).toBeGreaterThan(2);
+  });
+
+  describe('a cut begun', () => {
+    /** Lays a bar on the hardy, strikes it twice, and takes it off again. */
+    const beginCut = () => {
+      const id = lay(1400);
+      pickTool('hardy');
+      strike(2);
+      const { kerfM } = rig.state() as { kerfM: number };
+      expect(kerfM).toBeGreaterThan(0.01);
+      expect(advice()).toMatch(/% through/);
+      rig.press('KeyE');
+      rig.frame(3);
+      return { id, kerfM };
+    };
+
+    it('is still there after a trip to the fire', () => {
+      const { kerfM } = beginCut();
+      rig.use('anvil');
+      pickTool('hardy');
+      expect(rig.state().kerfM).toBe(kerfM);
+      expect(advice()).toMatch(/% through/);
+    });
+
+    it('is not in the next bar laid there', () => {
+      const { id: _, where, ...twin } = structuredClone(bars()[0]!) as PieceItem;
+      const { id: cut } = beginCut();
+      rig.walkTo(0.9, 0.6);
+      rig.press('KeyE');
+      rig.frame(2);
+      expect(rig.journey.live()).toBeNull();
+      const made = items().add({ ...twin, where }, 'salvage');
+      const other = get((made as { id: number }).id);
+      expect(other.id).not.toBe(cut);
+      lay(1400, undefined, undefined, other);
+      pickTool('hardy');
+      expect(rig.state().kerfM).toBe(0);
+      expect(advice()).toMatch(/^\d+ cm would fall/);
+      expect((rig.hud.setAnvil as { kerf?: unknown }).kerf).toBeUndefined();
+    });
   });
 
   it('a wedge parted where the advice says is a wedge, and what is left in the tongs a bar', () => {
