@@ -7,7 +7,7 @@ import { add, clamp01, dot } from './vec';
 
 /** How far a tap hears (m). */
 export const HEARS_M = 1.5;
-const STEP_M = 0.1;
+const STEP_M = 0.05;
 /** Rock this much heavier than limestone sounds dead. */
 const HEAVY = 1.12;
 
@@ -30,10 +30,10 @@ function looseness(mass: RockMass, block: Block, dir: Vec3): { behind01: number;
   return { behind01: behind > 0 ? behindOpen / behind : 1, all01: all > 0 ? allOpen / all : 1 };
 }
 
-/** What a tap on a standing block at `at` sounds like, listening along `dir` into the rock. */
-export function sound(mass: RockMass, block: Block, at: Vec3, dir: Vec3): Sounded {
+/** What a tap on a standing block at `at` sounds like, listening along `dir` into the rock. `hangs`: its bed is a roof that is giving. */
+export function sound(mass: RockMass, block: Block, at: Vec3, dir: Vec3, hangs = false): Sounded {
   const { behind01, all01 } = looseness(mass, block, dir);
-  if (behind01 > 0.6 && all01 > 0.5) return { kind: 'rattle', pitchHz: 210 - 90 * clamp01(all01), lastsS: 0.08, gain: 0.8 };
+  if (hangs || (behind01 > 0.6 && all01 > 0.5)) return { kind: 'rattle', pitchHz: 210 - 90 * clamp01(all01), lastsS: 0.08, gain: 0.8 };
   const own = density(block);
   let passed = block;
   for (let s = STEP_M; s <= HEARS_M; s += STEP_M) {

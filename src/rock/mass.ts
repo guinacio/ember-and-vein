@@ -5,7 +5,7 @@
 import { ROCK, type Vec3 } from '../contracts/rock';
 import { STUFF } from '../contracts/stuff';
 import { createCells, type Cell, type Cells } from './cells';
-import { inBox, type Hill, type Layer } from './hill';
+import { inBox, type Box, type Hill, type Layer } from './hill';
 import { areaOf, clipLoop, cut, middleOf, type Face, type Plane, type Solid } from './solid';
 import { add, dot, unit } from './vec';
 
@@ -166,6 +166,24 @@ export function createMass(hill: Hill, saved?: { blocks: [number, SavedBlock[]][
     return set;
   };
 
+  /** The grid of a chunk before anybody dug there. Null: solid. */
+  const natural = new Map<number, Uint8Array | null>();
+  const untouched = (key: number, [x0, y0, z0]: Vec3): Uint8Array | null => {
+    const was = natural.get(key);
+    if (was !== undefined) return was;
+    const near = (box: Box) => inBox(box, x0 + ROCK.chunkM / 2, y0 + ROCK.chunkM / 2, z0 + ROCK.chunkM / 2, ROCK.chunkM / 2);
+    const openings = hill.openings.filter(near), air = hill.airIn.some(near);
+    const grid = openings.length || air ? new Uint8Array(N ** 3 / 8) : null;
+    if (grid) for (let y = 0; y < N; y++) for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+      const px = x0 + (x + 0.5) * CELL, py = y0 + (y + 0.5) * CELL, pz = z0 + (z + 0.5) * CELL;
+      if (!openings.some((one) => inBox(one, px, py, pz)) && !(air && hill.air(px, py, pz))) continue;
+      const bit = x + N * (z + N * y);
+      grid[bit >> 3]! |= 1 << (bit & 7);
+    }
+    natural.set(key, grid);
+    return grid;
+  };
+
   const mass: RockMass = {
     hill, cells,
     blocks(cell) {
@@ -265,17 +283,11 @@ export function createMass(hill: Hill, saved?: { blocks: [number, SavedBlock[]][
       if (grid !== undefined) return grid;
       const at = chunkAt(key), min = at.map((c) => c * ROCK.chunkM) as unknown as Vec3, max = at.map((c) => (c + 1) * ROCK.chunkM) as unknown as Vec3;
       const meets = (box: { min: Vec3; max: Vec3 }) => [0, 1, 2].every((i) => box.min[i]! < max[i]! && box.max[i]! > min[i]!);
-      const openings = hill.openings.filter(meets), air = hill.airIn.some(meets);
       const dug = [...changed].filter(([cell]) => cells.at(cell)!.pieces.some(({ solid }) => meets(solid)));
-      grid = null;
-      if (openings.length || air || dug.length) {
-        grid = new Uint8Array(N ** 3 / 8);
-        if (openings.length || air) for (let y = 0; y < N; y++) for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-          const px = min[0] + (x + 0.5) * CELL, py = min[1] + (y + 0.5) * CELL, pz = min[2] + (z + 0.5) * CELL;
-          if (!openings.some((one) => inBox(one, px, py, pz)) && !(air && hill.air(px, py, pz))) continue;
-          const bit = x + N * (z + N * y);
-          grid[bit >> 3]! |= 1 << (bit & 7);
-        }
+      const first = untouched(key, min);
+      grid = first;
+      if (dug.length) {
+        grid = first?.slice() ?? new Uint8Array(N ** 3 / 8);
         for (const [cell] of dug) for (const { solid } of cells.at(cell)!.pieces) mark(grid, at, solid, true);
         for (const [, blocks] of dug) for (const { solid } of blocks) mark(grid, at, solid, false);
       }
@@ -301,7 +313,11 @@ export function createMass(hill: Hill, saved?: { blocks: [number, SavedBlock[]][
     standing.set(key, loaded);
     changed.set(key, loaded);
   }
-  for (const [key] of changed) for (const { solid } of cells.at(key)!.pieces) show(solid.min, solid.max);
+  // Whatever was put in another's place laid its surroundings bare. A crack or a scratch did not.
+  for (const [key, blocks] of changed) {
+    const { pieces } = cells.at(key)!;
+    if (blocks.length !== pieces.length || blocks.some((one) => one.cuts.length || one.heat01 > 0)) for (const { solid } of pieces) show(solid.min, solid.max);
+  }
   return mass;
 }
 

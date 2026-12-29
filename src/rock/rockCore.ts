@@ -4,11 +4,14 @@ import {
 } from '../contracts/rock';
 import { SITE } from '../contracts/site';
 import { createBodies, heapHeightAt, heapShape, kgOfBody, reportBody, solidOfBody, type Body } from './bodies';
+import { createAir, type SavedAir } from './air';
+import { BURNS_S, burn, heatOf, lightFire, type Fire } from './fire';
 import { BARE_GROUND, LAYERS, THE_HILL } from './hill';
 import { chunkAt, chunkKey, createMass, kgOf, loadBlock, mark, saveBlock, type Block, type SavedBlock } from './mass';
 import { meshBlock, meshChunk } from './mesh';
+import { createRoof, TRICKLES, underside, type SavedRoof } from './roof';
 import { sound } from './sound';
-import { add, length, sub, unit } from './vec';
+import { add, clamp01, length, sub, unit } from './vec';
 import { blow, clearHole, drill, HAND_KG, pry, pullWedge, setWedge, tapWedge } from './work';
 import { bySeq, holeInWorld, lotOf, struck, tryFree, type Hole, type World } from './world';
 
@@ -21,6 +24,7 @@ const UNSURE_PER_TICK = 10;
 const SHOVED_KG = 25;
 /** Room kept round the player where something comes to lie (m). */
 const PLAYER_R = 0.32;
+const DUST_AT_MOST = 12, DRIPS_AT_MOST = 16;
 const N = ROCK.openCells;
 
 interface Saved {
@@ -33,6 +37,9 @@ interface Saved {
   lots: number;
   tick: number;
   player: World['player'];
+  fires: Fire[];
+  roof: SavedRoof;
+  air: SavedAir;
 }
 
 export const createRock: CreateRockCore = (options, savedRock) => {
@@ -52,7 +59,11 @@ export const createRock: CreateRockCore = (options, savedRock) => {
     tell: (event) => void events.push({ ...event, tick } as RockEvent),
     lot: () => lotOf(world.lots++),
   };
-  if (options.scene === 'block' && !saved) {
+  const hillside = options.scene === 'hill';
+  let fires: Fire[] = saved?.fires.map((fire) => ({ ...fire })) ?? [];
+  const roof = createRoof(world, saved?.roof);
+  const air = createAir(world, () => fires.map((fire) => ({ at: fire.at, heat01: heatOf(fire) })), saved?.air);
+  if (!hillside && !saved) {
     const block = mass.blocks(mass.cells.at(-1)!)[0]!;
     const id = mass.newId();
     bodies.all.set(id, {
@@ -74,7 +85,7 @@ export const createRock: CreateRockCore = (options, savedRock) => {
 
   const near = (at: Vec3) => length(sub(at, world.player.at)) < NEAR_M;
   const nearChunks = (): number[] => {
-    if (options.scene !== 'hill') return [];
+    if (!hillside) return [];
     const out: number[] = [];
     const reach = Math.ceil(NEAR_M / ROCK.chunkM);
     const [cx, cy, cz] = world.player.at.map((v) => Math.floor(v / ROCK.chunkM)) as unknown as Vec3;
@@ -133,20 +144,35 @@ export const createRock: CreateRockCore = (options, savedRock) => {
         }
       }
     }
-    const { at: feet, heightM } = world.player;
-    for (let y = 0; y < N; y++) {
-      const py = from[1] + (y + 0.5) * ROCK.openCellM;
-      if (py < feet[1] || py > feet[1] + heightM) continue;
-      for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-        const px = from[0] + (x + 0.5) * ROCK.openCellM, pz = from[2] + (z + 0.5) * ROCK.openCellM;
-        if (Math.hypot(px - feet[0], pz - feet[2]) > PLAYER_R) continue;
-        const bit = x + N * (z + N * y), mask = 1 << (bit & 7);
-        if (!(grid[bit >> 3]! & mask) || open[bit >> 3]! & mask) continue;
-        open[bit >> 3]! |= mask;
-        waiting.add(key);
-      }
+    const { at: feet, heightM } = world.player, CELL = ROCK.openCellM;
+    const range = (axis: number, min: number, max: number): [number, number] =>
+      [Math.max(0, Math.ceil((min - from[axis]!) / CELL - 0.5)), Math.min(N - 1, Math.floor((max - from[axis]!) / CELL - 0.5))];
+    const [y0, y1] = range(1, feet[1], feet[1] + heightM), [x0, x1] = range(0, feet[0] - PLAYER_R, feet[0] + PLAYER_R), [z0, z1] = range(2, feet[2] - PLAYER_R, feet[2] + PLAYER_R);
+    for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      if (Math.hypot(from[0] + (x + 0.5) * CELL - feet[0], from[2] + (z + 0.5) * CELL - feet[2]) > PLAYER_R) continue;
+      const bit = x + N * (z + N * y), mask = 1 << (bit & 7);
+      if (!(grid[bit >> 3]! & mask) || open[bit >> 3]! & mask) continue;
+      open[bit >> 3]! |= mask;
+      waiting.add(key);
     }
     return open;
+  };
+
+  /** Where wet rock hangs over open space. Worked out again when the rock or the player has moved. */
+  let dripsAt: Vec3[] = [], dripsFor = '';
+  const drips = (): Vec3[] => {
+    const now = [mass.version(), ...world.player.at.map((v) => Math.floor(v / 2))].join();
+    if (now === dripsFor) return dripsAt;
+    dripsFor = now;
+    dripsAt = [];
+    for (const key of nearChunks()) for (const cell of mass.shown(key)) {
+      if (cell.wet01 < 0.3 || dripsAt.length >= DRIPS_AT_MOST) continue;
+      for (const block of mass.blocks(cell)) {
+        const at = underside(mass, block);
+        if (at && near(at)) dripsAt.push(at);
+      }
+    }
+    return dripsAt;
   };
 
   const magnets = mass.hill.magnets;
@@ -189,7 +215,7 @@ export const createRock: CreateRockCore = (options, savedRock) => {
             world.tell({ type: 'refused', why: 'There is no rock there.', ...bySeq(seq) });
             break;
           }
-          const heard = hit.body ? { kind: 'rattle' as const, pitchHz: 130, lastsS: 0.08, gain: 0.8 } : sound(mass, hit.block, command.at, unit(command.dir));
+          const heard = hit.body ? { kind: 'rattle' as const, pitchHz: 130, lastsS: 0.08, gain: 0.8 } : sound(mass, hit.block, command.at, unit(command.dir), roof.hanging.has(hit.block.id));
           world.tell({ type: 'heard', at: command.at, ...heard, ...bySeq(seq) });
           break;
         }
@@ -213,7 +239,13 @@ export const createRock: CreateRockCore = (options, savedRock) => {
         case 'put':
           bodies.pour({ [command.stuff]: command.massKg }, add(command.at, [0, 0.05, 0]));
           break;
-        case 'setProp': case 'knockProp': case 'fire': case 'advance':
+        case 'setProp': roof.setProp(command.prop, seq); break;
+        case 'knockProp': roof.knock(command.id, seq); break;
+        case 'fire': lightFire(world, air, fires, command, seq); break;
+        case 'advance':
+          fires = burn(world, fires, command.hours * BURNS_S, seq);
+          roof.advance(command.hours);
+          air.advance(command.hours);
           break;
       }
     },
@@ -225,6 +257,10 @@ export const createRock: CreateRockCore = (options, savedRock) => {
         world.unsure.delete(key);
         for (const block of [...mass.blocks(mass.cells.at(key)!)]) tryFree(world, block);
       }
+      fires = burn(world, fires, ROCK.dt);
+      roof.step();
+      if (tick % ROCK.hz === 0) air.second();
+      if (hillside) air.breathe();
       for (const { body, speedMps } of bodies.step(ROCK.dt)) world.tell({ type: 'landed', body: body.id, at: body.at, massKg: kgOfBody(body), speedMps });
     },
     events() {
@@ -264,7 +300,11 @@ export const createRock: CreateRockCore = (options, savedRock) => {
         holes: [...world.holes.values()].map((hole) => ({
           id: hole.id, ...holeInWorld(world, hole), depthM: hole.depthM, radiusM: hole.radiusM, wedge: hole.wedge && { load01: hole.wedge.load01, bentRad: hole.wedge.bentRad },
         })).filter((hole) => near(hole.at)),
-        props: [], fires: [], dust: [], drips: [], air: { oxygen: 20.9, smoke01: 0, draught: [0, 0, 0] }, needleYaw: needle(),
+        props: [...roof.props.values()].filter((prop) => near(prop.at)).map(({ strainedS: _s, ...prop }) => prop),
+        fires: fires.map((fire) => ({ at: fire.at, heat01: heatOf(fire) })).filter((fire) => near(fire.at)),
+        dust: [...roof.hanging.values()].filter((one) => near(one.at)).sort((a, b) => a.safety - b.safety).slice(0, DUST_AT_MOST)
+          .map((one) => ({ at: one.at, amount01: clamp01((TRICKLES - one.safety) / (TRICKLES - 0.9)) })),
+        drips: drips(), air: air.report(), needleYaw: needle(),
       } satisfies RockSnapshot;
     },
     save: () => structuredClone({
@@ -272,7 +312,7 @@ export const createRock: CreateRockCore = (options, savedRock) => {
       data: {
         blocks: [...mass.touched()].map(([key, blocks]): [number, SavedBlock[]] => [key, blocks.map(saveBlock)]), nextId: mass.nextId(),
         bodies: [...bodies.all.values()].map((body) => ({ ...body, block: body.block && saveBlock(body.block) })), holes: [...world.holes.values()],
-        unsure: [...world.unsure], opened: world.opened, lots: world.lots, tick, player: world.player,
+        unsure: [...world.unsure], opened: world.opened, lots: world.lots, tick, player: world.player, fires, roof: roof.save(), air: air.save(),
       } satisfies Saved,
     }),
   };

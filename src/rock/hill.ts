@@ -171,7 +171,7 @@ export const THE_HILL: Hill = {
   openings: [{ min: [FROM_X - 1, adit.floorY, bendZ - half], max: [faceX, roofY, bendZ + half] }, SUMP, SHAFT],
   air: (x, y, z) => inLining(x, y, z) || inBox(OVER_BOG, x, y, z),
   airIn: [LINED, OVER_BOG],
-  mouths: [{ min: [hill.minX - 1, 0, adit.line[0]![1] - 1], max: [hill.minX + 0.8, roofY, adit.line[0]![1] + 1] }, { min: [SHAFT.min[0], hill.maxY - 1, SHAFT.min[2]], max: SHAFT.max }],
+  mouths: [{ min: [hill.minX - 1, 0, adit.line[0]![1] - 1], max: [hill.minX + 0.8, roofY, adit.line[0]![1] + 1] }, OVER_BOG, { min: [SHAFT.min[0], hill.maxY - 1, SHAFT.min[2]], max: SHAFT.max }],
   // Water comes down the fault, and sweats out of the shale beside it.
   wet: [{ at: [26.6, 2.6, 5.4], radii: [2.2, 2.4, 1.6] }, { at: [22.4, 0.4, 7.4], radii: [1.4, 1, 0.8] }],
   magnets: [{ at: [30.8, -0.2, 5.6], pull: 5 }, { at: [32.6, -1.7, 2.9], pull: 8 }],
