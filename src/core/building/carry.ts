@@ -20,6 +20,8 @@ import { volumeOf, type Supply } from './supply';
 /** Hotter than this (K), a bar is for the tongs. */
 const HANDS_BEAR_K = 330;
 const SET_DOWN_AHEAD_M = 0.7;
+/** How far a found tool's upper end stands over the pegs it hangs by (m): the head of a sledge or an axe rests on them. */
+const OVER_PEGS_M = 0.075;
 /** The reticle finds a thing this far outside it (m): a bar on the ground is two fingers thick. */
 const EASY_M = 0.04;
 /** The floor of the barrow's tray. */
@@ -75,10 +77,13 @@ interface Seen {
   z: number;
   yaw: number;
   roll: number;
+  /** A found tool on pegs, whose upper end is this far along its x (m). Lying down it is along x as a bar is, and here it hangs by that end. */
+  hangsByM?: number;
 }
-const set = (object: THREE.Object3D, { into, x, y, z, yaw, roll }: Seen) => {
+const set = (object: THREE.Object3D, { into, x, y, z, yaw, roll, hangsByM }: Seen) => {
   object.position.set(x, y, z);
   object.rotation.set(roll, yaw, 0, 'YXZ');
+  if (hangsByM !== undefined) object.rotateY(Math.PI / 2).translateX(OVER_PEGS_M - hangsByM);
   into.add(object);
 };
 
@@ -238,6 +243,8 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
         look.scale.set(bin.w / size.x, (1.4 * level + 0.03) / size.y, bin.d / size.z);
       }
       const easy = easyTarget(look);
+      // A forged head has its handle square to it, and hangs head up as it is.
+      if (item.kind === 'thing' && at.roll !== 0) at.hangsByM = new THREE.Box3().setFromObject(look).max.x;
       set(look, at);
       found(item, at, easy);
       if (item.kind === 'heap' && item.where.at === 'floor') heaps.push({ place: at.place, ground: new THREE.Box3().setFromObject(look) });

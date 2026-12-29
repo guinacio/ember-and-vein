@@ -1,12 +1,13 @@
 /** What the player's work leaves on the floor, where the hands can get at it, and the barrow that brings it. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Box3 } from 'three';
 import type { FloorBox } from '../src/contracts/world';
 import type { TimberItem } from '../src/contracts/item';
 import { SITE } from '../src/contracts/site';
 import { YARD_THINGS } from '../src/core/building/sites';
 import { overlap } from '../src/game/building/placing';
 import { ROOM } from '../src/world/layout';
-import { bring, canTake, floor, heap, items, kgOf, named, open, place, raise, rig, toMine, toYard, workOn, workshop } from './helpers/workshop';
+import { bring, canTake, floor, heap, items, kgOf, named, open, place, provides, raise, rig, toMine, toYard, workOn, workshop } from './helpers/workshop';
 
 vi.setConfig({ testTimeout: 60_000 });
 afterEach(() => rig.close());
@@ -113,6 +114,29 @@ describe('the barrow', () => {
     rig.frame(2);
     rig.press('KeyE');
     for (const id of [post!, other!, pick]) expect(canTake(id), items().get(id)!.kind).toBe(true);
+  });
+});
+
+describe('on a tool rack', () => {
+  it('found tools and a forged pick all hang flat to the wall, the head over the pegs and the handle down', () => {
+    open();
+    items().move(named('basket').id, { at: 'back' });
+    const { id: rack } = place('toolRack', 1.6, 1.36, -Math.PI / 2);
+    const tools = ['axe', 'sledge', 'woodSaw', 'pryBar', 'Pick'].map((name) => named(name).id);
+    tools.forEach((id, slot) => expect(items().move(id, { at: 'holder', holder: rack, slot }).ok).toBe(true));
+    rig.frame(2);
+    const { slots } = provides().holders.find((one) => one.id === rack)!;
+    tools.forEach((id, slot) => {
+      // The reticle's box is a little larger than the thing.
+      const easyM = 0.04, { object } = rig.journey.fixtures('smithy').find((one) => one.id === `item:${id}`)!;
+      const box = new Box3().setFromObject(object).expandByScalar(-easyM), { x, y, z } = slots[slot]!;
+      expect(box.max.y - y, `${slot}: up`).toBeGreaterThan(0);
+      expect(box.max.y - y, `${slot}: up`).toBeLessThan(0.1);
+      expect(y - box.min.y, `${slot}: down`).toBeGreaterThan(0.45);
+      expect(x - box.min.x, `${slot}: out from the wall`).toBeLessThan(0.12);
+      expect(box.max.x, `${slot}: out of the wall`).toBeLessThan(ROOM.maxX);
+      expect(Math.max(box.max.z - z, z - box.min.z), `${slot}: to the side`).toBeLessThan(0.25);
+    });
   });
 });
 

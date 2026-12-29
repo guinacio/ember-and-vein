@@ -1,8 +1,7 @@
 /**
- * How building stuff, timber and the found tools look. What comes out of a fire is drawn by the smelter. Each look has
- * shapes and materials of its own, because whoever shows it frees both; the textures are the room's and stay. Origin:
- * middle of the underside. A tool with a handle has its head along x and the handle toward +z, so that it lies on a floor
- * and hangs on pegs alike.
+ * How building stuff, timber, the basket and the hearth's vessels look. What comes out of a fire is drawn by the smelter,
+ * the found tools by the Journey (`world/journey/things.ts`). Each look has shapes and materials of its own, because whoever
+ * shows it frees both; the textures are the room's and stay. Origin: middle of the underside.
  */
 import {
   BoxGeometry, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, TorusGeometry, Vector2, type BufferGeometry, type Object3D,
@@ -12,6 +11,7 @@ import type { HeapItem, Item, TimberItem } from '../../contracts/item';
 import { STUFF } from '../../contracts/stuff';
 import { bevelBox, boxUV, jitterGeometry, trs } from '../kit';
 import { mulberry32, range } from '../rng';
+import { CASTS_R_M } from '../smelting/parts';
 import type { SmithyTextures } from '../textures';
 
 type Surface = 'timber' | 'block' | 'iron' | 'leather' | 'hessian';
@@ -30,7 +30,7 @@ const HEAPS: Readonly<Record<string, Heap>> = {
   mortar: { colour: 0xddd8cc, surface: 'hessian', lumpM: 0 }, slate: { colour: 0x4e5a68, surface: 'block', lumpM: 0.26, square: true },
 };
 const WOOD: Readonly<Record<string, number>> = { larch: 0xe8c79a, oak: 0xc9ab84, ash: 0xe9dcc0 };
-const BARK = 0x8a7460, HANDLE = 0xd8bd94, IRON = 0x8b8682;
+const BARK = 0x8a7460;
 
 /** The textures are smoked and dark, so what is clean or new is brighter than white. */
 const LIFT: Readonly<Record<Surface, number>> = { timber: 2, block: 1.5, iron: 1, leather: 2.1, hessian: 1.7 };
@@ -54,7 +54,7 @@ export function createItemLooks(textures: SmithyTextures) {
     return new MeshStandardMaterial({ color: new Color(colour).multiplyScalar(LIFT[surface]), map, normalMap, roughnessMap, metalness: surface === 'iron' ? 0.7 : 0 });
   };
   /** Merges the pieces that share a surface: one draw call. */
-  const piece = (group: Group, surface: Surface, colour: number, parts: { g: BufferGeometry; m?: Matrix4 }[]) => {
+  const piece = (group: Group, surface: Surface, colour: number, parts: { g: BufferGeometry; m?: Matrix4 }[], casts = true) => {
     const ready = parts.map(({ g, m }) => {
       const flat = g.index ? g.toNonIndexed() : g;
       boxUV(flat, 0.55);
@@ -62,7 +62,8 @@ export function createItemLooks(textures: SmithyTextures) {
       return flat;
     });
     const mesh = new Mesh(mergeGeometries(ready), material(surface, colour));
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.castShadow = casts;
+    mesh.receiveShadow = true;
     group.add(mesh);
   };
 
@@ -99,7 +100,7 @@ export function createItemLooks(textures: SmithyTextures) {
       const g = look.square ? bevelBox(size * 1.25, size * 0.45, size * 0.75, size * 0.05, 1) : jitterGeometry(new IcosahedronGeometry(size / 2, 1), size * 0.12, rng);
       parts.push({ g, m: trs(Math.cos(a) * out, y, Math.sin(a) * out, range(rng, -0.4, 0.4), rng() * 3, range(rng, -0.4, 0.4)) });
     }
-    piece(group, look.surface, look.colour, parts);
+    piece(group, look.surface, look.colour, parts, r > CASTS_R_M);
     return group;
   };
   const beam = (item: Readonly<TimberItem>): Object3D => {
@@ -108,7 +109,6 @@ export function createItemLooks(textures: SmithyTextures) {
     mesh.castShadow = mesh.receiveShadow = true;
     return new Group().add(mesh);
   };
-  const handle = (length: number, r: number, from = 0.02) => ({ g: new CylinderGeometry(r, r * 1.12, length, 9).rotateX(Math.PI / 2), m: trs(0, 0.035, from + length / 2) });
   const thing = (name: string): Object3D | null => {
     const group = new Group();
     switch (name) {
@@ -118,25 +118,6 @@ export function createItemLooks(textures: SmithyTextures) {
         piece(group, 'hessian', 0xc99f66, [{ g: new LatheGeometry(profile, 20) }, ...hoops]);
         return group;
       }
-      case 'axe':
-        piece(group, 'timber', HANDLE, [handle(0.72, 0.016)]);
-        piece(group, 'iron', IRON, [{ g: bevelBox(0.13, 0.04, 0.07, 0.006, 1), m: trs(0.02, 0.035, 0.03) }, { g: new CylinderGeometry(0.055, 0.075, 0.02, 4, 1).rotateY(Math.PI / 4), m: trs(0.1, 0.035, 0.03) }]);
-        return group;
-      case 'sledge':
-        piece(group, 'timber', HANDLE, [handle(0.8, 0.018)]);
-        piece(group, 'iron', IRON, [{ g: bevelBox(0.18, 0.066, 0.066, 0.01, 1), m: trs(0, 0.035, 0.03) }]);
-        return group;
-      case 'hammer':
-        piece(group, 'timber', HANDLE, [handle(0.34, 0.014)]);
-        piece(group, 'iron', IRON, [{ g: bevelBox(0.12, 0.042, 0.042, 0.006, 1), m: trs(0, 0.035, 0.03) }]);
-        return group;
-      case 'pryBar':
-        piece(group, 'iron', IRON, [{ g: bevelBox(0.028, 0.028, 1.1, 0.004, 1), m: trs(0, 0.02, 0.5) }, { g: bevelBox(0.034, 0.014, 0.12, 0.003, 1), m: trs(0, 0.032, -0.08, -0.35) }]);
-        return group;
-      case 'woodSaw':
-        piece(group, 'timber', HANDLE, [{ g: bevelBox(0.13, 0.025, 0.1, 0.01, 1), m: trs(0, 0.02, 0.62) }]);
-        piece(group, 'iron', 0xb5b2ae, [{ g: new CylinderGeometry(0.045, 0.085, 0.62, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 0.025).rotateX(Math.PI / 2), m: trs(0, 0.016, 0.28) }]);
-        return group;
       case 'oilPot':
         piece(group, 'iron', 0x6a6460, [{ g: new LatheGeometry([new Vector2(0.001, 0), new Vector2(0.15, 0), new Vector2(0.17, 0.03), new Vector2(0.174, 0.25), new Vector2(0.17, 0.5), new Vector2(0.155, 0.5), new Vector2(0.15, 0.05), new Vector2(0.001, 0.05)], 22) }]);
         return group;
