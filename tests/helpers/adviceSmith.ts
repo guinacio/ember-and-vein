@@ -32,7 +32,10 @@ export interface Sitting {
   minutes: number;
   /** Blows struck when the fit first reached a share. */
   blowsTo(share: number): number;
+  /** Every line the player read, in order, after the blows struck and the station aimed at. */
   lines: string[];
+  /** Frames on which the line said the bar is held up while the caption beside it had it on the anvil's face. */
+  contradicted: number;
   store: ReturnType<typeof createWorkpieceStore>;
 }
 
@@ -85,6 +88,7 @@ export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMin
   const frame = (): StationFrame => ({
     dtS: DT, timeS, active: true, input: input as never, camera, target: null, piece: store.piece(), location: 'anvil', lit: true, snapshot,
   });
+  let contradicted = 0;
   const tick = (key?: string) => {
     if (key) keys.add(key);
     effects.apply(anvil.step(frame()).effects, frame);
@@ -94,7 +98,9 @@ export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMin
     hands.settle(DT);
     anvil.pose(frame());
     pass(DT);
-    return anvil.hud(frame()).anvil!;
+    const hud = anvil.hud(frame()).anvil!;
+    if (/holds the bar up/.test(hud.advice ?? '') && hud.support?.label === 'On the anvil face') contradicted++;
+    return hud;
   };
   const wait = (s: number) => { let hud = tick(); for (let t = DT; t < s; t += DT) hud = tick(); return hud; };
   const strike = (holdS: number) => { mouse.pressed = true; wait(holdS); mouse.released = true; return wait(0.3); };
@@ -104,6 +110,13 @@ export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMin
   /** Which way the free end lies from the tang: the mouse, and the words, go by the bar as it is held. */
   const toFree = () => (store.piece().grip.end === 'tang' ? 1 : -1);
   const aimAt = (atM: number) => { mouse.dx = (toFree() * (atM + off() - aimM())) / AIM_M_PER_PX; return tick(); };
+  /** A or D held until the line stops asking for it. */
+  const slide = (key: 'A' | 'D') => {
+    down = `Key${key}`;
+    for (let t = 0; t < 4 && new RegExp(`[Hh]old ${key}|\\(${key}\\)`).test(tick().advice ?? ''); t += DT);
+    down = '';
+    return tick();
+  };
   /** What holds the bar up, dealt with as the words say. */
   const wayOut = (line: string) => {
     if (/dress it/.test(line)) {
@@ -118,10 +131,10 @@ export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMin
       }
       return tick();
     }
-    if (/\(D\)|hold D/.test(line)) { down = 'KeyD'; wait(0.4); down = ''; return tick(); }
-    if (/hold A/.test(line)) { down = 'KeyA'; wait(0.3); down = ''; return tick(); }
+    if (/X levels|\(X\)|X to level/.test(line)) tick('KeyX');
+    if (/\(D\)|hold D/.test(line)) return slide('D');
+    if (/hold A/.test(line)) return slide('A');
     if (/\(tap G\)/.test(line)) { down = 'KeyG'; tick(); down = ''; return tick(); }
-    if (/X levels|\(X\)/.test(line)) tick('KeyX');
     if (/\(Q/.test(line)) tick('KeyQ');
     if (/\(Q twice/.test(line)) tick('KeyQ');
     return wait(0.4);
@@ -142,29 +155,33 @@ export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMin
     for (let t = 0; t < 150 && snapshot.surfaceK[toFree() > 0 ? N - 3 : 2]! < tipK; t += DT) pass(DT);
     place('held'); pass(walkS);
     anvil.enter(frame(), 'roam');
-    let hud = tick();
     let moves = 0;
     const before = blows;
     for (let guard = 0; guard < 300 && !done(); guard++) {
       place('anvil');
-      let line = hud.advice ?? '';
+      // A moment to read the line; and while it has only the numbers, the blows are still being tried.
+      let hud = wait(thinkS);
+      for (let t = 0; t < 3 && /here$/.test(hud.advice ?? ''); t += DT) hud = tick();
+      const line = hud.advice ?? '';
       lines.push(`${blows} @${stationAt(store.piece().shape, aimM())} ${line}`);
-      if (line === AS_NEAR_AS_IT_GETS) return finish();
+      if (line.startsWith(AS_NEAR_AS_IT_GETS)) return finish();
       const move = /the most to do is (\d+) cm toward the (tongs|free end)/.exec(line);
-      if (move) { hud = aimAt(aimM() + (move[2] === 'tongs' ? -1 : 1) * toFree() * Number(move[1]) / 100); pass(0.6); if (++moves > 12) break; continue; }
+      if (move) { aimAt(aimM() + (move[2] === 'tongs' ? -1 : 1) * toFree() * Number(move[1]) / 100); if (++moves > 12) break; continue; }
+      // Off the guide with nothing to read, back to the blade.
+      if (!line) { aimAt(0.8 * forge.lengthM(store.piece().shape)); if (++moves > 12) break; continue; }
       moves = 0;
       if (/reheat/i.test(line) || /Too hot/.test(hud.stats)) break;
-      if (/holds? the bar (up )?off|holds the bar up|in the tongs' jaws|hangs over|Nothing under|hold A/.test(line)) {
-        hud = wayOut(line);
+      if (/holds? the bar (up )?off|holds the bar up|in the tongs' jaws|hangs over|Nothing under/.test(line)) {
+        wayOut(line);
         continue;
       }
-      const holdS = 0.72;
-      if (/: Q, then|^Q, then/.test(line)) tick('KeyQ');
+      const turns = /: Q( twice| three times)?, then/.exec(line);
+      if (turns) for (let q = 0; q < ({ ' twice': 2, ' three times': 3 }[turns[1] ?? ''] ?? 1); q++) tick('KeyQ');
       if (/R(, | twice,| for| twice for)/.test(line)) { tick('KeyR'); if (/R twice/.test(line)) tick('KeyR'); }
       const key = /press (\d)/.exec(line);
       if (key) tick(`Digit${key[1]}`);
-      wait(thinkS);
-      hud = strike(holdS);
+      wait(0.2);
+      strike(0.72);
       history.push(fit(store.piece().shape, pattern));
     }
     if (blows === before && heats > 3) break;
@@ -174,6 +191,6 @@ export function followAdvice(pattern: Pattern, opts: { untilFit?: number; maxMin
   return finish();
 
   function finish(): Sitting {
-    return { fit: fit(store.piece().shape, pattern), blows, heats, minutes: timeS / 60, blowsTo: (share) => history.findIndex((f) => f >= share) + 1, lines, store };
+    return { fit: fit(store.piece().shape, pattern), blows, heats, minutes: timeS / 60, blowsTo: (share) => history.findIndex((f) => f >= share) + 1, lines, contradicted, store };
   }
 }

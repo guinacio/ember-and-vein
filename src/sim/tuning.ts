@@ -246,21 +246,21 @@ export const METALLURGY = {
   /** Below this, tempering is too slow to track. */
   temperMinK: 330,
   /**
-   * Fraction of martensite's hardness above coarse pearlite left after tempering to P, fitted at 0.8 % C (with the
-   * ~11 % retained austenite a water quench leaves) so 1 h tempers at 200/300/400/500/600 °C give 62.5/56/50/44/36
-   * HRC, as 1095-class steel does (docs/13 §1.7). The 650/700 °C points keep any heat short of a long
-   * spheroidizing soak above normalized hardness; the tail runs to annealed.
+   * Fraction of martensite's hardness above coarse pearlite left after tempering to P, fitted at 0.8 % C (all of it
+   * tempered martensite: the austenite a quench keeps breaks down and softens with the rest) so 1 h tempers at
+   * 200/300/400/500/600 °C give 62.5/56/50/44/36 HRC, as 1095-class steel does (docs/13 §1.7). The 650/700 °C
+   * points keep any heat short of a long spheroidizing soak above normalized hardness; the tail runs to annealed.
    */
   temperCurve: [
-    [8199, 1], [9458, 0.863], [11458, 0.622], [13457, 0.447], [15457, 0.334], [17456, 0.224], [18456, 0.166],
-    [19456, 0.16], [21000, 0.07], [23000, 0],
+    [8199, 1], [9458, 0.779], [11458, 0.582], [13457, 0.442], [15457, 0.335], [17456, 0.225], [18456, 0.165],
+    [19456, 0.151], [21000, 0.07], [23000, 0],
   ] as readonly (readonly [number, number])[],
   /** Softening scales with carbon: low-carbon lath martensite keeps more of its hardness. w = clamp(C/temperFullC)^½. */
   temperFullC: 0.8,
   /**
-   * Round 6 F10: austenite kept through the quench breaks down to bainite as the steel tempers, from just before
-   * the first straw and all of it by full golden straw. In life that second stage of tempering ends nearer blue (1 h at
-   * 300 °C); it comes sooner here, so a bar tempered to any colour a smith stops at is done hardening.
+   * Round 6 F10: austenite kept through the quench breaks down as the steel tempers, from just before the first
+   * straw and all of it by full golden straw. In life that second stage of tempering ends nearer blue (1 h at 300 °C);
+   * it comes sooner here, so a bar tempered to any colour a smith stops at is done hardening.
    */
   keptBreaksFromP: 8200,
   keptGoneP: 9100,

@@ -14,7 +14,7 @@ import { PLATE_VIEW } from '../src/world/quench';
 import { settledHRC } from '../src/sim/phases';
 import { SimEngine } from '../src/sim/simCore';
 import { rig } from './helpers/anvilRig';
-import { bladeSummary, newBar, place, run } from './helpers/heatTreat';
+import { bladeSummary, coolIn, lightFire, midHRC, newBar, place, run, soak } from './helpers/heatTreat';
 
 const MILD = STEELS.mild.carbonPct, HIGH = STEELS.highCarbon.carbonPct;
 
@@ -83,7 +83,8 @@ describe('F7: the quench says what will happen, not a point on a chart', () => {
     for (const text of [LEAVE_IN_REMARK, LEAVE_IN_EVEN_REMARK, LIFTED_GLOWING_REMARK, LIFTED_ABOVE_MS_REMARK, LIFTED_HARDENING_REMARK, STILL_HARDENING_REMARK]) {
       expect(text).not.toMatch(/point/);
     }
-    expect(LEAVE_IN_EVEN_REMARK).toMatch(/leave it in, or it will come out softer/);
+    // It is not certain: in the oil a bar lifted here most often comes out as hard, as `LIFTED_ABOVE_MS_REMARK` says too.
+    for (const text of [LEAVE_IN_REMARK, LEAVE_IN_EVEN_REMARK]) expect(text).toMatch(/leave it in, or it may come out softer/);
   });
 });
 
@@ -124,7 +125,7 @@ describe('F9: "Cooling, strike now" is a steady word', () => {
 
 describe('F10: a tempered bar dipped again has nothing left to harden', () => {
   /** A 30 × 4 mm high-carbon blade quenched in oil, lifted out at `liftK`, then tempered to `oxide01` on a warm plate. */
-  function tempered(liftK: number, oxide01: number) {
+  function tempered(liftK: number, oxide01: number, plateK = 620) {
     const sim = newBar('highCarbon', bladeSummary());
     sim.bar.surfaceK.fill(1100);
     sim.bar.coreK.fill(1100);
@@ -134,7 +135,7 @@ describe('F10: a tempered bar dipped again has nothing left to harden', () => {
     const kept01 = sim.phases.austenite[24]!;
     place(sim, 'plate');
     for (let t = 0; t < 300 && sim.snapshot().oxide01[24]! < oxide01; t += 0.05) {
-      sim.plateK = 620;
+      sim.plateK = plateK;
       sim.step();
     }
     return { sim, kept01 };
@@ -152,6 +153,55 @@ describe('F10: a tempered bar dipped again has nothing left to harden', () => {
     place(sim, 'water');
     run(sim, 20);
     expect(sim.snapshot().hardnessHRC[24]! - before).toBeLessThan(TO_COME_HRC);
+  });
+
+  it.each([480, 450, 400, 345])('lifted from the oil at %i K, it colours over a quiet fire, and the dip after it hardens nothing', (liftK) => {
+    // Before, with more than half of it still austenite (480 and 450 K) no colour came in five minutes, and the dip took
+    // it from 38 to 63 HRC (review of round 6).
+    const { sim } = tempered(liftK, 0.25, 580);
+    const s = sim.snapshot();
+    expect(s.oxide01[24]!).toBeGreaterThanOrEqual(0.25);
+    expect(s.phases.austenite[24]!).toBeLessThan(0.12);
+    const entry = quenchEntry({ surfaceK: s.surfaceK, ...s.phases }, new Float32Array(48).fill(1), { first: 14, last: 47 }, steelPoints(HIGH));
+    expect(entry.hardening).toBe(false);
+    const before = s.hardnessHRC[24]!;
+    expect(before).toBeGreaterThan(55);
+    place(sim, 'water');
+    run(sim, 20);
+    expect(sim.snapshot().hardnessHRC[24]! - before).toBeLessThan(TO_COME_HRC);
+  });
+
+  it('steel carried hot from the fire takes no colour, and nothing of its heat counts as a temper once it is quenched', () => {
+    const sim = newBar('highCarbon', bladeSummary());
+    lightFire(sim);
+    soak(sim, 1080, 10);
+    // Below Ac1 in the air for a moment, still austenite: hot steel, not kept by a quench.
+    place(sim, 'air');
+    while (sim.bar.surfaceK[24]! > 960) sim.step();
+    expect(sim.phases.austenite[24]!).toBeGreaterThan(0.5);
+    coolIn(sim, 'water');
+    expect(sim.snapshot().oxide01[24]!).toBe(0);
+    expect(sim.snapshot().hardnessHRC[24]!).toBeGreaterThan(60);
+  });
+
+  it.each([
+    ['30 × 4 mm in water', [0.03, 0.004], 'water'], ['30 × 5 mm in oil', [0.03, 0.005], 'oil'], ['24 × 12 mm in water', [0.024, 0.012], 'water'],
+  ] as const)('a hardened bar heated again until the magnet lets go hardens again as the first time: %s', (_bar, [widthM, thicknessM], medium) => {
+    // Before, the austenite of the second heat was taken for austenite the first quench had kept, and was gone: 50 HRC
+    // where the first quench gave 65 (review of round 6). From 1100 K on the bug hid itself in a thicker bar.
+    for (const againK of [1034, 1050]) {
+      const sim = newBar('highCarbon', bladeSummary(widthM, thicknessM));
+      lightFire(sim, 0.6);
+      soak(sim, 1080, 10);
+      coolIn(sim, medium);
+      const first = midHRC(sim);
+      soak(sim, againK, 0);
+      place(sim, 'air');
+      run(sim, 1);
+      coolIn(sim, medium);
+      expect(midHRC(sim), `from ${againK} K`).toBeGreaterThan(first - 1);
+      expect(midHRC(sim), `from ${againK} K`).toBeLessThan(first + 1.5);
+    }
   });
 
   it('the kept austenite only falls with the temper, is gone by bronze, and the bar still softens', () => {

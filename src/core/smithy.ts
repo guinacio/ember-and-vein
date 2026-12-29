@@ -19,7 +19,7 @@ import { BELLOWS_NOTE, restingBellows, stepBellows } from '../game/bellows';
 import { discardPrompt, stepDiscard, type DiscardState } from '../game/discard';
 import { scaleOver } from '../game/finish';
 import { guideAwayRemark } from '../game/guidance';
-import { holdDip } from '../game/hands';
+import { holdDip, savedDipM, savedFlat } from '../game/hands';
 import { followRise, narrate, resultLine, type HeatFacts, type HeatRise } from '../game/narration';
 import { hardnessReading, resultRange } from '../game/quench';
 import { toSave } from '../game/save';
@@ -100,13 +100,14 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     withinM: () => journey.runner.aimM(),
   });
   const hands = createHands();
-  if (saved) store.load(saved.piece, saved.location);
+  const laidFlat = !!saved && savedFlat(saved.hold, forge.lengthM(saved.piece.shape));
+  if (saved) store.load(saved.piece, saved.location, laidFlat ? 'flat' : 'edge');
 
   const anvil = createAnvil({ world, billet, hammerRig, hands, realDamage, ...(tools ? { tools } : {}) });
   const grindstone = createGrindstone({ world, billet, sound: (s) => audio.setBench(s) });
   const stations: Record<StationId, StationController> = {
     roam: createRoam({
-      world, player, billet, hands, findTarget, restoredAt: saved?.location,
+      world, player, billet, hands, findTarget, plunge: store.plunge, restoredAt: saved?.location,
       ...(journey ? { journey: { walk: journey.walk('smithy'), rooted: () => journey.runner.rooted(), handsFull: () => journey.runner.work() !== null || barAt(journey, store.location()) === null } } : {}),
     }),
     anvil,
@@ -119,7 +120,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
   };
   for (const station of Object.values(stations)) station.reset(store.piece());
   // docs/18 review: a piece left in a shallow dip comes back at that depth, before the first placement reads it.
-  if (saved) hands.state = holdDip(hands.state, saved.hold);
+  if (saved && !laidFlat) hands.state = holdDip(hands.state, saved.hold);
 
   /** This frame, and what the active station did in its first half: `update` goes on from both. */
   let now = NO_FRAME;
@@ -189,7 +190,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     if (!snapshot) return null;
     const piece = store.piece();
     return toSave(piece, store.location(), player, snapshot, effects.lit(), forge.summarize(piece.shape), new Date().toISOString(),
-      hands.state.quenchDepthM ?? null);
+      savedDipM(hands.state, store.plunge() === 'flat', forge.lengthM(piece.shape)));
   };
   const autosave = options.journey ? options.journey.autosave : createAutosave({
     saves: options.saves,

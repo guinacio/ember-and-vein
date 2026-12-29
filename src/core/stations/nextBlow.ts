@@ -71,8 +71,7 @@ function sameShape(a: Readonly<BilletShape>, b: Readonly<BilletShape>): boolean 
  * How long a set of trial blows stands while nothing but the metal's state under them changes (s): its heat, and
  * what the worker carries with it (work hardening, crack, grain). A bar on the anvil loses a few kelvin a frame, which
  * moves a blow's reach by little, and the snapshot that follows a blow (its hardening) comes a frame or two after
- * the shape: four times a second keeps the line on the metal as it is without striking every frame. Anything else
- * the trial reads, below, starts a fresh one at once.
+ * the shape: four times a second keeps the line on the metal as it is without striking every frame.
  */
 export const TRIAL_REFRESH_S = 0.25;
 

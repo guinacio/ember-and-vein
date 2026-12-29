@@ -259,29 +259,31 @@ function subStep(p: PhaseState, i: number, tK: number, h: number, c: number, k: 
   if (tK < p.msLowK[i]!) p.msLowK[i] = tK;
   p.austenite[i] = a;
 
-  // Tempering, and the oxide film beside it: only once the station is mostly transformed (hot austenite has
-  // nothing to temper and its old film went to scale). Tempering needs martensite to act on: a hold before any
-  // forms (an intercritical soak, a slack quench's pearlite stop) must not count against martensite made later.
-  // The film needs air, so it does not grow in the quench.
-  if (a > 0.5) {
+  // Tempering, and the oxide film beside it. Hot austenite has nothing to temper, and its old film went to scale: both
+  // start afresh. Austenite a quench kept stops neither, however much of it there is: it has been below Ms, and
+  // `msLowK` is back at Ms from the moment a new heat makes any.
+  const kept = p.msLowK[i]! < k.ms;
+  if (a > 0.5 && !kept) {
     p.temperP[i] = 0;
     p.filmP[i] = 0;
   } else if (tK > M.temperMinK) {
-    if (p.martensite[i]! >= M.cycleEnd) {
+    // Tempering needs martensite to act on: a hold before any forms (an intercritical soak, a slack quench's pearlite
+    // stop) must not count against martensite made later. In the quench it waits for half of it, unless the steel
+    // warms again before that: a blade lifted early.
+    if (p.martensite[i]! >= M.cycleEnd && (a <= 0.5 || tK > p.msLowK[i]!)) {
       const was = p.temperP[i]!;
       const now = p.temperP[i] = temperAt(was, tK, h);
-      // Austenite the quench kept breaks down once the steel is heated again, with the temper: the next dip then has
-      // nothing left to harden (round 6 F10). On the way down it is still turning to martensite, and is not kept yet.
-      if (a > 0 && tK > p.msLowK[i]! && now > M.keptBreaksFromP) {
+      // Austenite the quench kept breaks down once the steel is heated again, and tempers on with the martensite beside
+      // it: the next dip then has nothing left to harden (round 6 F10). On the way down it is still turning to
+      // martensite, and is not kept yet.
+      if (a > 0 && kept && tK > p.msLowK[i]! && now > M.keptBreaksFromP) {
         const left = a * keptLeft(now) / Math.max(keptLeft(was), 1e-9);
-        const soft = Math.max(0, 1 - a - p.martensite[i]!), dA = a - left;
-        if (dA > 0) {
-          p.softHV[i] = (soft * p.softHV[i]! + dA * linear(M.hvBainite, c)) / (soft + dA);
-          // The quench already ended this cycle: what is left breaking down is no normalizing.
-          a = p.austenite[i] = p.peakAustenite[i] = left;
-        }
+        p.martensite[i] = p.martensite[i]! + a - left;
+        // The quench already ended this cycle: what is left breaking down is no normalizing.
+        a = p.austenite[i] = p.peakAustenite[i] = left;
       }
     }
+    // The film needs air, so it does not grow in the quench.
     if (inAir) p.filmP[i] = temperAt(p.filmP[i]!, tK, h);
   }
 
