@@ -18,6 +18,8 @@ import { createTools } from './tools';
 
 /** A word about the morning's post waits until the morning itself has been said (s). */
 const POST_AFTER_S = 5;
+/** A player who has not looked behind them by now is told of the letter (s of play). */
+const LETTER_AFTER_S = 25;
 /** Where a bar at the forge has the hands, whatever the runner thinks. */
 const AT_WORK = ['anvil', 'vise', 'grindstone', 'held'];
 
@@ -31,7 +33,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
   const root = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('#hud');
   const ledger = ledgerActivity(host, () => state, root && createLedgerBook(root), () => play(host.audio(), 'page'), (on) => clock.hold(on));
   // Tab must not walk the focus out of the game.
-  if (root) window.addEventListener('keydown', (event) => { if (event.code === 'Tab' && document.pointerLockElement) event.preventDefault(); });
+  if (root) window.addEventListener('keydown', (event) => { if (event.code === 'Tab' && host.input.active()) event.preventDefault(); });
   /** The book was open a frame ago: the key that closed it is still down. */
   let wasOpen = false;
   const openLedger = (at?: 'letters') => {
@@ -147,7 +149,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
 
   const happened: Happening[] = [];
   /** Something to say a little later: when, and what. */
-  let later: { atS: number; text: string } | null = null;
+  let later: { atS: number; text: string } | null = state.letterRead ? null : { atS: LETTER_AFTER_S, text: 'Somebody has nailed a letter to the wall by the door.' };
 
   return {
     id: 'journey',
@@ -179,7 +181,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
         if (gate.morning(morning)) later = { atS: timeS + POST_AFTER_S, text: 'There is a parcel at the gate.' };
       }
       if (later && timeS >= later.atS) {
-        host.say(later.text);
+        if (later.atS !== LETTER_AFTER_S || !state.letterRead) host.say(later.text);
         later = null;
       }
     },

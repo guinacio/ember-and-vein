@@ -155,7 +155,7 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
   block.add(stick);
 
   const letter = group(box(0.17, 0.23, 0.004, PAPER), box(0.014, 0.014, 0.02, IRON, 0, 0.09, -0.01));
-  letter.position.set(0.55, 1.5, 2.375);
+  letter.position.set(0.36, 1.5, 2.375);
   letter.rotation.z = 0.04;
 
   const { x, minZ, maxZ } = GATE;
@@ -202,7 +202,7 @@ export function createJourneyProps(scene: THREE.Scene): JourneyProps {
       for (const [key, { node }] of Object.entries(stands)) node.visible = key === id;
       return id && stands[id];
     },
-    standCamera: { position: new THREE.Vector3(STAND.x + 0.45, 1.35, STAND.z - 1.15), target: new THREE.Vector3(STAND.x, 0.6, STAND.z) },
+    standCamera: { position: new THREE.Vector3(STAND.x + 0.4, 1.2, STAND.z - 0.95), target: new THREE.Vector3(STAND.x, 0.52, STAND.z) },
     blockCamera: { position: new THREE.Vector3(BLOCK.x + 0.75, 1.3, BLOCK.z + 0.1), target: new THREE.Vector3(BLOCK.x, BLOCK.topY, BLOCK.z) },
   };
 }
