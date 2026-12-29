@@ -3,6 +3,15 @@ import { defineConfig } from '@playwright/test';
 // Parallel tracks run their suites at the same time from separate worktrees, each on its own port.
 const PORT = Number(process.env.EV_E2E_PORT ?? 5199);
 
+/**
+ * Windows runs on the GPU through Direct3D 11. Anywhere else, and with EV_E2E_GL=software, Chromium draws on the
+ * CPU, so the suite also runs on a cloud machine without a GPU. It is slow there: use it for behaviour, not speed.
+ */
+const software = process.env.EV_E2E_GL === 'software' || (process.platform !== 'win32' && process.env.EV_E2E_GL !== 'gpu');
+const graphics = software
+  ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+  : [...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--enable-gpu', '--ignore-gpu-blocklist'];
+
 export default defineConfig({
   testDir: 'e2e',
   timeout: 300_000,
@@ -13,7 +22,7 @@ export default defineConfig({
     channel: 'chromium',
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1600, height: 900 },
-    launchOptions: { args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] },
+    launchOptions: { args: graphics },
   },
   webServer: {
     command: `npx vite --port ${PORT} --strictPort`,
