@@ -18,6 +18,7 @@ export interface Trace {
 const REACH_M = 2.05;
 /** So near to a crack a tool still gets at it, with something to spare (`TRACE_M` in the rock). */
 const GETS_M = 0.08;
+const CRUMB_KG = 10;
 
 export interface Laid {
   sledge: readonly [number, number];
@@ -212,11 +213,12 @@ export function createMiner(p: Player, laid: Laid) {
       }
       const own = seen.filter((one) => one.block === block), middle = own.reduce((sum, { at }) => sum.add(at), new Vector3()).divideScalar(own.length);
       if (winBlock(block, stubborn, () => traces().filter((one) => inBox(one) && one.block === block))) {
-        came++;
         stubborn = false;
         for (const [other, at] of given) if (at.distanceTo(middle) < 0.8) given.delete(other);
         rig.seconds(1);
         const body = near().sort((a, b) => b.id - a.id)[0];
+        // What a wedge knocks off the corner of a block is no block.
+        if (!body || body.massKg > CRUMB_KG) came++;
         p.note(`block ${came} is out: ${body ? `${body.massKg.toFixed(0)} kg ${JSON.stringify(body.kg)} at ${body.position.map((v) => v.toFixed(1)).join(', ')}` : 'it fell apart'}`);
         if (looseKg() > 200) tidy();
       } else given.set(block, middle);
@@ -224,7 +226,7 @@ export function createMiner(p: Player, laid: Laid) {
     return came;
   };
   const winBlock = (block: number, stubborn: boolean, cracks: () => Trace[]): boolean => {
-    for (let round = 0; round < 4; round++) {
+    for (let round = 0; round < 3; round++) {
       const tight: Trace[] = [];
       let gave = 0, keyed = 0;
       digit(5);

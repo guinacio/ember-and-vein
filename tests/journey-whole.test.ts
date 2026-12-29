@@ -128,10 +128,14 @@ const CHAPTERS: readonly (readonly [name: string, play: (p: Player, rig: Journey
   }],
   ['by lamplight in the mine', (p) => {
     p.toMine();
-    p.walk([19.2, 5.2]);
-    const m = createMiner(p, LAID);
-    m.dig([[19.8, 0.35, 4.2], [23, 1.85, 5.5]], [21.5, 1.2, 4.7], 12, () => p.kg('buildingStone') + m.looseKg() > 440);
-    m.tidy();
+    const m = createMiner(p, LAID), enough = () => p.kg('buildingStone') + m.looseKg() > 440;
+    // Where nothing in reach moves any more, a step into the room that was won.
+    for (const x of [19.2, 19.6, 20]) {
+      if (enough()) break;
+      p.walk([x, 5]);
+      m.dig([[x + 0.4, 0.35, 4.2], [23, 1.85, 5.5]], [21.5, 1.2, 4.7], 12, enough);
+      m.tidy();
+    }
     expect(p.kg('buildingStone')).toBeGreaterThan(400);
   }],
   ['stone home, limestone in the pit, and to bed', (p) => {
