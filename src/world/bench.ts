@@ -496,8 +496,7 @@ function buildLamps(): { group: Group; show: BenchBuild['showStation'] } {
   flame.matrixAutoUpdate = false;
   group.add(flame);
   const parts = new Parts();
-  parts.own('vise', flame, 0, each);
-  parts.own('grindstone', flame, each, each);
+  parts.own(flame, [{ label: 'vise', count: each }, { label: 'grindstone', count: each }]);
   return {
     group,
     show(id, on) {

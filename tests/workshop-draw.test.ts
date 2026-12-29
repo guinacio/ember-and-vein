@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { InstancedMesh, Mesh } from 'three';
 import { GREEN } from '../src/game/building/timber';
 import { createStubRenderer } from './helpers/stubRenderer';
-import { bring, choose, nights, open, rig, toYard } from './helpers/workshop';
+import { bring, choose, nights, open, raise, rig, toYard } from './helpers/workshop';
 
 vi.setConfig({ testTimeout: 120_000 });
 afterEach(() => rig.close());
@@ -21,7 +21,7 @@ const drawing = () => {
   return () => card.draw(rig.place().scene, rig.host.cameraRig.camera);
 };
 /** Everywhere in the room and the yard, so that all there is has been drawn. */
-const lookRound = (draw: ReturnType<typeof drawing>) => {
+const lookRound = (draw: () => unknown) => {
   for (const [x, z] of [ANVIL, YARD]) for (const [dx, dz] of [[0, 1], [1, 0], [0, -1], [-1, 0]] as const) {
     look(x, z, x + 3 * dx, z + 3 * dz);
     draw();
@@ -66,6 +66,29 @@ it('nothing that comes into the world in the middle of play has a shader to wait
   const steam = rig.place().scene.getObjectByName('workshop:steam') as InstancedMesh;
   Object.assign(steam, { visible: true, count: 1 });
   expect(draw().compiled, 'steam').toBe(0);
+  for (const build of ['clearHearth', 'firepot14', 'chimney30', 'roof', 'door', 'workbench', 'grindstone', 'bloomery']) {
+    raise(build);
+    lookRound(() => expect(draw().compiled, build).toBe(0));
+  }
+});
+
+it('what is not built yet, and what of the ruin is gone, is not drawn: not even folded to nothing', () => {
+  open();
+  const draw = drawing();
+  /** Of the merged shapes, those with triangles in them that nobody can see. */
+  const folded = () => {
+    look(8.5, 6, 0, 6);
+    return draw().seen.filter((mesh) => mesh.name.startsWith('static:')).flatMap(({ name, geometry }) => {
+      const index = geometry.index!, to = Math.min(index.count, geometry.drawRange.count);
+      let none = 0;
+      for (let i = 0; i < to; i += 3) none += Number(index.getX(i) === index.getX(i + 1));
+      return none > 0 || to === 0 ? [`${none} of ${to / 3} in ${name}`] : [];
+    });
+  };
+  expect(folded()).toEqual([]);
+  raise('clearHearth');
+  raise('roof');
+  expect(folded()).toEqual([]);
 });
 
 it('the wood behind the player is not drawn', () => {

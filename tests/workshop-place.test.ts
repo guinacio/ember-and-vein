@@ -496,7 +496,7 @@ describe('timber and stone', () => {
     expect(() => rig.use('tree:larch')).not.toThrow();
     expect(rig.said.at(-1)).toContain('wants an axe');
     for (const thing of ['axe', 'woodSaw']) bring({ thing }, -1.6, 13.2);
-    const leaves = (rig.place().scene.getObjectByName('static:leaf') as Mesh).geometry.index!, seen = () => leaves.array.filter((corner) => corner > 0).length;
+    const { drawRange: leaves } = (rig.place().scene.getObjectByName('static:leaf') as Mesh).geometry, seen = () => leaves.count;
     const before = seen();
     rig.use('tree:larch');
     workOn();

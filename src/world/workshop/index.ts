@@ -1,5 +1,5 @@
 /** Everything the workshop puts into the smithy's scene in a Journey: the ruin, the yard, what is built, and the day's light. */
-import { DoubleSide, Group, Mesh, MeshStandardMaterial, type Scene } from 'three';
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Scene } from 'three';
 import type { PlaceId } from '../../contracts/place';
 import { createBlobMaterial } from '../props';
 import { TILES } from '../materials';
@@ -41,10 +41,11 @@ export function createWorkshopWorld(scenes: Readonly<Record<PlaceId, Scene>>, sp
   buildFixedParts(indoors, outdoors, room.roofGap, spots);
   for (const batch of batches) batch.build(group);
   const faint = faintOf(room.mats);
-  const warm = drawnFirst(new Mesh(noShape(), faint.timber));
-  warm.receiveShadow = true;
+  // A piece whose place is looked for, and the flame of a station's lamp.
+  const warm = [faint.timber, new MeshBasicMaterial()].map((material) => drawnFirst(new Mesh(noShape(), material)));
+  for (const one of warm) one.receiveShadow = true;
   const steam = createJointSteam((label, at01) => indoors.parts.corner(label, at01), mulberry32(79));
-  scene.add(group, warm, steam.mesh);
+  scene.add(group, ...warm, steam.mesh);
   // The room as the old smith left it. What stands in it now is shown by whoever knows what is built.
   for (const part of ROOM_PARTS) showInRoom(room, part, false);
   return {
