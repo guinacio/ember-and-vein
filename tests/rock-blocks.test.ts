@@ -354,6 +354,43 @@ describe('claim 11: bog iron at 0.25 % phosphorus', () => {
   });
 });
 
+describe('the wedge trial', () => {
+  /** Two holes in a loose block and a wedge in each, struck in turn: how many blows it took, and whether one broke. */
+  const trial = (edge: ToolEdge, energyJ: number) => {
+    const core = createRock({ scene: 'block', drillGain: 8 });
+    const holes: number[] = [];
+    for (const x of [-0.09, 0.09]) {
+      let hole: number | null = null;
+      for (let i = 0; i < 40; i++) {
+        core.handle({ type: 'drill', hole, at: [x, 0.3, 0], dir: [0, -1, 0], energyJ: 45, turnRad: 0.7, edge: EDGES.steelDrill, wet: true });
+        for (const event of core.events()) if (event.type === 'drilled') ({ hole } = event);
+      }
+      holes.push(hole!);
+      core.handle({ type: 'setWedge', hole: hole!, edge });
+    }
+    const said = { taps: 0, broke: 0, split: false };
+    for (; said.taps < 60 && !said.split; said.taps++) {
+      core.handle({ type: 'tapWedge', hole: holes[said.taps % 2]!, energyJ });
+      for (const event of core.events()) {
+        if (event.type === 'split') said.split = true;
+        if (event.type === 'wedged' && event.wear.broke) {
+          said.broke++;
+          core.handle({ type: 'setWedge', hole: event.hole, edge });
+        }
+      }
+    }
+    for (let t = 0; t < 140; t++) core.step();
+    return { ...said, bodies: core.snapshot().bodies };
+  };
+  it('a sound wedge splits the loose block in two; a cold-short one breaks under the same full blows', () => {
+    const sound = trial(EDGES.steelWedge, 60), short = trial({ ...EDGES.bogWedge, toughness01: 0.2 }, 60);
+    expect(sound).toMatchObject({ split: true, broke: 0 });
+    expect(sound.bodies).toHaveLength(2);
+    expect(sound.bodies.reduce((sum, body) => sum + body.massKg, 0)).toBeCloseTo(140.4, 1);
+    expect(short.broke).toBeGreaterThan(0);
+  });
+});
+
 describe('ore', () => {
   it('that comes out whole is worth about three times as much as ore that was beaten apart', () => {
     const { mass } = openBench(OPENED);
