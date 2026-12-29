@@ -1,0 +1,170 @@
+/** The mine's small rules: what the air does to a flame, one stroke, ways out, the reticle on a hole, and how rock is drawn. */
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import type { WalkSpace } from '../src/contracts/place';
+import { PLANES } from '../src/contracts/rock';
+import { passes } from '../src/core/mine/aim';
+import { AIR, bodyIn, flameIn } from '../src/core/mine/breath';
+import { onRock, newPose } from '../src/core/mine/grips';
+import { darkness } from '../src/core/mine/lamp';
+import { contents } from '../src/core/mine/loads';
+import { land, letFall, newSwing, stepSwing } from '../src/core/mine/swing';
+import { CLIMB_M, ledgeAhead, shutIn } from '../src/core/mine/ways';
+import { groundLook, GROUND_IDS, groundRow } from '../src/render/rock/grounds';
+import { heapBuffers, outline } from '../src/render/rock/shapes';
+import { STUFF } from '../src/contracts/stuff';
+
+describe('the flame', () => {
+  it('sinks before the player suffers, and goes out before they faint', () => {
+    const good = flameIn(20.9);
+    expect(good).toMatchObject({ height01: 1, sooty01: 0, light01: 1 });
+    // At the first mark it is a quarter shorter and already sooty, while breath is still easy.
+    expect(flameIn(AIR.fresh).height01).toBeCloseTo(0.75, 2);
+    expect(flameIn(AIR.fresh).sooty01).toBeGreaterThan(0.5);
+    expect(bodyIn(AIR.fresh, 0)).toEqual({ breath01: 0, edges01: 0 });
+    // A bead lights to 2 m where a good flame lights to 5: about a sixth of the light.
+    expect(flameIn(16.5).light01).toBeLessThan(0.2);
+    expect(flameIn(16.5).height01).toBeLessThan(0.35);
+    expect(flameIn(15.4).height01).toBe(0);
+    expect(bodyIn(15.4, 0).edges01).toBeGreaterThan(0.5);
+  });
+
+  it('only ever sinks as the air gets worse', () => {
+    let last = flameIn(21);
+    for (let o = 21; o > 14; o -= 0.1) {
+      const now = flameIn(o);
+      expect(now.height01).toBeLessThanOrEqual(last.height01 + 1e-9);
+      expect(now.light01).toBeLessThanOrEqual(last.light01 + 1e-9);
+      last = now;
+    }
+  });
+
+  it('is wanted in the adit at any hour, and out of doors only at night', () => {
+    expect(darkness('mine', 20, 12)).toBe(1);
+    expect(darkness('smithy', 12, 12)).toBe(1);
+    expect(darkness('smithy', 5, 12)).toBe(0);
+    expect(darkness('smithy', 5, 23)).toBe(1);
+    expect(darkness('smithy', 5, 3)).toBe(1);
+  });
+});
+
+describe('a stroke', () => {
+  const run = (swing: ReturnType<typeof newSwing>, s: number, windup = 0) => {
+    for (let t = 0; t < s - 1e-9; t += 0.005) stepSwing(swing, 0.005, windup);
+  };
+  it('follows the arm back, and is on the rock in the very frame the rock answers', () => {
+    const swing = newSwing();
+    run(swing, 0.3, 0.6);
+    expect(swing).toMatchObject({ phase: 'rest', lift: 0.6, reach: 0 });
+    letFall(swing);
+    run(swing, 0.02);
+    expect(swing.reach).toBeLessThan(0.5);
+    land(swing, false);
+    expect(swing.reach).toBe(1);
+    run(swing, 0.05);
+    expect(swing.reach, 'it bites').toBe(1);
+    run(swing, 0.4);
+    expect(swing).toMatchObject({ phase: 'rest', lift: 0, reach: 0 });
+  });
+  it('springs back at once from rock it cannot bite', () => {
+    const bit = newSwing(), bounced = newSwing();
+    land(bit, false);
+    land(bounced, true);
+    run(bit, 0.1);
+    run(bounced, 0.1);
+    expect(bounced.reach).toBeLessThan(0.6);
+    expect(bit.reach).toBeGreaterThan(0.9);
+    expect(bounced.lift, 'thrown up').toBeGreaterThan(0.2);
+  });
+  it('comes back by itself when nothing answers', () => {
+    const swing = newSwing();
+    letFall(swing);
+    run(swing, 1);
+    expect(swing.phase).toBe('rest');
+  });
+  it('puts the working end on the point, driving the way it was swung', () => {
+    const tip = new THREE.Vector3(0.2, 0.012, 0), at = new THREE.Vector3(20, 1, 5), into = new THREE.Vector3(1, -0.2, 0.1).normalize();
+    const { position, quaternion } = onRock(newPose(), tip, at, into, new THREE.Vector3(18.6, 1.3, 5.2));
+    expect(tip.clone().applyQuaternion(quaternion).add(position).distanceTo(at)).toBeLessThan(1e-6);
+    expect(new THREE.Vector3(1, 0, 0).applyQuaternion(quaternion).dot(into)).toBeCloseTo(1, 6);
+    // The handle comes back to the hands, not away from them.
+    expect(new THREE.Vector3(0, 0, 1).applyQuaternion(quaternion).x).toBeLessThan(0);
+  });
+});
+
+/** A floor given by a height for each point, with a roof over it. */
+const ground = (height: (x: number, z: number) => number, roof = Infinity): WalkSpace => ({
+  floorAt: (x, z, fromY) => (height(x, z) <= fromY + 0.3 + 1e-9 ? height(x, z) : null),
+  blocked: (x, z, y, tall) => {
+    for (const [dx, dz] of [[0, 0], [0.24, 0], [-0.24, 0], [0, 0.24], [0, -0.24]] as const) if (height(x + dx, z + dz) > y + 0.3 + 1e-9) return true;
+    return y + tall > roof;
+  },
+});
+describe('ways out', () => {
+  const pit = (deep: number) => (x: number, z: number) => (Math.abs(x) < 0.6 && Math.abs(z) < 0.6 ? -deep : 0);
+  const inPit = (deep: number) => ({ x: 0.3, y: -deep, z: 0 });
+  const EAST = -Math.PI / 2;
+  it('climbs a side no higher than the arms reach, and no higher', () => {
+    expect(ledgeAhead(ground(pit(1.2)), inPit(1.2), EAST)).toMatchObject({ y: 0 });
+    expect(ledgeAhead(ground(pit(CLIMB_M + 0.1)), inPit(CLIMB_M + 0.1), EAST)).toBeNull();
+    expect(ledgeAhead(ground(pit(0.2)), inPit(0.2), EAST), 'a step is only walked up').toBeNull();
+    expect(ledgeAhead(ground(pit(1.2), 0.9), inPit(1.2), EAST), 'no room under the roof').toBeNull();
+  });
+  it('knows a pit from open ground, and one that can be climbed from one that cannot', () => {
+    expect(shutIn(ground(() => 0), { x: 0, y: 0, z: 0 })).toBeNull();
+    expect(shutIn(ground(pit(1.2)), { x: 0, y: -1.2, z: 0 })).toEqual({ climbs: true });
+    expect(shutIn(ground(pit(2)), { x: 0, y: -2, z: 0 })).toEqual({ climbs: false });
+  });
+});
+
+describe('the reticle on a hole', () => {
+  it('finds how near the line of sight passes to a wedge that stands out of the rock', () => {
+    const eye = new THREE.Vector3(0, 1.6, 0), wedge = [new THREE.Vector3(1.4, 1.63, 0), new THREE.Vector3(1.5, 1.63, 0)] as const;
+    const { alongM, besideM } = passes(eye, new THREE.Vector3(1, 0, 0), ...wedge);
+    expect(besideM).toBeCloseTo(0.03, 6);
+    expect(alongM).toBeGreaterThan(1.39);
+    expect(passes(eye, new THREE.Vector3(-1, 0, 0), ...wedge).besideM, 'behind the back').toBeGreaterThan(1);
+  });
+});
+
+describe('how rock is drawn', () => {
+  /** A square face of a block, side `m`, as two triangles; `block` and `plane` are theirs. */
+  const square = (m: number, atX: number) => [[0, 0], [m, 0], [m, m], [0, 0], [m, m], [0, m]].flatMap(([x, y]) => [atX + x!, y!, 0]);
+  const flat = (positions: number[], blocks: number[]) => ({
+    positions: new Float32Array(positions), normals: new Float32Array(positions.map((_, i) => (i % 3 === 2 ? 1 : 0))), ground: new Uint8Array((positions.length / 3) * 4),
+    planes: new Uint8Array(blocks.length).fill(PLANES.indexOf('bed')), blocks: new Uint32Array(blocks),
+  });
+  const nearest = (edges: Uint16Array, triangle: number, weights: readonly number[]) =>
+    Math.min(...[0, 1, 2].map((k) => weights.reduce((sum, w, corner) => sum + w * edges[(triangle * 3 + corner) * 4 + k]!, 0))) * 4 / 65535;
+
+  it('outlines the face of a block and not the triangles it is cut into', () => {
+    const edges = outline(flat(square(0.4, 0), [7, 7]));
+    // The middle of the square lies on the diagonal, and 0.2 m from every side.
+    expect(nearest(edges, 0, [0.5, 0, 0.5])).toBeCloseTo(0.2, 3);
+    expect(nearest(edges, 0, [0.5, 0.5, 0]), 'on the side itself').toBeCloseTo(0, 3);
+    expect(edges[3]).toBe(PLANES.indexOf('bed'));
+  });
+  it('shows the joint between two blocks that lie flush', () => {
+    const edges = outline(flat([...square(0.4, 0), ...square(0.4, 0.4)], [7, 7, 8, 8]));
+    expect(nearest(edges, 0, [0, 0.5, 0.5])).toBeCloseTo(0, 3);
+    const whole = outline(flat([...square(0.4, 0), ...square(0.4, 0.4)], [7, 7, 7, 7]));
+    expect(nearest(whole, 0, [0, 0.5, 0.5]), 'one block has none there').toBeGreaterThan(0.1);
+  });
+  it('has a look for all stony stuff, and tells ground nobody has drawn from nothing', () => {
+    for (const [stuff, { is }] of Object.entries(STUFF)) if (['ore', 'rock', 'earth'].includes(is)) expect(GROUND_IDS[groundRow(stuff)], stuff).not.toBe('rubble');
+    expect(groundLook('something new')).toBe(groundLook('rubble'));
+  });
+  it('draws a heap as large as its mass, standing on the ground, the same each time', () => {
+    const size = (massKg: number) => {
+      const { positions } = heapBuffers({ hematite: massKg }, 3);
+      const box = new THREE.Box3().setFromArray(positions);
+      expect(box.min.y).toBeGreaterThanOrEqual(0);
+      expect(box.min.y).toBeLessThan(0.02);
+      return box.max.x - box.min.x;
+    };
+    expect(size(80) / size(10)).toBeCloseTo(2, 0);
+    expect(heapBuffers({ rubble: 20 }, 5)).toEqual(heapBuffers({ rubble: 20 }, 5));
+    expect(heapBuffers({ rubble: 400 }, 5).planes.length).toBeLessThan(1000);
+    expect(contents({ clay: 7, bogIron: 12 })).toBe('bog iron and clay');
+  });
+});

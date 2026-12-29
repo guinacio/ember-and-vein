@@ -51,11 +51,16 @@ uniform vec3 uOre[${rows.length}];
 uniform vec4 uOreSurf[${rows.length}];
 ${bumpGlsl}
 struct Rock { vec3 colour; float rough; float metal; float glint; float height; vec3 grain; };
+/** Read so that its slope has no corners: a bump map shows every facet of a plain reading. */
+vec4 smoothNoise(vec3 p) {
+  vec3 q = p * 64. + .5, i = floor(q), f = q - i;
+  return texture(uNoise, (i + f * f * (3. - 2. * f) - .5) / 64.);
+}
 Rock rockAt(vec3 p) {
   vec4 surf = uSurf[vRow], oreSurf = uOreSurf[vRow];
   vec4 broad = texture(uNoise, p * .31);
-  vec4 mid = texture(uNoise, p.zxy * 1.7);
-  vec4 fine = texture(uNoise, p * 8.3);
+  vec4 mid = smoothNoise(p.zxy * 1.7);
+  vec4 fine = smoothNoise(p * 8.3);
   bool broken = vPlane == ${PLANES.indexOf('broken')}, bed = vPlane == ${PLANES.indexOf('bed')}, cut = vPlane == ${PLANES.indexOf('cut')};
   float fresh = broken || cut ? 1. : 0.;
 

@@ -208,12 +208,16 @@ export function echoFor(acrossM: number): { wet: number; cutoffHz: number } {
   return { wet: 0.12 + 0.3 * big, cutoffHz: 3200 - 1700 * big };
 }
 
-/** Pitch heard first, in Hz, how long it lasts and whether there is grit in it: what a listener tells voices apart by. */
-export function character({ notes, noises }: Voice): { pitchHz: number; lastsS: number; grit: boolean } {
+/**
+ * What a listener tells voices apart by: the pitch heard first (Hz), how long it lasts, whether there is grit in it, and
+ * whether a hollow booms on under it.
+ */
+export function character({ notes, noises }: Voice): { pitchHz: number; lastsS: number; grit: boolean; hollow: boolean } {
   const lead = notes.reduce<Note | null>((a, b) => (!a || b.gain > a.gain ? b : a), null);
   return {
     pitchHz: lead?.freqHz ?? 0,
     lastsS: Math.max(0, ...notes.map((n) => n.atS + n.decayS), ...noises.map((n) => n.atS + n.decayS)),
     grit: noises.filter((n) => n.freqHz >= 1500 && n.freqHz <= 4000 && n.atS > 0.01).length >= 3,
+    hollow: noises.some((n) => n.freqHz < 500 && n.decayS > 0.3),
   };
 }

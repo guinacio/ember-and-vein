@@ -18,7 +18,9 @@ const SIDE = new THREE.Vector3(-0.36, -0.4, -0.52), OUT = new THREE.Vector3(-0.6
 /** Held longer than this, `L` holds the lamp out; let go sooner, it hangs it (s). */
 const HOLD_S = 0.25;
 const TAKE_BACK_M = 2.6;
-const LAMP_CD = 7.5;
+const LAMP_CD = 3.1;
+/** The flame and the hand that holds it stay this far off the rock (m). */
+const OFF_ROCK_M = 0.16;
 /** What rock in reach still shows with no lamp: enough to feel one's way. */
 const EYES_CD = 0.11;
 
@@ -150,7 +152,11 @@ export function createLamp(host: AreaHost, lights: Readonly<Record<PlaceId, Mine
         const turned = Math.max(-0.2, Math.min(0.2, host.player.yaw - lastYaw));
         swingV += (-60 * swingX - 5 * swingV) * Math.min(dtS, 0.05) + turned * 2.2;
         swingX += swingV * Math.min(dtS, 0.05);
-        object.position.copy(target.lerpVectors(SIDE, OUT, out01)).applyMatrix4(camera.matrixWorld);
+        // At arm's length, or as far as the rock lets the arm reach.
+        target.lerpVectors(SIDE, OUT, out01).applyMatrix4(camera.matrixWorld).sub(camera.position);
+        const reachM = target.length();
+        const wall = aim.along(camera.position, target.normalize(), reachM + OFF_ROCK_M);
+        object.position.copy(camera.position).addScaledVector(target, wall ? Math.max(0.12, wall.distance - OFF_ROCK_M) : reachM);
         swung.set(0, host.player.yaw, Math.max(-0.6, Math.min(0.6, swingX)) + 0.02 * Math.sin(timeS * 2.1));
         object.rotation.copy(swung);
         // The hand holds the ring, not the foot.

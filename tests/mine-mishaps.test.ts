@@ -1,0 +1,172 @@
+/** When it goes wrong in the mine: the roof comes down, the air runs out, a pit is too deep. The rock's word is given by the test. */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { NewItem, Where } from '../src/contracts/item';
+import type { RockEvent } from '../src/contracts/rock';
+import { SITE } from '../src/contracts/site';
+import type { NearRock, RockClient, RockListener } from '../src/core/rockClient';
+import { openJourney, type JourneyRig } from './helpers/journeyRig';
+
+vi.setConfig({ testTimeout: 60_000 });
+const rock = vi.hoisted(() => ({ listeners: [] as RockListener[], air: null as NearRock['air'] | null }));
+vi.mock('../src/core/rockClient', async (actual) => {
+  const real = await actual<typeof import('../src/core/rockClient')>();
+  return {
+    ...real,
+    createRockClient: (...args: Parameters<typeof real.createRockClient>): RockClient => {
+      const client = real.createRockClient(...args);
+      return {
+        ...client,
+        near: () => (rock.air ? { ...client.near(), air: rock.air } : client.near()),
+        subscribe(listener) {
+          rock.listeners.push(listener);
+          return client.subscribe(listener);
+        },
+      };
+    },
+  };
+});
+const says = (event: object) => rock.listeners.forEach((listener) => listener.event?.({ tick: 1, ...event } as RockEvent));
+
+let rig: JourneyRig;
+const open = () => {
+  rock.listeners = [];
+  rock.air = null;
+  rig = openJourney();
+};
+afterEach(() => rig.close());
+const items = () => rig.journey.items;
+const thing = (name: string) => items().all().find((item) => item.kind === 'thing' && item.thing === name)!;
+const pick = () => items().all().find((item) => item.kind === 'piece' && item.name === 'Pick')!;
+const give = (item: NewItem) => {
+  const done = items().add(item, 'gift');
+  if (!done.ok) throw new Error(done.why);
+  return done.id;
+};
+const floor = (where: Where) => where as Extract<Where, { at: 'floor' }>;
+const toFace = () => {
+  for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [8.4, 7], [12.6, 7], [15, 5.2], [19.4, 5.2]] as const) rig.walkTo(x, z);
+};
+const FALL = { type: 'fell', at: [19.6, 2, 5.2], massKg: 400, hitPlayer: true };
+
+describe('a roof that falls on the player', () => {
+  it('wakes them at the mouth next morning with the pick in hand, and the rest under the rock', () => {
+    open();
+    const hammer = give({ kind: 'thing', thing: 'hammer', where: { at: 'belt', slot: 0 } });
+    const basket = give({ kind: 'thing', thing: 'basket', where: { at: 'back' } });
+    const ore = give({ kind: 'heap', stuff: 'hematite', massKg: 12, where: { at: 'basket' } });
+    rig.use(`item:${thing('lamp').id}`);
+    rig.use(`item:${pick().id}`);
+    toFace();
+    says(FALL);
+    rig.frame(2);
+    expect(rig.state().black).toBe(true);
+    const { x } = rig.player;
+    rig.hold('KeyW');
+    rig.seconds(1);
+    rig.hold();
+    expect(rig.player.x, 'nobody walks in the dark of it').toBeCloseTo(x, 6);
+    rig.seconds(4);
+    expect(rig.state()).toMatchObject({ place: 'smithy', black: false });
+    expect(rig.player.x).toBeLessThan(SITE.adit.line[0][0] + 0.5);
+    expect(rig.journey.hoursNow() % 24).toBeCloseTo(6, 1);
+    expect(rig.journey.hoursNow()).toBeGreaterThan(24);
+    expect(items().inHands()?.id).toBe(pick().id);
+    for (const id of [hammer, basket]) {
+      const { where } = items().get(id)!;
+      expect(where).toMatchObject({ at: 'floor', place: 'mine' });
+      expect(Math.hypot(floor(where).pose.x - 19.6, floor(where).pose.z - 5.2)).toBeLessThan(0.5);
+    }
+    expect(items().get(ore)!.where, 'still in the basket').toEqual({ at: 'basket' });
+    expect(rig.state().lamp, 'and light to go and dig them out by').toMatchObject({ carried: true });
+    expect(rig.said.join(' ')).toContain('under the rock');
+  });
+
+  it('leaves a pick with someone who held another tool and had laid the pick down there', () => {
+    open();
+    toFace();
+    items().move(pick().id, { at: 'floor', place: 'mine', pose: { x: 18.4, y: 0, z: 5.2, yaw: 0 } });
+    items().move(thing('sledge').id, { at: 'hands' });
+    says(FALL);
+    rig.seconds(5);
+    expect(items().inHands()?.id).toBe(pick().id);
+    expect(thing('sledge').where).toMatchObject({ at: 'floor', place: 'mine' });
+  });
+
+  it('is only a fright when it misses', () => {
+    open();
+    toFace();
+    says({ ...FALL, hitPlayer: false });
+    rig.seconds(4);
+    expect(rig.state()).toMatchObject({ place: 'mine', black: false });
+    expect(rig.state().happened).toContain('roofFell');
+  });
+});
+
+describe('bad air', () => {
+  it('sinks the lamp first, then puts it out, and it lights again only where there is air', () => {
+    open();
+    rig.use(`item:${thing('lamp').id}`);
+    toFace();
+    rock.air = { oxygen: 18.5, smoke01: 0, draught: [0, 0, 0] };
+    rig.seconds(1);
+    expect(rig.state().happened).toContain('lampSank');
+    rock.air = { oxygen: 15, smoke01: 0, draught: [0, 0, 0] };
+    says({ type: 'air', what: 'lampOut' });
+    rig.frame(2);
+    expect(rig.state().lamp).toEqual({ carried: true, lit: false });
+    rig.press('KeyL');
+    expect(rig.said.at(-1)).toContain('will not light');
+    rock.air = null;
+    rig.frame(2);
+    rig.press('KeyL');
+    rig.frame(2);
+    expect(rig.state().lamp).toEqual({ carried: true, lit: true });
+  });
+
+  it('wakes who faints at the mouth, with everything they carried', () => {
+    open();
+    rig.use(`item:${thing('lamp').id}`);
+    items().move(thing('sledge').id, { at: 'hands' });
+    toFace();
+    says({ type: 'air', what: 'fainted' });
+    rig.seconds(5);
+    expect(rig.state().place).toBe('smithy');
+    expect(items().inHands()?.id).toBe(thing('sledge').id);
+    expect(rig.state().happened).toContain('fainted');
+  });
+});
+
+describe('a pit', () => {
+  /** A shaft in the middle of the bog, as deep as it goes, with the player at its foot. */
+  const intoPit = () => {
+    for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [5.5, 9.4], [5.5, 11.5]] as const) rig.walkTo(x, z);
+    const edge = { hardnessHV: 250, toughness01: 0.8, radiusM: 0.001, angleRad: 0.7, widthM: 0.02, massKg: 2 };
+    for (let y = -0.1; y > -1.2; y -= 0.2) for (let dx = -0.4; dx <= 0.41; dx += 0.2) for (let dz = -0.4; dz <= 0.41; dz += 0.2) {
+      rig.rock.send({ type: 'blow', at: [5.5 + dx, y + 0.1, 11.5 + dz], dir: [0, -1, 0], energyJ: 100, edge });
+    }
+    rig.seconds(1);
+    Object.assign(rig.player, { x: 5.5, y: -1.2, z: 11.5 });
+    rig.frame(2);
+  };
+  it('can be climbed out of with Space, with full hands, and the game says so to who pushes at its side', () => {
+    open();
+    rig.use(`item:${pick().id}`);
+    intoPit();
+    expect(rig.player.y).toBeLessThan(-0.9);
+    rig.player.yaw = Math.PI;
+    rig.player.pitch = 0;
+    rig.hold('KeyW');
+    rig.seconds(2);
+    expect(rig.player.y, 'too high to walk up').toBeLessThan(-0.9);
+    expect(rig.said).toContain('Space — climb up');
+    const eyeY = rig.host.cameraRig.camera.position.y;
+    rig.hold();
+    rig.press('Space');
+    rig.frame();
+    expect(rig.player.y).toBeCloseTo(0, 6);
+    expect(rig.host.cameraRig.camera.position.y - eyeY, 'the eye rises with the body and does not jump').toBeLessThan(0.7);
+    expect(items().inHands()?.id).toBe(pick().id);
+    rig.frame(2);
+    for (const [x, z] of [[7, 12.4], [7, 9]] as const) expect(rig.walkTo(x, z)).toBe(true);
+  });
+});

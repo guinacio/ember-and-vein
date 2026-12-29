@@ -91,7 +91,7 @@ export function heapBuffers(kg: Readonly<Record<string, number>>, seed: number):
   const count = Math.round(Math.min(44, 9 + total * 1400));
   const positions = new Float32Array(count * 180), normals = new Float32Array(count * 180);
   const ground = new Uint8Array(count * 240);
-  const stone = new IcosahedronGeometry(1, 0).toNonIndexed().getAttribute('position');
+  const stone = new IcosahedronGeometry(1, 0).getAttribute('position');
   const matrix = new Matrix4(), turn = new Quaternion(), at = new Vector3(), size = new Vector3(), v = [new Vector3(), new Vector3(), new Vector3()] as const;
   const normal = new Vector3(), side = new Vector3();
   for (let i = 0; i < count; i++) {

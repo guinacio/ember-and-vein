@@ -56,7 +56,7 @@ export function addMineLights(scene: THREE.Scene): MineLights {
     scene.add(made);
     return made;
   };
-  const lamp = light('lamp', 0xffb066, 11, 1.55);
+  const lamp = light('lamp', 0xffc792, 12, 1.05);
   lamp.castShadow = true;
   lamp.shadow.mapSize.set(512, 512);
   lamp.shadow.camera.near = 0.06;

@@ -63,7 +63,7 @@ export function createMineAir(): MineAir {
       const count = Math.round(3 + 24 * amount01);
       for (let n = 0; n < count; n++) {
         const speed = (0.25 + 0.9 * random()) * (0.4 + amount01);
-        const i = dust.spawn(x + around() * 0.1, y + around() * 0.1, z + around() * 0.1,
+        const i = dust.spawn(x + around() * (0.1 + 0.5 * amount01), y + around() * (0.1 + 0.3 * amount01), z + around() * (0.1 + 0.5 * amount01),
           out[0] * speed + around() * 0.5, out[1] * speed + around() * 0.4, out[2] * speed + around() * 0.5, 1.2 + random() * (1.5 + 4 * amount01));
         if (i < 0) return;
         dust.a[i] = 0.05 + (0.1 + 0.24 * random()) * (0.4 + amount01);
@@ -133,7 +133,7 @@ export function createMineAir(): MineAir {
         dust.pos[i * 3 + 1]! += wy * dt;
         dust.pos[i * 3 + 2]! += wz * dt;
         tint.setHex(dust.b[i]!);
-        dust.setVisual(i, 0, 0, 0, tint.r * light * 1.6, tint.g * light * 1.6, tint.b * light * 1.6, 0.34 * Math.min(1, k * 12) * (1 - k) ** 1.5, dust.a[i]! * (1 + 1.6 * k));
+        dust.setVisual(i, 0, 0, 0, tint.r * light, tint.g * light * 0.86, tint.b * light * 0.66, 0.16 * Math.min(1, k * 12) * (1 - k) ** 1.5, dust.a[i]! * (1 + 1.6 * k));
       });
 
       // Smoke gathers under the roof round the player, and comes off every fire.

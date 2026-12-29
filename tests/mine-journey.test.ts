@@ -1,0 +1,246 @@
+/** The mine played without a browser (`journeyRig.ts`): the lamp, the tools and their digits, loads, falls and ways out. */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { HeapItem, NewItem, Where } from '../src/contracts/item';
+import type { RockCommand } from '../src/contracts/rock';
+import { SITE } from '../src/contracts/site';
+import { openJourney, type JourneyRig } from './helpers/journeyRig';
+
+vi.setConfig({ testTimeout: 60_000 });
+let rig: JourneyRig;
+const open = (options?: Parameters<typeof openJourney>[0]) => (rig = openJourney(options));
+afterEach(() => rig.close());
+
+const items = () => rig.journey.items;
+const thing = (name: string) => items().all().find((item) => item.kind === 'thing' && item.thing === name)!;
+const pick = () => items().all().find((item) => item.kind === 'piece' && item.name === 'Pick')!;
+const lamp = () => rig.state().lamp as { carried: boolean; lit: boolean };
+const give = (item: NewItem) => {
+  const done = items().add(item, 'gift');
+  if (!done.ok) throw new Error(done.why);
+  return done.id;
+};
+const kg = () => items().all().reduce((sum, item) => sum + items().massKg(item), 0);
+const owed = () => {
+  const { in: came, out } = items().ledger();
+  const sum = (by: object) => Object.values(by).reduce((a: number, b: number) => a + b, 0);
+  return sum(came) - sum(out);
+};
+/** Before the bare face of the old adit, looking at it. */
+const toFace = () => {
+  for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [8.4, 7], [12.6, 7], [15, 5.2], [19.4, 5.2]] as const) expect(rig.walkTo(x, z), `to ${x}, ${z}`).toBe(true);
+  rig.lookAt(21, 1.3, 5.2);
+  rig.frame(2);
+};
+const at = (where: Where) => where as Extract<Where, { at: 'floor' }>;
+/** Commands sent to the rock from now on. */
+const watch = () => {
+  const send = vi.spyOn(rig.rock, 'send');
+  return () => send.mock.calls.map(([command]) => command as RockCommand);
+};
+describe('the lamp', () => {
+  it('goes to the other hand when it is picked up, and leaves the hands free for a tool', () => {
+    open();
+    rig.use(`item:${thing('lamp').id}`);
+    expect(items().inHands()).toBeNull();
+    expect(lamp()).toEqual({ carried: true, lit: true });
+    rig.use(`item:${pick().id}`);
+    expect(items().inHands()?.id).toBe(pick().id);
+  });
+
+  it('hangs on the rock with L, lights it from there, and is taken back', async () => {
+    open();
+    rig.use(`item:${thing('lamp').id}`);
+    toFace();
+    rig.press('KeyL');
+    rig.frame(2);
+    const { where } = thing('lamp');
+    expect(where).toMatchObject({ at: 'floor', place: 'mine' });
+    expect(at(where).pose.y, 'on the wall, not on the ground').toBeGreaterThan(0.5);
+    expect(lamp()).toEqual({ carried: false, lit: true });
+    const saved = await rig.leaveAndSave();
+    rig.close();
+    open({ saved });
+    expect(lamp(), 'it hangs there after a reload').toEqual({ carried: false, lit: true });
+    rig.press('KeyL');
+    rig.frame(2);
+    expect(lamp().carried).toBe(true);
+  });
+
+  it('held out with L is not hung', () => {
+    open();
+    rig.use(`item:${thing('lamp').id}`);
+    toFace();
+    rig.hold('KeyL');
+    rig.seconds(0.6);
+    rig.hold();
+    rig.frame(2);
+    expect(lamp().carried).toBe(true);
+  });
+
+  it('is missed at the mouth by one who left it behind, once', () => {
+    open();
+    toFace();
+    expect(rig.said.filter((text) => text.includes('The lamp is not with you'))).toHaveLength(1);
+  });
+});
+
+describe('the digits', () => {
+  it('change the tool in the hands for one on the belt, and a long one is laid down and found again', () => {
+    open();
+    const hammer = give({ kind: 'thing', thing: 'hammer', where: { at: 'belt', slot: 1 } });
+    rig.use(`item:${pick().id}`);
+    rig.press('Digit2');
+    expect(items().inHands()?.id).toBe(hammer);
+    expect(pick().where.at).toBe('floor');
+    rig.press('Digit1');
+    expect(items().inHands()?.id).toBe(pick().id);
+    expect(items().get(hammer)!.where.at).toBe('belt');
+  });
+
+  it('say what is missing and what is at hand', () => {
+    open();
+    rig.use(`item:${pick().id}`);
+    rig.press('Digit3');
+    expect(rig.said.at(-1)).toBe('You have no drill with you. At hand: 1 pick, 5 bar.');
+    expect(items().inHands()?.id, 'and leave the hands as they are').toBe(pick().id);
+  });
+
+  it('do not drop a load of ore for a tool', () => {
+    open();
+    give({ kind: 'heap', stuff: 'hematite', massKg: 20, where: { at: 'hands' } });
+    rig.press('Digit1');
+    expect(items().inHands()?.kind).toBe('heap');
+    expect(rig.said.at(-1)).toContain('Set down');
+  });
+});
+
+describe('drilling and wedging', () => {
+  /** A drill, a hammer and wedges, as the forge would have made them. */
+  const equip = (hammer = true) => {
+    const { id: _id, ...bar } = items().all().find((item) => item.kind === 'piece' && item.name === 'Bar')! as never as { id: number } & NewItem;
+    const drill = give({ ...bar, name: 'Drill', where: { at: 'belt', slot: 0 } } as NewItem);
+    if (hammer) give({ kind: 'thing', thing: 'hammer', where: { at: 'belt', slot: 1 } });
+    const quality = { hardnessHV: 200, toughness01: 0.8, fit01: 1, c: 0.1, s: 0.02, p: 0.1, slag: 2 };
+    const wedges = give({ kind: 'part', part: 'wedge', count: 2, quality, where: { at: 'belt', slot: 2 } });
+    return { drill, wedges };
+  };
+  const holes = () => rig.state().holes as { id: number; depthM: number; wedge: { load01: number } | null }[];
+
+  it('bores a hole, sets a wedge in it, drives it with the hammer, and brings rock down with the wedge at its foot', () => {
+    open();
+    const { drill, wedges } = equip();
+    rig.use(`item:${thing('lamp').id}`);
+    toFace();
+    rig.press('Digit3');
+    expect(items().inHands()?.id).toBe(drill);
+    for (let i = 0; i < 140 && !(holes()[0]?.depthM > 0.09); i++) rig.swing(0.8);
+    expect(holes(), 'one hole, not one for each blow').toHaveLength(1);
+    expect(holes()[0]!.depthM).toBeGreaterThan(0.09);
+    rig.press('Digit4');
+    expect(items().inHands()?.id).toBe(wedges);
+    const mass = kg();
+    rig.swing(0.1);
+    rig.frame(3);
+    expect(holes()[0]!.wedge).not.toBeNull();
+    expect(items().all().some((item) => item.where.at === 'away' && item.where.why.startsWith('wedge:'))).toBe(true);
+    expect(kg(), 'a wedge in the rock is still iron').toBeCloseTo(mass, 9);
+    const loose = () => rig.journey.fixtures('mine').some((one) => one.id.startsWith('rock:'));
+    for (let i = 0; i < 20 && !loose(); i++) rig.swing(0.8);
+    rig.frame(3);
+    expect(loose()).toBe(true);
+    expect(items().all().filter((item) => item.where.at === 'away' && item.where.why.startsWith('wedge:'))).toEqual([]);
+    expect(rig.state().happened).toContain('split');
+    expect(kg()).toBeCloseTo(owed(), 6);
+  });
+
+  it('gives a wedge back that the hole would not take', () => {
+    open();
+    const { wedges } = equip();
+    toFace();
+    rig.press('Digit3');
+    rig.swing(0.8);
+    rig.frame(3);
+    rig.press('Digit4');
+    rig.swing(0.1);
+    rig.frame(3);
+    expect(rig.said.at(-1)).toContain('not deep enough');
+    const sets = items().all().filter((item) => item.kind === 'part');
+    expect(sets.reduce((n, item) => n + (item.kind === 'part' ? item.count : 0), 0)).toBe(2);
+    expect(sets.every((item) => item.where.at !== 'away')).toBe(true);
+    expect(sets.some((item) => item.id === wedges)).toBe(true);
+  });
+
+  it('strikes no drill without a hammer, and says so', () => {
+    open();
+    equip(false);
+    toFace();
+    const sent = watch();
+    rig.press('Digit3');
+    rig.swing(0.8);
+    expect(sent().filter((command) => command.type === 'drill')).toEqual([]);
+    expect(rig.said.at(-1)).toContain('need a hammer');
+  });
+});
+
+describe('loads', () => {
+  const digFace = () => {
+    rig.lookAt(21, 1.3, 5.2);
+    const loose = () => rig.journey.fixtures('mine').find((one) => one.id.startsWith('rock:'));
+    for (let i = 0; i < 20 && !loose(); i++) rig.swing();
+    return loose()!;
+  };
+  it('go into the basket on the back while the pick stays in the hands, and like joins like', () => {
+    open();
+    give({ kind: 'thing', thing: 'basket', where: { at: 'back' } });
+    give({ kind: 'heap', stuff: 'limestone', massKg: 3, where: { at: 'basket' } });
+    rig.use(`item:${pick().id}`);
+    toFace();
+    const block = digFace();
+    expect(block.prompt()).toContain('basket');
+    rig.use(block.id);
+    rig.frame(3);
+    expect(items().inHands()?.id).toBe(pick().id);
+    const load = items().all().filter((item): item is HeapItem => item.where.at === 'basket');
+    expect(load).toHaveLength(1);
+    expect(load[0]!.massKg).toBeCloseTo(23, 6);
+    expect(kg()).toBeCloseTo(owed(), 6);
+  });
+
+  it('of rubble are tipped out again where the player looks, and the hill has them back', () => {
+    open();
+    give({ kind: 'heap', stuff: 'rubble', massKg: 18, where: { at: 'hands' } });
+    toFace();
+    rig.lookAt(20.1, 0, 5.2);
+    const sent = watch();
+    rig.swing(0.1);
+    rig.frame(3);
+    expect(sent()).toContainEqual(expect.objectContaining({ type: 'put', stuff: 'rubble', massKg: 18 }));
+    expect(items().inHands()).toBeNull();
+    expect(items().ledger().out.hill).toBeCloseTo(18, 9);
+    expect(rig.journey.fixtures('mine').some((one) => one.id.startsWith('rock:'))).toBe(true);
+  });
+
+  it('of cordwood are stacked at the face and lit from the lamp, which must be there', () => {
+    open();
+    const wood = give({ kind: 'heap', stuff: 'cordwood', massKg: 25, where: { at: 'hands' } });
+    toFace();
+    rig.swing(0.1);
+    rig.frame(2);
+    expect(items().get(wood)!.where).toMatchObject({ at: 'floor', place: 'mine' });
+    const sent = watch();
+    rig.press('KeyL');
+    rig.frame(2);
+    expect(rig.said.at(-1)).toContain('no flame');
+    items().move(thing('lamp').id, { at: 'hands' });
+    rig.frame(2);
+    rig.press('KeyL');
+    rig.frame(2);
+    expect(items().get(wood)).toBeUndefined();
+    const fire = sent().find((command) => command.type === 'fire')!;
+    expect(fire).toMatchObject({ woodKg: 25 });
+    expect(fire.type === 'fire' && fire.at[0], 'on the face itself').toBeGreaterThan(SITE.adit.line[3][0] - 0.3);
+    expect(items().ledger().out.fire).toBeCloseTo(25, 9);
+    expect(rig.state().happened).toContain('fireSet');
+    expect(lamp().carried, 'the lamp is still in the hand').toBe(true);
+  });
+});
