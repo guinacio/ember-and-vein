@@ -168,8 +168,8 @@ function foliage(count: number, at: (i: number) => { p: Vector3; out: Vector3; s
   return g;
 }
 /** Drooping tiers round a trunk, thick with needles, narrowing to the top. */
-const needles = (count: number, height: number, from: number, radius: number, tint: Color, rng: () => number) => foliage(count, () => {
-  const t = Math.sqrt(rng()) , up = 1 - t, a = rng() * Math.PI * 2;
+const needles = (count: number, height: number, from: number, radius: number, tint: Color, rng: () => number) => foliage(count, (i) => {
+  const t = i < count / 8 ? 0.13 + 0.25 * rng() : Math.sqrt(rng()), up = 1 - t, a = rng() * Math.PI * 2;
   const tier = 0.72 + 0.28 * Math.abs(Math.sin(up * 26)), r = radius * (0.06 + 0.94 * t) * tier * range(rng, 0.12, 1);
   const out = v3(Math.cos(a), -0.45, Math.sin(a)).normalize();
   return { p: v3(Math.cos(a) * r, from + (height - from) * up - 0.25 * r, Math.sin(a) * r), out, size: range(rng, 0.42, 0.72) * (0.5 + 0.6 * t), shade: 0.45 + 0.75 * (r / (radius * (0.06 + 0.94 * t))) };
@@ -330,3 +330,6 @@ export function createYard(room: Room, near: PartBatch, far: PartBatch, into: Gr
     },
   };
 }
+  // From the smithy's window one sees less far down than from the fence.
+  room.sky.material.defines.YARD = 1;
+  room.sky.material.needsUpdate = true;
