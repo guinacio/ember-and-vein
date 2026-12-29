@@ -5,6 +5,8 @@ import type { Handle } from '../../contracts/tool';
 
 /** Wetter than this, wood shrinks in the eye. */
 const GREEN = 0.25;
+/** Wood browns and chars against iron hotter than this (K). */
+export const CHARS_K = 470;
 export const isGreen = (moisture01: number): boolean => moisture01 > GREEN;
 
 export interface Wood {
@@ -16,7 +18,7 @@ export interface Wood {
 
 /** Whether a timber would make a handle, and how. */
 export const handleWood = ({ wood, form, moisture01, lengthM }: Readonly<TimberItem>): Wood | null =>
-  (form === 'billet' || form === 'pole') && lengthM >= 0.25 ? { wood, moisture01, shaped: form === 'pole' } : null;
+  (form === 'billet' || form === 'handle') && lengthM >= 0.25 ? { wood, moisture01, shaped: form === 'handle' } : null;
 
 export interface Fitting {
   kind: Handle['kind'];

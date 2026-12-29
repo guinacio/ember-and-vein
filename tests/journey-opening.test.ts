@@ -142,6 +142,27 @@ describe('the first fire', () => {
   });
 });
 
+describe('before anything has come', () => {
+  afterEach(() => rig.close());
+
+  it('the gate says what it is for, and leaves E to whoever has their hands full', () => {
+    open();
+    rig.standAt('gate');
+    expect(prompt()).toContain('Letters and parcels come here   ·   none today');
+    items().move(thing('hammer').id, { at: 'hands' });
+    rig.frame(2);
+    expect(prompt()).toContain('E — set down the hammer');
+  });
+
+  it('a tree that is met without an axe says where one hangs', () => {
+    open();
+    Object.assign(rig.player, { x: 1.4, z: 3.4 });
+    rig.walkTo(0.9, 11.6);
+    rig.use('tree:larch');
+    expect(rig.said.at(-1)).toBe('That wants an axe. One hangs in the smithy.');
+  });
+});
+
 describe('kindling', () => {
   it('flames at once, burns down in a minute and a half, and is not there without a flint', () => {
     expect([-Infinity, -1, 0].map(kindling01)).toEqual([0, 0, 0]);

@@ -138,7 +138,9 @@ export function createGate(host: AreaHost, props: JourneyProps, tools: Tools, st
         const waiting = come();
         if (waiting) return `E — open the parcel from ${COMMISSION[waiting.id].who.replace(/^The /, 'the ')}`;
         const offer = offered();
-        return offer && `E — try it as ${COMMISSION[offer.id].wants}`;
+        if (offer) return `E — try it as ${COMMISSION[offer.id].wants}`;
+        // Full hands lay down what they hold, here as anywhere.
+        return items.inHands() || host.forge.live()?.location === 'held' ? null : 'Letters and parcels come here   ·   none today';
       },
       use() {
         const waiting = come();

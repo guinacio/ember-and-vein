@@ -8,7 +8,7 @@ import type { AreaHost, CreateArea } from '../src/core/areas/area';
 import { eyeOf } from '../src/core/areas/pieceLook';
 import { STAND } from '../src/world/journey';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
-import { drawnK, drawnTo, make, RIGHT, STEEL } from './helpers/madePieces';
+import { drawnK, drawnTo, make, pickHead, RIGHT, STEEL } from './helpers/madePieces';
 import { EDGES } from './helpers/rockBench';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -26,7 +26,7 @@ afterEach(() => rig.close());
 
 const items = () => rig.journey.items;
 const pick = () => items().all().find((item) => item.kind === 'piece' && item.name === 'Pick') as PieceItem;
-const poles = () => items().all().filter((item) => item.kind === 'timber' && item.form === 'pole');
+const handles = () => items().all().filter((item) => item.kind === 'timber' && item.form === 'handle');
 interface Shown { section: string; entry: string | null; text: string }
 const book = () => rig.state().ledger as Shown | null;
 const commission = (id: string) => (rig.state().commissions as Record<string, { stage: string; tries: string[] }>)[id]!;
@@ -145,18 +145,15 @@ describe('the first morning', () => {
     expect(book()).toBeNull();
   });
 
-  it('the letter stays on its nail while the hands are too full to open it', () => {
+  it('the letter can be read with a bar in the tongs, and it is still there after', () => {
     open();
     const { id } = items().all().find((item) => item.kind === 'piece' && item.name === 'Bar')!;
     expect(other.host!.forge.take(id).ok).toBe(true);
     rig.frame(2);
     rig.use('letter');
-    expect(rig.said.at(-1)).toContain('Your hands are full');
-    expect(book()).toBeNull();
-    other.host!.forge.putAway({ at: 'holder', holder: 'rack', slot: 0 });
-    rig.frame(2);
-    rig.use('letter');
     expect(book()).toMatchObject({ section: 'letters', entry: 'first' });
+    rig.press('Tab');
+    expect(rig.journey.live()).toMatchObject({ id, location: 'held' });
   });
 
   it('the pick\'s head slips off for the fire, and goes back on at the block', () => {
@@ -164,11 +161,10 @@ describe('the first morning', () => {
     const { id } = pick();
     rig.use(`item:${id}`);
     const kg = items().massKg(pick());
-    rig.clearHearth();
-    rig.use('hearth');
+    rig.takeInTongs();
     expect(items().get(id)!.where.at).toBe('live');
     expect(pick().handle).toBeUndefined();
-    expect(poles()).toHaveLength(1);
+    expect(handles()).toHaveLength(1);
     expect(rig.said.join(' ')).toContain('slips off');
     balanced();
     rig.use('holder:rack');
@@ -178,7 +174,7 @@ describe('the first morning', () => {
     expect(rig.state().work).toBe('handle');
     for (let i = 0; i < 5 && rig.state().work; i++) rig.swing(0.7);
     expect(pick().handle).toMatchObject({ wood: 'ash', kind: 'eye', loose01: 0 });
-    expect(poles()).toHaveLength(0);
+    expect(handles()).toHaveLength(0);
     expect(items().massKg(pick())).toBeCloseTo(kg, 3);
     balanced();
   });
@@ -237,6 +233,28 @@ it('a hot piece that is laid down stops glowing as the clock passes', () => {
   rig.frame(2);
   expect(hottest()).toBeLessThan(300);
   expect(items().get(lying.id), 'it is as it was put down, for whoever asks what has become of it').toBe(lying);
+});
+
+it('a piece too warm for the hand says that it goes into the tongs, and at the block why nothing is done with it', () => {
+  open();
+  const { handle: _handle, ...head } = pickHead(0.008, 520);
+  head.rest.bar.surfaceK.fill(520);
+  const put = items().add({ ...head, where: { at: 'floor', place: 'smithy', pose: { x: 1.4, y: 0, z: 0, yaw: 0 } } }, 'gift');
+  const id = put.ok ? put.id : 0;
+  rig.standAt(`item:${id}`);
+  expect(rig.hud.setPrompt).toMatch(/^Too warm for the hand .* in the tongs$/);
+  rig.press('KeyE');
+  rig.frame(2);
+  expect(items().get(id)!.where.at).toBe('live');
+  rig.standAt('block');
+  expect(rig.hud.setPrompt).toContain('It would char the wood   ·   Shift + E at the tub cools all of it, or lay it down a while');
+  expect(other.host!.forge.putAway({ at: 'floor', place: 'smithy', pose: { x: 1.4, y: 0, z: 0, yaw: 0 } }).ok).toBe(true);
+  rig.seconds(240);
+  rig.standAt(`item:${id}`);
+  expect(rig.hud.setPrompt).toBe('E — pick up the pick');
+  rig.press('KeyE');
+  rig.frame(2);
+  expect(items().inHands()?.id).toBe(id);
 });
 
 it('a crank worked to its guide is a crank when it comes from the anvil, and no bar for the next set', () => {
@@ -402,7 +420,7 @@ describe('a tool in use', () => {
     expect(rig.said).toContain('The head rattles on its handle.');
     expect(rig.said).toContain('The head comes off the handle.');
     expect(tools.miningTool(pick())).toBeNull();
-    expect(poles()).toHaveLength(1);
+    expect(handles()).toHaveLength(1);
     balanced();
   });
 
@@ -430,8 +448,7 @@ describe('a set', () => {
   const OLD = { c: 0.12, s: 0.015, p: 0.05, slag: 2.2 };
   const first = (iron = OLD) => worked(RIGHT.alden({ iron }));
   const fire = () => {
-    rig.clearHearth();
-    rig.use('hearth');
+    rig.lightHearth();
     rig.seconds(2);
   };
   const bars = () => items().all().filter((item): item is PieceItem => item.kind === 'piece' && item.name === 'Bar');
@@ -706,9 +723,7 @@ describe('a commission', () => {
     items().change(id, { piece: { ...piece, status: { ...piece.status, worked: true } } });
     rig.use(`item:${id}`);
     expect(() => rig.use('gate')).toThrow('Nowhere to use');
-    rig.clearHearth();
-    rig.use('hearth');
-    if (rig.state().live !== id) rig.use('hearth');
+    rig.takeInTongs();
     expect(rig.state().live).toBe(id);
     rig.use('holder:rack');
     rig.frame(2);

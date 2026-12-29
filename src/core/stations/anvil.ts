@@ -31,7 +31,7 @@ import { lieOf, type Lie } from '../../game/lie';
 import { NEAR_BURN_K } from '../../game/narration';
 import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
 import {
-  adviceFor, fitText, freehandAdvice, heatTier, markIndex, markOf, stationStatus, type Coaching, type HeatTier,
+  adviceFor, fitText, freehandAdvice, guidesFrom, heatTier, markIndex, markOf, stationStatus, type Coaching, type HeatTier,
 } from '../../game/guidance';
 import { anvilHints, SEP } from '../../game/lessons';
 import { turnOf } from '../../game/spine';
@@ -61,6 +61,8 @@ export interface AnvilDeps {
   realDamage?(): boolean;
   /** Base game: a Journey's anvil has its own tools, and a bar there bends. */
   tools?: AnvilTools;
+  /** What the piece on the anvil is called in a Journey. `P` begins at the guide of that name. */
+  named?(): string | null;
 }
 
 /** Dev tooling (M1 exit check): the solver's view of the bar beside the mesh's. */
@@ -198,7 +200,7 @@ function fromHeldMid(piece: Readonly<Workpiece>, n: number): number {
 const DONE_FIT = 78;
 const TOOL_NAME = { hardy: 'Hardy', punch: 'Eye punch', drift: 'Drift' } as const;
 
-export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools }: AnvilDeps): StationController & {
+export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools, named }: AnvilDeps): StationController & {
   probe(): BarProbe | null;
   /** Playtest F6: the span of the bar touching the anvil as `pose` last rested it (fractions from the tang), or null. */
   restSpan(): { from01: number; to01: number } | null;
@@ -288,8 +290,9 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
       quarter: input.pressed('KeyQ'),
       turn: input.wheel(),
       level: input.pressed('KeyX'),
-      finish: input.pressed('KeyF'),
-      decorate: input.pressed('KeyH'),
+      // In a Journey nothing is ever finished, and a handle is made at the block.
+      finish: !tools && input.pressed('KeyF'),
+      decorate: !tools && input.pressed('KeyH'),
       guide: input.pressed('KeyP'),
       tool: input.pressed('KeyT'),
       across: input.pressed('KeyB'),
@@ -514,7 +517,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
         grip: piece.grip,
         status: piece.status,
         guide: piece.guide,
-        guides: tools ? journeyPatterns : patterns,
+        guides: tools ? guidesFrom(journeyPatterns, named?.() ?? null) : patterns,
         journey: tools !== undefined,
         aimHalfWidthM: width.halfWidth,
         hasSnapshot: frame.snapshot !== null,

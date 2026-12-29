@@ -31,7 +31,7 @@ const DT = 0.05;
 const HIGH = criticalK(STEELS.highCarbon.carbonPct);
 const STEEL = { ac1K: HIGH.ac1, msK: HIGH.ms, noseK: METALLURGY.noseK };
 
-const entry = (patch: Partial<QuenchEntry> = {}): QuenchEntry => ({ hardening: true, late: new Uint8Array(N), thickEnd: true, ...patch });
+const entry = (patch: Partial<QuenchEntry> = {}): QuenchEntry => ({ hardening: true, late: new Uint8Array(N), thickEnd: true, hotEnough: true, wentInK: 1200, ...patch });
 /** The stations now; settled (nothing more to come) unless `patch` says otherwise. */
 const now = (hottestK: number, hardestHRC = 62.4, patch: Partial<QuenchNow> = {}): QuenchNow =>
   ({ hottestK, hardestHRC, settledHRC: hardestHRC, lateSoftM: 0, settled: hottestK <= HIGH.ms - SETTLE_K, ...patch });
@@ -41,7 +41,7 @@ describe('the quench verdict rule', () => {
     // The thin blade turned to pearlite while the thick end is still hot.
     const soft = now(900, 51, { lateSoftM: 0.12 });
     expect(quenchVerdict(entry(), soft, STEEL)).toEqual({ kind: 'cooled', text: COOLED_REMARK });
-    expect(COOLED_REMARK).toMatch(/^Part of the blade had cooled below critical heat before it went in/);
+    expect(COOLED_REMARK).toMatch(/^Part of it had cooled below critical heat before it went in/);
     // Not for a station at the edge of the fire.
     expect(quenchVerdict(entry(), { ...soft, lateSoftM: 0.012 }, STEEL)!.kind).toBe('leaveIn');
     // Said once; the watch then goes on to the hardness, which can be no better than partly hardened.
@@ -53,13 +53,13 @@ describe('the quench verdict rule', () => {
   it('says to leave it in until the hottest station under the quench passes the hardening point', () => {
     expect(quenchVerdict(entry(), now(1000), STEEL)).toEqual({ kind: 'leaveIn', text: LEAVE_IN_REMARK });
     expect(quenchVerdict(entry(), now(HIGH.ms + 1), STEEL)!.text).toBe(LEAVE_IN_REMARK);
-    expect(LEAVE_IN_REMARK).toBe('The thick end is still too hot to be hard — leave it in, or it may come out softer.');
-    expect(quenchVerdict(entry({ thickEnd: false }), now(700), STEEL)!.text).toMatch(/^It is still too hot to be hard/);
+    expect(LEAVE_IN_REMARK).toBe('Leave it in: the thick end is still too hot to be hard, and may come out softer.');
+    expect(quenchVerdict(entry({ thickEnd: false }), now(700), STEEL)!.text).toMatch(/^Leave it in: it is still too hot to be hard/);
   });
 
   it('then that it is still hardening, until the hottest is well below Ms and less than 1 HRC is to come (C6, round 3)', () => {
     const still = { kind: 'leaveIn', text: STILL_HARDENING_REMARK };
-    expect(STILL_HARDENING_REMARK).toBe('It is still hardening — leave it in.');
+    expect(STILL_HARDENING_REMARK).toBe('Leave it in: it is still hardening.');
     expect(quenchVerdict(entry(), now(HIGH.ms - 1), STEEL)).toEqual(still);
     expect(quenchVerdict(entry(), now(HIGH.ms - SETTLE_K + 1), STEEL)).toEqual(still);
     // Cold enough, but martensite is still to form: an even blade reads 6-7 HRC short here.
@@ -230,6 +230,28 @@ describe('the quench watch (review C6, C8)', () => {
       { type: 'status', patch: { finished: true, decorativeGrip: false } },
       { type: 'remark', text: 'Hard: about 62 HRC at the edge. Finished — H adds a grip at the anvil.' },
     ]);
+  });
+});
+
+describe('the last word in a Journey is the file\'s, and the piece is not finished by it', () => {
+  const word = (settledHRC: number, patch: Partial<QuenchEntry> = {}, said: QuenchWatch['said'] = new Set()) => {
+    const watch = { ...newQuenchWatch(entry(patch)), said };
+    const out = stepQuench(watch, now(340, settledHRC), { maxSurfaceK: 340, status: forging(), inHand: false, journey: true }, STEEL);
+    expect(finishes(out.effects)).toBe(false);
+    expect(out.watch.done).toBe(true);
+    return remark(out.effects);
+  };
+  const remark = (effects: ReturnType<typeof stepQuench>['effects']) => effects.flatMap((e) => (e.type === 'remark' ? [e.text] : []));
+
+  it('says how a file takes to it, and what a soft one wanted', () => {
+    expect(word(59)).toEqual(['Hard: a file skates off it.']);
+    expect(word(45)).toEqual(['Harder than it was, but a file still bites.']);
+    // The pick at a dull orange: a player quenched it there and never knew what was wrong.
+    expect(word(24, { hotEnough: false })).toEqual(['Harder than it was, but a file still bites. It wanted more heat, up to a full orange.']);
+    expect(word(12, { hotEnough: false })).toEqual(['As soft as it went in: a file bites easily. It wanted more heat, up to a full orange.']);
+    expect(word(12)).toEqual(['As soft as it went in: a file bites easily. There is too little carbon in it to harden.']);
+    // Part of it had cooled first, which has been said.
+    expect(word(60, {}, new Set(['cooled']))).toEqual(['Harder than it was, but a file still bites.']);
   });
 });
 

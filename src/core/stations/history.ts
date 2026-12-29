@@ -88,8 +88,6 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
   let broken: BreakLook | null = null;
   /** The dressing of this visit to the bench is counted. */
   let dressed = false;
-  /** The ledger has heard of the finish. */
-  let finishedBefore = false;
 
   const item = (): PieceItem | null => {
     const id = live();
@@ -131,10 +129,6 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
         case 'enter':
           dressed = false;
           break;
-        case 'status':
-          if (effect.patch.finished && !finishedBefore) happen({ type: 'finished', item: bar.id });
-          finishedBefore = piece().status.finished;
-          break;
       }
     },
     tore(look, tempK) {
@@ -173,7 +167,6 @@ export function createHistory({ items, live, piece, location, snapshot, hoursNow
       heat.reset();
       shortened = dressed = false;
       broken = null;
-      finishedBefore = piece().status.finished;
     },
   };
 }

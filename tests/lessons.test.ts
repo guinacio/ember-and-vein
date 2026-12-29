@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { GameMode, Prompt } from '../src/contracts/presentation';
 import { createTeacher, learntKey } from '../src/core/teacher';
 import { hearthHints } from '../src/game/heat';
+import { bathHints } from '../src/game/quench';
 import {
-  anvilHints, furnaceHints, grindstoneHints, joined, NOTHING_LEARNT, SEP, stoneHints, stumpHints, told, TURN_S, viseHints, WALK,
+  anvilHints, byName, furnaceHints, grindstoneHints, joined, NOTHING_LEARNT, SEP, stoneHints, stumpHints, told, TURN_S, viseHints, WALK,
 } from '../src/game/lessons';
 import { controlsAt, controlsIn } from '../src/ui/logic';
 
@@ -32,7 +33,7 @@ const anvil = anvilHints(true, false);
 
 describe('a lesson', () => {
   it('is one key, with the way out and the way to all the others', () => {
-    expect(told(anvil, NOTHING_LEARNT)).toBe(['Mouse — aim', 'Hold left mouse, let go — strike', 'E — lift it off', 'K — every key'].join(SEP));
+    expect(told(anvil, NOTHING_LEARNT)).toBe(['Mouse — aim', 'Hold left mouse, then let go — strike', 'E — lift it off', 'K — every key'].join(SEP));
   });
 
   it('gives way to the next once its key has been used often enough', () => {
@@ -92,8 +93,9 @@ describe('what was learnt', () => {
 
   it('is still known after the page is loaded again', () => {
     const { storage } = pupil();
-    expect(walked(pupil({ storage }))).not.toContain('walk');
-    expect(pupil({ storage, fresh: false }).at(WALK)).not.toContain('walk');
+    // Whoever knows it is left with the view, without a line about K alone.
+    expect(walked(pupil({ storage }))).toBeNull();
+    expect(pupil({ storage, fresh: false }).at(WALK)).toBeNull();
   });
 
   it('is forgotten when that game starts from nothing, and each game teaches for itself', () => {
@@ -112,7 +114,7 @@ describe('what was learnt', () => {
 
   it('is known for the visit where nothing can be kept', () => {
     const blocked = { kept: new Map(), getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
-    expect(walked(pupil({ storage: blocked as never }))).not.toContain('walk');
+    expect(walked(pupil({ storage: blocked as never }))).toBeNull();
   });
 });
 
@@ -121,6 +123,22 @@ describe('prompts together', () => {
     expect(joined('E — set it down', null, undefined, 'B — on the belt')).toBe(`E — set it down${SEP}B — on the belt`);
     expect(joined(null, undefined, '', [])).toBeNull();
     expect(told(joined('E — set it down', WALK), NOTHING_LEARNT)).toContain('walk');
+  });
+});
+
+describe('what is said of the bar', () => {
+  it('is said of the piece by its name, in words and in lessons, and of nothing that only sounds like it', () => {
+    expect(byName('Put the bar down first.', 'Pick')).toBe('Put the pick down first.');
+    expect(byName('The bar is sliding off the horn. Take the bar, or the bark, or the pry bar.', 'Strap hinge'))
+      .toBe('The strap hinge is sliding off the horn. Take the strap hinge, or the bark, or the pry bar.');
+    expect(byName('Lay the bar on the anvil', "The miller's hinge")).toBe('Lay the hinge on the anvil');
+    expect(told(byName(anvil, 'Pick'), { ...NOTHING_LEARNT, uses: { strike: 3 } })).toContain('slide the pick along the anvil');
+  });
+
+  it('stays as it is for a plain bar and in Free forge', () => {
+    expect(byName('Put the bar down first.', 'Bar')).toBe('Put the bar down first.');
+    expect(byName(anvil, null)).toBe(anvil);
+    expect(byName(null, 'Pick')).toBeNull();
   });
 });
 
@@ -135,6 +153,7 @@ describe('every key that is taught', () => {
     ['furnace', 'journey', furnaceHints('', { lit: true, limestone: true, breaksOpen: true })], ['furnace', 'journey', furnaceHints('', { lit: false, limestone: true, breaksOpen: false })],
     ...(['sponge', 'block', 'flat', 'folded'] as const).map((is): [string, GameMode, Prompt] => ['stump', 'journey', stumpHints('', is)]),
     ['dress', 'journey', stoneHints('Dust', true)],
+    ...(['journey', 'forge'] as const).map((mode): [string, GameMode, Prompt] => ['roam', mode, bathHints('E', { underM: 0.03, canDeeper: true, canLift: true, inBath: false }, null)]),
   ];
   it.each(places)('at the %s (%s) stands in the list that K opens there', (at, mode, prompt) => {
     const listed = controlsAt(mode, at).flatMap((group) => group.controls.map(([keys]) => keys));

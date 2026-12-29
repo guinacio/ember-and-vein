@@ -35,8 +35,7 @@ const BARK = 0x8a7460;
 /** The textures are smoked and dark, so what is clean or new is brighter than white. */
 const LIFT: Readonly<Record<Surface, number>> = { timber: 2, block: 1.5, iron: 1, leather: 2.1, hessian: 1.7 };
 
-/** With its bark on. */
-export const isRound = ({ form }: Pick<TimberItem, 'form'>): boolean => form === 'log' || form === 'pole';
+export const isRound = ({ form }: Pick<TimberItem, 'form'>): boolean => form === 'log' || form === 'handle';
 export function timberShape(item: Readonly<TimberItem>): BufferGeometry {
   const { lengthM, widthM, thicknessM } = item, round = isRound(item);
   const g = round ? new CylinderGeometry(thicknessM * 0.54, thicknessM * 0.6, lengthM, 11).rotateZ(Math.PI / 2) : bevelBox(lengthM, thicknessM, widthM, Math.min(0.006, thicknessM / 5), 1);
@@ -44,9 +43,9 @@ export function timberShape(item: Readonly<TimberItem>): BufferGeometry {
   boxUV(flat, 0.55);
   return flat.translate(0, thicknessM * (round ? 0.58 : 0.5), 0);
 }
-/** Green wood is darker with its water. */
+/** Green wood is darker with its water, and only a log has its bark on. */
 export const timberColour = (item: Readonly<TimberItem>): Color =>
-  new Color(isRound(item) ? BARK : WOOD[item.wood] ?? WOOD.larch!).multiplyScalar(LIFT.timber * (1 - 0.3 * Math.min(1, item.moisture01)));
+  new Color(item.form === 'log' ? BARK : WOOD[item.wood] ?? WOOD.larch!).multiplyScalar(LIFT.timber * (1 - 0.3 * Math.min(1, item.moisture01)));
 
 export function createItemLooks(textures: SmithyTextures) {
   const material = (surface: Surface, colour: number): MeshStandardMaterial => {

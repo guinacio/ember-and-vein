@@ -57,6 +57,15 @@ export function itemName(item: Readonly<Item>): string {
   }
 }
 
+/** Small enough for the belt, at this mass (kg). */
+export const isSmall = (item: Readonly<Item | NewItem>, massKg: number): boolean =>
+  item.kind === 'thing'
+    ? row(THINGS, item.thing)?.size === 'small'
+    : (item.kind === 'part' || (item.kind === 'piece' && !item.handle)) && massKg <= CARRY.smallKg;
+/** Short enough for the basket. Whether there is room left in it is another matter. */
+export const fitsBasket = (item: Readonly<Item | NewItem>, massKg: number): boolean =>
+  item.kind !== 'timber' && (item.kind !== 'thing' || isSmall(item, massKg)) && (item.kind !== 'piece' || !item.handle);
+
 export function createItemStore(options: ItemStoreOptions, saved?: SavedPart): SavingItemStore {
   const items = new Map<ItemId, Item>();
   const listeners = new Set<(change: ItemChange) => void>();
@@ -86,10 +95,7 @@ export function createItemStore(options: ItemStoreOptions, saved?: SavedPart): S
     return Number.isFinite(mass) && mass > 0 ? null : 'it has no mass';
   };
 
-  const small = (item: Item | NewItem): boolean =>
-    item.kind === 'thing'
-      ? row(THINGS, item.thing)?.size === 'small'
-      : (item.kind === 'part' || (item.kind === 'piece' && !item.handle)) && massKg(item) <= CARRY.smallKg;
+  const small = (item: Item | NewItem): boolean => isSmall(item, massKg(item));
 
   const at = (place: Where['at'], but?: ItemId): Item[] =>
     [...items.values()].filter((item) => item.where.at === place && item.id !== but);
@@ -126,9 +132,7 @@ export function createItemStore(options: ItemStoreOptions, saved?: SavedPart): S
         return at('back', but).length ? 'You already carry a basket.' : null;
       case 'basket':
         if (!at('back').length) return 'You have no basket on.';
-        if (item.kind === 'timber' || (item.kind === 'thing' && !small(item)) || (item.kind === 'piece' && item.handle)) {
-          return 'It does not fit in the basket.';
-        }
+        if (!fitsBasket(item, mass)) return 'It does not fit in the basket.';
         return total(at('basket', but)) + mass > CARRY.basketKg + DRIFT ? 'The basket is full.' : null;
       case 'barrow':
         return total(at('barrow', but)) + mass > CARRY.barrowKg + DRIFT ? 'The barrow is full.' : null;

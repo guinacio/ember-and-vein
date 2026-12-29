@@ -27,7 +27,7 @@ Open the local URL printed by Vite. Click the game to capture the mouse and enab
 The game never tells you what to do next. This is one way to begin:
 
 1. Read the letter on the hearth with `E`. It opens the ledger, the old smith's book. `Tab` opens it again whenever you like, and the world stands still while you read. It holds your letters, what you have seen so far, the plans of everything that can be built, a page for each piece you make, and the hill.
-2. The hood has come down on the fire. Lift the stones off with `E` and a few strokes, then strike the flint. The old pick's point has rolled over: lay it in the coals, blow the fire, and draw the point out again at the anvil. Put its handle back on at the chopping block.
+2. The hood has come down on the fire. Lift the stones off with `E` and a few strokes, then strike the flint. The old pick's point has rolled over: lay it in the coals, blow the fire, and draw the point out again at the anvil. Heat it once more and put it in the tub, which makes it hard and cool enough to hold. Then drive it back on its handle at the chopping block.
 3. Follow the stream to where it runs rusty: that is bog iron. With the pick in your hands, hold the left mouse button and let go to swing. `E` takes up what comes loose. Put the basket on first, it holds far more than your hands.
 4. Iron needs charcoal. Choose the clamp among the plans, set it out in the yard, stack it with cordwood, cover it and light it. Watch the smoke, stop the cracks, and close the vents when it runs thin and blue.
 5. Build the bloomery the same way. Break and sort your ore at the dressing stone, dry the furnace with a small fire, then charge charcoal and ore in turns and keep the bellows going. Tap the slag when it gurgles. When no ore is left in the shaft, break it open and carry the bloom to the stump while it is hot.
@@ -90,8 +90,8 @@ Nobody has to learn these before they start. The game names a key where you firs
 | Hold V | Sight down the bar in the cross-section view |
 | R | Cycle the hammer: face, cross-peen across the bar (draws), cross-peen along the bar (spreads) |
 | P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand. The remark names the guide now drawn and the next one. With the bar anywhere but on the anvil, `P` says how to get it there. On a Journey the guides are for tools and parts, and Shift + P goes back one |
-| F | Mark any shape finished or reopen it while the hammer is idle |
-| H | Show or hide the decorative grip on a finished piece |
+| F | Free forge only: mark any shape finished or reopen it while the hammer is idle. On a Journey nothing is ever finished: a tool is worked on for as long as it is used |
+| H | Free forge only: show or hide the decorative grip on a finished piece |
 | C | Enter or cancel the cut preview (Free forge only) |
 | T | On a Journey: take the hardy, the eye punch or the drift, or the hammer alone. The hardy cuts a bar in two, the punch opens an eye from both sides, the drift widens it |
 | B | On a Journey: lay the bar across the horn, to bend it round, or along the face again |

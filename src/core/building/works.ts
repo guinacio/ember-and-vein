@@ -142,7 +142,7 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
       },
       use() {
         const missing = ['axe', 'woodSaw'].find((tool) => !supply.has(here(), tool));
-        if (missing) return host.say(missing === 'axe' ? 'That wants an axe.' : 'You need the wood saw to cut it to lengths.');
+        if (missing) return host.say(supply.wanting(missing === 'axe' ? 'That wants an axe.' : 'You need the wood saw to cut it to lengths.', missing));
         host.begin(work());
       },
     };
@@ -185,7 +185,7 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
     use() {
       const on = logNear();
       if (!on) return host.say('There is no log near the trestles.');
-      if (!supply.has(at(trestles.x, trestles.z), 'woodSaw')) return host.say('You need the wood saw for that.');
+      if (!supply.has(at(trestles.x, trestles.z), 'woodSaw')) return host.say(supply.wanting('You need the wood saw for that.', 'woodSaw'));
       host.begin(sawing(on));
     },
   };
@@ -241,7 +241,7 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
   /** Whether it has to be sawn before it can stand there. */
   const tooLong = (post: TimberItem, roofM: number) => post.form === 'post' && post.lengthM > roofM + WEDGE_M;
   const sawToHeight = (posts: readonly TimberItem[], roofM: number) => {
-    if (!supply.has({ place: host.place(), x: host.player.x, z: host.player.z }, 'woodSaw')) return host.say('The post is longer than the roof is high. You need the wood saw to cut it.');
+    if (!supply.has({ place: host.place(), x: host.player.x, z: host.player.z }, 'woodSaw')) return host.say(supply.wanting('The post is longer than the roof is high. You need the wood saw to cut it.', 'woodSaw'));
     sound('saw');
     for (const post of posts) {
       const wasKg = items.massKg(post);
@@ -314,7 +314,7 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
       const spot = holding && under(holding), what = holding && rest(holding) ? 'the timber set' : 'the post';
       const first = holding && spot && tooLong(holding, spot.heightM) ? 'saw the post to the height of the roof' : `stand ${what} under the roof`;
       return {
-        prompt: blows === 0 ? `Hold left mouse, let go — ${first}` : `Hold left mouse, let go — drive the wedge (${blows} of ${HARD})   ·   Right mouse — take it down`,
+        prompt: blows === 0 ? `Hold left mouse, then let go — ${first}` : `Hold left mouse, then let go — drive the wedge (${blows} of ${HARD})   ·   Right mouse — take it down`,
         reticle: spot ? 'active' : 'idle', charge01: chargeS > 0 ? Math.min(1, chargeS / 0.25) : null,
       };
     },

@@ -163,6 +163,8 @@ export interface Hint {
    * and says no more of a key that has been used. Absent: always said.
    */
   teaches?: { id: string; by: readonly Press[]; /** How often it must be used. Once when left out. */ times?: number };
+  /** Said only once this lesson of the same place has been learnt: the key is known, and now it is wanted again. */
+  after?: string;
 }
 
 /** What a place says it can do now. Words are a single hint that is always said. */

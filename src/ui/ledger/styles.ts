@@ -30,7 +30,7 @@ export const LEDGER_CSS = `
 .ev-ledger-page li { padding: 1px 0 1px 18px; position: relative; }
 .ev-ledger-page li[aria-current]::before { content: '–'; position: absolute; left: 2px; color: ${RED}; }
 .ev-ledger-page li.ev-done { opacity: .6; text-decoration: line-through; }
-.ev-ledger-drawing { float: right; width: 200px; height: 92px; margin: -34px 0 6px 20px; }
+.ev-ledger-drawing { float: right; width: 200px; height: 92px; margin: 0 0 6px 20px; }
 .ev-ledger-hill { display: block; width: 100%; height: 40%; margin-bottom: 8px; }
 .ev-ledger-drawing path, .ev-ledger-hill path { fill: none; stroke: #4a3423; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 .ev-ledger-hill path { stroke-width: .25; }

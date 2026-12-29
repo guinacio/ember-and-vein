@@ -24,6 +24,8 @@ export interface SmithySidePorts {
   live: ItemId | null;
   /** The forge as Free forge would save it, or null while the worker is behind. */
   collect(): SaveGame | null;
+  /** A station has the smith. */
+  atWork(): boolean;
   /** Another bar is in the tongs: the hands and stations start over. */
   taken(): void;
   /** The bar has gone: plain stock takes its place, out of sight. */
@@ -48,7 +50,7 @@ export function readForge({ version, data }: SavedPart): SavedForge {
 
 const refuse = (why: string): Refusal => ({ ok: false, why });
 
-export function createSmithySide({ items, hoursNow, store, sim, live: first, collect, taken, gone }: SmithySidePorts): SmithySide {
+export function createSmithySide({ items, hoursNow, store, sim, live: first, collect, atWork, taken, gone }: SmithySidePorts): SmithySide {
   let live = first;
   /** The fire as last heard of: a new bar comes with the hearth it finds. */
   let hearth: SimRestore['hearth'] = { lit: false, fire01: 0, bedK: TEMP_K.ambient };
@@ -63,8 +65,9 @@ export function createSmithySide({ items, hoursNow, store, sim, live: first, col
       live() {
         if (live === null) return null;
         const surfaceK = latest()?.surfaceK;
-        return { id: live, location: store.location(), hottestK: surfaceK ? Math.max(...surfaceK) : TEMP_K.ambient };
+        return { id: live, location: store.location(), piece: store.piece(), hottestK: surfaceK ? Math.max(...surfaceK) : TEMP_K.ambient };
       },
+      atWork,
       fire() {
         latest();
         return hearth;

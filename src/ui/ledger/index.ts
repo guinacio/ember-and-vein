@@ -82,9 +82,10 @@ export function createLedgerBook(root: HTMLElement): LedgerBook {
     right.replaceChildren();
     if (!entry) return;
     right.dataset.hand = entry.his ? 'his' : 'mine';
-    right.append(element(doc, 'h2', '', entry.title));
+    // Before the title, which then runs beside it and not across it.
     const picture = entry.drawing && !overleaf ? drawing(doc, entry.drawing) : null;
     if (picture) right.append(picture);
+    right.append(element(doc, 'h2', '', entry.title));
     for (const text of overleaf ? entry.back ?? [] : entry.body) right.append(element(doc, 'p', '', text));
     if (entry.needs?.length && !overleaf) {
       const needs = element(doc, 'ul');

@@ -313,7 +313,27 @@ describe('dressing ore', () => {
     expect(happened()).toContain('roasted');
     expect(balance().held).toBeCloseTo(balance().owed, 6);
   });
+  it('shows every lump left on the stone, also when what is laid out is little', () => {
+    open();
+    const [x, z] = PLACES.dressingStone;
+    heap('hematite', 30, x - 0.9, z - 1.2, { ore: { ...STUFF.hematite!.ore!, size01: 0.52 } });
+    outside();
+    rig.use('smelt:dressingStone');
+    for (let left = 3; left > 0; left--) {
+      const lump = pieces().filter(({ is }) => is === 'lump').find(({ at }) => {
+        rig.lookAt(...at);
+        rig.frame();
+        return prompt().startsWith('A lump of ore');
+      });
+      expect(lump, `with ${left} on the stone`).toBeDefined();
+      rig.swing(0.4);
+      rig.frame(8);
+    }
+    rig.press('KeyF');
+    expect(said()).toContain('It is all broken small.');
+  });
 });
+
 describe('a press of E while the core has a command to hear', () => {
   it('is done as soon as it has, or forgotten after half a second', () => {
     open();

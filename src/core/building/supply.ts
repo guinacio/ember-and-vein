@@ -6,6 +6,7 @@ import { STUFF } from '../../contracts/stuff';
 import type { BinSize } from '../../game/building/builds';
 import type { Take } from '../../game/building/site';
 import type { AreaHost } from '../areas/area';
+import { whereabouts } from '../../game/items/whereabouts';
 import { createFloor, type Pose } from './floor';
 
 /** How far from the work a thing may lie (m): a barrow set down beside it, or the pile along the wall. */
@@ -140,6 +141,12 @@ export function createSupply(host: AreaHost, { barrow, binOf }: SupplyPorts) {
     },
     has(at: At, thing: string): boolean {
       return supply.near(at).some((item) => item.kind === 'thing' && item.thing === thing);
+    },
+    /** "That wants an axe. One hangs in the smithy." */
+    wanting(why: string, thing: string): string {
+      const one = items.all().find((item) => item.kind === 'thing' && item.thing === thing);
+      const there = one && whereabouts(one, host.holder);
+      return there ? `${why} One ${there}.` : why;
     },
   };
   return supply;

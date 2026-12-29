@@ -271,7 +271,7 @@ describe('cutting timber, and standing it in the mine', () => {
     Object.assign(rig.player, { x: 1.4, z: 1.2 });
     expect(wants()).toContain('It wants a handle');
     items().move(billets[0]!.id, floor(-1.8, 0.6));
-    expect(wants()).toContain('fit a handle');
+    expect(wants()).toContain('make a handle for the pick');
     items().move(billets[0]!.id, { at: 'away', why: 'elsewhere' });
     expect(wants()).toContain('It wants a handle');
     // The drying rack, across the room before the anvil.
@@ -408,7 +408,7 @@ describe('cutting timber, and standing it in the mine', () => {
     expect(prompt()).toContain('saw the post to the height of the roof');
     const before = items().massKg(post());
     rig.swing(0.4);
-    expect(rig.said.at(-1)).toBe('The post is longer than the roof is high. You need the wood saw to cut it.');
+    expect(rig.said.at(-1)).toBe('The post is longer than the roof is high. You need the wood saw to cut it. One hangs in the smithy.');
     bring({ thing: 'woodSaw' }, 18, 5.2);
     items().move(named('woodSaw').id, { at: 'floor', place: 'mine', pose: { x: 18, y: 0, z: 5.2, yaw: 0 } });
     const had = kgOf('cordwood');
@@ -423,5 +423,62 @@ describe('cutting timber, and standing it in the mine', () => {
     const prop = send.mock.calls.map(([command]) => command).find((command) => command.type === 'setProp') as { prop: { heightM: number } };
     expect(prop.prop.heightM).toBeCloseTo(1.2, 1);
     expect(balance().held).toBeCloseTo(balance().owed, 5);
+  });
+});
+
+describe('what the hands hold', () => {
+  it('is offered to the belt and the basket only when it goes there', () => {
+    open();
+    rig.use(`item:${named('basket').id}`);
+    for (const [name, belt, basket] of [['Pick', false, false], ['axe', false, false], ['hammer', true, true]] as const) {
+      const { id } = named(name);
+      rig.use(`item:${id}`);
+      Object.assign(rig.player, { x: 0.9, z: 4.6, yaw: 0, pitch: -1 });
+      rig.frame();
+      expect(prompt(), name).toContain('E — set down');
+      expect([prompt().includes('B — on the belt'), prompt().includes('V — in the basket')], name).toEqual([belt, basket]);
+      rig.press('KeyB');
+      rig.press('KeyV');
+      expect(items().get(id)!.where.at, name).toBe(belt ? 'belt' : 'hands');
+      if (!belt) items().move(id, floor(1.4, 5.4));
+    }
+  });
+
+  it('never goes down through a wall, from the room or from the yard', () => {
+    open();
+    const pick = named('Pick').id, wall = 2.65;
+    for (const [z, yaw] of [[2.15, Math.PI], [3.2, 0]] as const) for (const x of [-0.6, 0.2, 0.3, 0.5, 2.3, 2.5]) {
+      if (rig.journey.walk('smithy').blocked(x, z, 0, 1.7)) continue;
+      items().move(pick, { at: 'hands' });
+      Object.assign(rig.player, { x, z, yaw, pitch: 0.4 });
+      rig.frame(2);
+      rig.press('KeyE');
+      rig.frame(2);
+      const { where } = items().get(pick)!;
+      if (where.at === 'floor') expect(Math.sign(where.pose.z - wall), `from ${x}, ${z}`).toBe(Math.sign(z - wall));
+      else expect(rig.said.at(-1)).toBe('There is no room to lay it down here.');
+    }
+  });
+
+  it('too warm for the hand, it is offered to the tongs only while the forge has no bar', () => {
+    open();
+    const { id } = named('Pick');
+    const pick = items().get(id)!;
+    if (pick.kind !== 'piece') throw new Error('The pick is no piece');
+    const warm = new Float32Array(pick.rest.bar.surfaceK.length).fill(800);
+    items().change(id, { handle: undefined, rest: { ...pick.rest, atH: rig.journey.hoursNow(), bar: { ...pick.rest.bar, surfaceK: warm, coreK: warm.slice() } } }, 'build');
+    rig.standAt(`item:${id}`);
+    expect(prompt()).toContain('Too warm for the hand   ·   E — take the pick in the tongs');
+    const bar = items().all().find((item) => item.kind === 'piece' && item.where.at === 'holder')!;
+    items().move(bar.id, { at: 'hands' });
+    rig.use('anvil');
+    if (rig.state().location === 'held') rig.use('anvil');
+    rig.press('KeyE');
+    rig.frame(2);
+    rig.use('tub');
+    expect(rig.state().location).toBe('tub');
+    rig.standAt(`item:${id}`);
+    expect(prompt()).toContain('Too warm for the hand   ·   there is a bar in the forge already');
+    expect(prompt()).not.toContain('E — take the pick');
   });
 });

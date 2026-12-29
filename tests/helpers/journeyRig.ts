@@ -123,6 +123,8 @@ export interface JourneyRig {
   /** Holds the left button this long and lets go. */
   swing(heldS?: number): void;
   right(held: boolean): void;
+  /** Moves the mouse this far (px) and turns the wheel this many notches, + toward the user, in one frame. */
+  mouse(dx: number, dy?: number, notches?: number): void;
   /** Turns to a point and walks there. False when something is in the way. */
   walkTo(x: number, z: number): boolean;
   lookAt(x: number, y: number, z: number): void;
@@ -132,6 +134,10 @@ export interface JourneyRig {
   use(id: string): void;
   /** Lifts the fallen hood off the fire bed, if it still lies there. No fire can be lit before that. */
   clearHearth(): void;
+  /** The hearth cleared and a fire in it. What the hands hold stays in them. */
+  lightHearth(): void;
+  /** What the hands hold is in the tongs: it went into the lit hearth, and straight out again. */
+  takeInTongs(): void;
   /** Leaves the world, waits for the save and gives it. */
   leaveAndSave(): Promise<JourneySave>;
   close(): void;
@@ -144,6 +150,7 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
   const hud = recorder(), audio = recorder();
   const pressed = new Set<string>(), held = new Set<string>();
   const left = { held: false, pressed: false, released: false }, right = { held: false, pressed: false };
+  const mouse = { dx: 0, dy: 0, notches: 0 };
   const saves: JourneyRig['saves'] = { written: null, count: 0 };
   let timeS = 0;
   let wasActive = false;
@@ -155,7 +162,7 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
       held: (code) => held.has(code), pressed: (code) => pressed.has(code), down: (code) => held.has(code) || pressed.has(code),
       leftHeld: () => left.held, leftPressed: () => left.pressed, leftReleased: () => left.released,
       rightHeld: () => right.held, rightPressed: () => right.pressed,
-      wheel: () => 0, wheelDelta: () => 0, look: () => ({ dx: 0, dy: 0 }),
+      wheel: () => Math.sign(mouse.notches) as -1 | 0 | 1, wheelDelta: () => mouse.notches, look: () => ({ dx: mouse.dx, dy: mouse.dy }),
     },
     hud: hud.api as Host['hud'], audio: audio.api as Host['audio'],
     settings: createSettings({ setSettings() {} }), cameraRig: createCameraRig(smithyWorld.anvilCamera, 16 / 9),
@@ -199,6 +206,7 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
     for (const scene of [smithyWorld.scene, mineScene]) scene.updateMatrixWorld();
     pressed.clear();
     left.pressed = left.released = right.pressed = false;
+    mouse.dx = mouse.dy = mouse.notches = 0;
     if (!next) return;
     const to = next;
     next = null;
@@ -246,6 +254,10 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
       Object.assign(right, { held: on, pressed: on });
       frame();
     },
+    mouse(dx, dy = 0, notches = 0) {
+      Object.assign(mouse, { dx, dy, notches });
+      frame();
+    },
     walkTo(x, z) {
       let still = 0;
       rig.hold('KeyW');
@@ -275,6 +287,14 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
       rig.use('site:clearHearth');
       for (let i = 0; i < 6; i++) rig.swing(0.4);
       frame(2);
+    },
+    lightHearth() {
+      rig.clearHearth();
+      if (!rig.state().lit) rig.use('hearth');
+    },
+    takeInTongs() {
+      rig.lightHearth();
+      for (let i = 0; i < 2 && rig.state().location !== 'held'; i++) rig.use('hearth');
     },
     async leaveAndSave() {
       // One asked for earlier may be written first. The clock stands still out here, so the one made now has this hour.

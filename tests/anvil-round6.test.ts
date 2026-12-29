@@ -83,8 +83,8 @@ describe('F7: the quench says what will happen, not a point on a chart', () => {
     for (const text of [LEAVE_IN_REMARK, LEAVE_IN_EVEN_REMARK, LIFTED_GLOWING_REMARK, LIFTED_ABOVE_MS_REMARK, LIFTED_HARDENING_REMARK, STILL_HARDENING_REMARK]) {
       expect(text).not.toMatch(/point/);
     }
-    // It is not certain: in the oil a bar lifted here most often comes out as hard, as `LIFTED_ABOVE_MS_REMARK` says too.
-    for (const text of [LEAVE_IN_REMARK, LEAVE_IN_EVEN_REMARK]) expect(text).toMatch(/leave it in, or it may come out softer/);
+    // What to do comes first.
+    for (const text of [LEAVE_IN_REMARK, LEAVE_IN_EVEN_REMARK, STILL_HARDENING_REMARK]) expect(text).toMatch(/^Leave it in: /);
   });
 });
 

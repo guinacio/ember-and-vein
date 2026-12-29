@@ -16,7 +16,8 @@ import { createWorkpieceStore, newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { TANG_GRIP } from '../src/game/grip';
 import { DIP_MIN_M, dipFull, dipLiftM, dipUnderM, TIP_DIP_M, flatLayM, fullDipM, restingHands, slideInDip, toggleDip } from '../src/game/hands';
-import { dipHint, dipRemark } from '../src/game/quench';
+import { bathHints, dipRemark, type Dip } from '../src/game/quench';
+import { NOTHING_LEARNT, told } from '../src/game/lessons';
 import { placementFor } from '../src/game/session';
 import { SimEngine } from '../src/sim/simCore';
 import { createSmithy } from '../src/world';
@@ -56,15 +57,20 @@ describe('the dip depth in the placement', () => {
     expect(dipFull(restingHands)).toBe(restingHands);
   });
 
-  it('says how much is under, or why it did not move, and the prompt names the wheel and the depth', () => {
+  it('says how much is under, or why it did not move, and the prompt gives the depth and teaches Q, then the wheel', () => {
     expect(dipRemark(-0.01, -0.01, 0.2)).toBe('Lifted: 20 cm under.');
     expect(dipRemark(0.01, 0.01, 0.04)).toBe('Deeper: 4 cm under.');
     expect(dipRemark(0.01, 0, 0.21)).toBe('That is as deep as the tongs allow: 21 cm under.');
     expect(dipRemark(-0.01, 0, 0.01)).toBe('That is as shallow as it goes: 1 cm under.');
     expect(dipRemark(0, 0, 0.21)).toBeNull();
-    expect(dipHint(0.03, true, true)).toBe('Wheel up — deeper, down — lift it   ·   Q — all of it   ·   3 cm under');
-    expect(dipHint(0.21, false, true)).toBe('Wheel down — lift it   ·   Q — only the tip (3 cm)   ·   21 cm under');
-    expect(dipHint(0.01, true, false)).toBe('Wheel up — deeper   ·   Q — all of it   ·   1 cm under');
+    const at = (dip: Dip, uses = {}) => told(bathHints('E — lift it out', dip, null), { ...NOTHING_LEARNT, uses });
+    const tip: Dip = { underM: 0.03, canDeeper: true, canLift: true, inBath: true };
+    expect(at(tip)).toBe('E — lift it out   ·   3 cm under   ·   Q — all of it   ·   K — every key');
+    expect(at({ ...tip, inBath: false })).toBe('E — lift it out   ·   3 cm under when it goes in   ·   Q — all of it   ·   K — every key');
+    // Whole, there is no depth to tell. Q known, the wheel has its turn.
+    const whole: Dip = { underM: 0.21, canDeeper: false, canLift: true, inBath: true };
+    expect(at(whole)).toBe('E — lift it out   ·   Q — only the tip (3 cm)   ·   K — every key');
+    expect(at(whole, { dipTip: 1 })).toBe('E — lift it out   ·   Wheel — how deep it goes   ·   K — every key');
   });
 });
 
@@ -97,8 +103,8 @@ describe('the wheel at the tub and the oil pot', () => {
     expect(hands.state.quenchDepthM ?? null).toBeNull();
     expect(remarks(roam.step(frame({ location: 'tub', target: 'tub', wheel: 18 })).effects)).toEqual(['Lifted: 3 cm under.']);
     expect(hands.state.quenchDepthM).toBeCloseTo(0.03, 6);
-    expect(roam.hud(frame({ location: 'tub', target: 'tub' })).prompt)
-      .toBe('E — take the bar in the tongs   ·   Wheel up — deeper, down — lift it   ·   Q — all of it   ·   3 cm under');
+    expect(told(roam.hud(frame({ location: 'tub', target: 'tub' })).prompt, NOTHING_LEARNT))
+      .toBe('E — take the bar in the tongs   ·   3 cm under   ·   Q — all of it   ·   K — every key');
     // Out and into the other bath: the hand still holds it there. It was a full dip every time, 22 notches from the edge.
     roam.step(frame({ location: 'tub', target: 'tub', press: 'KeyE' }));
     roam.step(frame({ location: 'held', target: 'oil', press: 'KeyE' }));
@@ -113,9 +119,9 @@ describe('the wheel at the tub and the oil pot', () => {
     sim.bar.surfaceK.fill(1100);
     for (let i = N - 6; i < N; i++) sim.bar.surfaceK[i] = 373.15;
     roam.step(frame({ location: 'held', target: 'tub', press: 'KeyE', sim }));
-    expect(roam.hud(frame({ location: 'tub', target: 'tub', sim })).prompt).toMatch(/hottest 830 °C$/);
+    expect(told(roam.hud(frame({ location: 'tub', target: 'tub', sim })).prompt, NOTHING_LEARNT)).toContain('hottest 830 °C');
     roam.step(frame({ location: 'tub', target: 'tub', wheel: 18, sim }));
-    expect(roam.hud(frame({ location: 'tub', target: 'tub', sim })).prompt).toMatch(/hottest 100 °C$/);
+    expect(told(roam.hud(frame({ location: 'tub', target: 'tub', sim })).prompt, NOTHING_LEARNT)).toContain('hottest 100 °C');
   });
 
   it('a piece laid in flat goes in whole: the wheel does nothing and the prompt names no depth', () => {
@@ -126,7 +132,7 @@ describe('the wheel at the tub and the oil pot', () => {
     lies.plunge = 'flat';
     expect(remarks(roam.step(frame({ location: 'tub', target: 'tub', wheel: 5 })).effects)).toEqual([]);
     expect(hands.state.quenchDepthM ?? null).toBeNull();
-    expect(roam.hud(frame({ location: 'tub', target: 'tub' })).prompt).not.toMatch(/under|Wheel/);
+    expect(told(roam.hud(frame({ location: 'tub', target: 'tub' })).prompt, NOTHING_LEARNT)).toBe('E — take the bar in the tongs');
   });
 });
 
@@ -199,10 +205,10 @@ describe('the rig holds a shallow dip up out of the bath', () => {
 describe('round 6: the dip is one key from the tip alone, and goes by the piece', () => {
   it('F1: Q before the bar goes in, or in the bath, dips the tip alone, and Q again all of it', () => {
     const { hands, roam, frame } = roamRig();
-    expect(roam.hud(frame({ location: 'held', target: 'tub' })).prompt).toMatch(/Wheel down — lift it   ·   Q — only the tip \(3 cm\)   ·   21 cm under when it goes in$/);
+    expect(told(roam.hud(frame({ location: 'held', target: 'tub' })).prompt, NOTHING_LEARNT)).toBe('E — plunge it in the tub   ·   Q — only the tip (3 cm)   ·   K — every key');
     roam.step(frame({ location: 'held', target: 'tub', press: 'KeyQ' }));
     expect(hands.state.quenchDepthM).toBe(TIP_DIP_M);
-    expect(roam.hud(frame({ location: 'held', target: 'tub' })).prompt).toMatch(/Q — all of it   ·   3 cm under when it goes in$/);
+    expect(told(roam.hud(frame({ location: 'held', target: 'tub' })).prompt, NOTHING_LEARNT)).toBe('E — plunge it in the tub   ·   3 cm under when it goes in   ·   Q — all of it   ·   K — every key');
     // It goes in at the edge from the first frame: the body never touches the water.
     roam.step(frame({ location: 'held', target: 'tub', press: 'KeyE' }));
     expect(placementFor('tub', 0, TANG_GRIP, L, 0, 'edge', undefined, hands.state.quenchDepthM).from01).toBeCloseTo(1 - 0.03 / L, 12);

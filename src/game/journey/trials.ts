@@ -94,7 +94,7 @@ export function hookTrial(reading: PieceReading): Trial {
   let radiusM = keenness(mean((one) => one.cornerRad)) + mean((one) => one.flatM) / 2;
   let strokes = 0, cutM = 0;
   return {
-    prompt: () => 'Hold left mouse, let go — draw it through the ash',
+    prompt: () => 'Hold left mouse, then let go — draw it through the ash',
     act() {
       strokes++;
       const deepM = STROKE_M * holds * Math.min(1, 0.0006 / radiusM);

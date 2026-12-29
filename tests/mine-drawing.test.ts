@@ -154,7 +154,7 @@ it('nothing that is carried into the mine needs a new shader, on the ground or i
   for (const stuff of Object.keys(STUFF)) lay({ kind: 'heap', stuff, massKg: 5, where: outside });
   for (const name of Object.keys(THINGS)) lay({ kind: 'thing', thing: name, where: outside });
   for (const part of Object.keys(PARTS)) lay({ kind: 'part', part, count: 2, quality, where: outside });
-  for (const form of ['log', 'pole', 'post', 'beam', 'plank', 'billet'] as const) lay({ kind: 'timber', form, wood: 'larch', lengthM: 1.5, widthM: 0.1, thicknessM: 0.1, moisture01: 0.2, where: outside });
+  for (const form of ['log', 'handle', 'post', 'beam', 'plank', 'billet'] as const) lay({ kind: 'timber', form, wood: 'larch', lengthM: 1.5, widthM: 0.1, thicknessM: 0.1, moisture01: 0.2, where: outside });
   rig.lookAt(18, 0.2, 5.2);
   for (const item of [...items.all()]) {
     const what = item.kind === 'heap' ? item.stuff : item.kind === 'thing' ? item.thing : item.kind === 'part' ? item.part : item.kind;

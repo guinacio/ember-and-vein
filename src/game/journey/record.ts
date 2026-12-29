@@ -17,6 +17,7 @@ export const nth = (n: number): string => ORDER[n] ?? `${n}th`;
 const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${count(n)} times`);
 const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 const cap = (text: string) => text[0]!.toUpperCase() + text.slice(1);
+const a = (word: string) => `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word}`;
 
 /** Hottest heat, in a smith's colours. */
 const colour = (k: number) => (k < 750 ? 'black' : k < 950 ? 'dull red' : k < 1150 ? 'cherry' : k < 1300 ? 'orange' : k < 1500 ? 'bright yellow' : 'white');
@@ -39,7 +40,7 @@ export function recordLines({ record, origin, composition, handle }: PieceFacts)
   if (origin?.folds) say('origin.folds', `Folded ${times(origin.folds)}${composition ? `, ${slagWords(composition.slag)}` : ''}.`);
   if (origin?.steeled) say('origin.steeled', `Steeled ${plural(origin.steeled, 'night')}.`);
   if (record.blows > 0) {
-    say('record.blows', `${record.blows} ${record.blows === 1 ? 'blow' : 'blows'}${record.heats > 0 ? ` in ${plural(record.heats, 'heat')}, hottest a ${colour(record.hottestK)}` : ''}.`);
+    say('record.blows', `${record.blows} ${record.blows === 1 ? 'blow' : 'blows'}${record.heats > 0 ? ` in ${plural(record.heats, 'heat')}, hottest ${a(colour(record.hottestK))}` : ''}.`);
   }
   const last = record.quenches.at(-1);
   if (last) say('record.quenches', `${cap(last)}${record.temperedK === undefined ? ', not tempered' : `, tempered to ${temper(record.temperedK)}`}.`);

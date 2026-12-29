@@ -4,6 +4,8 @@ import type { PieceAtRest } from '../../contracts/item';
 
 /** Hours of the day for a bar's heat above the room to fall to 1/e of itself: about ten minutes in still air. */
 const COOLS_IN_H = 1 / 6;
+/** Hotter than this (K), a bar is for the tongs. */
+export const HANDS_BEAR_K = 330;
 
 /**
  * `rest` with its heat as it is at `atH`; the same object when no time has passed. Only for what a piece feels and looks

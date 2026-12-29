@@ -12,10 +12,11 @@ import {
   buryInHearth, DIP_MIN_M, dipLiftM, dipUnderM, flatLayM, fullDipM, hearthDrawFor, hearthRigDrawM, lengthInFireM, maxHearthDrawM,
   slideInDip, slideInHearth, toggleDip, type DipMedium,
 } from '../../game/hands';
-import { alongLength, drawRemark, hearthHints, heatLabel, type HearthHold } from '../../game/heat';
+import { alongLength, drawRemark, FORGING_HEAT_K, hearthHints, heatLabel, type HearthHold } from '../../game/heat';
+import { HANDS_BEAR_K } from '../../game/items/cooling';
 import { SEP } from '../../game/lessons';
 import {
-  dipHint, dipRemark, liftRemark, newQuenchWatch, quenchEntry, quenchHeatTail, quenchNow, stationSpan, stepQuench,
+  bathHints, dipRemark, liftRemark, newQuenchWatch, quenchEntry, quenchHeatTail, quenchNow, stationSpan, stepQuench,
   type QuenchEntry, type QuenchedStations, type QuenchWatch, type StationSpan, type SteelPoints,
 } from '../../game/quench';
 import { placementFor, promptFor, QUENCHES } from '../../game/session';
@@ -64,10 +65,14 @@ const mergeEntries = (was: QuenchEntry, now: QuenchEntry): QuenchEntry => ({
   hardening: was.hardening || now.hardening,
   late: was.late.map((l, i) => l | now.late[i]!),
   thickEnd: was.thickEnd || now.thickEnd,
+  ...(was.hotEnough === undefined ? {} : { hotEnough: was.hotEnough || !!now.hotEnough }),
+  wentInK: Math.max(was.wentInK, now.wentInK),
 });
 
 /** Wheel toward you (down) draws the bar back out of the coals; away from you (up) pushes it deeper. */
 const HEARTH_M_PER_NOTCH = 0.01;
+/** The bellows have rested this long (s of play), and a bar that is not hot enough waits for nothing. */
+const RESTED_S = 3;
 /** docs/18 Q1: the same at the tub and the oil pot: down lifts the tip, up dips it deeper. */
 const DIP_M_PER_NOTCH = 0.01;
 
@@ -93,7 +98,7 @@ export interface RoamDeps {
 }
 
 export function createRoam({ world, player, billet, hands, findTarget, plunge, restoredAt, journey }: RoamDeps): StationController {
-  let pumping = false;
+  let pumping = false, restedS = 0;
   /**
    * F3: the smith leans over the plate. Looking at it starts the lean, and from then on it goes by the smith alone: the
    * reticle is cast from the eye the lean moves, so a lean that needed the plate under it let go halfway and began again.
@@ -243,9 +248,12 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
     const now = { ...quenchNow(quenchedStations(snapshot, carbonOf(piece), location), piece.shape.ds, q.span, q.watch.entry, steel), tipOnly: q.tipOnly };
     let maxSurfaceK = -Infinity;
     for (const k of snapshot.surfaceK) maxSurfaceK = Math.max(maxSurfaceK, k);
-    const out = stepQuench(q.watch, now, { maxSurfaceK, status: piece.status, inHand: !inBath }, steel);
+    // In a Journey the whole piece is wanted cold, for the hand and for its handle. The point is hard by then, and the end in
+    // the tongs goes in after it. A dip of the tip alone is left as it is: its heat is meant to run back.
+    const restGoesIn = !!journey && location === 'tub' && !q.tipOnly && plunge() === 'edge' && maxSurfaceK > HANDS_BEAR_K;
+    const out = stepQuench(q.watch, now, { maxSurfaceK, status: piece.status, inHand: !inBath, journey: !!journey, restGoesIn }, steel);
     q.watch = out.watch;
-    return out.effects;
+    return restGoesIn && q.watch.done ? [{ type: 'move', to: 'tub', plunge: 'flat' }, ...out.effects] : out.effects;
   };
 
   /** Round 3: what lifting the piece out of the bath before its verdict means, said on the way out. */
@@ -268,6 +276,10 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
       label: heatLabel(strip, burnPointK(carbonOf(piece)), fromTang ? 'tip' : 'tang'),
     };
   };
+
+  /** Free forge says it once, at the start (`BELLOWS_NOTE`). Without a blast the coals never bring a bar to forging heat. */
+  const wantsAir = ({ snapshot, piece }: StationFrame): boolean => !!journey && !!snapshot && restedS > RESTED_S
+    && snapshot.surfaceK.at(piece.grip.end === 'tang' ? -1 : 0)! < FORGING_HEAT_K;
 
   /** Q1: at the tub and the oil pot, the hottest heat: under the quench once in it, the whole bar before. */
   const quenchTail = (frame: StationFrame): string | null => {
@@ -341,6 +353,7 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
       else if (move.to === 'held') effects.push(...liftOut(frame), ...liftOffPlate(frame, plate));
       if (frame.snapshot) restoredIn = null;
       pumping = out.state.pumping;
+      restedS = pumping ? 0 : restedS + frame.dtS;
       // F3: with the bar on the plate, looking at it leans the smith over it, where the colours can be read.
       const at = world.billetAnchors?.plate.position;
       leaning = !move && frame.location === 'plate' && (leaning || frame.target === 'plate') && !!at && leansTo(player, at.x, at.z);
@@ -355,7 +368,8 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
     hud(frame) {
       const { location, target, active } = frame;
       const { finished } = frame.piece.status;
-      let prompt = active ? promptFor({ location, lit: frame.lit }, target) : null;
+      const act = active ? promptFor({ location, lit: frame.lit }, target) : null;
+      let prompt = act;
       // In the coals the bar is worked where it lies, and there is more to learn than what `E` does.
       const inCoals = active && location === 'hearth' && target === 'hearth';
       if (active && location === 'held') {
@@ -363,9 +377,6 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
       } else if (active && finished && location === target && (target === 'rack' || target === 'tub' || target === 'oil')) {
         prompt = 'E — pick up finished piece';
       }
-      // Q1: a tip-first dip names the wheel, Q and how much is under, before the bar goes in as well.
-      const dip = active && prompt && !(finished && location === target) && (location === 'held' || location === target) ? dipOf(frame) : null;
-      if (dip) prompt = `${prompt}   ·   ${dipHint(dip.underM, dip.canDeeper, dip.canLift, dip.inBath)}`;
       if (active && canSwapStock({ location, target, worked: frame.piece.status.worked })) {
         const other = frame.piece.steel === 'mild' ? 'highCarbon' : 'mild';
         prompt = `${prompt ?? ''}   ·   Q — ${STEEL_NAMES[other]} instead`;
@@ -373,10 +384,11 @@ export function createRoam({ world, player, billet, hands, findTarget, plunge, r
       // On the plate: the colour of the strip and the plate's heat, once there is a bare strip to show one.
       const plate = active && target === 'plate' ? plateOf(frame) : undefined;
       if (prompt && plate && plate.bright01 >= SCALED_BELOW01) prompt = `${prompt}   ·   ${plateTail(plate)}`;
-      const tail = active && prompt ? quenchTail(frame) : null;
-      if (tail) prompt = `${prompt}   ·   ${tail}`;
+      // Q1: at the tub and the oil pot, how deep it goes and how hot it is, before the bar goes in as well.
+      const atBath = act !== null && (target === 'tub' || target === 'oil');
+      const done = finished && location === target;
       return {
-        prompt: inCoals ? hearthHints(hold(frame)) : prompt,
+        prompt: inCoals ? hearthHints(hold(frame), wantsAir(frame)) : atBath ? bathHints(done ? prompt! : act, done ? null : dipOf(frame), quenchTail(frame)) : prompt,
         reticle: !active ? 'hidden' : target && (prompt || inCoals) ? 'active' : 'idle',
         charge01: null,
         anvil: null,

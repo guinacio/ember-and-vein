@@ -10,6 +10,7 @@ import type { RockEvent, Vec3 } from '../../contracts/rock';
 import { BODY, type PlaceId, type WalkSpace } from '../../contracts/place';
 import { SITE } from '../../contracts/site';
 import { STUFF } from '../../contracts/stuff';
+import { whereabouts } from '../../game/items/whereabouts';
 import { PLAYER } from '../../game/movement';
 import { createRockView } from '../../render/rock';
 import { addMineLights, createFittings, createMineAir, createVeil, feetOf, foundTool, setSmoke } from '../../world/mine';
@@ -215,7 +216,11 @@ export function createMine(host: AreaHost, saved?: SavedPart): Area {
   /** Into the dark without a lamp: said once, at the mouth. */
   const missLamp = () => {
     const inside = player.x > SITE.adit.line[0][0] + 0.6 && player.z < SITE.bog.minZ;
-    if (inside && !warned && !lamp.lit()) host.say('It is black in there. The lamp is not with you.');
+    if (inside && !warned && !lamp.lit()) {
+      const one = host.items.all().find((item) => item.kind === 'thing' && item.thing === 'lamp');
+      const there = one && whereabouts(one, host.holder);
+      host.say(`It is black in there. The lamp is not with you${there ? `: it ${there}` : ''}.`);
+    }
     warned = inside;
   };
 

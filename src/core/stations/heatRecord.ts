@@ -136,6 +136,8 @@ export function createHeatRecord({ item, record, piece, location, snapshot, happ
 
   return {
     moved() {
+      // Deeper into the bath it is in already.
+      if (looked && BATHS[location()]) return;
       const bar = item(), now = snapshot();
       if (bar && now) ended(now, bar, true);
       looked = unmoved = false;
