@@ -52,10 +52,10 @@ export function createStrewn(host: AreaHost, aim: Aim, kit: Kit, ground: Ground)
   };
 
   return {
-    /** New rock has come, or timber: after it can be asked for ground and drawn. */
-    changed({ chunks, props }: Pick<RockSnapshot, 'chunks' | 'props'>) {
+    /** New rock has come, or timber, or the ground has gone down: after it can be asked for and drawn. */
+    changed({ chunks, opens, props }: Pick<RockSnapshot, 'chunks' | 'opens' | 'props'>) {
       const standing = props.map(({ id }) => id).join();
-      const fresh = new Set(chunks.map(({ key: [x, , z] }) => `${x},${z}`));
+      const fresh = new Set([...chunks, ...opens].map(({ key: [x, , z] }) => `${x},${z}`));
       if (fresh.size === 0 && standing === timber) return;
       timber = standing;
       const { lamp, floor } = kit.now();

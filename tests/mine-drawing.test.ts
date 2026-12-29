@@ -89,6 +89,26 @@ it('a long drift with all that a miner leaves in it is drawn in under 160 calls'
   expect(info().render.triangles).toBeLessThan(300_000);
 });
 
+it('wading through a heap makes no wall anew: only a blow that takes rock does', () => {
+  open();
+  for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [8.4, 7], [12.6, 7], [15, 5.2], [19, 5.2]] as const) rig.walkTo(x, z);
+  rig.frame(4);
+  const walls = () => new Set(game.host.scenes.mine.getObjectByName('rock')!.children[0]!.children.map((one) => (one as THREE.Mesh).geometry));
+  const had = walls(), fresh = () => [...walls()].filter((one) => !had.has(one)).length;
+  let opened = 0;
+  rig.rock.subscribe({ changed: ({ opens }) => void (opened += opens.length) });
+  rig.rock.send({ type: 'put', stuff: 'rubble', massKg: 120, at: [18.2, 0, 5.2] });
+  rig.frame(4);
+  for (const x of [17.6, 18.8, 17.6, 19]) rig.walkTo(x, 5.2);
+  expect(opened, 'the ground did change').toBeGreaterThan(0);
+  expect(fresh()).toBe(0);
+  for (let n = 0; n < 8 && fresh() === 0; n++) {
+    for (const y of [1.3, 1.5, 1.7]) rig.rock.send({ type: 'blow', at: [20.21 + 0.04 * n, y, 5.2], dir: [1, 0, 0], energyJ: 2500, edge });
+    rig.frame(4);
+  }
+  expect(fresh()).toBeGreaterThan(0);
+});
+
 it('the way round the bend and all that comes after it needs no new shader', () => {
   open();
   rig.use(`item:${thing('lamp').id}`);
