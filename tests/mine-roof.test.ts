@@ -35,7 +35,7 @@ it('warns by sight, sound and words for twenty seconds, falls, and leaves the wa
   expect(items.inHands()?.id).toBe(pick.id);
   expect(rig.said.join(' ')).toContain('under the rock');
 
-  for (const [x, z] of [[9.6, 7], [12.6, 7], [15, 5.2], [19, 5.2]] as const) expect(rig.walkTo(x, z), `back to ${x}`).toBe(true);
+  for (const [x, z] of [[9.6, 7], [12.6, 7], [15, 5.2], [19.9, 5.2]] as const) expect(rig.walkTo(x, z), `back to ${x}`).toBe(true);
   expect((rig.state().rockNear as { bodies: number }).bodies, 'it lies there in pieces').toBeGreaterThan(3);
 
   // The hammer is under it, and comes to the hands when it has been dug free.
