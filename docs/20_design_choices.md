@@ -117,7 +117,7 @@ Numbers follow the order in which things were decided. Anything here can be reve
 | 77 | Water and gas that leave wood and ore are counted as going "to the air" | Let the mass simply fall | The ledger then accounts for every kilogram, and a test can prove it | Low |
 | 78 | A part of a save that cannot be read starts afresh, you are told, and that session is not saved | Refuse to open it; or save over it | You can still look around, and the old save waits for a fixed version | Low |
 | 79 | Closing the page keeps the last complete save, at most about ten seconds old | Block closing until a new one is written | Browsers do not wait. The rock answers from another thread | Low |
-| 80 | Captions are one small brass line above the prompt | Speech-bubble style at the source; a log | It is read without looking away | Low |
+| 80 | Captions are one small brass line at the foot of the picture | Speech-bubble style at the source; a log | It is read without looking away | Low |
 | 81 | Things on the ground can be picked up from 4 cm beside them | Exact aim | A bar on the floor is two fingers thick | Low |
 | 82 | The cot stands by the west wall | Outside; or in a room to be built | It is out of the way of the stations | Low |
 | 83 | Work begun at a thing (`E`) and a tool in the hands are two kinds of activity, above the forge's stations | Make every new activity a station like the anvil | The forge's stations all assume a bar. This way they stay as they are | High |

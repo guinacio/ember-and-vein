@@ -78,6 +78,17 @@ Each agent works on its own branch from `base-game`, owns the folders below, and
 
 Each track also owns `tests/<track>-*.test.ts` and `e2e/<track>-*.spec.ts`, with its name in small letters: rock, mine, smelting, anvil, workshop, journey.
 
+**Order of work.** The loop must close early: ore, bloom, bar, tool, deeper ore. A track that runs late ships its first two columns well rather than all three badly, and says so.
+
+| Track | First | Then | May wait for wave 2 |
+| --- | --- | --- | --- |
+| **R** | Blocks and joints in all three depths, picking, drilling, wedging, prying, sounding, meshes and open space, loose blocks, the save. Push it as soon as the rock rules pass: M is waiting for it | The roof with its warnings, falls and timber; air and smoke; fire-setting | Damp in detail |
+| **M** | The rock's look, the lamp, walking on it, and each tool in the hands with its sound: pick, hammer, drill, wedges, bar. Lifting and loading | Roof dust, props and sets, what happens after a fall or a faint, the flame that shows the air, fire at the face | Small life of the mine: drips, stains, echoes |
+| **S** | The clamp, sorting and washing, roasting, the bloomery, and consolidating a bloom into a bar the forge can take | Lime and brick, which W's hearth needs; folding and welding; the steeling box | Rare outcomes, such as cast lumps |
+| **A** | The round 6 fixes as their own PR. Then what composition does to a bar, parting, `hearth`, `draught` and `rest` in the sim, the record and happenings, offcuts as scrap | Bends and eyes, and the tool guides | Finer looks of a tear |
+| **W** | Belt, basket, barrow, racks and bins. The hearth's rebuild and the bloomery, clamp and pits that S works at | Timber from log to post and plank, the chimney, the bench and the roof; the yard's look and the light of the day | Small furniture |
+| **J** | The ruin's starting things (05 section 1.1), rest and the clock, pieces as tools with edge, wear and handle, the ledger's notes and the first letter | The four commissions with their trials, and the ending | The ledger's extra pages, the touchmark |
+
 **Files that exist today** have one owner too. A test belongs to the owner of what it tests.
 
 | Owner | Files |
@@ -180,7 +191,7 @@ A PR merges into `base-game` when all of this holds:
 
 | Risk | What we do |
 | --- | --- |
-| Three big systems at once is the scope creep docs/01 warned about | The later list is closed. Building steps stay simple by decision 5. A track that runs late ships its first half; docs 03 to 06 mark what comes first |
+| Three big systems at once is the scope creep docs/01 warned about | The later list is closed. Building steps stay simple by decision 5. A track that runs late ships the first columns of its order of work |
 | Jointed blocks are new here and could be slow or look wrong | R proves the block core in tests before anything is drawn. M has a fallback: fewer, larger blocks |
 | Bends change `BilletShape`, which every forge file reads | One agent, alone in those files. The change is optional data, and a straight bar gives the same results as today to the last bit |
 | Mining tools depend on the anvil and handles working | Salvaged tools can finish the first depth. J tests with made-up pieces until A lands |
