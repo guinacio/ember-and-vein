@@ -183,6 +183,22 @@ describe('dividing and joining', () => {
     balanced(s);
   });
 
+  it('a heap keeps its drying hour when it is divided, and bricks poured together are dry when the last one is', () => {
+    const s = store();
+    const old = added(s, heap('rawBrick', 12, FLOOR, { dryAtH: 10 })), fresh = added(s, heap('rawBrick', 6, FLOOR, { dryAtH: 40 }));
+    const part = s.split(old, { massKg: 4 }, { at: 'hands' });
+    const dryAtH = (id: number) => (s.get(id) as HeapItem).dryAtH;
+    expect([dryAtH(part.ok ? part.id : -1), dryAtH(old), dryAtH(fresh)], 'a new brick does not wet the old ones').toEqual([10, 10, 40]);
+    expect(s.merge(fresh, old).ok).toBe(true);
+    expect(dryAtH(old)).toBe(40);
+    expect(s.merge(part.ok ? part.id : -1, old).ok).toBe(true);
+    expect(dryAtH(old), 'the other way round as well').toBe(40);
+    const dry = added(s, heap('rawBrick', 5));
+    expect(s.merge(added(s, heap('rawBrick', 5)), dry).ok).toBe(true);
+    expect(s.get(dry)).not.toHaveProperty('dryAtH');
+    balanced(s);
+  });
+
   it('sets join only when they are as good as each other', () => {
     const s = store();
     const a = added(s, nails(20));
