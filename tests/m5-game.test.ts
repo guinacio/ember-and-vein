@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { BILLET, IMMERSION_FROM, OIL_REACH_M, PLATE_CONTACT_M, STOCK } from '../src/contracts/constants';
 import type { Hud } from '../src/contracts/presentation';
-import type { GameSettings } from '../src/contracts/settings';
+import { DEFAULT_SETTINGS, type GameSettings } from '../src/contracts/settings';
 import type { SimCommand, SimSnapshot } from '../src/contracts/sim';
 import type { StationEffect, StationId } from '../src/contracts/station';
 import { createSettings } from '../src/core/settings';
@@ -315,10 +315,10 @@ describe('settings', () => {
     const first: SimCommand[] = [], second: SimCommand[] = [];
     let change: (next: GameSettings) => void = () => {};
     const settings = createSettings({ setSettings: (_current, onChange) => void (change = onChange) }, { send: (c) => void first.push(c) });
-    change({ heatingPace: 'realistic', realDamage: false });
+    change({ ...DEFAULT_SETTINGS, heatingPace: 'realistic', realDamage: false });
     settings.follow({ send: (c) => void second.push(c) });
     expect(second).toEqual([{ type: 'settings', heatGain: 1, realDamage: false }]);
-    change({ heatingPace: 'realistic', realDamage: true });
+    change({ ...DEFAULT_SETTINGS, heatingPace: 'realistic', realDamage: true });
     expect(second.at(-1)).toEqual({ type: 'settings', heatGain: 1, realDamage: true });
     expect(first).toHaveLength(3);
   });
