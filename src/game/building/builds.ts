@@ -46,6 +46,8 @@ export interface Build {
   steps: readonly Step[];
   /** The build this one goes on top of. */
   on?: string;
+  /** Finished, it rolls away: nothing is left where it was built, and it is mended wherever it stands. */
+  rolls?: true;
   unit?: SmeltUnitKind;
   station?: InteractableId;
   holder?: Pick<Holder, 'takes' | 'maxKg'> & { name: string; slots: readonly { x: number; y: number; z: number; yaw: number; roll: number }[] };
@@ -169,7 +171,7 @@ export const BUILDS: readonly Build[] = [
     ],
   },
   {
-    id: 'barrow', name: 'Barrow', stand: fixed(at(YARD_SPOTS.trestles.x + 1.5, YARD_SPOTS.trestles.z - 0.7, 0.6)),
+    id: 'barrow', name: 'Barrow', rolls: true, stand: fixed(at(YARD_SPOTS.trestles.x + 1.5, YARD_SPOTS.trestles.z - 0.7, 0.6)),
     steps: [
       { acts: ['cut the joints', 'peg the frame'], sound: 'mallet', takes: [{ timber: 'plank', count: 3, wood: 'larch' }] },
       { acts: ['saw the wheel round', 'pin it on its axle'], sound: 'mallet', takes: [{ timber: 'plank', count: 1, wood: 'oak' }, { part: 'pin', count: 2 }] },
@@ -214,6 +216,16 @@ export const BUILDS: readonly Build[] = [
     holder: { name: 'Charcoal bunker', takes: ['heap'], maxKg: 90, slots: [lying(0, 0.04, 0)] },
   },
 ];
+
+/** Inside of a bin (m), within its boards. */
+export interface BinSize {
+  w: number;
+  d: number;
+  h: number;
+}
+/** Null: the build is no bin. */
+export const binSize = ({ stand, holder }: Build): BinSize | null => (stand.at === 'free' && holder?.takes.includes('heap')
+  ? { w: stand.size.widthM - 0.07, d: stand.size.depthM - 0.07, h: stand.size.heightM - 0.08 } : null);
 
 export const buildOf = (id: string): Build => {
   const build = BUILDS.find((one) => one.id === id);

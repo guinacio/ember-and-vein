@@ -35,12 +35,15 @@ export const CUTS = {
   billet: { count: 6, lengthM: 0.9, widthM: 0.055, thicknessM: 0.055 },
 } as const;
 export type Cut = keyof typeof CUTS;
+/** Firewood is no timber any more: the whole log goes to the woodpile. */
+export type SawnInto = Cut | 'firewood';
 
 export const timberKg = ({ wood, lengthM, widthM, thicknessM, moisture01 }: Timber): number =>
   WOODS[wood]!.density * lengthM * widthM * thicknessM * (1 + moisture01);
 
 /** Sawing a log: the pieces, as wet as it was, and what is left for the fire (kg). */
-export function saw(from: Timber, cut: Cut): { pieces: Timber[]; offcutsKg: number } {
+export function saw(from: Timber, cut: SawnInto): { pieces: Timber[]; offcutsKg: number } {
+  if (cut === 'firewood') return { pieces: [], offcutsKg: timberKg(from) };
   const { count, ...size } = CUTS[cut];
   const pieces = Array.from({ length: count }, (): Timber => ({ wood: from.wood, form: cut, ...size, moisture01: from.moisture01 }));
   return { pieces, offcutsKg: timberKg(from) - pieces.reduce((kg, one) => kg + timberKg(one), 0) };

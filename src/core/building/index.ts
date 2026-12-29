@@ -9,7 +9,7 @@ import type { NewItem } from '../../contracts/item';
 import type { SavedPart } from '../../contracts/journey';
 import { SITE } from '../../contracts/site';
 import type { FloorBox, InteractableId } from '../../contracts/world';
-import { buildOf, YARD_SPOTS } from '../../game/building/builds';
+import { binSize, buildOf, YARD_SPOTS } from '../../game/building/builds';
 import { burnFuel, burning, FUEL, hearthCurve, isFuel } from '../../game/building/hearth';
 import { readWorkshop, saveWorkshop, type WorkshopState } from '../../game/building/save';
 import { chimneyM, isBuilt, isWet, pass, potM, steams, works, type Site } from '../../game/building/site';
@@ -20,6 +20,7 @@ import { TREES, type TreeWood } from '../../world/yard';
 import type { AreaFrame, AreaHost, BuildingArea, Fixture } from '../areas/area';
 import { createBarrow, type Barrow } from './barrow';
 import { createCarry, unseenBox } from './carry';
+import { createDrawings } from './drawings';
 import { createSites, YARD_THINGS } from './sites';
 import { createSupply } from './supply';
 import { createWorks } from './works';
@@ -56,13 +57,17 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
   const state: WorkshopState = saved ? readWorkshop(saved) : {
     sites: [], nextId: 1, fuel: { ...FUEL.atStart }, felled: { larch: 0, oak: 0, ash: 0 }, props: 0, barrow: null, atH: host.clock.atH, driedAtH: host.clock.atH,
   };
-  const world = createWorkshopWorld(host.scenes.smithy, YARD_SPOTS);
+  const world = createWorkshopWorld(host.scenes, YARD_SPOTS);
   const wall = frontWall();
 
   let speaker: ReturnType<typeof createWorkshopSound> | null = null;
   const sound = (what: WorkSound) => speaker?.play(what);
   let barrow: Barrow | null = null;
-  const supply = createSupply(host, () => barrow?.at ?? null);
+  const binOf = (holder: string) => {
+    const site = siteOf(holder);
+    return site ? binSize(buildOf(site.build)) : null;
+  };
+  const supply = createSupply(host, { barrow: () => barrow?.at ?? null, binOf });
 
   // ---- what the builds give
   const siteOf = (id: string) => state.sites.find((site) => site.id === id);
@@ -115,12 +120,12 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
   // ---- things that move and stand about
   const wheelOut = (at: NonNullable<WorkshopState['barrow']>) => {
     state.barrow = at;
-    barrow = createBarrow(host, world.furniture('barrow'), at, supply, () => sound('pour'));
+    barrow = createBarrow(host, world.furniture('barrow'), at, { supply, tipped: () => sound('pour'), tighten: () => sites.mend('barrow') });
   };
   const clearedHearth = () => {
-    supply.layDown([{ kind: 'heap', stuff: 'fieldstone', massKg: 60, where: { at: 'hands' } }], { place: 'smithy', x: -1.25, z: 0.75 }, 'salvage');
+    supply.layDown([{ kind: 'heap', stuff: 'fieldstone', massKg: 60, where: { at: 'hands' } }], { x: -1.25, z: 0.75 }, 'salvage');
     UNDER_THE_HOOD.forEach((thing, i) => {
-      const pose = { x: -2.25 + 0.36 * i, y: 0, z: -0.12, yaw: 0.3 };
+      const pose = supply.floor.nearest(0, { x: -2.25 + 0.36 * i, z: -0.12, yaw: 0.3 });
       const lies = items.all().find((item) => item.kind === 'thing' && item.thing === thing);
       if (lies?.where.at === 'away') items.move(lies.id, { at: 'floor', place: 'smithy', pose });
       else if (!lies) items.add({ kind: 'thing', thing, where: { at: 'floor', place: 'smithy', pose } }, 'salvage');
@@ -146,15 +151,13 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
   showTrees();
   const trades = createWorks(host, { supply, state, barrow: () => barrow, sound, changed: showTrees });
   const carry = createCarry(host, {
-    provides: () => provided, supply,
+    provides: () => provided, supply, timber: world.timber,
     tray: () => (barrow ? { place: barrow.at.place, object: barrow.tray } : null),
-    binOf(id) {
-      const site = siteOf(id), stand = site && buildOf(site.build).stand;
-      return site && stand?.at === 'free' && buildOf(site.build).holder?.takes.includes('heap')
-        ? { w: stand.size.widthM - 0.07, d: stand.size.depthM - 0.07, h: stand.size.heightM - 0.08 } : null;
-    },
+    binOf,
     takeDown: sites.takeDown,
   });
+
+  const drawings = createDrawings(host, sites);
 
   // ---- fuel
   const coals = unseenBox(new THREE.Box3(new THREE.Vector3(-1.55, 0.5, -2.2), new THREE.Vector3(-0.35, 1.2, -1.26)));
@@ -251,7 +254,7 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
       fixtures.length = 0;
       fixtures.push(...carry.fixtures());
       if (barrow) fixtures.push(...barrow.fixtures());
-      fixtures.push(fuelling, ...sites.fixtures, ...trades.fixtures);
+      fixtures.push(fuelling, drawings, ...sites.fixtures, ...trades.fixtures);
       return fixtures;
     },
     colliders: () => still,
@@ -265,7 +268,7 @@ export function createBuilding(host: AreaHost, saved?: SavedPart): BuildingArea 
       const free = asked;
       asked = false;
       if (frame.active) live();
-      barrow?.update(free && frame.active);
+      if (frame.active) barrow?.update();
       const stands = barrow !== null && !barrow.pushed();
       if (stale || stands !== barrowStood) {
         stale = false;

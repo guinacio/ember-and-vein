@@ -1,8 +1,12 @@
 /** What lies within reach of a piece of work, and taking it for that work or giving something back (docs/05 §5). */
-import type { Done, Item, MassSource, NewItem, Where } from '../../contracts/item';
+import type { Holder } from '../../contracts/building';
+import type { Done, HeapItem, Item, MassSource, NewItem, Where } from '../../contracts/item';
 import type { PlaceId } from '../../contracts/place';
+import { STUFF } from '../../contracts/stuff';
+import type { BinSize } from '../../game/building/builds';
 import type { Take } from '../../game/building/site';
 import type { AreaHost } from '../areas/area';
+import { createFloor, type Pose } from './floor';
 
 /** How far from the work a thing may lie (m): a barrow set down beside it, or the pile along the wall. */
 export const REACH_M = 3.2;
@@ -12,8 +16,26 @@ export interface At {
   z: number;
 }
 
-export function createSupply(host: AreaHost, barrow: () => At | null) {
+interface Spread {
+  x: number;
+  z: number;
+  yaw?: number;
+}
+/** Room a heap takes up (m3). */
+export const volumeOf = ({ stuff, massKg }: Readonly<Pick<HeapItem, 'stuff' | 'massKg'>>): number => massKg / (STUFF[stuff]?.heapDensity ?? 1500);
+/** Loose stuff of one kind, and parts of one kind, lie together. */
+const alike = (a: Readonly<NewItem>, b: Readonly<NewItem>): boolean =>
+  (a.kind === 'heap' && b.kind === 'heap' && a.stuff === b.stuff) || (a.kind === 'part' && b.kind === 'part' && a.part === b.part);
+
+export interface SupplyPorts {
+  barrow(): At | null;
+  /** Inside of a bin (m), whose heap is seen as a level. Null: not a bin. */
+  binOf(holder: string): BinSize | null;
+}
+
+export function createSupply(host: AreaHost, { barrow, binOf }: SupplyPorts) {
   const { items } = host;
+  const floor = createFloor(host);
   const far = (from: At, to: At | null): number => (to && to.place === from.place ? Math.hypot(to.x - from.x, to.z - from.z) : Infinity);
   /** Where an item can be reached from, or null: under a fall, in the fire. */
   const spotOf = (item: Readonly<Item>): At | null => {
@@ -36,7 +58,7 @@ export function createSupply(host: AreaHost, barrow: () => At | null) {
   };
 
   const supply = {
-    spotOf,
+    spotOf, floor,
     /** Things within reach of the work, what the hands hold first and then the nearest. */
     near(at: At): Readonly<Item>[] {
       return items.all().map((item) => ({ item, m: item.where.at === 'hands' ? 0 : far(at, spotOf(item)) + 0.001 }))
@@ -52,19 +74,29 @@ export function createSupply(host: AreaHost, barrow: () => At | null) {
         return as as NewItem;
       });
     },
-    /** Lays things on the ground. Loose stuff joins a heap of its kind that lies right there. */
-    layDown(things: readonly NewItem[], at: At & { y?: number; yaw?: number }, from: MassSource) {
-      const y = at.y ?? 0, yaw = at.yaw ?? 0;
+    /** Where things lie that are put down together there, or as near to it as they fit: timber in one pile, the rest side by side. */
+    spread(things: readonly Readonly<NewItem | Item>[], { x, z, yaw = 0 }: Spread): Pose[] {
+      const long = Math.max(0, ...things.map((one) => (one.kind === 'timber' ? one.lengthM : 0)));
+      const pile = long > 0 ? floor.nearest(long, { x, z, yaw }) : null;
+      let piled = 0, beside = 0;
+      return things.map((one) => {
+        if (one.kind !== 'timber' || !pile) {
+          const along = 0.35 * beside++;
+          return floor.nearest(0, { x: x + Math.cos(yaw) * along, z: z - Math.sin(yaw) * along, yaw });
+        }
+        // In threes, layer on layer.
+        const across = ((piled % 3) - 1) * (one.widthM + 0.03), up = Math.floor(piled++ / 3) * one.thicknessM * 1.2;
+        return { ...pile, x: pile.x + Math.sin(pile.yaw) * across, y: pile.y + up, z: pile.z + Math.cos(pile.yaw) * across };
+      });
+    },
+    /** Lays new things on the floor of the place the player is in. Loose stuff and parts join their like that lie right there. */
+    layDown(things: readonly NewItem[], at: Spread, from: MassSource) {
+      const place = host.place(), poses = supply.spread(things, at);
       things.forEach((thing, i) => {
-        // Timber in threes, layer on layer; the rest side by side.
-        const long = thing.kind === 'timber';
-        const step = long ? { along: 0, across: ((i % 3) - 1) * (thing.widthM + 0.03), up: Math.floor(i / 3) * (thing.thicknessM * 1.2) } : { along: 0.35 * i, across: 0, up: 0 };
-        const pose = { x: at.x + Math.cos(yaw) * step.along + Math.sin(yaw) * step.across, y: y + step.up, z: at.z - Math.sin(yaw) * step.along + Math.cos(yaw) * step.across, yaw };
-        const added = items.add({ ...thing, where: { at: 'floor', place: at.place, pose } } as NewItem, from);
+        const added = items.add({ ...thing, where: { at: 'floor', place, pose: poses[i]! } } as NewItem, from);
         if (!added.ok) throw new Error(`It could not be laid down: ${added.why}`);
-        if (thing.kind !== 'heap' && thing.kind !== 'part') return;
-        const same = items.all().find((one) => one.id !== added.id && one.kind === thing.kind && one.where.at === 'floor' && far(at, spotOf(one)) < 0.9);
-        if (same) items.merge(added.id, same.id);
+        items.all().filter((one) => one.id !== added.id && alike(one, thing) && one.where.at === 'floor' && far({ place, x: at.x, z: at.z }, spotOf(one)) < 0.9)
+          .some((one) => items.merge(added.id, one.id).ok);
       });
     },
     /**
@@ -72,7 +104,7 @@ export function createSupply(host: AreaHost, barrow: () => At | null) {
      * it goes in as there is room for.
      */
     stow(item: Readonly<Item>, to: Where, there: readonly Readonly<Item>[], roomKg: number): Done {
-      const mine = there.find((one) => (one.kind === 'heap' && item.kind === 'heap' && one.stuff === item.stuff) || (one.kind === 'part' && item.kind === 'part' && one.part === item.part));
+      const mine = there.find((one) => alike(one, item));
       const part = item.kind === 'heap' && item.massKg > roomKg && roomKg > 0.05 ? { massKg: roomKg } : undefined;
       if (mine) {
         const joined = items.merge(item.id, mine.id, part);
@@ -80,6 +112,19 @@ export function createSupply(host: AreaHost, barrow: () => At | null) {
         if (joined.ok || item.kind === 'heap') return joined;
       }
       return part ? items.split(item.id, part, to) : items.move(item.id, to);
+    },
+    /** Into a holder: on a free place, or to its like in a bin. As much of it goes in as there is room for, by weight and by volume. */
+    store(item: Readonly<Item>, holder: Readonly<Holder>): Done {
+      const there = items.inHolder(holder.id), bin = binOf(holder.id);
+      const used = new Set(there.map((one) => (one.where.at === 'holder' ? one.where.slot : -1)));
+      const slot = Math.max(0, holder.slots.findIndex((_, n) => !used.has(n)));
+      let roomKg = holder.maxKg - there.reduce((kg, one) => kg + items.massKg(one), 0);
+      if (bin && item.kind === 'heap') {
+        const free = bin.w * bin.d * bin.h - there.reduce((m3, one) => m3 + (one.kind === 'heap' ? volumeOf(one) : 0), 0);
+        roomKg = Math.min(roomKg, free * (item.massKg / volumeOf(item)));
+        if (roomKg < 0.05) return { ok: false, why: `The ${holder.name.toLowerCase()} is full.` };
+      }
+      return supply.stow(item, { at: 'holder', holder: holder.id, slot }, there, roomKg);
     },
     has(at: At, thing: string): boolean {
       return supply.near(at).some((item) => item.kind === 'thing' && item.thing === thing);

@@ -1,5 +1,5 @@
 /** Things that stand where the player puts them, each a small batch of its own. Origin: middle of the foot, back toward -z. */
-import { BoxGeometry, CylinderGeometry, Group, Vector3, type Color, type Mesh } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, MeshStandardMaterial, Vector3, type Color, type Mesh } from 'three';
 import { alongSegment, bevelBox, trs } from '../kit';
 import { TILES, type SmithyMaterials } from '../materials';
 import { mulberry32 } from '../rng';
@@ -86,6 +86,15 @@ const PIECES: Readonly<Record<string, readonly Draw[]>> = {
   ],
 };
 
+/** What furniture is made of. */
+export type FurnitureMats = Pick<SmithyMaterials, 'timber' | 'oak' | 'iron'>;
+/** The same, faint. Kept as long as the workshop stands: their shader would else be compiled again for every piece. */
+export function faintOf({ timber, oak, iron }: FurnitureMats): FurnitureMats {
+  const faint = ({ map, color, metalness }: MeshStandardMaterial) =>
+    new MeshStandardMaterial({ map, color, metalness, vertexColors: true, transparent: true, opacity: 0.45, depthWrite: false });
+  return { timber: faint(timber), oak: faint(oak), iron: faint(iron) };
+}
+
 export interface Furniture {
   group: Group;
   /** Shows this many of its steps. */
@@ -93,11 +102,11 @@ export interface Furniture {
   dispose(): void;
 }
 
-export function createFurniture(build: string, mats: SmithyMaterials): Furniture {
+export function createFurniture(build: string, mats: FurnitureMats, cast = true): Furniture {
   const group = new Group();
   group.name = `workshop:${build}`;
   const batch = new PartBatch(mulberry32(build.length * 977));
-  for (const key of ['timber', 'oak', 'iron'] as const) batch.define(key, mats[key], TILES[key]);
+  for (const key of ['timber', 'oak', 'iron'] as const) batch.define(key, mats[key], TILES[key], { cast, receive: true });
   const pieces = PIECES[build] ?? [];
   pieces.forEach((draw, i) => batch.part(String(i), () => draw(batch)));
   const meshes: Mesh[] = batch.build(group);

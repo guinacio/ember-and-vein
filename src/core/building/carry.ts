@@ -8,12 +8,14 @@ import type { Holder, Provides } from '../../contracts/building';
 import { CARRY, type Done, type HeapItem, type Item, type ItemId, type Where } from '../../contracts/item';
 import type { PlaceId } from '../../contracts/place';
 import { SITE } from '../../contracts/site';
-import { STUFF } from '../../contracts/stuff';
 import { cooled, hottestK } from '../../game/items/cooling';
 import { itemName } from '../../game/items/store';
+import type { BinSize } from '../../game/building/builds';
 import { woodWord } from '../../game/building/timber';
+import { timberBox, type Resting, type TimberPiles } from '../../world/workshop/piles';
 import type { AreaFrame, AreaHost, Fixture } from '../areas/area';
-import type { Supply } from './supply';
+import type { Pose } from './floor';
+import { volumeOf, type Supply } from './supply';
 
 /** Hotter than this (K), a bar is for the tongs. */
 const HANDS_BEAR_K = 330;
@@ -21,9 +23,9 @@ const SET_DOWN_AHEAD_M = 0.7;
 /** The reticle finds a thing this far outside it (m): a bar on the ground is two fingers thick. */
 const EASY_M = 0.04;
 /** The floor of the barrow's tray. */
-const TRAY_Y = 0.44;
+export const TRAY_Y = 0.44;
 /** A cone at the slope that loose stuff rests at. */
-const heapHeightM = ({ stuff, massKg }: Readonly<HeapItem>): number => 0.7 * Math.cbrt((3 * massKg) / (STUFF[stuff]?.heapDensity ?? 1500) / (Math.PI * 0.7));
+const heapHeightM = (heap: Readonly<HeapItem>): number => 0.7 * Math.cbrt((3 * volumeOf(heap)) / (Math.PI * 0.7));
 
 const CUBE = new THREE.BoxGeometry(1, 1, 1);
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
@@ -55,15 +57,32 @@ const the = (item: Readonly<Item>): string => {
 export interface CarryPorts {
   provides(): Provides;
   supply: Supply;
+  /** Draws the timber that lies about. */
+  timber: TimberPiles;
   /** The barrow's tray, for what lies in it. Null: there is none. */
   tray(): { place: PlaceId; object: THREE.Object3D } | null;
   /** Inside of a bin (m): its heap is seen as a level. Null: not a bin. */
-  binOf(holder: string): { w: number; d: number; h: number } | null;
+  binOf(holder: string): BinSize | null;
   /** Takes a piece of furniture down, or gives null when it is not one that comes down. */
   takeDown(holder: string): (() => void) | null;
 }
 
-export function createCarry(host: AreaHost, { provides, supply, tray, binOf, takeDown }: CarryPorts) {
+interface Seen {
+  place: PlaceId;
+  into: THREE.Object3D;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  roll: number;
+}
+const set = (object: THREE.Object3D, { into, x, y, z, yaw, roll }: Seen) => {
+  object.position.set(x, y, z);
+  object.rotation.set(roll, yaw, 0, 'YXZ');
+  into.add(object);
+};
+
+export function createCarry(host: AreaHost, { provides, supply, timber, tray, binOf, takeDown }: CarryPorts) {
   const { items, input } = host;
   const layers = { smithy: new THREE.Group(), mine: new THREE.Group() };
   for (const place of ['smithy', 'mine'] as const) host.scenes[place].add(layers[place]);
@@ -72,6 +91,8 @@ export function createCarry(host: AreaHost, { provides, supply, tray, binOf, tak
   let heaps: { place: PlaceId; ground: THREE.Box3 }[] = [];
   let stale = true;
   let shown: Provides | null = null;
+  /** The side of the bend the barrow was on when its load was last laid out. */
+  let trayIn: PlaceId | null = null;
   items.subscribe(() => void (stale = true));
 
   const tell = (done: Done) => {
@@ -104,12 +125,9 @@ export function createCarry(host: AreaHost, { provides, supply, tray, binOf, tak
     const inHands = items.inHands();
     return inHands ? items.move(inHands.id, where) : host.forge.putAway(where);
   };
-  /** Into a holder; a bin of one stuff takes more of it. */
   const putIn = (holder: Holder): Done => {
-    const held = items.inHands(), there = items.inHolder(holder.id);
-    const slot = Math.max(0, freeSlot(holder));
-    const where: Where = { at: 'holder', holder: holder.id, slot };
-    return held ? supply.stow(held, where, there, holder.maxKg - weigh(there)) : put(where);
+    const held = items.inHands();
+    return held ? supply.store(held, holder) : put({ at: 'holder', holder: holder.id, slot: Math.max(0, freeSlot(holder)) });
   };
   const takes = (holder: Holder, item: Readonly<Item>): boolean => freeSlot(holder) >= 0
     || (item.kind === 'heap' && items.inHolder(holder.id).some((one) => one.kind === 'heap' && one.stuff === item.stuff));
@@ -158,15 +176,14 @@ export function createCarry(host: AreaHost, { provides, supply, tray, binOf, tak
         if (full()) tell(putIn(holder));
         else if (down) down();
         else for (const item of inside('basket').filter((one) => one.kind === 'heap')) {
-          const there = items.inHolder(holder.id);
-          if (!tell(supply.stow(item, { at: 'holder', holder: holder.id, slot: 0 }, there, holder.maxKg - weigh(there)))) break;
+          if (!tell(supply.store(item, holder))) break;
         }
       },
     };
   };
 
   /** Where an item is seen: the pose of its slot, or on the ground. Null: nowhere, as in the basket. */
-  const seenAt = (item: Readonly<Item>, load: Readonly<Item>[]): { place: PlaceId; into: THREE.Object3D; x: number; y: number; z: number; yaw: number; roll: number } | null => {
+  const seenAt = (item: Readonly<Item>, load: Readonly<Item>[]): Seen | null => {
     const { where } = item;
     if (where.at === 'floor') return { place: where.place, into: layers[where.place], ...where.pose, roll: 0 };
     if (where.at === 'holder') {
@@ -191,10 +208,19 @@ export function createCarry(host: AreaHost, { provides, supply, tray, binOf, tak
     // Things before holders: of two under the reticle the nearer is used, and these lie inside the holder's box.
     fixtures = [];
     heaps = [];
-    const load = inside('barrow');
+    const load = inside('barrow'), resting: Resting[] = [];
+    const found = (item: Readonly<Item>, at: Seen, easy: THREE.Object3D) => {
+      set(easy, at);
+      fixtures.push(itemFixture(item, at.place, easy));
+    };
     for (const item of items.all()) {
       const at = seenAt(item, load);
       if (!at) continue;
+      if (item.kind === 'timber' && item.where.at !== 'barrow') {
+        resting.push({ item, ...at });
+        found(item, at, new THREE.Group().add(unseenBox(timberBox(item).expandByScalar(EASY_M))));
+        continue;
+      }
       const look = host.look(item);
       look.removeFromParent();
       look.position.set(0, 0, 0);
@@ -204,19 +230,16 @@ export function createCarry(host: AreaHost, { provides, supply, tray, binOf, tak
       const bin = item.where.at === 'holder' ? binOf(item.where.holder) : null;
       if (bin && item.kind === 'heap') {
         const size = new THREE.Box3().setFromObject(look).getSize(new THREE.Vector3());
-        const level = Math.min(bin.h, item.massKg / (STUFF[item.stuff]?.heapDensity ?? 1500) / (bin.w * bin.d));
+        const level = volumeOf(item) / (bin.w * bin.d);
         // Heaped a little in the middle, from board to board.
         look.scale.set(bin.w / size.x, (1.4 * level + 0.03) / size.y, bin.d / size.z);
       }
       const easy = easyTarget(look);
-      for (const object of [look, easy]) {
-        object.position.set(at.x, at.y, at.z);
-        object.rotation.set(at.roll, at.yaw, 0, 'YXZ');
-        at.into.add(object);
-      }
+      set(look, at);
+      found(item, at, easy);
       if (item.kind === 'heap' && item.where.at === 'floor') heaps.push({ place: at.place, ground: new THREE.Box3().setFromObject(look) });
-      fixtures.push(itemFixture(item, at.place, easy));
     }
+    timber.show(resting);
     fixtures.push(...holders.map(holderFixture));
   };
 
@@ -246,15 +269,14 @@ export function createCarry(host: AreaHost, { provides, supply, tray, binOf, tak
   };
 
   /** A clear spot on the ground a step ahead, or null. */
-  const ahead = (): { x: number; y: number; z: number; yaw: number } | null => {
+  const ahead = (item: Readonly<Item> | null = null): Pose | null => {
     const { x, y, z, yaw } = host.player;
     const place = host.place();
     let at = { x: x - Math.sin(yaw) * SET_DOWN_AHEAD_M, z: z - Math.cos(yaw) * SET_DOWN_AHEAD_M };
     // Past the bend is the other scene, where it would be out of sight: it goes down at the feet.
     if (place === 'smithy' ? at.x > SITE.bendX : at.x < SITE.bendX) at = { x, z };
-    const floorY = host.walk().floorAt(at.x, at.z, y);
     const under = heaps.some(({ place: there, ground }) => there === place && at.x > ground.min.x && at.x < ground.max.x && at.z > ground.min.z && at.z < ground.max.z);
-    return floorY === null || under || host.walk().blocked(at.x, at.z, floorY, 0.5) ? null : { ...at, y: floorY, yaw };
+    return under ? null : supply.floor.lie(item?.kind === 'timber' ? item.lengthM : 0, { ...at, yaw }, y);
   };
   const hint = (held: Readonly<Item>): string => {
     const small = (held.kind === 'part' || held.kind === 'thing' || held.kind === 'piece') && items.massKg(held) <= CARRY.smallKg;
@@ -263,7 +285,6 @@ export function createCarry(host: AreaHost, { provides, supply, tray, binOf, tak
 
   return {
     fixtures: () => fixtures,
-    ahead,
     /** `E` on nothing: down on the ground, a step ahead. */
     elsewhere: {
       prompt() {
@@ -272,7 +293,7 @@ export function createCarry(host: AreaHost, { provides, supply, tray, binOf, tak
         return host.forge.live()?.location === 'held' ? 'E — lay the bar down' : null;
       },
       use() {
-        const at = ahead();
+        const at = ahead(items.inHands());
         if (!at) return host.say('There is no room for it there.');
         tell(put({ at: 'floor', place: host.place(), pose: at }));
       },
@@ -283,10 +304,12 @@ export function createCarry(host: AreaHost, { provides, supply, tray, binOf, tak
         if (input.pressed('KeyB')) belt();
         if (input.pressed('KeyV')) basket();
       }
-      if (shown !== provides()) stale = true;
+      const cart = tray()?.place ?? null;
+      if (shown !== provides() || trayIn !== cart) stale = true;
       if (!stale) return;
       stale = false;
       shown = provides();
+      trayIn = cart;
       rebuild();
     },
   };

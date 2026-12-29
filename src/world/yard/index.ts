@@ -31,6 +31,9 @@ const LEAF: Readonly<Record<TreeWood, Color>> = { larch: new Color(0.115, 0.125,
 export const DIGS = { clay: { x: -2.7, z: 13.55 }, sand: { x: 2.3, z: 13.6 }, fieldstone: { x: -0.4, z: 14.3 } } as const;
 export type DigStuff = keyof typeof DIGS;
 
+/** The gate in the north wall: whoever comes to the yard comes in there. */
+export const GATE = { x0: 6.3, x1: 7.5, z: 2.78 } as const;
+
 /** The ways people walk, worn bare: from the door to the adit, the bog, the stream and between the workplaces. */
 const WAYS: readonly (readonly [number, number, number, number])[] = [
   [1.4, 2.6, 1.6, 6], [1.6, 6, 9, 7], [1.6, 5, 5.4, 9.8], [1.4, 6, 0.9, 13.3], [-0.9, 8.6, 1.4, 7.4], [-0.9, 11, 0.8, 10.6], [-1.2, 5.6, 1.5, 5],
@@ -242,14 +245,13 @@ function inBatch(batch: PartBatch): void {
   const stone = (x: number, y: number, z: number, size: number, tint: Color | number = new Color(1.25, 1.22, 1.15)) =>
     batch.add('hearthStone', bevelBox(size * 1.4, size * 0.75, size, size * 0.2, 1), trs(x, y, z, range(rng, -0.2, 0.2), rng() * 3, range(rng, -0.2, 0.2)), { tint, vary: 0.2 });
   // A low dry wall along the north side, with the gate in it.
-  const gate = { x0: 6.3, x1: 7.5, z: 2.78 };
   for (let r = 0; r < 4; r++) for (let x = 3.62 + 0.1 * (r % 2); x < 8.9; x += 0.3) {
-    if (x > gate.x0 - 0.16 && x < gate.x1 + 0.16) continue;
-    batch.add('hearthStone', bevelBox(0.29, 0.17, 0.3 - 0.03 * r, 0.035, 1), trs(x, 0.08 + r * 0.17, gate.z + range(rng, -0.02, 0.02), range(rng, -0.05, 0.05), range(rng, -0.08, 0.08), range(rng, -0.04, 0.04)), { tint: new Color(1.25, 1.22, 1.15), vary: 0.22 });
+    if (x > GATE.x0 - 0.16 && x < GATE.x1 + 0.16) continue;
+    batch.add('hearthStone', bevelBox(0.29, 0.17, 0.3 - 0.03 * r, 0.035, 1), trs(x, 0.08 + r * 0.17, GATE.z + range(rng, -0.02, 0.02), range(rng, -0.05, 0.05), range(rng, -0.08, 0.08), range(rng, -0.04, 0.04)), { tint: new Color(1.25, 1.22, 1.15), vary: 0.22 });
   }
-  for (const x of [gate.x0, gate.x1]) timber(batch, 'oak', v3(x, 0, gate.z), v3(x, 1.25, gate.z), 0.13, 0.13, { tint: new Color(1.35, 1.33, 1.28) });
-  for (const y of [0.25, 0.55, 0.85, 1.08]) timber(batch, 'timber', v3(gate.x0 + 0.08, y, gate.z), v3(gate.x1 - 0.08, y, gate.z), 0.03, 0.09, { tint: new Color(1.35, 1.33, 1.28) });
-  timber(batch, 'timber', v3(gate.x0 + 0.1, 0.25, gate.z + 0.03), v3(gate.x1 - 0.1, 1.08, gate.z + 0.03), 0.03, 0.08, { tint: new Color(1.35, 1.33, 1.28) });
+  for (const x of [GATE.x0, GATE.x1]) timber(batch, 'oak', v3(x, 0, GATE.z), v3(x, 1.25, GATE.z), 0.13, 0.13, { tint: new Color(1.35, 1.33, 1.28) });
+  for (const y of [0.25, 0.55, 0.85, 1.08]) timber(batch, 'timber', v3(GATE.x0 + 0.08, y, GATE.z), v3(GATE.x1 - 0.08, y, GATE.z), 0.03, 0.09, { tint: new Color(1.35, 1.33, 1.28) });
+  timber(batch, 'timber', v3(GATE.x0 + 0.1, 0.25, GATE.z + 0.03), v3(GATE.x1 - 0.1, 1.08, GATE.z + 0.03), 0.03, 0.08, { tint: new Color(1.35, 1.33, 1.28) });
   // Posts and a rail where the ground falls away to the west.
   for (let z = 3.6; z < 13.4; z += 1.9) timber(batch, 'timber', v3(-3.62, -0.1, z), v3(-3.6 + range(rng, -0.05, 0.05), 1, z), 0.09, 0.09, { tint: new Color(1.35, 1.33, 1.28) });
   for (const y of [0.5, 0.88]) timber(batch, 'timber', v3(-3.58, y, 3.4), v3(-3.6, y - 0.03, 13.3), 0.05, 0.08, { tint: new Color(1.35, 1.33, 1.28) });

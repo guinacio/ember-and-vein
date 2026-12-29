@@ -33,9 +33,23 @@ const HEAPS: Readonly<Record<string, Heap>> = {
 const WOOD: Readonly<Record<string, number>> = { larch: 0xe8c79a, oak: 0xc9ab84, ash: 0xe9dcc0 };
 const BARK = 0x8a7460, HANDLE = 0xd8bd94, IRON = 0x8b8682;
 
+/** The textures are smoked and dark, so what is clean or new is brighter than white. */
+const LIFT: Readonly<Record<Surface, number>> = { timber: 2, block: 1.5, iron: 1, leather: 2.1, hessian: 1.7 };
+
+/** With its bark on. */
+export const isRound = ({ form }: Pick<TimberItem, 'form'>): boolean => form === 'log' || form === 'pole';
+export function timberShape(item: Readonly<TimberItem>): BufferGeometry {
+  const { lengthM, widthM, thicknessM } = item, round = isRound(item);
+  const g = round ? new CylinderGeometry(thicknessM * 0.54, thicknessM * 0.6, lengthM, 11).rotateZ(Math.PI / 2) : bevelBox(lengthM, thicknessM, widthM, Math.min(0.006, thicknessM / 5), 1);
+  const flat = g.index ? g.toNonIndexed() : g;
+  boxUV(flat, 0.55);
+  return flat.translate(0, thicknessM * (round ? 0.58 : 0.5), 0);
+}
+/** Green wood is darker with its water. */
+export const timberColour = (item: Readonly<TimberItem>): Color =>
+  new Color(isRound(item) ? BARK : WOOD[item.wood] ?? WOOD.larch!).multiplyScalar(LIFT.timber * (1 - 0.3 * Math.min(1, item.moisture01)));
+
 export function createItemLooks(textures: SmithyTextures) {
-  /** The textures are smoked and dark, so what is clean or new is brighter than white. */
-  const LIFT: Readonly<Record<Surface, number>> = { timber: 2, block: 1.5, iron: 1, leather: 2.1, hessian: 1.7 };
   const material = (surface: Surface, colour: number): MeshStandardMaterial => {
     const { map, normalMap, roughnessMap } = textures[surface];
     return new MeshStandardMaterial({ color: new Color(colour).multiplyScalar(colour === HEAPS.charcoal!.colour ? 1 : LIFT[surface]), map, normalMap, roughnessMap, metalness: surface === 'iron' && colour !== HEAPS.charcoal!.colour ? 0.7 : 0 });
@@ -89,14 +103,11 @@ export function createItemLooks(textures: SmithyTextures) {
     piece(group, look.surface, look.colour, parts);
     return group;
   };
-  const beam = ({ form, wood, lengthM, widthM, thicknessM, moisture01 }: TimberItem): Object3D => {
-    const group = new Group();
-    const round = form === 'log' || form === 'pole';
-    const g = round ? new CylinderGeometry(thicknessM * 0.54, thicknessM * 0.6, lengthM, 11).rotateZ(Math.PI / 2) : bevelBox(lengthM, thicknessM, widthM, Math.min(0.006, thicknessM / 5), 1);
-    piece(group, 'timber', round ? BARK : WOOD[wood] ?? WOOD.larch!, [{ g, m: trs(0, thicknessM * (round ? 0.58 : 0.5), 0) }]);
-    // Green wood is darker with its water.
-    (group.children[0] as Mesh<BufferGeometry, MeshStandardMaterial>).material.color.multiplyScalar(1 - 0.3 * Math.min(1, moisture01));
-    return group;
+  const beam = (item: Readonly<TimberItem>): Object3D => {
+    const wood = material('timber', BARK), mesh = new Mesh(timberShape(item), wood);
+    wood.color.copy(timberColour(item));
+    mesh.castShadow = mesh.receiveShadow = true;
+    return new Group().add(mesh);
   };
   const handle = (length: number, r: number, from = 0.02) => ({ g: new CylinderGeometry(r, r * 1.12, length, 9).rotateX(Math.PI / 2), m: trs(0, 0.035, from + length / 2) });
   const thing = (name: string): Object3D | null => {

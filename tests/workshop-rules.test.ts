@@ -5,7 +5,7 @@ import type { Item, NewItem } from '../src/contracts/item';
 import { STUFF, WOODS } from '../src/contracts/stuff';
 import { BUILDS, buildOf, type Build, type Need } from '../src/game/building/builds';
 import { burnFuel, burning, CHIMNEY, FUEL, FULL_FIRE_K, hearthCurve, NIGHT_H, type PotM } from '../src/game/building/hearth';
-import { covers, whyNot, type Surroundings } from '../src/game/building/placing';
+import { covers, waysThrough, whyNot, type Surroundings } from '../src/game/building/placing';
 import { act, chimneyM, gather, isBuilt, lacking, newSite, next, pass, potM, stillNeeds, takenDown, takesOf, works, type Site } from '../src/game/building/site';
 import { CUTS, GREEN, log, saw, SEASON_H, SEASONED, seasoned, timberKg } from '../src/game/building/timber';
 import { HEARTH } from '../src/sim/tuning';
@@ -263,9 +263,10 @@ describe('building', () => {
 describe('7: a placed thing never blocks the door, a station or the player', () => {
   /** A room of 4 × 4 m with a door in the south wall and an anvil by the north one. */
   const room = { minX: 0, maxX: 4, minZ: 0, maxZ: 4 };
-  const around = (more: Partial<Surroundings> = {}): Surroundings => ({
-    bounds: room, obstacles: [], stands: [{ x: 2, z: 3.8, name: 'door' }, { x: 2, z: 0.6, name: 'anvil' }], keepFree: [], onWalls: [], player: { x: 0.5, z: 2 },
-    walkable: (x, z) => x > 0.35 && x < 3.65 && z > 0.35 && !(z > 3.65 && Math.abs(x - 2) > 0.3), ...more,
+  const stands = [{ x: 2, z: 3.8, name: 'door' }, { x: 2, z: 0.6, name: 'anvil' }];
+  const free = (x: number, z: number) => x > 0.35 && x < 3.65 && z > 0.35 && !(z > 3.65 && Math.abs(x - 2) > 0.3);
+  const around = (more: Partial<Surroundings> = {}, walkable = free): Surroundings => ({
+    bounds: room, obstacles: [], taken: () => false, ways: waysThrough(room, walkable, stands), keepFree: [], onWalls: [], player: { x: 0.5, z: 2 }, ...more,
   });
   const bin = { widthM: 0.8, depthM: 0.6, heightM: 0.6, on: 'floor', yard: true } as const;
   const at = (x: number, z: number, yaw = 0) => ({ x, y: 0, z, yaw });
@@ -279,13 +280,11 @@ describe('7: a placed thing never blocks the door, a station or the player', () 
     expect(whyNot(bin, at(2, 0.6), around())).toBe('It would block the anvil.');
     // A row of things across the room but for one gap: the bin would close it.
     const row = [{ minX: 0, maxX: 2.6, minZ: 1.8, maxZ: 2.2 }];
-    const past = around().walkable!;
-    const walkable = (x: number, z: number) => past(x, z) && !(x < 2.95 && z > 1.45 && z < 2.55);
-    expect(whyNot(bin, at(3.4, 1.4), around({ obstacles: row, walkable, player: { x: 0.5, z: 3.3 } }))).toBe('It would block the anvil.');
+    const walkable = (x: number, z: number) => free(x, z) && !(x < 2.95 && z > 1.45 && z < 2.55);
+    expect(whyNot(bin, at(3.4, 1.4), around({ obstacles: row, player: { x: 0.5, z: 3.3 } }, walkable))).toBe('It would block the anvil.');
   });
 
   it('leaves a way 0.7 m wide wherever it is allowed', () => {
-    const { stands } = around();
     for (let x = 0.4; x <= 3.6; x += 0.2) for (let z = 0.3; z <= 3.7; z += 0.2) {
       if (whyNot(bin, at(x, z), around())) continue;
       const box = covers(bin, at(x, z));

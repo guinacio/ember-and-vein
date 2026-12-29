@@ -1,72 +1,14 @@
 /** The workshop in a Journey, played without a browser: building, hauling, storing, fuel, wet joints, light and the save. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DirectionalLight, Light } from 'three';
-import type { HeapItem, NewItem, TimberItem } from '../src/contracts/item';
+import type { HeapItem, TimberItem } from '../src/contracts/item';
 import { FINISHED_HEARTH, RUINED_HEARTH } from '../src/contracts/building';
-import { buildOf, type Need } from '../src/game/building/builds';
-import { CUTS, GREEN, SEASONED } from '../src/game/building/timber';
-import { openJourney, type JourneyRig } from './helpers/journeyRig';
+import { buildOf } from '../src/game/building/builds';
+import { GREEN } from '../src/game/building/timber';
+import { balance, bring, choose, drop, floor, heap, items, kgOf, named, nights, open, place, provides, raise, rig, workOn, workshop } from './helpers/workshop';
 
 vi.setConfig({ testTimeout: 60_000 });
-
-let rig: JourneyRig;
-const open = (options?: Parameters<typeof openJourney>[0]) => (rig = openJourney(options));
 afterEach(() => rig.close());
-
-const items = () => rig.journey.items;
-const provides = () => rig.journey.provides();
-const workshop = () => rig.state().workshop as { sites: { id: string; build: string; steps: number }[]; fuel: { charcoal: number; cordwood: number }; barrow: { place: string; x: number; z: number } | null; chimneyM: number };
-const balance = () => {
-  const { in: came, out } = items().ledger();
-  const sum = (by: object) => Object.values(by).reduce((a: number, b: number) => a + b, 0);
-  return { held: items().all().reduce((kg, item) => kg + items().massKg(item), 0), owed: sum(came) - sum(out) };
-};
-const floor = (x: number, z: number) => ({ at: 'floor', place: 'smithy', pose: { x, y: 0, z, yaw: 0 } }) as const;
-const quality = { hardnessHV: 120, toughness01: 0.8, fit01: 0.9, c: 0.1, s: 0, p: 0, slag: 2 };
-/** Puts what a need asks for on the ground, as another track's work would have. */
-const bring = (need: Need, x: number, z: number, moisture01 = SEASONED): number[] => {
-  const where = floor(x, z);
-  const things: NewItem[] = 'stuff' in need ? [{ kind: 'heap', stuff: need.stuff, massKg: need.kg, where }]
-    : 'part' in need ? [{ kind: 'part', part: need.part, count: need.count, quality, where }]
-      : 'thing' in need ? [{ kind: 'thing', thing: need.thing, where }]
-        : Array.from({ length: need.count }, () => {
-          const { count: _, ...size } = CUTS[need.timber as keyof typeof CUTS];
-          return { kind: 'timber' as const, form: need.timber, wood: need.wood ?? 'larch', ...size, moisture01, where };
-        });
-  return things.map((thing) => {
-    const added = items().add(thing, 'gift');
-    if (!added.ok) throw new Error(added.why);
-    return added.id;
-  });
-};
-const heap = (stuff: string) => items().all().filter((item): item is HeapItem => item.kind === 'heap' && item.stuff === stuff);
-const kgOf = (stuff: string) => heap(stuff).reduce((kg, item) => kg + item.massKg, 0);
-/** Strokes until the work lets go of the hands. */
-const workOn = (most = 60) => {
-  for (let i = 0; i < most && rig.state().work; i++) {
-    rig.left(true);
-    rig.frame(8);
-    rig.left(false);
-    rig.frame(2);
-  }
-  return rig.state().work;
-};
-/** Builds something in a fixed place with everything it needs lying by. */
-const raise = (build: string, id = build) => {
-  const { stand, steps } = buildOf(build);
-  const at = stand.at === 'fixed' ? stand.spots[0]! : { x: 0, z: 0 };
-  const [x, z] = at.z < 2.4 ? [at.x < 0 ? -0.2 : 1.4, at.z < 0 ? -0.4 : 1.5] : [at.x + 1.6, at.z + 0.2];
-  for (const need of steps.flatMap((step) => step.takes)) bring(need, x, z);
-  rig.use(`site:${id}`);
-  expect(workOn(), build).toBeNull();
-};
-const nights = (count: number) => {
-  for (let i = 0; i < count; i++) rig.use('cot');
-};
-const named = (name: string) => items().all().find((item) => (item.kind === 'piece' && item.name === name) || (item.kind === 'thing' && item.thing === name))!;
-const drop = () => {
-  for (const item of items().all()) if (item.where.at === 'hands') items().move(item.id, floor(1.4, 1));
-};
 
 describe('the ruin', () => {
   it('gives an orange fire, a draughty room, the stations that work and a place to break up a bloom', () => {
@@ -216,29 +158,6 @@ describe('the hearth\'s fuel', () => {
 });
 
 describe('storing', () => {
-  const place = (plan: string, x: number, z: number, yaw: number) => {
-    for (const need of buildOf(plan).steps.flatMap((step) => step.takes)) bring(need, x, z);
-    Object.assign(rig.player, { x, z, yaw, pitch: -0.3 });
-    rig.frame();
-    choose(plan);
-    expect(rig.state().work).toBe('place');
-    rig.press('KeyE');
-    workOn();
-    expect(rig.state().work).toBeNull();
-    return workshop().sites.at(-1)!;
-  };
-  /** Through the drawings by the door, as a player without a ledger does. */
-  const choose = (plan: string) => {
-    const at = { ...rig.player };
-    rig.use('drawings');
-    const wheel = vi.spyOn(rig.host.input, 'wheelDelta').mockReturnValue(1);
-    for (let i = 0; i < 40 && !String(rig.hud.setPrompt).startsWith(buildOf(plan).name); i++) rig.frame();
-    wheel.mockRestore();
-    Object.assign(rig.player, at);
-    rig.press('KeyE');
-    rig.frame();
-  };
-
   it('a bar rack goes against a wall, takes bars, and comes down again with all its oak and iron', () => {
     open();
     const { id } = place('barRack', -0.4, 1.2, Math.PI);

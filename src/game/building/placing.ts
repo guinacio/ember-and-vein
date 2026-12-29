@@ -3,6 +3,7 @@
  * get by. The ways to the door and the stations stay 0.7 m wide.
  */
 import type { FloorBox } from '../../contracts/world';
+import { PLAYER } from '../movement';
 import type { Footprint } from './builds';
 
 export const WAY_M = 0.7;
@@ -15,15 +16,25 @@ export interface Spot {
   /** A quarter turn: 0 has the front toward +z. */
   yaw: number;
 }
+/** Where one stands to use the door or a station. */
+export interface StandingPlace {
+  x: number;
+  z: number;
+  name: string;
+}
+export interface Ways {
+  /** The first place to stand that something on `box` would cut off from the door for a way `WAY_M` wide, or null. */
+  cutOff(box: FloorBox): string | null;
+}
 export interface Surroundings {
   /** The room or the yard. */
   bounds: FloorBox;
   /** What stands there, to the edge. */
   obstacles: readonly FloorBox[];
-  /** Somebody could walk here. Null: not asked, `keepFree` says it all (the yard). */
-  walkable: ((x: number, z: number) => boolean) | null;
-  /** Where one stands to use the door and each station. Those that can be reached now must stay so. The first is the door. */
-  stands: readonly { x: number; z: number; name: string }[];
+  /** Another part of the game has something standing within a body's reach of this spot. */
+  taken(x: number, z: number): boolean;
+  /** The ways through the room that must stay open. Null: not asked, `keepFree` says it all (the yard). */
+  ways: Ways | null;
   /** Ground that is always kept clear. */
   keepFree: readonly (FloorBox & { why: string })[];
   /** What already hangs on or is let into the walls, with its heights. */
@@ -57,6 +68,17 @@ export function toWall(size: Footprint, x: number, z: number, room: FloorBox): O
   return { x: yaw > 0 ? room.minX + back : room.maxX - back, z: keep(z, room.minZ, room.maxZ), yaw };
 }
 
+/** Whether another part of the game has something standing on the box: asked at spots a body's width inside its edges, and as far from the walls. */
+function takenOn(box: FloorBox, { bounds, taken }: Surroundings): boolean {
+  const r = PLAYER.radius + EDGE;
+  const spots = (from: number, to: number, lo: number, hi: number): number[] => {
+    const half = Math.max(0, (to - from) / 2 - r), n = Math.ceil(half / r);
+    return Array.from({ length: 2 * n + 1 }, (_, i) => Math.min(hi - r, Math.max(lo + r, (from + to) / 2 + (n && (half * (i - n)) / n))));
+  };
+  const zs = spots(box.minZ, box.maxZ, bounds.minZ, bounds.maxZ);
+  return spots(box.minX, box.maxX, bounds.minX, bounds.maxX).some((x) => zs.some((z) => taken(x, z)));
+}
+
 /** Why it cannot go there, in words, or null. */
 export function whyNot(size: Footprint, spot: Spot, around: Surroundings): string | null {
   const box = covers(size, spot);
@@ -65,20 +87,22 @@ export function whyNot(size: Footprint, spot: Spot, around: Surroundings): strin
     const [low, high] = [spot.y, spot.y + size.heightM];
     return around.onWalls.some((one) => overlap(box, one) && low < one.maxY && high > one.minY) ? 'There is something on that wall already.' : null;
   }
-  if (around.obstacles.some((one) => overlap(box, one))) return 'Something stands there already.';
+  if (around.obstacles.some((one) => overlap(box, one)) || takenOn(box, around)) return 'Something stands there already.';
   if (away(around.player.x, around.player.z, box) < WAY_M / 2) return 'You are standing in its place.';
   const kept = around.keepFree.find((one) => overlap(box, one));
   if (kept) return kept.why;
-  const cut = around.walkable && cutOff(box, around);
+  const cut = around.ways?.cutOff(box);
   return cut ? `It would block the ${cut}.` : null;
 }
 
-/** The first stand that `box` would cut off from the door for a way `WAY_M` wide, or null. */
-function cutOff(box: FloorBox, { bounds, walkable, stands }: Surroundings): string | null {
+/**
+ * The ways from the door through the room as it is now. Somebody can walk where `walkable` says. Asked once: nothing else
+ * moves while a piece is carried to its place.
+ */
+export function waysThrough(bounds: FloorBox, walkable: (x: number, z: number) => boolean, stands: readonly StandingPlace[]): Ways {
   const nx = Math.round((bounds.maxX - bounds.minX) / CELL), nz = Math.round((bounds.maxZ - bounds.minZ) / CELL);
   const middle = (i: number) => [bounds.minX + ((i % nx) + 0.5) * CELL, bounds.minZ + (Math.floor(i / nx) + 0.5) * CELL] as const;
-  const open = new Uint8Array(nx * nz);
-  for (let i = 0; i < open.length; i++) open[i] = Number(walkable!(...middle(i)));
+  const open = Uint8Array.from({ length: nx * nz }, (_, i) => Number(walkable(...middle(i))));
   const cellOf = ({ x, z }: { x: number; z: number }) => {
     const cx = Math.min(nx - 1, Math.max(0, Math.floor((x - bounds.minX) / CELL))), cz = Math.min(nz - 1, Math.max(0, Math.floor((z - bounds.minZ) / CELL)));
     return cz * nx + cx;
@@ -103,6 +127,11 @@ function cutOff(box: FloorBox, { bounds, walkable, stands }: Surroundings): stri
     }
     return seen;
   };
-  const before = reach(null), after = reach(box);
-  return stands.find((one) => before[cellOf(one)] && !after[cellOf(one)])?.name ?? null;
+  const before = reach(null);
+  return {
+    cutOff(box) {
+      const after = reach(box);
+      return stands.find((one) => before[cellOf(one)] && !after[cellOf(one)])?.name ?? null;
+    },
+  };
 }

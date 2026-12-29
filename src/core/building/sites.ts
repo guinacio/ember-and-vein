@@ -8,14 +8,17 @@ import type { NewItem } from '../../contracts/item';
 import { SITE } from '../../contracts/site';
 import type { FloorBox } from '../../contracts/world';
 import { BUILDS, buildOf, YARD_SPOTS, type ActSound, type Build, type Footprint } from '../../game/building/builds';
-import { covers, overlap, toWall, WAY_M, whyNot, type Spot, type Surroundings } from '../../game/building/placing';
+import { covers, overlap, toWall, WAY_M, waysThrough, whyNot, type Spot, type StandingPlace, type Surroundings, type Ways } from '../../game/building/placing';
 import { PLAYER } from '../../game/movement';
 import { act, gather, have, isBuilt, lacking, needName, needWords, newSite, next, stepsDone, stillNeeds, takenDown, takesOf, wanted, type Site } from '../../game/building/site';
 import { COLLIDERS } from '../../world';
 import { DOOR, ROOM, WINDOW } from '../../world/layout';
 import type { WorkshopWorld } from '../../world/workshop';
+import { DRAWINGS } from '../../world/workshop/drawings';
 import type { Furniture } from '../../world/workshop/furniture';
+import { GATE } from '../../world/yard';
 import type { Activity, AreaHost, Fixture } from '../areas/area';
+import { createNotchCounter } from '../wheel';
 import { unseenBox } from './carry';
 import { strokes } from './strokes';
 import type { Supply } from './supply';
@@ -53,21 +56,23 @@ export const YARD_THINGS: readonly FloorBox[] = [
   { minX: YARD_SPOTS.bloomery.x - 1.5, maxX: YARD_SPOTS.bloomery.x - 0.66, minZ: YARD_SPOTS.bloomery.z - 0.46, maxZ: YARD_SPOTS.bloomery.z + 0.46 },
 ];
 const ROOM_BOUNDS: FloorBox = { minX: ROOM.minX, maxX: ROOM.maxX, minZ: ROOM.minZ, maxZ: ROOM.maxZ };
-/** Where one stands at the door and at each station. */
-const STANDS = [
+/** Where one stands at the door and at each station. The first is the door. */
+const STANDS: readonly StandingPlace[] = [
   { x: 1.4, z: 2.3, name: 'door' }, { x: -1, z: -1.05, name: 'hearth' }, { x: -2.1, z: -1.05, name: 'bellows' }, { x: -0.5, z: 0.1, name: 'anvil' }, { x: 0.38, z: -1.1, name: 'tub' },
-  { x: 0.92, z: -1.1, name: 'oil pot' }, { x: 1.45, z: -1.5, name: 'rack' }, { x: 2, z: -0.6, name: 'bench' }, { x: -1.85, z: 0.75, name: 'grindstone' }, { x: -1.8, z: 0.8, name: 'cot' },
-] as const;
+  { x: 0.92, z: -1.1, name: 'oil pot' }, { x: 1.45, z: -1.5, name: 'rack' }, { x: 2, z: -0.6, name: 'bench' }, { x: -1.85, z: 0.75, name: 'grindstone' },
+];
 const ON_WALLS: Surroundings['onWalls'] = [
   { minX: DOOR.minX - 0.1, maxX: DOOR.maxX + 0.1, minZ: 2, maxZ: 3, minY: 0, maxY: 2.4 },
   { minX: -3.1, maxX: -2.6, minZ: -0.5, maxZ: WINDOW.maxZ + 0.1, minY: 0.9, maxY: 1.9 },
   { minX: 2.6, maxX: 3.1, minZ: -1.2, maxZ: 0.75, minY: 1, maxY: 2.2 },
   { minX: -1.8, maxX: -0.2, minZ: -2.5, maxZ: -1.3, minY: 0, maxY: 4 },
-  { minX: 0.3, maxX: 0.8, minZ: 2.2, maxZ: 2.5, minY: 1.2, maxY: 1.9 },
+  DRAWINGS.wall,
 ];
 /** Ways across the yard that stay open, and ground that is somebody's. */
 const YARD_WAYS: Surroundings['keepFree'] = [
   { minX: 0.5, maxX: 2.4, minZ: 2.9, maxZ: 6.6, why: 'It would block the door.' },
+  // For whoever comes to the gate, what they leave there, and the letter box beside it.
+  { minX: GATE.x0 - 0.9, maxX: GATE.x1 + 0.9, minZ: 2.9, maxZ: 5.9, why: 'That ground is kept clear before the gate.' },
   { minX: 2.4, maxX: 9, minZ: 4.2, maxZ: 9.9, why: 'It would stand in the way to the adit.' },
   { ...SITE.bog, minX: SITE.bog.minX - WAY_M, maxX: 9, minZ: SITE.bog.minZ - WAY_M, why: 'That is the bog.' },
   { ...SITE.stream, minZ: SITE.stream.minZ - 0.5, why: 'The bank is too wet.' },
@@ -75,8 +80,6 @@ const YARD_WAYS: Surroundings['keepFree'] = [
 ];
 const HUNG_Y = 1.32;
 const PLACE_AHEAD_M = 1.35;
-/** The board by the door with the old smith's drawings. */
-export const DRAWINGS = { x: 0.52, y: 1.5, z: ROOM.maxZ - 0.03 } as const;
 
 export interface SitesPorts {
   world: WorkshopWorld;
@@ -92,6 +95,8 @@ export interface SitesPorts {
 }
 
 const sizeOf = (build: Build): Footprint | null => (build.stand.at === 'free' ? build.stand.size : null);
+/** Nothing is left to do at it: finished, and neither blown, cracked nor loose. */
+const whole = (site: Site | undefined): boolean => !!site && next(site).is === 'done';
 
 export function createSites(host: AreaHost, { world, supply, sites, nextId, sound, changed, others }: SitesPorts) {
   const { items, input, player } = host;
@@ -116,8 +121,10 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
   const fixedSpots = BUILDS.flatMap((build) => build.stand.at === 'fixed'
     ? build.stand.spots.map((at, i) => ({ build, at, id: (build.stand as { spots: readonly unknown[] }).spots.length > 1 ? `${build.id}${i + 1}` : build.id })) : []);
 
+  /** Finished, and no longer where it was built. */
+  const rolledOff = (site: Site) => !!buildOf(site.build).rolls && isBuilt(site);
   /** Drawn as a piece of its own: furniture, and the barrow until it is finished and rolls. */
-  const isLoose = (site: Site) => sizeOf(buildOf(site.build)) !== null || (site.build === 'barrow' && !isBuilt(site));
+  const isLoose = (site: Site) => sizeOf(buildOf(site.build)) !== null || (!!buildOf(site.build).rolls && !isBuilt(site));
   const show = () => {
     for (const { build, id } of fixedSpots) {
       const site = sites.find((one) => one.id === id);
@@ -158,9 +165,9 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
     const size = sizeOf(buildOf(site.build)), r = UNIT_R[site.build];
     return size ? (size.on === 'hung' ? null : covers(size, site.at)) : r ? around(site.at, r) : null;
   };
-  /** Furniture only: whoever stands where a clamp begins just steps out of it. */
+  /** Whoever is inside something solid may walk out of it any way they like, also out of the world. */
   const standsIn = (site: Site): boolean => {
-    const box = sizeOf(buildOf(site.build)) && footprint(site);
+    const box = footprint(site);
     return !!box && overlap(around(player, PLAYER.radius), box);
   };
 
@@ -218,13 +225,14 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
   const promptAt = (build: Build, site: Site | undefined, at: Site['at'], id: string): string | null => {
     if (host.forge.live()?.location === 'held') return null;
     const now = site ?? newSite(id, build.id, at), what = next(now);
-    if (what.is === 'done') return null;
+    if (what.is === 'done' || rolledOff(now)) return null;
     const missing = wants(now);
     if (missing && ON_THE_HEARTH.has(build.id)) return null;
     if (missing) return `${build.name}   ·   bring ${needWords(missing, wanted(missing).amount - have(missing, supply.near({ place: 'smithy', ...at })))}`;
     return `E — ${build.name.toLowerCase()}: ${what.act}`;
   };
-  const open = (build: Build) => !build.on || done(build.on);
+  /** What stands on another build waits until nothing is left to do on that one: both are reached at the same place. */
+  const open = (build: Build) => !build.on || whole(byBuild(build.on));
   const siteFixture = (build: Build, at: Site['at'], id: string, object: THREE.Object3D): Fixture => ({
     id: `site:${id}`, place: 'smithy', object,
     prompt: () => (open(build) ? promptAt(build, sites.find((one) => one.id === id), at, id) : null),
@@ -266,28 +274,41 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
     const back = takenDown(site);
     sites.splice(sites.indexOf(site), 1);
     const { x, z, yaw } = player;
-    supply.layDown(back as NewItem[], { place: 'smithy', x: x - Math.sin(yaw) * 0.6, z: z - Math.cos(yaw) * 0.6, yaw: site.at.yaw }, 'build');
+    supply.layDown(back as NewItem[], { x: x - Math.sin(yaw) * 0.6, z: z - Math.cos(yaw) * 0.6, yaw: site.at.yaw }, 'build');
     sound('wood');
     refresh();
     changed(site, false);
   };
 
+  /** Drives the pegs of something finished home, wherever it stands by now. Null: its joints are tight. */
+  const mend = (id: string): (() => void) | null => {
+    const site = sites.find((one) => one.id === id);
+    return site && isBuilt(site) && next(site).is === 'tighten' ? () => void host.begin(work(id)) : null;
+  };
+
   // ---- putting furniture somewhere
-  const surroundings = (inRoom: boolean): Surroundings => {
+  const standing = () => sites.flatMap((site) => footprint(site) ?? []);
+  /**
+   * Somebody with a load goes through where a body has a hand's breadth to spare. What is only marked out counts as standing
+   * too, or two of them could close the door between them.
+   */
+  const waysInRoom = (): Ways => {
+    const walk = host.walk(), there = standing();
+    return waysThrough(ROOM_BOUNDS, (x, z) => !there.some((box) => overlap(around({ x, z }, WAY_M / 2), box))
+      && [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]].every(([dx, dz]) => !walk.blocked(x + dx!, z + dz!, 0, 1.7)), STANDS);
+  };
+  const surroundings = (ways: Ways | null): Surroundings => {
     const hung = sites.filter((site) => sizeOf(buildOf(site.build))?.on === 'hung');
-    const standing = sites.filter((site) => sizeOf(buildOf(site.build)) && !hung.includes(site)).map((site) => footprint(site)!);
     // What lies on the ground could not be got out from under it.
     const lying = items.all().flatMap(({ where, ...item }) => (where.at === 'floor' && where.place === 'smithy' ? [around(where.pose, item.kind === 'heap' ? 0.25 : 0.1)] : []));
-    const walk = host.walk();
+    const walk = host.walk(), known = [...(ways ? COLLIDERS : YARD_THINGS), ...standing(), ...others()];
     return {
-      bounds: inRoom ? ROOM_BOUNDS : SITE.yard,
-      obstacles: [...(inRoom ? COLLIDERS : YARD_THINGS), ...standing, ...lying, ...others()],
-      // Somebody with a load goes through where a body has a hand's breadth to spare.
-      // What is marked out already counts as standing, or two of them could close the door between them.
-      walkable: inRoom ? (x, z) => !standing.some((box) => overlap(around({ x, z }, WAY_M / 2), box))
-        && [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]].every(([dx, dz]) => !walk.blocked(x + dx!, z + dz!, 0, 1.7)) : null,
-      stands: STANDS,
-      keepFree: inRoom ? [] : YARD_WAYS,
+      bounds: ways ? ROOM_BOUNDS : SITE.yard,
+      obstacles: [...known, ...lying],
+      // The floor does not say who has something there: what is in the way and none of ours is another area's.
+      taken: (x, z) => walk.blocked(x, z, 0, 1.7) && !known.some((box) => overlap(around({ x, z }, PLAYER.radius), box)),
+      ways,
+      keepFree: ways ? [] : YARD_WAYS,
       onWalls: [...ON_WALLS, ...hung.map((site) => ({ ...covers(sizeOf(buildOf(site.build))!, site.at), minY: site.at.y, maxY: site.at.y + sizeOf(buildOf(site.build))!.heightM }))],
       player,
     };
@@ -301,15 +322,9 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
     return { ...at, y: size.on === 'hung' ? HUNG_Y : 0 };
   };
   const placing = (build: Build, size: Footprint): Activity => {
-    const ghost = world.furniture(build.id), faint: THREE.Material[] = [];
-    ghost.show(Infinity);
-    ghost.group.traverse((part) => {
-      if (!(part instanceof THREE.Mesh)) return;
-      const { map, color, metalness } = part.material as THREE.MeshStandardMaterial;
-      part.material = new THREE.MeshStandardMaterial({ map, color, metalness, vertexColors: true, transparent: true, opacity: 0.45, depthWrite: false });
-      part.castShadow = false;
-      faint.push(part.material as THREE.Material);
-    });
+    const ghost = world.ghost(build.id), notches = createNotchCounter();
+    /** Nothing in the room moves while the piece is carried. Asked when it first comes in: it may be picked in the yard. */
+    let ways: Ways | null = null;
     let turned = Math.round(player.yaw / (Math.PI / 2)), spot: Spot | null = null, why: string | null = null, key = '';
     const look = () => {
       const next = spotAhead(size, turned), room = inRoom();
@@ -317,19 +332,15 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
       if (k === key) return;
       key = k;
       spot = next;
-      why = !room && !size.yard ? 'That belongs under a roof, against a wall.' : whyNot(size, spot, surroundings(room));
+      why = !room && !size.yard ? 'That belongs under a roof, against a wall.' : whyNot(size, spot, surroundings(room ? ways ??= waysInRoom() : null));
     };
     return {
-      id: 'place', view: null, posesHands: true, rooted: () => false,
+      id: 'place', view: null, rooted: () => false,
       begin: () => void layer.add(ghost.group),
-      end() {
-        ghost.dispose();
-        for (const material of faint) material.dispose();
-      },
+      end: () => ghost.dispose(),
       release() {},
       step() {
-        const notches = Math.sign(input.wheelDelta());
-        if (notches) turned += notches;
+        turned += notches.take(input.wheelDelta());
         look();
         if (input.rightPressed()) return host.end();
         if (!input.pressed('KeyE')) return;
@@ -357,16 +368,16 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
     };
   };
 
-  const needsNow = (build: Build) => {
-    const all = items.all().filter((item) => item.where.at !== 'away');
-    const site = build.stand.at === 'fixed' ? byBuild(build.id) : undefined;
-    return stillNeeds(build, site ?? null).map((need) => ({ what: needName(need), unit: wanted(need).unit, want: wanted(need).amount, have: Math.round(have(need, all) * 10) / 10 }));
-  };
   const plans = (): Plan[] => BUILDS.map((build) => {
-    const mine = sites.filter((site) => site.build === build.id);
-    const isFree = build.stand.at === 'free' || build.id === 'clamp';
-    const begun = mine.some((site) => !isBuilt(site));
-    return { id: build.id, name: build.name, state: begun ? 'begun' : mine.length && !isFree ? 'done' : 'open', needs: mine.length && !isFree && !begun ? [] : needsNow(build) };
+    const mine = sites.filter((site) => site.build === build.id), begun = mine.find((site) => !whole(site));
+    // Of furniture and clamps there can always be another.
+    const again = build.stand.at === 'free' || build.stand.spots.length > 1, done = mine.length > 0 && !begun;
+    const all = items.all().filter((item) => item.where.at !== 'away');
+    return {
+      id: build.id, name: build.name, state: begun ? 'begun' : done && !again ? 'done' : 'open',
+      needs: done && !again ? [] : stillNeeds(build, (build.stand.at === 'fixed' && begun) || null)
+        .map((need) => ({ what: needName(need), unit: wanted(need).unit, want: wanted(need).amount, have: Math.round(have(need, all) * 10) / 10 })),
+    };
   });
   const startPlan = (id: string) => {
     const build = BUILDS.find((one) => one.id === id);
@@ -378,51 +389,20 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
       return;
     }
     if (!open(build)) return host.say(`First: ${buildOf(build.on!).name.toLowerCase()}.`);
-    const spot = fixedSpots.find((one) => one.build === build && !sites.some((site) => site.id === one.id && isBuilt(site)));
+    const siteAt = (spot: { id: string }) => sites.find((site) => site.id === spot.id);
+    const spot = fixedSpots.find((one) => one.build === build && !whole(siteAt(one)));
     if (!spot) return host.say(`${build.name}: that is done.`);
+    const begun = siteAt(spot);
+    if (begun && rolledOff(begun)) return host.say(`${build.name}: its joints are loose. Drive the pegs home where it stands.`);
     if (host.place() === 'smithy' && Math.hypot(spot.at.x - player.x, spot.at.z - player.z) < 3) beginAt(build, spot.at, spot.id);
     else host.say(`${build.name}: its place is ${spot.at.z > ROOM.maxZ + ROOM.wallT ? 'in the yard' : 'in the smithy'}. Look at it there.`);
-  };
-
-  // ---- the drawings by the door
-  const choosing = (): Activity => {
-    let at = 0;
-    // Nothing changes hands while one reads.
-    const all = plans().filter((plan) => plan.state !== 'done');
-    return {
-      id: 'drawings', view: null, posesHands: true, rooted: () => true,
-      begin() {},
-      end() {},
-      release() {},
-      step() {
-        const notches = Math.sign(input.wheelDelta());
-        at = (at + notches + all.length) % all.length;
-        if (input.rightPressed()) return host.end();
-        if (!input.pressed('KeyE')) return;
-        host.end();
-        startPlan(all[at]!.id);
-      },
-      pose() {},
-      hud() {
-        const plan = all[at]!;
-        const needs = plan.needs.map(({ what, unit, want, have: got }) => `${unit === 'kg' ? `${want} kg ${what}` : `${want} ${what}`}${got < want ? ` (you have ${got})` : ''}`).join(', ');
-        return { prompt: `${plan.name}${needs ? `: ${needs}` : ''}   ·   Wheel — turn the sheets   ·   E — this one   ·   Right mouse — leave it`, reticle: 'active', charge01: null };
-      },
-    };
-  };
-  const board = unseenBox(box3([DRAWINGS.x - 0.24, DRAWINGS.y - 0.3, DRAWINGS.z - 0.08, DRAWINGS.x + 0.24, DRAWINGS.y + 0.3, DRAWINGS.z]));
-  layer.add(board);
-  const drawings: Fixture = {
-    id: 'drawings', place: 'smithy', object: board,
-    prompt: () => (host.forge.live()?.location === 'held' ? null : 'E — look through the old smith\'s drawings'),
-    use: () => void host.begin(choosing()),
   };
 
   /** After any change to the list. */
   function refresh() {
     show();
     fixtures.length = colliders.length = 0;
-    fixtures.push(...always, drawings);
+    fixtures.push(...always);
     for (const [id, mesh] of boxes) if (!sites.some((site) => site.id === id)) {
       mesh.removeFromParent();
       boxes.delete(id);
@@ -445,5 +425,5 @@ export function createSites(host: AreaHost, { world, supply, sites, nextId, soun
   }
   refresh();
 
-  return { fixtures, colliders, plans, startPlan, takeDown: (id: string) => (sites.some((site) => site.id === id && canFall(site)) ? () => takeDown(id) : null), refresh };
+  return { fixtures, colliders, plans, startPlan, mend, takeDown: (id: string) => (sites.some((site) => site.id === id && canFall(site)) ? () => takeDown(id) : null), refresh };
 }

@@ -8,9 +8,10 @@ import type { PropSpec } from '../../contracts/rock';
 import { STUFF, WOODS } from '../../contracts/stuff';
 import { YARD_SPOTS, type ActSound, type Need } from '../../game/building/builds';
 import { gather, lacking, needWords } from '../../game/building/site';
-import { log, LOGS_PER_TREE, saw, type Cut } from '../../game/building/timber';
+import { log, LOGS_PER_TREE, saw, type SawnInto } from '../../game/building/timber';
 import { DIGS, TREES, type DigStuff, type TreeWood } from '../../world/yard';
 import type { Activity, AreaHost, Fixture } from '../areas/area';
+import { createNotchCounter } from '../wheel';
 import type { Barrow } from './barrow';
 import { unseenBox } from './carry';
 import { strokes } from './strokes';
@@ -37,11 +38,24 @@ const boxAt = (x: number, y: number, z: number, w: number, h: number, d: number)
   unseenBox(new THREE.Box3(new THREE.Vector3(x - w / 2, y, z - d / 2), new THREE.Vector3(x + w / 2, y + h, z + d / 2)));
 /** Hours of the day that felling and bucking a tree take, once it has been done by hand. */
 const FELL_H = 2;
-const CUT_ORDER: readonly Cut[] = ['post', 'plank', 'beam', 'billet'];
-const CUT_NAMES: Readonly<Record<Cut, string>> = { post: 'a post', plank: 'three planks', beam: 'a beam', billet: 'six billets' };
+/** On the near bank, each wood beside the others. */
+const LOGS_LIE: Readonly<Record<TreeWood, { x: number; z: number }>> = { larch: { x: -2.35, z: 13.05 }, ash: { x: 0.75, z: 13.05 }, oak: { x: 0.75, z: 13.5 } };
+/** Slabs, and all that is split for the fire. */
+const WOODPILE = { x: -2.6, z: 12.4 };
+/** What the wheel goes through at the trestles, and where each is laid: in a pile of its own, clear of the logs and the lean-to. */
+const CUT_WAYS: readonly { into: SawnInto; name: string; lies: { x: number; z: number } }[] = [
+  { into: 'post', name: 'a post', lies: { x: 1.95, z: 11.2 } },
+  { into: 'plank', name: 'three planks', lies: { x: -0.8, z: 11.5 } },
+  { into: 'beam', name: 'a beam', lies: { x: 1.95, z: 11.42 } },
+  { into: 'billet', name: 'six billets', lies: { x: -2.6, z: 11.6 } },
+  { into: 'firewood', name: 'firewood', lies: WOODPILE },
+];
+/** A post this much longer than the roof is high is still wedged under it (m). */
+const WEDGE_M = 0.05;
 const MORTAR: readonly Need[] = [{ stuff: 'quicklime', kg: 5 }, { stuff: 'sand', kg: 15 }];
 /** Two of water to five of burnt lime stay in it. */
 const MORTAR_KG = 22;
+const firewood = (massKg: number): NewItem => ({ kind: 'heap', stuff: 'cordwood', massKg, where: { at: 'hands' } });
 
 export function createWorks(host: AreaHost, { supply, state, barrow, sound, changed }: WorksPorts) {
   const { items } = host;
@@ -94,8 +108,7 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
     const here = () => at(host.player.x, host.player.z);
     const done = () => {
       state.felled[wood]++;
-      // Bucked, and laid on the near bank.
-      supply.layDown(Array.from({ length: LOGS_PER_TREE }, () => ({ kind: 'timber', ...log(wood), where: { at: 'hands' } }) as NewItem), { ...at(row[0][0], 12.9 - Number(wood === 'oak') * 0.2), yaw: 0 }, 'wood');
+      supply.layDown(Array.from({ length: LOGS_PER_TREE }, () => ({ kind: 'timber', ...log(wood), where: { at: 'hands' } }) as NewItem), LOGS_LIE[wood], 'wood');
       changed();
     };
     const work = (): Activity => {
@@ -131,27 +144,28 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
   };
 
   // ---- the trestles
-  let cut: Cut = 'post';
+  let way = 0;
   const { trestles, trough } = YARD_SPOTS;
   const logNear = () => supply.near(at(trestles.x, trestles.z)).find((item): item is TimberItem => item.kind === 'timber' && item.form === 'log');
   const sawing = (first: TimberItem): Activity => {
     let on = first, stroke = 0;
+    const notches = createNotchCounter();
     const lay = () => void items.move(on.id, { at: 'floor', place: 'smithy', pose: { x: trestles.x, y: 0.65, z: trestles.z, yaw: 0 } });
     lay();
     return strokes(host, {
-      id: 'saw', act: () => `saw it into ${CUT_NAMES[cut]}`, more: () => 'Wheel — another cut',
+      id: 'saw', act: () => `saw it into ${CUT_WAYS[way]!.name}`, more: () => 'Wheel — another cut',
       step() {
-        const notches = Math.sign(host.input.wheelDelta());
-        if (notches && stroke === 0) cut = CUT_ORDER[(CUT_ORDER.indexOf(cut) + notches + CUT_ORDER.length) % CUT_ORDER.length]!;
+        const turned = notches.take(host.input.wheelDelta());
+        if (stroke === 0) way = THREE.MathUtils.euclideanModulo(way + turned, CUT_WAYS.length);
       },
       land() {
         sound('saw');
         if (++stroke < 4) return true;
         stroke = 0;
-        const { pieces, offcutsKg } = saw(on, cut);
+        const { into, lies } = CUT_WAYS[way]!, { pieces, offcutsKg } = saw(on, into);
         items.remove(on.id, 'build');
-        supply.layDown(pieces.map((one) => ({ kind: 'timber', ...one, where: { at: 'hands' } }) as NewItem), { ...at(trestles.x - 0.1, trestles.z - 0.95 - 0.42 * CUT_ORDER.indexOf(cut)) }, 'build');
-        supply.layDown([{ kind: 'heap', stuff: 'cordwood', massKg: offcutsKg, where: { at: 'hands' } }], at(trestles.x - 1.7, trestles.z), 'build');
+        supply.layDown(pieces.map((one) => ({ kind: 'timber', ...one, where: { at: 'hands' } }) as NewItem), lies, 'build');
+        supply.layDown([firewood(offcutsKg)], WOODPILE, 'build');
         const next = logNear();
         if (!next) return false;
         on = next;
@@ -185,7 +199,7 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
         const takes = gather(MORTAR, supply.near(mortarAt));
         if (!takes) return false;
         supply.take(takes);
-        supply.layDown([{ kind: 'heap', stuff: 'mortar', massKg: MORTAR_KG, where: { at: 'hands' } }], at(trough.x, trough.z - 0.75), 'build');
+        supply.layDown([{ kind: 'heap', stuff: 'mortar', massKg: MORTAR_KG, where: { at: 'hands' } }], { x: trough.x, z: trough.z - 0.75 }, 'build');
         return lacking(MORTAR, supply.near(mortarAt)) === null;
       },
     });
@@ -219,6 +233,38 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
     const other = near.find((item) => item.form === 'post'), cap = near.find((item) => item.form === 'beam');
     return other && cap ? [other, cap] : null;
   };
+  /** Whether it has to be sawn before it can stand there. */
+  const tooLong = (post: TimberItem, roofM: number) => post.form === 'post' && post.lengthM > roofM + WEDGE_M;
+  const sawToHeight = (posts: readonly TimberItem[], roofM: number) => {
+    if (!supply.has({ place: host.place(), x: host.player.x, z: host.player.z }, 'woodSaw')) return host.say('The post is longer than the roof is high. You need the wood saw to cut it.');
+    sound('saw');
+    for (const post of posts) {
+      const wasKg = items.massKg(post);
+      items.change(post.id, { lengthM: roofM } as Partial<NewItem>, 'build');
+      supply.layDown([firewood(wasKg - items.massKg(items.get(post.id)!))], host.player, 'build');
+    }
+  };
+  /** Stood and wedged, until the rock has answered: the timber that comes back when it will not hold there. */
+  const asked = new Map<number, NewItem[]>();
+  let hears = false;
+  const hearRock = () => {
+    if (hears) return;
+    hears = true;
+    host.rock.subscribe({
+      event(event) {
+        const parts = event.type === 'refused' && event.seq !== undefined ? asked.get(event.seq) : undefined;
+        if (!parts) return;
+        asked.delete(event.seq!);
+        supply.layDown(parts, host.player, 'build');
+      },
+      changed({ handled }) {
+        for (const seq of asked.keys()) if (seq <= handled) {
+          asked.delete(seq);
+          host.caption('The timber rings tight.');
+        }
+      },
+    });
+  };
   let holding: TimberItem | null = null;
   const prop: Activity = {
     id: 'prop', view: null, rooted: () => blows > 0,
@@ -238,24 +284,26 @@ export function createWorks(host: AreaHost, { supply, state, barrow, sound, chan
       if (!ready) return;
       const spot = under(post);
       if (!spot) return host.say('The roof is out of its reach here.', 'prop', 3);
+      const whole = rest(post), parts = [post, ...(whole ?? [])], long = parts.filter((one) => tooLong(one, spot.heightM));
+      if (long.length > 0) return sawToHeight(long, spot.heightM);
       sound('mallet');
       if (++blows <= HARD) return;
-      const whole = rest(post), parts = [post, ...(whole ?? [])];
       const spec: PropSpec = {
         id: ++state.props, at: [spot.x, spot.y, spot.z], yaw: host.player.yaw, kind: whole ? 'set' : 'prop', heightM: spot.heightM, widthM: whole ? 1.4 : 0,
         thicknessM: post.thicknessM, wood: post.wood, moisture01: post.moisture01, tight01: 1,
       };
-      for (const part of parts) items.remove(part.id, 'build');
-      host.rock.send({ type: 'setProp', prop: spec });
+      hearRock();
+      const used = supply.take(parts.map(({ id }) => ({ id, amount: null })));
+      asked.set(host.rock.send({ type: 'setProp', prop: spec }), used);
       blows = 0;
-      host.caption('The timber rings tight.');
     },
     pose() {},
     hud() {
-      const what = holding && rest(holding) ? 'the timber set' : 'the post';
+      const spot = holding && under(holding), what = holding && rest(holding) ? 'the timber set' : 'the post';
+      const first = holding && spot && tooLong(holding, spot.heightM) ? 'saw the post to the height of the roof' : `stand ${what} under the roof`;
       return {
-        prompt: blows === 0 ? `Hold left mouse, let go — stand ${what} under the roof` : `Hold left mouse, let go — drive the wedge (${blows} of ${HARD})   ·   Right mouse — take it down`,
-        reticle: holding && under(holding) ? 'active' : 'idle', charge01: chargeS > 0 ? Math.min(1, chargeS / 0.25) : null,
+        prompt: blows === 0 ? `Hold left mouse, let go — ${first}` : `Hold left mouse, let go — drive the wedge (${blows} of ${HARD})   ·   Right mouse — take it down`,
+        reticle: spot ? 'active' : 'idle', charge01: chargeS > 0 ? Math.min(1, chargeS / 0.25) : null,
       };
     },
   };

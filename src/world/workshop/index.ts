@@ -1,20 +1,23 @@
 /** Everything the workshop puts into the smithy's scene in a Journey: the ruin, the yard, what is built, and the day's light. */
-import { DoubleSide, Group, MeshStandardMaterial, type Scene } from 'three';
+import { DoubleSide, Group, Mesh, MeshStandardMaterial, type Scene } from 'three';
+import type { PlaceId } from '../../contracts/place';
 import { createBlobMaterial } from '../props';
 import { TILES } from '../materials';
 import { mulberry32 } from '../rng';
 import { createYard } from '../yard';
 import { createDaylight } from './daylight';
-import { createFurniture } from './furniture';
+import { createFurniture, faintOf } from './furniture';
 import { createItemLooks } from './looks';
 import { buildFixedParts } from './masonry';
 import { PartBatch } from './parts';
+import { createTimberPiles } from './piles';
 import { roomOf, showInRoom, type RoomPart } from './room';
+import { drawnOnce, noShape } from './warm';
 
 const ROOM_PARTS: readonly RoomPart[] = ['hood', 'door', 'stock', 'spare', 'bench', 'grindstone', 'oil', 'plate'];
 
-export function createWorkshopWorld(scene: Scene, spots: Parameters<typeof buildFixedParts>[3]) {
-  const room = roomOf(scene);
+export function createWorkshopWorld(scenes: Readonly<Record<PlaceId, Scene>>, spots: Parameters<typeof buildFixedParts>[3]) {
+  const scene = scenes.smithy, room = roomOf(scene);
   const group = new Group();
   group.name = 'workshop';
   // Two batches: from indoors most of the yard is out of view, and few of its things need to throw a shadow.
@@ -32,7 +35,10 @@ export function createWorkshopWorld(scene: Scene, spots: Parameters<typeof build
   const yard = createYard(room, outdoors, group);
   buildFixedParts(indoors, outdoors, room.roofGap, spots);
   for (const batch of [indoors, outdoors]) batch.build(group);
-  scene.add(group);
+  const faint = faintOf(room.mats);
+  const warm = drawnOnce(new Mesh(noShape(), faint.timber));
+  warm.receiveShadow = true;
+  scene.add(group, warm);
   // The room as the old smith left it. What stands in it now is shown by whoever knows what is built.
   for (const part of ROOM_PARTS) showInRoom(room, part, false);
   return {
@@ -40,7 +46,10 @@ export function createWorkshopWorld(scene: Scene, spots: Parameters<typeof build
     yard,
     daylight: createDaylight(room, scene),
     look: createItemLooks(room.textures),
+    timber: createTimberPiles(scenes, new MeshStandardMaterial(room.textures.timber)),
     furniture: (build: string) => createFurniture(build, room.mats),
+    /** The same, faint, while the player looks for its place. */
+    ghost: (build: string) => createFurniture(build, faint, false),
     /** A part of a build in a fixed place, or of the ruin. */
     show(label: string, on: boolean) {
       for (const batch of [indoors, outdoors]) batch.parts.show(label, on);
