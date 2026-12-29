@@ -26,16 +26,17 @@ import { fromHeld } from '../../game/grip';
 import {
   FACE_HALF_WIDTH_M, hammerDie, newHammer, powerKeyOf, rebaseAim, swingAngle, type HammerDie,
 } from '../../game/hammering';
-import { quarterTurnsOf } from '../../game/hands';
+import { quarterTurnsOf, rollSettled } from '../../game/hands';
 import { lieOf, type Lie } from '../../game/lie';
 import { NEAR_BURN_K } from '../../game/narration';
-import { PROP_AT_END_M, propOf, wayOut, type Prop } from '../../game/prop';
+import { PROP_AT_END_M, propOf, type Prop } from '../../game/prop';
 import {
-  adviceFor, fitText, freehandAdvice, heatTier, markIndex, markOf, moveAdvice, stationStatus, type Coaching, type HeatTier,
+  adviceFor, fitText, freehandAdvice, heatTier, markIndex, markOf, stationStatus, type Coaching, type HeatTier,
 } from '../../game/guidance';
 import { promptFor } from '../../game/session';
 import {
-  deadAimWords, holdsRoll, hungRemark, kerfUnder, lastRestToHand, materialRoll, newAnvil, rebaseKerf, releaseAnvil, stationAt, stepAnvil, type AnvilIntents, type AnvilState,
+  holdsRoll, hungInAir, kerfUnder, lastRestToHand, materialRoll, newAnvil, offAnvil, rebaseKerf, releaseAnvil, stationAt, stepAnvil,
+  type AnvilIntents, type AnvilState,
 } from '../../game/stations/anvil';
 import type { createBilletRig } from '../billetRig';
 import type { createHammerRig } from '../hammerRig';
@@ -78,7 +79,7 @@ export interface BarProbe {
 }
 
 /** Too cold or cooling: the words are about the heat, and no blow is tried. */
-const NOT_LOOKED: Coaching = { blow: null, moveM: null, underTongs: false, lay: false };
+const NOT_LOOKED: Coaching = { do: 'look' };
 const IDLE_CAMERA = { anvilFocus: true, watchHearth: false };
 /**
  * The die in the panel's title (strike v2 phase B: R cycles three). "Face", not "Flat face": "flat" means only how
@@ -412,7 +413,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
     const webM = die === 'face' ? Infinity : nextBlow.web(shape, hammer.aimM, dieOf('peen', hammer.yawRad).alongM, blowRoll);
     let advice: string | undefined;
     let kerfShown: AnvilReadout['kerf'];
-    const aimSupport = strikeSupport(shape, piece.grip, state.pose, contact, i);
+    const support = strikeSupport(shape, piece.grip, state.pose, contact, i);
     const { bend } = shape;
     const turnedRad = bend ? Math.max(Math.abs(bend.reduce((a, b, k) => (k % 2 ? a : a + b), 0)), Math.abs(bend.reduce((a, b, k) => (k % 2 ? a + b : a), 0))) : 0;
     // A shape that is near enough goes on to its eye, its bend or its hardening (docs/05 §6).
@@ -420,34 +421,36 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
     if (!finished && state.tool !== 'hammer') {
       const { min, max } = billet.extent(i, rollRad);
       ({ advice, kerf: kerfShown } = toolReadout(piece, { tool: state.tool, aimM: hammer.aimM, kerf: state.kerf, rollRad: blowRoll, throughM: max - min, cold: tier === 'cold' }));
-    } else if (!cut && !finished && tools && aimSupport === 'air' && lastRestToHand(contact, piece.grip, i) >= 0) {
+    } else if (cut || finished) {
+      // The cut's own numbers, or nothing left to do.
+    } else if (tools && support === 'air' && lastRestToHand(contact, piece.grip, i) >= 0) {
       // Hammering toward a guide, a bar that has grown past the anvil wants to come back; otherwise it is there to be bent.
       const place = state.pose.across ? 'horn' : 'edge';
       advice = tier === 'cold' ? 'Too cold to bend, it only springs: reheat it.'
         : pattern && next === null && !state.pose.across ? 'Past the edge here, so a blow bends it. To hammer it flat, hold A until it lies on the anvil.'
           : `Hanging past the ${place}: a blow bends it there.`;
-    } else if (next !== null && !cut && !finished) advice = next;
-    else if (!cut && !finished && !strikeMovesMetal(aimSupport)) {
-      // A blow here would move nothing (lifted, tilted, over nothing): no die or blow is worth naming, only the way
-      // out, in the words the dead blow's remark would say (docs/18 U14).
+    } else if (next !== null) advice = next;
+    else {
+      const dead = !strikeMovesMetal(support);
       const { rollTargetRad } = hands.state;
-      advice = deadAim.words(shape, { pose: state.pose, rollRad, rollTargetRad, station: i, grip: piece.grip },
-        () => deadAimWords(shape, piece.grip, state.pose, rollRad, rollTargetRad, world.anvil, i, contact, aimSupport));
-    } else if (pattern && !cut && !finished) {
-      const found = tier === 'ok' ? coach.look({
-        piece, state: snapshot, pose: state.pose, rollTargetRad: hands.state.rollTargetRad,
-        aimM: hammer.aimM, die, power, pattern, carbonPct,
-      }, frame.timeS) : NOT_LOOKED;
-      if (!here) {
-        // The handle, outside the guide: only where the work is.
-        if (found.moveM !== null) advice = moveAdvice('Outside the guide', found.moveM, found.underTongs);
-      } else if (found.lay) {
-        advice = hungRemark(wayOut(shape, piece.grip, state.pose, rollRad, world.anvil, i, hands.state.rollTargetRad), propOf(shape, piece.grip, contact, i));
-      } else {
-        // The quarter asked for, as the title reads it: the two never disagree while the roll eases (round 3).
-        advice = adviceFor({ numbers: here, struck: side === 'width' ? 'width' : 'thickness', lie, hammer: die, heat: tier, power, webM, coaching: found }) ?? undefined;
-      }
-    } else if (!pattern && !cut && !finished) advice = freehandAdvice({ hammer: die, webM, power }) ?? undefined;
+      // With a guide and the steel hot, a dead aim is the coach's too: it gives the way out only if that leads to a blow.
+      // Outside the guide it says where the work is, so the heat there does not matter.
+      const coached = pattern && (tier === 'ok' || !here) && !contact.floating;
+      if (dead && !coached) {
+        // A blow here would move nothing (lifted, tilted, over nothing): no die or blow is worth naming, only the way
+        // out, in the words the dead blow's remark would say (docs/18 U14).
+        advice = deadAim.words(shape, { pose: state.pose, rollRad, rollTargetRad, station: i, grip: piece.grip },
+          () => offAnvil(shape, { grip: piece.grip, pose: state.pose, rollRad }, rollTargetRad, world.anvil, i, contact)!.words);
+      } else if (pattern) {
+        const coaching = coached ? coach.look({
+          shape, state: snapshot, composition: piece.composition, grip: piece.grip, pose: state.pose, rollTargetRad, rollSettled: rollSettled(hands.state),
+          aimM: hammer.aimM, off: dead || hungInAir(support, contact, i), die, power, pattern, carbonPct,
+        }, frame.timeS) : NOT_LOOKED;
+        advice = adviceFor({
+          numbers: here ?? null, struck: side === 'width' ? 'width' : 'thickness', hammer: die, heat: tier, power, webM: dead ? Infinity : webM, coaching,
+        }) ?? undefined;
+      } else advice = freehandAdvice({ hammer: die, webM, power }) ?? undefined;
+    }
     const tip = piece.grip.end === 'tip';
     const order = piece.grip.end === 'tang' ? (n: number) => n : (n: number) => shape.ds.length - 1 - n;
     return {
@@ -496,6 +499,7 @@ export function createAnvil({ world, billet, hammerRig, hands, realDamage, tools
       // Work elsewhere moved the fit with no blow: the first look back starts afresh.
       fitSeen = fitChange = tierSeen = null;
       struck = false;
+      coach.clear();
     },
     exit: settle,
     release: settle,

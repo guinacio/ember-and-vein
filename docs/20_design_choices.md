@@ -143,3 +143,230 @@ Numbers follow the order in which things were decided. Anything here can be reve
 | 103 | A whole log can be cut into firewood at the trestles | Only slabs from sawing are firewood | A clamp takes 300 kg, which was ten trees sawn for planks nobody needs | Low |
 | 104 | A post longer than the roof is high is sawn first, and the end stays as wood | It shrinks to fit; or measure, saw and notch each one | One stroke more, and nothing vanishes | Low |
 | 105 | Bins and doors take as many planks as they show | Fewer planks than drawn; or smaller bins | What you see is what you sawed | Low |
+| 106 | Before Alden takes a wedge he strikes it once himself, a full blow of his own | Count only the blows you struck near full force; or a harder rule for the steel | A wedge that was only tapped has proved nothing, and a smith would try it | Low |
+| 107 | In the hill as at a trial, tough iron bends and brittle iron breaks, with everything between them and no hard line | A limit above which iron snaps | Phosphorus and slag come in any amount, and a line would make two nearly equal bars behave as two metals | Low |
+| 108 | Two irons welded into one set of parts count as a mixture by weight | Refuse the second bar; or take the first bar's make-up | A small forge welds what it has | Low |
+| 109 | A flat edge that goes blunt gets thicker across its thin side only | The whole tip grows; or the edge only loses sharpness | That is where the metal goes when an edge is struck back | Low |
+| 110 | The first lens of ore cannot be reached without the drill and wedges, and takes fewer than about 1,200 blows in all | Let the pick do it slowly; or no limit on the blows | Wedges are the first commission's proof of use, and the first day's digging must end | Medium |
+| 111 | A block that breaks with drilled holes in it loses them, and the game says so | Move the holes to the pieces; or drop them silently | Half a hole holds no wedge. Lost work must be seen to be lost | Low |
+| 112 | Peat is a stuff of its own | Count it as clay | It would have mended a furnace | Low |
+| 113 | Broken rock lies at a slope of one in two | The slope of each stuff; or steeper | One number for the rubble you see and the rubble you walk on | Low |
+| 114 | About ten kilograms of rock are heated for each kilogram of wood in fire setting | More, as a kiln would do; or a fixed time for a fire | Old accounts of fire setting speak of whole trees for a hand's depth | Low |
+| 115 | A lamp left hanging keeps its last flame unless you stand within a metre and a half | It burns out wherever it hangs; or never goes out | Going back for a lamp in the dark is a trap with no warning | Low |
+| 116 | The mine draws rock as it was dug and the tools found there; the yard draws ore once it is broken | One track draws every heap | Each looks right where it is worked | Low |
+| 117 | Long tools hang with the head up | Head down, as on nails | They hang on two pegs under the head | Low |
+| 118 | A key pressed while the fire's core is still busy counts for half a second, and only if the prompt still says the same | Drop it; or do it whenever the core is ready | A dropped press feels broken. A late one could close the vents you meant to light | Low |
+| 119 | Raw bricks are poured only on bricks as dry as they are; others get their own pile | One pile, as damp as its dampest | See 94: new bricks must not wet the ones that dried | Low |
+| 120 | Bricks are pressed at the right end of the dressing stone, with the mould in the hands, on the belt or lying near | A bench of its own; or the mould must be in the hands | One stone for all the small work. The hands are often full of clay | Low |
+| 121 | Too much limestone makes slag stiff, from three parts to one of silica on | No upper limit | Lime helps until it does not, and the slag's colour tells you which | Low |
+| 122 | A furnace opened cold gives its charcoal and limestone back whole | They are lost, as in a hot one | Nothing has burnt | Low |
+| 123 | Bars come out of the steeling box side by side at your feet | On the box; or into the hands | The box may stand on a hearth with a wall behind it, and four bars do not fit in two hands | Low |
+| 124 | Ore lifted out of the stream before the water runs clear keeps all its clay | It is cleaned by as much as you washed | The clay is in the water of the basket, and settles again | Low |
+| 125 | Iron that is no longer red does not close under the hammer, it only cracks | It closes slowly | Cold blows had made sound blooms in the first version | Low |
+| 126 | A wet joint of a new hood stands about four seconds of full fire before it blows | One second; or ten | Long enough to hear the hiss and stop pumping | Low |
+| 127 | The barrow turns aside when it is let go against a wall, and will not tip its load into one | It stops dead; or passes through | You could not get out from behind it in the narrow adit | Low |
+| 128 | The ground before the gate cannot be built on | Build anywhere | Parcels are laid down there, and trials are held there | Low |
+| 129 | Being knocked out in the mine costs one night, whatever knocked you out | More for a worse fall; or lost goods | The user chose "knocked out, tunnel lost". The night is only how it is told | Low |
+| 130 | While the ruin has no roof or door, a bar loses its heat to the air a fifth faster, glow and all | A fifth more of what the moving air carries off, which is the truer rule | At a forging heat nearly all the heat leaves as glow, so the truer rule made 2 to 3 %, and nobody would notice that a roof helps | Low |
+| 131 | A temper is what the last 3 cm of a tool's working end got: the middle value there, and only when that end was warmed by 25 K or more after the quench | The hottest spot anywhere; or the average of the whole bar | A chisel is judged by its edge. The old rule called a tool tempered because its handle was warm | Low |
+| 132 | "Go elsewhere" is only said when a blow there would gain at least twice as much as one here | A quarter more; or any gain | Fewer errands along the bar, and an even surface | Low |
+| 133 | The advice keeps the hammer face and the power you hold while they give three quarters of the best gain | Always name the best blow; or nine tenths | Changing tools for a little gain is not how a smith works | Low |
+| 134 | The words for the way out stay until the bar lies on the anvil | Drop them at the first movement | A slide takes a second or two, and the line would blink | Low |
+| 135 | Hard only at the struck end, a wedge loses a piece of its head; hard all through, it snaps in the body | It always snaps; or the head always goes first | Both happen in life, and each says where the hardening went wrong | Low |
+| 136 | What a stroke of a trial does to a piece stays on it, and leaving in the middle does not count as a try | Nothing happens until the trial is over; or leaving is a failed try | The piece is real, and changing your mind is not a failure | Low |
+| 137 | A piece keeps its guide's name once it is nearly half way to the guide's shape (a fit of 45 %) | Only near the finished shape; or by its shape alone | A pin and a crank look like a drawn bar, and yours would be called "Bar" | Low |
+| 138 | A hinge that opens under the gate opens to half its bend | Straight; or it falls off unbent | You can see what happened to it, and mend it | Low |
+| 139 | A tool's bend is spoken of twice: when it shows, and when it is bad | Once; or a number in the ledger | Many small bends add up unseen, and the second word says that it needs the anvil | Low |
+| 140 | A first wedge that is thinner than a set's own makes a weaker set | Count only whether it drives | A first that bends should make a set that bends | Low |
+| 141 | Two bars are "not the same iron" when carbon, sulphur, phosphorus or slag differ by what a smith would notice | Any difference; or never said | No two blooms are quite alike | Low |
+
+## Chosen by the track agents
+
+Each track's agent kept its own list, copied here from its pull request. Where a review changed one later, the note under the table says so.
+
+### Smelting (#17)
+
+| # | Chosen | Other options considered | Why this one | Cost to change |
+| --- | --- | --- | --- | --- |
+| S1 | Works use whatever heaps lie within 2.4 m of them | A store in each furnace that is filled; a menu of amounts | Nothing is hidden: the pile is seen to shrink. It works with W's bins as well | Low |
+| S2 | Charcoal, ore and limestone each have a scoop of fixed size, and the player's own order sets the ratio | A wheel for the ratio; an automatic helper | One to one is 1.3 parts and safe, one extra charcoal now and then makes it rich. It is learned by hand | Low |
+| S3 | The line at the foot of the picture says what is seen ("A short dull flame, slag gurgles"), never a number | Only picture and sound; a temperature | It helps those who cannot see colours or hear, and says no more than a person there could | Low |
+| S4 | Carbon follows the charcoal thrown in along with each ore, not the whole fill | The ratio of the whole burn | A player can correct a lean start | Low |
+| S5 | Overblowing first makes good iron, then runs it to lumps, from about 1550 K | A cold blast, as at the hearth | docs/04 wants cast lumps as the price of too much heat | Low |
+| S6 | Breaking open is a held key, 1.2 s | One press; a question on the screen | One slip would cost a whole burn | Low |
+| S7 | Cast iron comes out inside the slag heap, as waste | A heap of its own to keep | Casting is on the later list | Low |
+| S8 | About a fifth of the bloom's iron is lost as scale and crumbs while it is closed | Lose only slag | It is what turns the table's bloom weights into the table's one to three bars | Low |
+| S9 | The lump hits a limit of its own: too hard a blow knocks off a tenth or more, which is kept as scrap | A random break; the whole bloom lost | Same blow, same result, and nothing is unrecoverable | Low |
+| S10 | A bad weld is a crack in the finished bar, not a number on it | A field for flaws, which the contract lacks | The forge already knows cracks, so it opens by itself where a smith would expect | Low |
+| S11 | The seam has five parts, aimed with `A`/`D` or the wheel | Free aim on the lump; no aim at all | "From the middle outward" needs a place to strike, and five can be kept in mind | Low |
+| S12 | Blue smoke lasts 18 hours | 14 hours; one short moment | A clamp lit at any hour of a day is then right on the second morning | Low |
+| S13 | Four cracks open in a clamp at fixed hours, two of them in the second night | Chance | It can be learned, and a save cannot be reloaded for better luck | Low |
+| S14 | A closed clamp needs two hours to cool, and will not be opened before | Let it catch fire when opened hot | One more loss would teach nothing the smoke has not | Low |
+| S15 | Building stones can be put in for lime, and come out with a stone heart | Refuse them | It is the mistake docs/04 §3.1 describes | Low |
+| S16 | I made the mould and the mortar trough part of the dressing stone | Leave bricks and mortar to W | Neither doc says who does it; raw brick and mortar had no maker. Easy to drop if W has one | Low |
+| S17 | Washing needs the basket on the back, though it is swirled in the water | Take the basket in the hands | The hands already hold the ore, and hold one thing | Low |
+| S18 | Lumps are heated in the smithy's hearth beside its stations, one at a time and not beside a bar | A fire of their own | One hearth, one heat | Low |
+| S19 | One firelight for the whole smelting yard, always there and dark when nothing burns | A light for each fire | The number of lights must not change, and each costs every surface | Low |
+| S20 | A furnace that breaks in its worker stops the game from saving, and says so | Save the rest | As the lead chose for the hill | Low |
+
+*Changed later:* S16, there is one mortar trough, and it is the workshop's. See also 117 to 125.
+
+### The workshop (#20)
+
+| # | Chosen | Other options considered | Why this one | Cost to change |
+| --- | --- | --- | --- | --- |
+| W1 | Materials are taken from anything within 3.2 m of the work: hands, basket, barrow, floor, racks | Carry each stone to its place by hand; a store that builds draw from anywhere | Hauling stays real and the barrow pays off, without twenty walks for twenty stones | Low |
+| W2 | One stroke of the hand is one act: hold, let go. No act is judged | A bar that fills while a button is held; aim or timing for each act | docs/05 asks for physical steps without scoring, and docs/00 rules out waiting for a bar | Low |
+| W3 | A course is one step: mortar, corner stones, fieldstone, tap level | Each stone its own step | Twelve courses are already some fifty strokes | Low |
+| W4 | Heights and pots between the rows of the table: straight lines, and the lower of chimney and pot counts | The square root of real draught | It gives the doc's numbers exactly, and never a cooler fire for more stone | Low |
+| W5 | The 14 cm pot can use at most 1600 K | 1575 K, as in the table; no limit | Two courses above 3 m still help a little, then the pot is what holds the fire back | Low |
+| W6 | A full fire is a bed above 1200 K. The joints steam from 1050 K | Any fire at all; only at the peak | Banked coals must be safe, and there has to be a sign before the damage | Low |
+| W7 | A small fire dries clay six times faster, and does nothing for lime | The same for both; no effect | It is why a potter fires slowly, and lime really does need its time | Low |
+| W8 | A night is 8 hours of the clock, not a rest | Count rests | Two short rests do not make mortar set twice | Low |
+| W9 | The hearth holds 12 kg of fuel and starts with 6 kg of old coals. Out of fuel it is warm ash, and new charcoal catches by itself | Start empty; light it again with flint | A new player can forge at once, and learns about fuel later | Low |
+| W10 | Green wood in a bench, frame or door works loose after four nights and must be pegged once more | It fails; it wobbles for ever; no effect | The mistake is felt and can be mended in a minute | Low |
+| W11 | Loose furniture goes on holding things | It drops them | Nothing the player stored should fall for a joint | Low |
+| W12 | Logs are 2 m and 48 kg, so oak logs are thinner than larch | One size for all | One person can lift each of them | Low |
+| W13 | A log gives one post, one beam, three planks or six billets. The rest is firewood | Free choice of sizes | Four choices on the wheel, and the mass adds up | Low |
+| W14 | After the first tree, felling takes one stroke and two hours | Every stroke every time; one hour; half a day | docs/05 asks for it. Two hours is twelve minutes of play saved | Low |
+| W15 | Nine trees stand at the edge. After three of a kind the player goes deeper into the wood | They run out; they grow again | Wood must never run out, and nothing should reappear | Low |
+| W16 | B is the belt, V the basket, Shift + V sets the basket down | Digits, as the PRD says; a menu | docs/19 gives the digits to M. Both keys do nothing else while walking | Low |
+| W17 | Digging fills a barrow that stands by, then the hands | Always the hands | It is what one brings a barrow for | Low |
+| W18 | The barrow is a thing one walks with. E lets go, the left button tips it | Drive it as a vehicle; load it from a list | Fewest new rules | Medium |
+| W19 | The barrow stops when its wheel meets something. The player turns | It bends round corners; it passes through | It has a size, and the adit's bend is felt | Low |
+| W20 | The bend of the adit does not take the barrow out of the hands | Let go at the bend | The player cannot see that a scene ends there | Low |
+| W21 | The old smith's drawings by the door start any build, by the wheel | Only J's ledger | Builds can be begun before the ledger lands. It can go when the ledger does | Low |
+| W22 | Furniture that is only marked out can be walked through, waits for its materials, and is given up with Shift + E | It must be paid for at once | One plans a room before hauling for it | Low |
+| W23 | Racks and shelves snap to the nearest wall, bins turn by quarters | Free angles | Tidy with no fiddling, and the way past is easy to check | Medium |
+| W24 | In the room a real search checks that the door and every station can still be reached. In the yard, fixed ways are kept clear | The same search in both | The yard is ten times as large and mostly empty | Low |
+| W25 | Fire things have marked spots in the yard, two of them for clamps. A stump and a flat stone are there from the start | Place them freely | Close together, clear of the ways, and S can rely on them | Medium |
+| W26 | Mortar is mixed at a trough in the yard from burnt lime and sand | S makes it; the hearth takes lime and sand directly | docs/05 leaves it open, and it is a thing of its own in the tables | Low |
+| W27 | The Journey's hood is stone, not today's plaster | Plaster over it at the end | It shows the courses the player laid | Low |
+| W28 | The sun goes from east through south to west. Free forge's dusk sun stays in the south-east | Dusk from the same side as Free forge | Morning and evening then differ at a glance | Low |
+| W29 | Nights are dark indoors without a fire, and just readable in the yard | Bright moonlight | docs/02: the hearth is the room | Low |
+| W30 | The room's spare bars, hanging tongs and full coal box are gone in a Journey | Leave them as decoration | Iron and charcoal are counted, so the picture must not lie | Low |
+| W31 | New wood is yellower and new stone paler than the old | Match the old | docs/02 §1: repair shows | Low |
+| W32 | Ruin and repair share the room's meshes. Hidden parts are folded away | A mesh for each part | It costs no draw calls | Medium |
+| W33 | A post needs four strokes in the mine: stand it, then three on the wedge. With another post and a beam lying by, it becomes a set | A separate plan for sets | The player who hauled the timber gets the set without a menu | Low |
+
+*Changed later:* W21, the board leaves the wall once the ledger is there (101). W25, a finished unit is drawn by the smelting side (93). See also 102 to 105 and 126 to 128.
+
+### Rock (#18)
+
+| # | Chosen | Other options considered | Why this one | Cost to change |
+| --- | --- | --- | --- | --- |
+| R1 | Joints run through a layer in one direction and are staggered in the other | Both sets run through; or a random pattern | It reads as masonry laid by nature, and blocks key into each other | Medium |
+| R2 | About a third of the joints in limestone are filled with clay and hold nothing | All joints equally strong | Finding them first is what saves the player work | Low |
+| R3 | The pick opens a crack only as deep as it reaches, 12 cm. The bar or wedges do the rest | The pick frees any block in time | Each tool keeps its own use | Low |
+| R4 | Every blow also jars all the cracks of a block a little | Only the crack that was hit | Small pieces come away quickly, and no limestone block is stuck for good | Low |
+| R5 | A split uses the weakest plane through the wedges, whichever the player meant | Always the plane that was aimed at | It is what rock does, and it rewards reading it | Low |
+| R6 | Steel wedges can part hard rock, slowly. Bog iron cannot, and neither can the salvaged pick | Fire as the only way | The doc says a steel drill makes it quicker | Low |
+| R7 | Earth and weak bog iron fall apart into heaps. Rock comes as blocks | Blocks of clay to carry | Nobody lifts a cube of clay | Low |
+| R8 | A fire splits the face into slabs 26 cm thick | Weaken the whole block; or crumble it to rubble | It is how rock spalls, and the slabs can be won like any other block | Low |
+| R9 | Warnings count only while the player is within 10 m. An overloaded roof falls during a rest | Count always | Nobody is caught by a warning they could not hear | Low |
+| R10 | A roof that falls on the player lands as rubble. Any other fall lands as blocks | Always blocks | The buried player has only a pick and bare hands | Low |
+| R11 | Air reaches 19 m from an opening, then hardly mixes at all | A slow decline with distance | The first lens stays safe and the hard ground does not, as the doc asks | Low |
+| R12 | Two old timber sets from the first miners still stand past the lining | An empty drift | They show what timber looks like before the player needs it | Low |
+| R13 | What comes to rest never fills the space the player stands in | Push the player out; or let M solve it | Nobody gets stuck at their own feet | Low |
+| R14 | A quick tap listens with the pick, hammer, sledge and bar | Only with the hammer | The roof can be sounded with whatever is in hand | Low |
+| R15 | Earth shows no joints | Grooves round every lump, as in rock | With grooves the bog looked like brick paving | Low |
+
+*Changed later:* R6, a tough iron wedge no longer snaps, it bends (107). See also 110 to 116.
+
+### The mine (#21)
+
+| # | Chosen | Other options considered | Why this one | Cost to change |
+| --- | --- | --- | --- | --- |
+| M1 | The lamp must be taken along, and light comes only from where it is | A light that is always with you | "What you bring matters", and hanging it means something | Low |
+| M2 | The lamp goes to the other hand and takes no place on the belt | One of the three belt places | Hammer, drill and wedges already fill the belt | Low |
+| M3 | `L` pressed hangs the lamp, `L` held holds it out | Hanging only | Moving the lamp is how rock is read, so it needs a hand movement of its own | Low |
+| M4 | A lamp that went out is lit again with `L`, once there is air | It lights by itself; or needs a flint | You notice that the air is good again | Low |
+| M5 | One light throws shadows in the mine: the lamp | A second for a hung lamp | There is one lamp. The budget keeps a place free | Low |
+| M6 | A faint cool light shows the nearest rock without any lamp | Full darkness | Nobody should be stuck because the lamp is elsewhere | Low |
+| M7 | Joints are drawn from the true outline of each block, some gaping and some a hairline | One line width everywhere; or none | Even lines looked like mortar in a wall | Low |
+| M8 | Ore covers about as much of a face as its share of the block | An even tint | You can judge a block by looking at it | Low |
+| M9 | The blow is seen to land when the rock answers, at most a tick or two after letting go | Land at once and let the sound follow | Eye, hand and ear agree, as the brief asks | Medium |
+| M10 | A long tool swapped by a digit is laid at your feet | Refuse until it is put down; or carry two | One key does it, and nothing vanishes | Low |
+| M11 | Digits never drop a load of ore | Drop it like a tool | 25 kg on the floor by accident is annoying | Low |
+| M12 | Loose rock goes straight into a worn basket, even with the pick in hand | Free the hands first | Dig, load, dig is the rhythm of the work | Low |
+| M13 | `Space` climbs a ledge of up to 1.35 m, with full hands too | Climb by walking on; or only steps cut by hand | Walking on would climb by accident at the face. The bog cut is 1.2 m deep | Low |
+| M14 | Who is shut in without a digging tool can wait to be fetched, and wakes at the mouth | Leave them to reload | No state may be a dead end | Low |
+| M15 | After a fall the pick you carried stays, or else the oldest one near you | Always the salvaged one, from wherever it lies | It never pulls a pick out of the smithy | Low |
+| M16 | Fainting takes nothing from you | Drop what was carried | Nothing fell on it | Low |
+| M17 | Wood is lit with the lamp's flame | A flint | You have a flame in your hand | Low |
+| M18 | Wedges drop at the foot of the split as one set | Back into the hand | They really fall, and one press picks them up | Low |
+| M19 | The hill's old sets and any props block the way | Walk through them | They are solid. Beside a prop there is still room to pass | Low |
+| M20 | The view jolts with blows, landings and the roof. *Steady view* turns this off, but keeps the smooth rise over steps | No movement at all | Weight is felt, and steps without smoothing are harsher | Low |
+
+*Changed later:* M3, `L` takes a hanging lamp back at once. See also 115, 116 and 129.
+
+### The anvil, first part: the round 6 fixes (#22)
+
+| # | Chosen | Other options considered | Why this one | Cost to change |
+| --- | --- | --- | --- | --- |
+| A1 | The dip keeps its depth between dips, until a new piece | Always start shallow; or one depth per bath | It is what the smith last wanted, and it says so in the prompt | Low |
+| A2 | `Q` goes between 3 cm and full depth | A modifier with the wheel; a new key | `Q` turns the bar everywhere else, and turning does nothing in a bath | Low |
+| A3 | Colour words with no seconds | A falling estimate | The heat is in the player's hands, so any number of seconds is a guess | Low |
+| A4 | The smith leans over the plate by themselves while facing it | A key; a station with its own view | One less thing to learn, and looking away ends it | Low |
+| A5 | A click during a stroke queues one more stroke | Ignore it; or speed the handle up | A real handle has a pace of its own | Low |
+| A6 | Too much wind cools the bed | Cap the heat only | Cold air blown past the fire is why it cools in life | Low |
+| A7 | Advice by trying blows on a copy | Move the guides; larger stock; a stronger hammer; better rules of thumb | It cannot contradict the forge, and it changes no result | Medium |
+| A8 | "Leave it here" sends the smith to the spot with the most to gain | Only ever advise at the aim | Players worked one spot far too long | Low |
+| A9 | Heat words hold through 25 K | A delay in seconds | It follows the metal and not the clock | Low |
+| A10 | Kept austenite breaks down between a light straw and bronze, only on reheating | At one temperature; or over days at rest | Close to how steels behave, and it leaves the quench as it was | Low |
+| A11 | 30 % of a short piece's free length stays out | A fixed 9 cm for every piece | A short piece reaches the water without the tongs going in | Low |
+
+*Changed later:* A2, `Q` speaks of the tip (99). A7 and A8, the line promises only blows it has tried on the bar as it lies, and sends the smith to a spot once (96 to 98, 132 to 134). A10, what the quench kept is gone by full golden straw and softens with the rest.
+
+### The anvil, second part: bends, eyes and chemistry (#23)
+
+| # | Chosen | Other options considered | Why this one | Cost to change |
+| --- | --- | --- | --- | --- |
+| A12 | Tools are part of the anvil, on one key (`T`) | Items carried to it; a key each | Nothing more to fetch, and one key to learn | Low |
+| A13 | The spot under the aim goes to the tool | The player finds the hardy and the hole | The aim is already the player's way of pointing | Low |
+| A14 | `C`, the cut on a drawn line, is off in a Journey | Keep it; keep it at a cost | It would make iron vanish on a line | Low |
+| A15 | Phosphorus counts how hard one blow is, and never adds up | One crack counter for all | Light blows on bog iron must stay safe | Low |
+| A16 | Sulphur's band fades in from 1090 K and out by 1400 K | Hard edges at 1150 and 1350 K | A cliff of one degree cannot be seen | Low |
+| A17 | Slag counts only where the bar is pulled open across it | Weaken the bar everywhere | It is harmless along the load, as docs/04 says | Low |
+| A18 | The cause is said as the crack opens | Only when it breaks | The player can still save the bar | Low |
+| A19 | A bend is a turn between slabs, and a slab stays straight | Curved slabs; a free centre line | Volume is exact, and a bar without turns is today's bar | High |
+| A20 | A bent joint gives back its bend before a straight one takes one | Bend wherever the moment is largest | A smith can get the bar straight again | Low |
+| A21 | A stout cold bar springs, because the tongs give | Bend a little with every blow | Nobody holds a cold square bar against a sledge | Low |
+| A22 | A part that stands up takes 40 % of a blow | None | Otherwise a square bend could never be undone | Low |
+| A23 | Curl only for flat bars struck in the outer half | Curl from any blow off the centre | Beginners would curl every bar | Low |
+| A24 | An eye takes no metal from the shape; the outline drawn is pushed apart | Cut the hole out of the section | The mass stays right to the gram | Medium |
+| A25 | A short offcut becomes its guide's part if the bar was half way to that shape | Always scrap; ask the player | A wedge is made on the end of a bar and then parted | Low |
+| A26 | Offcuts lie beside the smith | Let them roll; put them on the rack | Always in reach, and never inside the stump | Low |
+| A27 | Twenty guides on `P`, and `Shift` + `P` goes back | A menu; only what the ledger suggests | No new screen. The ledger can still choose one | Low |
+| A28 | Only what hangs past an edge, or is already bent, bends | Turn the bar wherever it stands off the anvil | Hammering a guide out kinked thin tips | Low |
+| A29 | The next step is said from 78 % fit | Only at 100 % | A part that near its outline works | Low |
+
+*Changed later:* see 130 and 131.
+
+### The Journey (#19)
+
+| # | Chosen | Other options considered | Why this one | Cost to change |
+| --- | --- | --- | --- | --- |
+| J1 | Wear is written into the piece's shape; there is no wear number | A sharpness value per tool; wear only on the edge | It shows, and the forge undoes it by the rules it already has | Medium |
+| J2 | The thinner end is the working end | The tip always; let the player choose | It is what a person would see | Low |
+| J3 | A piece is named by its shape, then by its guide | Ask the player; the guide alone | No menu, and a bad drill is still a drill | Low |
+| J4 | Tools and trials share one set of strength laws | Tuned pass marks for each trial | "By the same rules" is then true by construction | Medium |
+| J5 | Trials are strokes by the player, with a close view | A film to watch; a letter with the result | It is judged by use, in their own hands | Medium |
+| J6 | The trial sledge gives 50 to 90 J | The mine's 180 J; a fixed blow | Sound iron survives it and bog iron does not, with R's rock too | Low |
+| J7 | Parcels wait for a sign the player has met the subject, at least two mornings apart; a finished one always brings the next | Fixed days; all at once | It fits any order of play and cannot get stuck | Low |
+| J8 | A pick and a plain bar are never offered for a trial | Offer anything; ask first | Nobody gives away their pick by mistake | Low |
+| J9 | The owner's answer is said at once and kept in the letter | A letter next morning | The cause is still fresh | Low |
+| J10 | One block in the smithy for all handle work | At the anvil; anywhere | The anvil already uses `E` for the bar | Low |
+| J11 | A pulled handle becomes a stick by the block and can be used again | It vanishes; it stays on in the fire | Nothing disappears, and the head really is off | Low |
+| J12 | A stick of firewood makes a poor handle | Only ash | Nobody is stuck without a handle | Low |
+| J13 | Seasoned ash lasts several hundred blows, green wood about a sixth of that | Handles never loosen; a fixed life | Long enough to forget, short enough to matter | Low |
+| J14 | The ledger is a flat page over the picture | A 3D book in the hand | Legible, and it costs no draws | Medium |
+| J15 | `A`/`D` change the part of the book, `W`/`S` the page | A mouse pointer | The mouse stays captured | Low |
+| J16 | The handwriting uses fonts the machine has, and `T` gives plain type | A bundled font | No downloaded asset | Low |
+| J17 | Notes give no chemistry, even the third time | Name the element | A person standing there could not know it | Low |
+| J18 | A player who has not found the letter is told of it once, after 25 s | A marker; nothing | It is behind them when they start | Low |
+| J19 | The ending needs own ore, at least 0.3 % carbon, about 40 HRC and no crack | Any blade; a fit score | "A blade of your own steel", and nothing more | Low |
+| J20 | An unreadable Journey stays where it is and is not written over; only Free forge sets its save aside | Set both aside | docs/07 §10 says so, and a newer version may still read it | Low |
+| J21 | The gate, box and stand are at the yard's west edge | By the door; by the stream | Away from the bog, the adit and the woodpile | Low |
+
+*Changed later:* J6, Alden strikes the last blow himself, 150 J (106). J1, wear nobody can see yet is gathered and written every ten seconds. See also 107 to 109 and 135 to 141.

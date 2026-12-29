@@ -55,15 +55,16 @@ export const quarterTurnsOf = (state: HandsState): number => Math.round(state.ro
 /** A roll (rad) that lies on a quarter turn: Q turns such a bar a quarter, and only squares any other. */
 export const isSquareRoll = (rad: number): boolean => Math.abs(rad - Math.round(rad / QUARTER) * QUARTER) <= SQUARE_RAD;
 
-/** The asked-for roll lies on a quarter turn. */
-export const isSquare = (state: HandsState): boolean => isSquareRoll(state.rollTargetRad);
+/** The roll one press of Q leads to: the nearest quarter turn, or a quarter further from a bar that is square already. */
+export const quarterFrom = (rad: number): number => (Math.round(rad / QUARTER) + (isSquareRoll(rad) ? 1 : 0)) * QUARTER;
+/** The quarter turn nearest a roll: where X puts it. */
+export const squareRoll = (rad: number): number => Math.round(rad / QUARTER) * QUARTER;
 
 /** Q: square the bar to the nearest quarter turn; when it already is, turn it a quarter further. */
-export const snapQuarter = (state: HandsState): HandsState =>
-  ({ ...state, rollTargetRad: (quarterTurnsOf(state) + (isSquare(state) ? 1 : 0)) * QUARTER });
+export const snapQuarter = (state: HandsState): HandsState => ({ ...state, rollTargetRad: quarterFrom(state.rollTargetRad) });
 
 /** Square the bar to the nearest quarter turn. */
-export const squareUp = (state: HandsState): HandsState => ({ ...state, rollTargetRad: quarterTurnsOf(state) * QUARTER });
+export const squareUp = (state: HandsState): HandsState => ({ ...state, rollTargetRad: squareRoll(state.rollTargetRad) });
 
 /** Roll the bar by whole quarter turns from where it is squared. */
 export const turnBar = (state: HandsState, quarters: number): HandsState =>
@@ -126,8 +127,8 @@ export const slideInHearth = (state: HandsState, deltaM: number, lengthM: number
 export type DipMedium = 'water' | 'oil';
 /** The shallowest dip the hand holds (m under). */
 export const DIP_MIN_M = 0.01;
-/** Round 6 F1: a dip of the edge alone (m under), one key away from a full one. */
-export const EDGE_DIP_M = 0.03;
+/** Round 6 F1: a dip of the tip alone (m under), one key away from a full one. */
+export const TIP_DIP_M = 0.03;
 
 /** Where the bath's anchor has the bar meet the surface (m past the bite): a stock bar's IMMERSION_FROM. */
 const bathAnchorM = (medium: DipMedium): number => IMMERSION_FROM[medium] * STOCK.lengthM;
@@ -162,19 +163,30 @@ export const dipLiftM = (underM: number, medium: DipMedium, lengthM: number, bit
   return (medium === 'oil' ? Math.min(atAnchor, OIL_REACH_M) : atAnchor) - underM;
 };
 
-/** Round 6 F1, Q at the tub or the oil pot: from a full dip to the edge alone, and from any other back to a full one. */
+/** Round 6 F1, Q at the tub or the oil pot: from a full dip to the tip alone, and from any other back to a full one. */
 export function toggleDip(state: HandsState, medium: DipMedium, lengthM: number, biteM = 0): HandsState {
   const full = fullDipM(medium, lengthM, biteM);
   const isFull = dipUnderM(state.quenchDepthM, medium, lengthM, biteM) >= full - 1e-9;
-  return { ...state, quenchDepthM: isFull && full > EDGE_DIP_M ? EDGE_DIP_M : null };
+  return { ...state, quenchDepthM: isFull && full > TIP_DIP_M ? TIP_DIP_M : null };
 }
 
 /** The dip as deep as the tongs allow. */
 export const dipFull = (state: HandsState): HandsState => (state.quenchDepthM === null || state.quenchDepthM === undefined ? state : { ...state, quenchDepthM: null });
 
 /**
+ * What a save keeps of the dip (`SaveGame.hold`): the hand's depth, or the bar's whole length for a piece laid in flat. No
+ * tip-first dip is that deep, since the tongs hold some of the bar out. Without it a reload lifted the bar to the depth of an
+ * earlier dip, and the rest of it cooled soft in the air.
+ */
+export const savedDipM = (state: HandsState, laidFlat: boolean, lengthM: number): number | null =>
+  (laidFlat ? lengthM : state.quenchDepthM ?? null);
+/** Whether a save was written with the piece laid in flat (`savedDipM`). The hand then holds no depth of its own. */
+export const savedFlat = (hold: { quenchDepthM: number | null } | undefined, lengthM: number): boolean =>
+  typeof hold?.quenchDepthM === 'number' && Math.abs(hold.quenchDepthM - lengthM) < 1e-4;
+
+/**
  * docs/18 review: the dip a save was written at (`SaveGame.hold`), back in the hand on load, so the first placement,
- * the rig and the prompt hold the bar as it was left. No hold (an older save, or not in a bath) is a full dip.
+ * the rig and the prompt hold the bar as it was left. No hold (an older save, or no depth set) is a full dip.
  */
 export const holdDip = (state: HandsState, hold: { quenchDepthM: number | null } | undefined): HandsState =>
   hold?.quenchDepthM === null || hold?.quenchDepthM === undefined ? dipFull(state) : { ...state, quenchDepthM: hold.quenchDepthM };

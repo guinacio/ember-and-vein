@@ -77,6 +77,8 @@ export interface RoamDeps {
   billet: Pick<ReturnType<typeof createBilletRig>, 'place'>;
   hands: Hands;
   findTarget: ReturnType<typeof createTargeting>;
+  /** docs/18 Q1: how the piece went into the bath it is in (`WorkpieceStore.plunge`). Flat (Shift+E) it goes in whole. */
+  plunge(): 'edge' | 'flat';
   /** docs/18 Q2: where a loaded save left the piece; omitted for a fresh game. */
   restoredAt?: PieceLocation;
   /** Base game: what a Journey changes. Absent in Free forge. */
@@ -89,8 +91,13 @@ export interface RoamDeps {
   };
 }
 
-export function createRoam({ world, player, billet, hands, findTarget, restoredAt, journey }: RoamDeps): StationController {
+export function createRoam({ world, player, billet, hands, findTarget, plunge, restoredAt, journey }: RoamDeps): StationController {
   let pumping = false;
+  /**
+   * F3: the smith leans over the plate. Looking at it starts the lean, and from then on it goes by the smith alone: the
+   * reticle is cast from the eye the lean moves, so a lean that needed the plate under it let go halfway and began again.
+   */
+  let leaning = false;
   /**
    * docs/18 Q2: the bath a loaded save left the piece in, until the first active frame with a snapshot. A watch opened
    * on that frame reads a quench part way through, not the piece going in (`quenchEntry`'s `restored`).
@@ -98,10 +105,10 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
   let restoredIn: PieceLocation | null = restoredAt && QUENCHES.includes(restoredAt) ? restoredAt : null;
   /**
    * Q1: the quench the piece is in, or was lifted from before its watch was done (round 3): the bath it is in (null
-   * out of it, round 3b), the stations under it (last under it, out of it), what it was like going in and what has
-   * been said. `generation` is the bar's: new stock ends it.
+   * out of it, round 3b), the stations under it and whether that is only the tip (both as they were last under it, out
+   * of it), what it was like going in and what has been said. `generation` is the bar's: new stock ends it.
    */
-  let quench: { at: PieceLocation | null; span: StationSpan; generation: number; watch: QuenchWatch } | null = null;
+  let quench: { at: PieceLocation | null; span: StationSpan; tipOnly: boolean; generation: number; watch: QuenchWatch } | null = null;
 
   /** The temper plate under the piece this frame, or undefined away from the plate or before a snapshot. */
   const plateOf = (frame: StationFrame): PlateReading | undefined => frame.location === 'plate' && frame.snapshot
@@ -150,11 +157,6 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
   };
 
   /**
-   * docs/18 Q1: the piece went into the bath it is in flat (Shift+E), as this controller sent it. A flat lay goes in
-   * whole, so the wheel's depth does not apply. False after a load: the plunge is not saved (the store's is edge).
-   */
-  let flatIn = false;
-  /**
    * Q1: the tip-first dip the piece is in, or that the tongs hold it for before the bath under the reticle (round 6 F1:
    * the depth can be set before the bar goes in). Null anywhere else, or laid in flat.
    */
@@ -162,7 +164,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     const { location, target } = frame;
     const inBath = location !== 'held';
     const bath = inBath ? location : target;
-    if ((inBath && flatIn) || (bath !== 'tub' && bath !== 'oil')) return null;
+    if ((inBath && plunge() === 'flat') || (bath !== 'tub' && bath !== 'oil')) return null;
     const medium: DipMedium = bath === 'tub' ? 'water' : 'oil';
     const lengthM = lengthOf(frame), bite = frame.piece.grip.fromEndM;
     const underM = dipUnderM(hands.state.quenchDepthM, medium, lengthM, bite);
@@ -174,7 +176,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
   };
   /**
    * Q1: at the tub or the oil pot the wheel sets how deep the tip goes, a centimetre a notch: up deeper, down lifts. Q
-   * goes straight to the edge alone, or back to all of it (round 6 F1).
+   * goes straight to the tip alone, or back to all of it (round 6 F1).
    */
   const setDip = (frame: StationFrame): StationEffect[] => {
     const dip = dipOf(frame);
@@ -201,7 +203,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
   /** Q1: the stations under the water or the oil, by the same placement the heat solver gets (with the dip's depth). */
   const spanUnder = (frame: StationFrame) => {
     const { from01, to01 } = placementFor(frame.location, 0, frame.piece.grip, lengthOf(frame), 0,
-      flatIn ? 'flat' : 'edge', undefined, hands.state.quenchDepthM);
+      plunge(), undefined, hands.state.quenchDepthM);
     return stationSpan(frame.piece.shape.ds, from01, to01);
   };
 
@@ -224,7 +226,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     const steel = steelPoints(carbonOf(piece));
     if (inBath) {
       // Round 3b: the stations under the bath, every frame: a re-dip after G holds others.
-      const span = spanUnder(frame);
+      const span = spanUnder(frame), tipOnly = dipOf(frame)?.canDeeper ?? false;
       if (quench?.at !== location) {
         const stations = { surfaceK: snapshot.surfaceK, ...snapshot.phases };
         const entry = quenchEntry(stations, forge.summarize(piece.shape).area, span, steel, restoredIn === location);
@@ -232,12 +234,12 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
         // quench goes on.
         quench = quench && quench.at === null
           ? { ...quench, watch: { ...quench.watch, entry: mergeEntries(quench.watch.entry, entry) } }
-          : { at: location, span, generation: snapshot.generation, watch: newQuenchWatch(entry) };
+          : { at: location, span, tipOnly, generation: snapshot.generation, watch: newQuenchWatch(entry) };
       }
-      quench = { ...quench, at: location, span };
+      quench = { ...quench, at: location, span, tipOnly };
     } else quench!.at = null;
     const q = quench!;
-    const now = quenchNow(quenchedStations(snapshot, carbonOf(piece), location), piece.shape.ds, q.span, q.watch.entry, steel);
+    const now = { ...quenchNow(quenchedStations(snapshot, carbonOf(piece), location), piece.shape.ds, q.span, q.watch.entry, steel), tipOnly: q.tipOnly };
     let maxSurfaceK = -Infinity;
     for (const k of snapshot.surfaceK) maxSurfaceK = Math.max(maxSurfaceK, k);
     const out = stepQuench(q.watch, now, { maxSurfaceK, status: piece.status, inHand: !inBath }, steel);
@@ -281,14 +283,14 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
       if (from !== 'inspect' && quench?.at === null) quench = null;
     },
     exit() {
-      pumping = false;
+      pumping = leaning = false;
     },
     release() {
       pumping = false;
     },
     step(frame) {
       if (!frame.active) {
-        pumping = false;
+        pumping = leaning = false;
         return { effects: [], pumping, walkSpeed: 0, camera: { anvilFocus: false, watchHearth: false } };
       }
       const { input } = frame;
@@ -328,10 +330,9 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
       // H1: a bar buried in the coals goes in at full depth, before this frame's placement reads the draw.
       if (effects.some((e) => e.type === 'move' && e.to === 'hearth')) hands.state = buryInHearth(hands.state);
       if (frame.location === 'hearth' && frame.target === 'hearth') effects.push(...wheelInHearth(frame));
-      // Q1: a flat lay is remembered. A tip-first dip goes as deep as the hand last held one (round 6 F1).
-      const dip = effects.find((e) => e.type === 'move' && QUENCHES.includes(e.to));
-      if (dip?.type === 'move') flatIn = dip.plunge === 'flat';
-      else if (free && (frame.location === 'held' || frame.target === frame.location)) effects.push(...setDip(frame));
+      // Q1: a tip-first dip goes as deep as the hand last held one (round 6 F1).
+      const goesIn = effects.some((e) => e.type === 'move' && QUENCHES.includes(e.to));
+      if (!goesIn && free && (frame.location === 'held' || frame.target === frame.location)) effects.push(...setDip(frame));
       // C9: not on the frame the piece leaves: `frame.location` is still the quench, and "leave it in" would follow it
       // out. Round 3: leaving a quench before its verdict is said instead.
       const move = effects.find((e) => e.type === 'move');
@@ -341,8 +342,8 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
       pumping = out.state.pumping;
       // F3: with the bar on the plate, looking at it leans the smith over it, where the colours can be read.
       const at = world.billetAnchors?.plate.position;
-      const overPlate = !move && frame.location === 'plate' && frame.target === 'plate' && !!at && leansTo(player, at.x, at.z);
-      return { effects, pumping, walkSpeed: out.walkSpeed, camera: { ...out.camera, overPlate } };
+      leaning = !move && frame.location === 'plate' && (leaning || frame.target === 'plate') && !!at && leansTo(player, at.x, at.z);
+      return { effects, pumping, walkSpeed: out.walkSpeed, camera: { ...out.camera, overPlate: leaning } };
     },
     pose(frame) {
       const { status, shape, grip } = frame.piece;
@@ -384,7 +385,7 @@ export function createRoam({ world, player, billet, hands, findTarget, restoredA
     // Fresh stock leaves the hand on the bellows lever, as it always has; a quench in progress, or watched in hand, is forgotten.
     reset() {
       quench = null;
-      flatIn = false;
+      leaning = false;
     },
     debugState: () => ({}),
   };

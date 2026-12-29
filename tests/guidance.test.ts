@@ -3,12 +3,12 @@ import type { BilletShape, Pattern } from '../src/contracts/billet';
 import { BILLET, STOCK } from '../src/contracts/constants';
 import { GUIDE_MARKS } from '../src/contracts/presentation';
 import { forge } from '../src/forge';
-import { compareStation, dimensions, fit, patterns, profile, reachableTarget } from '../src/forge/patterns';
+import { compareStation, dimensions, fit, measure, patterns, profile, reachableTarget } from '../src/forge/patterns';
 import { at, sectionArea } from '../src/forge/shape';
 import { STRIKE } from '../src/forge/tuning';
 import {
-  adviceFor, AS_NEAR_AS_IT_GETS, DONE, freehandAdvice, moveAdvice, PARTING_ADVICE, PARTING_WEB_M, partingNear, fitText, guideAwayRemark, guideRemark, HEAT_ADVICE, markAt, markIndex, markOf, nextGuide, stationStatus, toleranceM,
-  type AdviceFacts, type Coaching, type GuideNumbers,
+  adviceFor, AS_NEAR_AS_IT_GETS, DONE, freehandAdvice, PARTING_ADVICE, PARTING_WEB_M, partingNear, fitText, guideAwayRemark, guideRemark, HEAT_ADVICE, markAt, markIndex, markOf, nextGuide, sideUp, stationStatus, toleranceM,
+  type AdviceFacts, type BetterSpot, type CoachedBlow, type Coaching, type GuideNumbers,
 } from '../src/game/guidance';
 import type { HammerDie } from '../src/game/hammering';
 import { greedySmith, hotState } from './helpers/smith';
@@ -43,10 +43,11 @@ const numbers = (over: Partial<GuideNumbers> = {}): GuideNumbers => ({
 });
 
 /** No blow anywhere brings the bar nearer. */
-const NOTHING: Coaching = { blow: null, moveM: null, underTongs: false, lay: false };
-const blow = (die: HammerDie, turned = false, power: 1 | 2 | 3 = 3): Coaching => ({ ...NOTHING, blow: { die, turned, power } });
+const DONE_HERE: Coaching = { do: 'done', over: false, short: false };
+const blow = (die: HammerDie, over: Partial<CoachedBlow> = {}): Coaching => ({ do: 'strike', die, power: 3, quarters: 0, lie: 'flat', ...over });
+const go = (over: Partial<BetterSpot>): Coaching => ({ do: 'go', moveM: 0, underTongs: false, slide: null, ...over });
 const facts = (over: Partial<Omit<AdviceFacts, 'numbers'>> & { numbers?: Partial<GuideNumbers> } = {}): AdviceFacts => ({
-  struck: 'thickness', hammer: 'face', heat: 'ok', coaching: NOTHING, ...over, numbers: numbers(over.numbers),
+  struck: 'thickness', hammer: 'face', heat: 'ok', coaching: DONE_HERE, ...over, numbers: numbers(over.numbers),
 });
 
 describe('forge/patterns: the comparison against the guide', () => {
@@ -112,7 +113,7 @@ describe('forge/patterns: the comparison against the guide', () => {
     const drawn = compareStation(bar, 'Knife', N - 1)!;
     expect(drawn.thicknessErrM).toBeGreaterThan(0);
     expect(markOf(drawn)).toBe('thick');
-    expect(adviceFor({ numbers: drawn, struck: 'thickness', hammer: 'face', heat: 'ok', coaching: NOTHING })).not.toContain('too thin');
+    expect(adviceFor({ numbers: drawn, struck: 'thickness', hammer: 'face', heat: 'ok', coaching: { do: 'look' } })).not.toContain('too thin');
   });
 
   it('reads a station worked to its target as zero error', () => {
@@ -156,6 +157,33 @@ describe('forge/patterns: fit counts only what a hammer can reach', () => {
     }
     // For the Knife the guide itself is out of reach at the tip, so the old fit could never read 100 %.
     expect(guideFit(worked('Knife'), 'Knife')).toBeLessThan(0.999);
+  });
+
+  it('is measured in one pass, to the last digit what the sums gave one station and one guide at a time', () => {
+    // As `fit` and `squaredError` were written before the anvil called them for every trial blow (review of round 6).
+    const floorM2 = STOCK.widthM * STOCK.thicknessM * (STOCK.lengthM / N) / STRIKE.maxStationM;
+    const summed = (shape: BilletShape, pattern: Pattern) => {
+      let remaining = 0, total = 0, squares = 0;
+      for (let i = FIRST; i < N; i++) {
+        const guide = profile(pattern, i), current = dimensions(shape, i), target = reachableTarget(shape, pattern, i);
+        const height = Math.max(guide.height, STRIKE.minThicknessM);
+        let width = Math.max(guide.width, STRIKE.minThicknessM);
+        if (width * height < floorM2) width = floorM2 / height;
+        total += Math.max(Math.abs(Math.log(width / STOCK.widthM)), Math.abs(Math.log(height / STOCK.thicknessM)),
+          Math.abs(Math.log(width * height / (STOCK.widthM * STOCK.thicknessM))));
+        const u = Math.log(target.width / current.width), v = Math.log(target.height / current.height);
+        remaining += Math.max(Math.abs(u), Math.abs(v), Math.abs(u + v));
+        squares += u * u + v * v;
+      }
+      return { fit: Math.max(0, 1 - remaining / total), squaredError: squares / (N - FIRST) };
+    };
+    for (const pattern of [...patterns, 'Chisel'] as const) {
+      const bar = forge.createStock(STOCK);
+      for (let blow = 0; blow < 12; blow++) {
+        expect(measure(bar, pattern), `${pattern} after ${blow} blows`).toEqual(summed(bar, pattern));
+        forge.applyStrike(bar, hotState(1300), { atM: 0.15 + 0.012 * blow, rollRad: (blow % 3) * Math.PI / 2, energyJ: 60, hammer: blow % 2 ? 'peen' : 'face' }, STOCK.carbonPct);
+      }
+    }
   });
 
   it('does not let the area floor move with the bar: drawing a station out keeps its volume, so its floor', () => {
@@ -276,8 +304,15 @@ describe('game/guidance: the tolerance a smith can reach', () => {
 });
 
 describe('game/guidance: advice', () => {
-  it('says nothing at the handle', () => {
-    expect(adviceFor(null)).toBeNull();
+  it('at the handle, outside the guide, says only where the work is, or that there is none', () => {
+    const handle = (coaching: Coaching, heat: AdviceFacts['heat'] = 'ok') => adviceFor({ ...facts({ coaching, heat }), numbers: null });
+    expect(handle({ do: 'look' })).toBeNull();
+    expect(handle(blow('face'))).toBeNull();
+    expect(handle({ do: 'look' }, 'cold')).toBeNull();
+    expect(handle(go({ moveM: 0.1 }))).toBe('Outside the guide: the most to do is 10 cm toward the free end');
+    expect(handle(go({ moveM: 0.1 }), 'cold')).toBe('Outside the guide: the most to do is 10 cm toward the free end');
+    expect(handle(DONE_HERE)).toBe(AS_NEAR_AS_IT_GETS);
+    expect(handle(DONE_HERE, 'cold')).toBeNull();
   });
 
   it('names the errors here, then the keys to the blow found by trial, in the order they are pressed (round 6 F8)', () => {
@@ -287,30 +322,43 @@ describe('game/guidance: advice', () => {
     expect(say(blow('peenAlong'))).toBe('13 mm too thick, 22 mm too narrow here: R twice for the peen along the bar, then strike flat');
     expect(say(blow('peenAlong'), { hammer: 'peenAcross' })).toContain(': R for the peen along the bar, then strike flat');
     expect(say(blow('peenAlong'), { hammer: 'peenAlong' })).toContain('here: strike flat');
-    expect(say(blow('face', true))).toContain(': Q, then strike the edge');
-    expect(say(blow('face', true), { struck: 'width' })).toContain(': Q, then strike flat');
-    expect(say(blow('peenAcross', true, 1))).toContain(': Q, then R for the peen across the bar, then press 1, then strike the edge');
+    expect(say(blow('face', { quarters: 1, lie: 'edge' }))).toContain(': Q, then strike the edge');
+    expect(say(blow('face', { quarters: 2 }))).toContain(': Q twice, then strike flat');
+    expect(say(blow('peenAcross', { quarters: 1, lie: 'edge', power: 1 }))).toContain(': Q, then R for the peen across the bar, then press 1, then strike the edge');
     // The key in hand is not named again.
-    expect(say(blow('face', false, 2), { power: 2 })).toContain('here: strike flat');
-    expect(say(blow('face', false, 3), { power: 2 })).toContain('here: press 3, then strike flat');
+    expect(say(blow('face', { power: 2 }), { power: 2 })).toContain('here: strike flat');
+    expect(say(blow('face'), { power: 2 })).toContain('here: press 3, then strike flat');
+  });
+
+  it('while the blows are still being tried, the numbers stand alone', () => {
+    expect(adviceFor(facts({ numbers: { thicknessErrM: 0.013 }, coaching: { do: 'look' } }))).toBe('13 mm too thick here');
+    expect(adviceFor(facts({ coaching: { do: 'look' } }))).toBe('On the guide here');
   });
 
   it('a spot on the guide says so, also when a blow there mends its neighbours', () => {
     expect(adviceFor(facts({ coaching: blow('face') }))).toBe('On the guide here: strike flat');
-    expect(adviceFor(facts({ numbers: { thicknessErrM: -0.003, widthErrM: 0.004 }, coaching: blow('face', true) })))
+    expect(adviceFor(facts({ numbers: { thicknessErrM: -0.003, widthErrM: 0.004 }, coaching: blow('face', { quarters: 1, lie: 'edge' }) })))
       .toBe('3 mm too thin, 4 mm too wide here: Q, then strike the edge');
   });
 
-  it('with better work elsewhere it says where, and when the other end has to be held to reach it', () => {
-    expect(adviceFor(facts({ coaching: { ...NOTHING, moveM: 0.062 } }))).toBe('Leave it here: the most to do is 6 cm toward the free end');
-    expect(adviceFor(facts({ coaching: { ...NOTHING, moveM: -0.004 } }))).toBe('Leave it here: the most to do is 1 cm toward the tongs');
-    expect(adviceFor(facts({ coaching: { ...NOTHING, moveM: -0.1, underTongs: true } })))
+  it('with better work elsewhere it says where, and the key that puts the anvil or the hammer in reach of it', () => {
+    expect(adviceFor(facts({ coaching: go({ moveM: 0.062 }) }))).toBe('Leave it here: the most to do is 6 cm toward the free end');
+    expect(adviceFor(facts({ coaching: go({ moveM: -0.004 }) }))).toBe('Leave it here: the most to do is 1 cm toward the tongs');
+    expect(adviceFor(facts({ coaching: go({ moveM: 0.16, slide: 'A' }) })))
+      .toBe('Leave it here: the most to do is 16 cm toward the free end. Hold A to slide it back over the face');
+    expect(adviceFor(facts({ coaching: go({ moveM: -0.1, underTongs: true }) })))
       .toBe("Leave it here: the most to do is in the tongs' jaws. Take the other end in them (tap G)");
-    expect(moveAdvice('Outside the guide', 0.1)).toBe('Outside the guide: the most to do is 10 cm toward the free end');
   });
 
-  it('says so when no blow anywhere brings the bar nearer', () => {
-    expect(adviceFor(facts())).toBe(AS_NEAR_AS_IT_GETS);
+  it('with no blow left anywhere, the words go by what is left: the bench takes metal off, and nothing puts any back', () => {
+    const left = (over: boolean, short: boolean) => adviceFor(facts({ coaching: { do: 'done', over, short } }))!;
+    for (const [over, short] of [[false, false], [true, false], [false, true], [true, true]] as const) {
+      expect(left(over, short)).toMatch(new RegExp(`^${AS_NEAR_AS_IT_GETS}`));
+      expect(/ground at the bench/.test(left(over, short))).toBe(over);
+      expect(/nothing puts that metal back/.test(left(over, short))).toBe(short);
+      // Two short sentences at most.
+      expect(left(over, short).split('. ').length).toBeLessThanOrEqual(2);
+    }
   });
 
   it('yields to the heat in the cooling band and when the steel is too cold', () => {
@@ -400,20 +448,14 @@ describe('the guide cycle', () => {
 });
 
 describe('advice names the face that is up, as the strip title does (round 3b item 2)', () => {
-  const say = (struck: 'thickness' | 'width', lie: 'flat' | 'edge' | null, turned = false) =>
-    adviceFor(facts({ numbers: { thicknessErrM: .01, widthErrM: -.01 }, struck, lie, coaching: blow('face', turned) }));
-
   it('a section near square: the thickness struck flat, the width on edge', () => {
-    expect(say('thickness', null)).toContain('here: strike flat');
-    expect(say('width', null)).toContain('here: strike the edge');
-    expect(say('width', null, true)).toContain(': Q, then strike flat');
+    expect(sideUp(null, 'thickness')).toBe('flat');
+    expect(sideUp(null, 'width')).toBe('edge');
   });
 
   it('an oblong one: by the face that is up, whichever axis of the guide that is', () => {
-    expect(say('width', 'flat')).toContain('here: strike flat');
-    expect(say('width', 'flat', true)).toContain(': Q, then strike the edge');
-    expect(say('thickness', 'edge')).toContain('here: strike the edge');
-    expect(say('thickness', 'edge', true)).toContain(': Q, then strike flat');
+    expect(sideUp('flat', 'width')).toBe('flat');
+    expect(sideUp('edge', 'thickness')).toBe('edge');
   });
 });
 

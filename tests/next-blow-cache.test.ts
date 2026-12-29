@@ -1,7 +1,9 @@
 /**
  * Round 4 follow-up: the anvil's trial blows for the advice line (`coach.ts`) are kept between frames. The readout is
- * built every frame; with nothing changing the forge is struck once per heat refresh (`TRIAL_REFRESH_S`), and aim, die,
- * power, roll, guide or shape strike afresh at once. The trials strike one bar kept for them, never the live one.
+ * built every frame; with nothing changing the blows are tried once per heat refresh (`TRIAL_REFRESH_S`), a few on each
+ * frame. A new die, key or shape tries them afresh at once, a new aim or pose once the hand has been still for a moment
+ * (`COACH.stillS`: before, a sweep of the aim tried them all on every frame). The trials strike one bar kept for them,
+ * never the live one.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PerspectiveCamera, Quaternion } from 'three';
@@ -12,6 +14,7 @@ import type { StationId } from '../src/contracts/station';
 import { createAnvil } from '../src/core/stations/anvil';
 import { createEffects } from '../src/core/stations/effects';
 import { createHands } from '../src/core/stations/hands';
+import { COACH } from '../src/core/stations/coach';
 import { createNextBlow, TRIAL_REFRESH_S, webUnderDie } from '../src/core/stations/nextBlow';
 import type { StationController, StationFrame } from '../src/core/stations/station';
 import { createWorkpieceStore, newPiece } from '../src/core/workpiece';
@@ -39,6 +42,9 @@ function nearGuide(): { shape: BilletShape; centre: number } {
   }
   return { shape, centre };
 }
+
+/** Beside that groove the stock is as it was, so there is a blow worth striking (m along the bar). */
+const THICK_M = 0.25;
 
 /** The real anvil controller on stand-ins, as tests/anvil-advice.test.ts, with a clock the test moves. */
 function rig(shape: BilletShape, guide: Pattern | null, tempK: number) {
@@ -105,48 +111,63 @@ function rig(shape: BilletShape, guide: Pattern | null, tempK: number) {
 }
 
 describe('the anvil keeps its trial blows between frames (round 4 follow-up)', () => {
-  it('with nothing changing, the forge is struck once per heat refresh, and the line stays', () => {
-    const { shape, centre } = nearGuide();
+  it('with nothing changing, the blows are tried once per heat refresh, and the line stays', () => {
+    const { shape } = nearGuide();
     const r = rig(shape, 'Short sword', 1250);
-    r.aimAt(centre);
+    r.aimAt(THICK_M);
+    // Until the search along the bar is through.
+    for (let k = 0; k < 120; k++) r.tick();
     const strike = vi.spyOn(forge, 'applyStrike');
-    let struckOn = 0;
+    let looks = 0, trying = false;
     const frames = 600, advice = new Set<string | undefined>();
     for (let k = 0; k < frames; k++) {
       strike.mockClear();
       advice.add(r.tick());
-      if (strike.mock.calls.length > 0) struckOn++;
+      const tried = strike.mock.calls.length > 0;
+      if (tried && !trying) looks++;
+      trying = tried;
     }
-    expect(struckOn).toBeGreaterThan(0);
-    expect(struckOn).toBeLessThanOrEqual(Math.ceil(frames / 60 / TRIAL_REFRESH_S) + 1);
+    expect(looks).toBeGreaterThan(0);
+    expect(looks).toBeLessThanOrEqual(Math.ceil(frames / 60 / TRIAL_REFRESH_S) + 1);
     expect(advice.size).toBe(1);
+    expect([...advice][0]).toMatch(/strike/);
   });
 
-  it('a heat change alone waits for the refresh; a new aim station, die, key or shape is tried on the next frame', () => {
-    const { shape, centre } = nearGuide();
-    const r = rig(shape, 'Short sword', 1250);
-    r.aimAt(centre);
-    const strike = vi.spyOn(forge, 'applyStrike');
-    const tried = (change: () => void) => {
-      // Just after a refresh, so none falls due.
-      for (strike.mockClear(); strike.mock.calls.length === 0;) r.tick();
-      strike.mockClear();
-      change();
-      const { length } = strike.mock.calls;
-      strike.mockClear();
-      r.tick();
-      expect(strike).not.toHaveBeenCalled();
-      return length > 0;
+  it('a heat change alone waits for the refresh; a new die, key or shape is tried on the next frame, a new aim once it is still', () => {
+    /** How many frames after `change` (its own is 0) the blows are tried, just after a look so that no refresh falls due. */
+    const after = (change: (r: ReturnType<typeof rig>, shape: BilletShape) => void) => {
+      const { shape } = nearGuide();
+      const r = rig(shape, 'Short sword', 1250);
+      r.aimAt(THICK_M);
+      for (let k = 0; k < 120; k++) r.tick();
+      const strike = vi.spyOn(forge, 'applyStrike');
+      const tries = () => {
+        const { length } = strike.mock.calls;
+        strike.mockClear();
+        return length > 0;
+      };
+      const refresh = 60 * TRIAL_REFRESH_S;
+      for (let k = 0; !tries(); k++) { expect(k).toBeLessThanOrEqual(refresh); r.tick(); }
+      do r.tick(); while (tries());
+      change(r, shape);
+      for (let n = 0; n < refresh; n++) {
+        if (tries()) return n;
+        r.tick();
+      }
+      return Infinity;
     };
-    expect(tried(() => { r.snapshot.surfaceK.fill(1240); r.tick(); })).toBe(false);
-    expect(tried(() => r.tick(['Digit1']))).toBe(true);
-    expect(tried(() => r.tick(['KeyR']))).toBe(true);
-    expect(tried(() => r.aimAt(centre + shape.ds[24]!))).toBe(true);
+    const still = Math.ceil(COACH.stillS * 60);
+    expect(after((r) => { r.snapshot.surfaceK.fill(1240); r.tick(); })).toBeGreaterThan(still);
+    expect(after((r) => r.tick(['Digit1']))).toBe(0);
+    expect(after((r) => r.tick(['KeyR']))).toBe(0);
+    const moved = after((r, shape) => r.aimAt(THICK_M + shape.ds[24]!));
+    expect(moved).toBeGreaterThan(0);
+    expect(moved).toBeLessThanOrEqual(still + 1);
     // The shape, changed in place as a blow changes it.
-    expect(tried(() => {
+    expect(after((r, shape) => {
       for (let s = 0; s < 16; s++) shape.section[(30 * 16 + s) * 2 + 1] *= 0.99;
       r.tick();
-    })).toBe(true);
+    })).toBe(0);
   });
 
   it('strikes one bar kept for the trials, never the live one, and copies into it rather than making a new one', () => {
