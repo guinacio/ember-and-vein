@@ -99,7 +99,7 @@ describe('the Journey record', () => {
     version: JOURNEY_SAVE_VERSION, savedAt: '2026-12-28T00:00:00Z', atH: 7, rockAtH: 6.5, place: 'mine', stance: { x: 15, y: 0, z: 5, yaw: 0, pitch: 0 },
     parts: { items: { version: 1, data: {} } },
   };
-  const record = (value: unknown) => ({ read: async () => value, write: vi.fn(async () => {}), clear: vi.fn(async () => {}) }) satisfies RawRecord;
+  const record = (value: unknown) => ({ read: async () => value, write: vi.fn(async () => {}), clear: vi.fn(async () => {}), setAside: vi.fn(async () => {}) }) satisfies RawRecord;
 
   it('reads what it wrote, and nothing that is not one', () => {
     expect(readJourney(good)).toBe(good);
@@ -116,6 +116,7 @@ describe('the Journey record', () => {
     expect(game).toBeNull();
     expect(writable()).toBe(false);
     expect(raw.clear).not.toHaveBeenCalled();
+    expect(raw.setAside).not.toHaveBeenCalled();
   });
 
   it('begins a new Journey where there is none, and may then be written', async () => {
