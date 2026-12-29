@@ -355,6 +355,18 @@ describe('drilling and wedging', () => {
       expect(asked()).toEqual([]);
     });
 
+    it('the bar draws it out of its hole, into the belt', () => {
+      wedged();
+      const inRock = items().all().find((item) => item.kind === 'part' && item.where.at === 'away')!;
+      items().move(thing('pryBar').id, { at: 'hands' });
+      rig.frame(2);
+      expect(rig.hud.setPrompt).toContain('Click — draw the wedge');
+      rig.swing(0.1);
+      rig.frame(3);
+      expect(holes()[0]!.wedge).toBeNull();
+      expect(items().get(inRock.id)!.where.at).toBe('belt');
+    });
+
     it('the pick strikes the rock there, and a wedge in the hand asks for the hammer', () => {
       wedged();
       const sent = watch();
