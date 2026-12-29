@@ -1,4 +1,4 @@
-/** Work at the flat stone and in the stream (docs/04 §3): breaking, sorting and washing ore, pressing bricks, mixing mortar. */
+/** Work at the flat stone and in the stream (docs/04 §3): breaking, sorting and washing ore, and pressing bricks. */
 import * as THREE from 'three';
 import type { SmeltUnit } from '../../contracts/building';
 import type { HeapItem } from '../../contracts/item';
@@ -6,8 +6,9 @@ import { SITE } from '../../contracts/site';
 import { STUFF } from '../../contracts/stuff';
 import { lowerHammer, newHammer, release, startWindUp, stepHammer, swingAngle } from '../../game/hammering';
 import { crack, layOut, runsClear, startWash, stepWash, sweepBack, throwOut, unbroken01, washed, type Spread } from '../../game/smelting/dressing';
+import { ROAST } from '../../smelt/roast';
 import { createStonePieces, createWorkHammer } from '../../world/smelting/hands';
-import { mouldView, STONE_TOP_M, stoneView, troughView } from '../../world/smelting/units';
+import { STONE_TOP_M, stoneView } from '../../world/smelting/units';
 import type { Activity, Fixture } from '../areas/area';
 import { at } from './bench';
 import { target, type Work, type Yard } from './yard';
@@ -16,7 +17,7 @@ const name = (stuff: string) => STUFF[stuff]!.name.toLowerCase();
 /** Lumps left in a heap that are not worth the stone. */
 const BROKEN = 0.03;
 
-export function stoneWork(yard: Yard, unit: SmeltUnit, view: ReturnType<typeof stoneView>, pressed: () => void): Work {
+export function stoneWork(yard: Yard, unit: SmeltUnit, view: ReturnType<typeof stoneView>): Work {
   const { host, bench, sound } = yard;
   const { input, items, camera } = host;
   const pieces = createStonePieces(view.group, STONE_TOP_M);
@@ -40,8 +41,10 @@ export function stoneWork(yard: Yard, unit: SmeltUnit, view: ReturnType<typeof s
     const heap = pile();
     if (!work || !heap?.ore || work.laidKg === 0) return;
     const next = sweepBack(heap.massKg, heap.ore, work.laidKg, work.spread);
-    items.change(heap.id, next, 'furnace');
-    bench.put(unit.place, at(unit, 0.9, 0, -0.5), 'rubble', heap.massKg - next.massKg);
+    // All of it thrown out leaves no heap, and rounding leaves a crumb.
+    const none = next.massKg < 0.001;
+    const swept = none ? items.remove(heap.id, 'furnace') : items.change(heap.id, next, 'furnace');
+    if (swept.ok) bench.put(unit.place, at(unit, 0.9, 0, -0.5), 'rubble', heap.massKg - (none ? 0 : next.massKg));
     work.laidKg = 0;
     pieces.group.clear();
   };
@@ -94,7 +97,7 @@ export function stoneWork(yard: Yard, unit: SmeltUnit, view: ReturnType<typeof s
       if (work.spread.pieces.some((one) => one.is === 'lump')) return host.say('There are lumps on the stone still.');
       sweep();
       if (lay()) return;
-      host.say('It is all broken small.');
+      host.say(pile() ? 'It is all broken small.' : 'You have thrown it all out.');
       host.end();
     },
     pose() {
@@ -122,7 +125,7 @@ export function stoneWork(yard: Yard, unit: SmeltUnit, view: ReturnType<typeof s
     },
     use() {
       const held = items.inHands();
-      if (held?.kind === 'heap') bench.setBeside(unit, held, held.ore ? at(unit, -0.95, 0, 0.1) : at(unit, held.stuff === 'sand' ? 1.5 : held.stuff === 'clay' ? 0.8 : -1.2, 0, held.stuff === 'oldBrick' || held.stuff === 'quicklime' ? 1.1 : 0.7));
+      if (held?.kind === 'heap') bench.setBeside(unit, held, held.ore ? at(unit, -0.95, 0, 0.1) : at(unit, held.stuff === 'sand' ? 1.5 : held.stuff === 'clay' ? 0.8 : -1.2, 0, held.stuff === 'oldBrick' ? 1.1 : 0.7));
       const heap = raw();
       if (!heap || (held && !(held.kind === 'heap' && held.ore))) return;
       work = { pile: heap.id, spread: layOut(0, heap.ore!), laidKg: 0 };
@@ -131,48 +134,29 @@ export function stoneWork(yard: Yard, unit: SmeltUnit, view: ReturnType<typeof s
   };
 
   return {
-    fixtures: [
-      breaking,
-      mixing(yard, unit, { id: 'bricks', object: mouldView(), right: 0.72, y: STONE_TOP_M - 0.3, words: 'press bricks in the mould', needs: { clay: 1.6, sand: 0.5, oldBrick: 1.1 }, gives: 'rawBrick', seconds: 1.4, done: pressed }),
-      mixing(yard, unit, { id: 'mortar', object: troughView(), right: -0.2, front: -0.85, y: 0, words: 'slake the lime and mix it with sand', needs: { quicklime: 1, sand: 3 }, gives: 'mortar', seconds: 1.6, done: () => sound()?.hiss() }),
-    ],
+    fixtures: [breaking, pressing(yard, unit)],
     update() {},
     debugState: () => ({ stone: work?.spread.pieces.map(({ id, is }) => ({ id, is })) ?? [] }),
   };
 }
 
-interface Recipe {
-  id: string;
-  object: THREE.Object3D;
-  right: number;
-  front?: number;
-  y: number;
-  words: string;
-  /** Kilograms for one go, from what lies beside the stone. */
-  needs: Readonly<Record<string, number>>;
-  gives: string;
-  seconds: number;
-  done(): void;
-}
-/** Hold the button, and one after another is made while there is stuff for it. */
-function mixing({ host, bench, sound }: Yard, unit: SmeltUnit, { id, object, right, front = 0, y, words, needs, gives, seconds, done }: Recipe): Fixture {
-  const { x, z } = at(unit, right, 0, front);
-  object.position.set(x, unit.pose.y + y, z);
+/** For one brick (kg), from what lies beside the stone, and how long it takes to press (s). */
+const BRICK: Readonly<Record<string, number>> = { clay: 1.6, sand: 0.5, oldBrick: 1.1 };
+const BRICK_KG = Object.values(BRICK).reduce((a, b) => a + b, 0);
+const BRICK_S = 1.4;
+/** At the stone's right end. Hold the button, and one brick after another is pressed while there is stuff for it. */
+function pressing({ host, bench, sound }: Yard, unit: SmeltUnit): Fixture {
+  const { x, y, z } = at(unit, 0.36, STONE_TOP_M - 0.1, 0);
+  // A little prouder than the stone's own, so that this end of it is for bricks.
+  const object = target(0.34, 0.24, 0.74);
+  object.position.add(new THREE.Vector3(x, y, z));
   object.rotation.y = unit.pose.yaw;
   host.scenes[unit.place].add(object);
-  if (y > 0) {
-    // It stands on a block of its own at the stone's end.
-    const block = new THREE.Mesh(new THREE.BoxGeometry(0.34, y, 0.24), new THREE.MeshStandardMaterial({ color: 0x5a4430, roughness: 0.95 }));
-    block.position.y = -y / 2;
-    object.add(block);
-  }
-  const reach = target(0.4, 0.25, 0.34);
-  object.add(reach);
-  const enough = () => Object.entries(needs).every(([stuff, kg]) => bench.kg(unit, stuff) >= kg);
+  const enough = () => Object.entries(BRICK).every(([stuff, kg]) => bench.kg(unit, stuff) >= kg);
+  const mould = () => bench.has(unit, 'brickMould');
   let doneS = 0;
-  const kg = Object.values(needs).reduce((a, b) => a + b, 0);
   const work: Activity = {
-    id, view: null, rooted: () => true,
+    id: 'bricks', view: null, rooted: () => true,
     begin: () => void (doneS = 0),
     end() {},
     release: () => void (doneS = 0),
@@ -183,20 +167,23 @@ function mixing({ host, bench, sound }: Yard, unit: SmeltUnit, { id, object, rig
         return host.end();
       }
       doneS = host.input.leftHeld() ? doneS + dtS : 0;
-      if (doneS < seconds) return;
+      if (doneS < BRICK_S) return;
       doneS = 0;
-      for (const [stuff, need] of Object.entries(needs)) bench.take(unit, stuff, need);
-      bench.put(unit.place, at(unit, right > 0 ? 1.35 : -1.3, 0, -0.6), gives, kg);
+      for (const [stuff, need] of Object.entries(BRICK)) bench.take(unit, stuff, need);
+      bench.put(unit.place, at(unit, 1.35, 0, -0.6), 'rawBrick', BRICK_KG, { dryAtH: host.clock.atH + ROAST.brickDriesH });
       sound()?.pat();
-      done();
     },
     pose() {},
-    hud: () => ({ prompt: `hold LMB ${words}   ·   E leave it`, reticle: 'idle', charge01: doneS > 0 ? doneS / seconds : null }),
+    hud: () => ({ prompt: 'hold LMB press bricks in the mould   ·   E leave it', reticle: 'idle', charge01: doneS > 0 ? doneS / BRICK_S : null }),
   };
   return {
-    id: `smelt:${unit.id}:${id}`, place: unit.place, object: reach,
-    prompt: () => (!host.items.inHands() && enough() ? `E — ${words}` : null),
-    use: () => void host.begin(work),
+    id: `smelt:${unit.id}:bricks`, place: unit.place, object,
+    prompt() {
+      const held = host.items.inHands();
+      if ((held && held.kind !== 'thing') || !enough()) return null;
+      return mould() ? 'E — press bricks in the mould' : 'There is clay for bricks here, but no mould to press them in';
+    },
+    use: () => void (mould() && enough() && host.begin(work)),
   };
 }
 
@@ -218,10 +205,15 @@ export function washing({ host, sound, air }: Yard): Fixture {
     end() {
       const heap = inHands();
       sound()?.wash(0);
-      if (heap && wash.clean01 > 0.01) items.change(heap.id, washed(heap.massKg, heap.ore, wash), 'lost');
+      const clear = runsClear(wash);
+      if (heap && (clear || wash.lost01 > 0)) items.change(heap.id, washed(heap.massKg, heap.ore, wash), 'lost');
+      if (heap && !clear && wash.clean01 > 0.01) host.say('Lifted out too soon: the clay is still in it.');
       wash = startWash;
     },
-    release: () => void (wash = { ...wash, speed01: 0 }),
+    release() {
+      wash = { ...wash, speed01: 0 };
+      sound()?.wash(0);
+    },
     step({ dtS }) {
       const heap = inHands();
       if (!heap || input.pressed('KeyE')) return host.end();
@@ -243,8 +235,12 @@ export function washing({ host, sound, air }: Yard): Fixture {
     prompt() {
       const heap = inHands();
       if (!heap || heap.ore.washed) return null;
+      if (unbroken01(heap.ore) >= BROKEN) return 'The clay sits between the lumps and in them. Break it small before you wash it';
       return basket() ? `E — wash the ${name(heap.stuff)} in the stream` : 'Washing ore wants a basket';
     },
-    use: () => void (inHands() && basket() && host.begin(work)),
+    use() {
+      const heap = inHands();
+      if (heap && unbroken01(heap.ore) < BROKEN && basket()) host.begin(work);
+    },
   };
 }

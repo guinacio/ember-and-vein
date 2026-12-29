@@ -21,23 +21,19 @@ import { boxWork, clampWork, pitWork } from './fires';
 import { furnaceWork } from './furnace';
 import { stoneWork, washing } from './stone';
 import { createLumps, stumpWork } from './stump';
-import { stand, type Work, type Yard } from './yard';
+import { createPress, stand, type Work, type Yard } from './yard';
 
 const VERSION = 1;
-/** Pressed bricks dry for a night (hours). */
-const BRICK_DRIES_H = 10;
 
 interface Saved {
   core: SavedPart;
   /** The hour the core has been told of. */
   toldH: number;
-  /** When the last brick pressed will be dry. */
-  dryH: number;
 }
 function read({ version, data }: SavedPart): Saved {
-  const { core, toldH, dryH } = (data ?? {}) as Partial<Saved>;
-  if (version !== VERSION || !core || !Number.isFinite(toldH) || !Number.isFinite(dryH)) throw new Error('The saved smelting has the wrong form');
-  return { core, toldH: toldH!, dryH: dryH! };
+  const { core, toldH } = (data ?? {}) as Partial<Saved>;
+  if (version !== VERSION || !core || !Number.isFinite(toldH)) throw new Error('The saved smelting has the wrong form');
+  return { core, toldH: toldH! };
 }
 
 /** A work that is used up leaves nothing behind on the GPU but its shaders, which the next one uses again. */
@@ -52,14 +48,14 @@ export function createSmelting(host: AreaHost, savedPart?: SavedPart): Area {
   const saved = savedPart && read(savedPart);
   const { clock, items } = host;
   let toldH = saved?.toldH ?? clock.atH;
-  let dryH = saved?.dryH ?? 0;
 
   const works = new Map<string, { unit: SmeltUnit; work: Work; box: FloorBox; leave(): void }>();
   const hear = (event: SmeltEvent) => works.get(event.unit)?.work.heard?.(event);
   const core = createSmeltClient(smeltWorker(), saved && readSmelt(saved.core), hear);
   let sound: SmeltSound | null = null;
+  const presses = createPress(core.settled);
   const yard: Yard = {
-    host, core, bench: createBench(host), air: createYardAir(host.scenes.smithy),
+    host, core, bench: createBench(host), air: createYardAir(host.scenes.smithy), press: presses.press,
     sound() {
       const stage = sound ? null : host.audio();
       if (stage) sound = createSmeltSound(stage);
@@ -74,11 +70,11 @@ export function createSmelting(host: AreaHost, savedPart?: SavedPart): Area {
   const build = (unit: SmeltUnit): [{ group: THREE.Group; halfM: number }, Work] => {
     switch (unit.kind) {
       case 'clamp': { const view = clampView(); return [view, clampWork(yard, unit, view)]; }
-      case 'roastPit': { const view = pitView(); return [view, pitWork(yard, unit, view, () => clock.atH < dryH)]; }
+      case 'roastPit': { const view = pitView(); return [view, pitWork(yard, unit, view)]; }
       case 'bloomery': { const view = furnaceView(); return [view, furnaceWork(yard, unit, view)]; }
       case 'steelBox': { const view = steelBoxView(); return [view, boxWork(yard, unit, view)]; }
       case 'stump': { const view = stumpView(); return [view, stumpWork(yard, unit, view, lumps)]; }
-      case 'dressingStone': { const view = stoneView(); return [view, stoneWork(yard, unit, view, () => void (dryH = clock.atH + BRICK_DRIES_H))]; }
+      case 'dressingStone': { const view = stoneView(); return [view, stoneWork(yard, unit, view)]; }
     }
   };
   let known: readonly SmeltUnit[] | null = null;
@@ -116,6 +112,7 @@ export function createSmelting(host: AreaHost, savedPart?: SavedPart): Area {
     update(frame) {
       follow(host.provides().units);
       core.setAwake(frame.active);
+      presses.update(frame);
       if (frame.active && clock.atH - toldH >= TICK_H) tell(clock.atH - toldH, false);
       if (frame.active && core.failed()) host.say('Something broke in the fires, and they stand still. Nothing you do now is saved: load the page again to go on from your last save.', 'smelt failed', Infinity);
       for (const { work } of works.values()) work.update(frame);
@@ -129,7 +126,7 @@ export function createSmelting(host: AreaHost, savedPart?: SavedPart): Area {
     },
     save() {
       const state = core.state();
-      return state && core.settled() ? { version: VERSION, data: { core: saveSmelt(state), toldH, dryH } satisfies Saved } : null;
+      return state && core.settled() ? { version: VERSION, data: { core: saveSmelt(state), toldH } satisfies Saved } : null;
     },
     debugState: () => ({
       smelting: {

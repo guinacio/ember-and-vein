@@ -1,7 +1,7 @@
 /** The smelting core (docs/07 §6): what goes on by itself at the clamp, the pit, the furnace and the steeling box. */
 import type { SavedPart } from '../contracts/journey';
-import { newClamp, openClamp, tickClamp } from './clamp';
-import { loadPit, newPit, pitOut, roastStopped, tickPit } from './roast';
+import { closeClamp, newClamp, openClamp, tickClamp } from './clamp';
+import { loadPit, newPit, pitOut, roastStopped, takesLoad, tickPit } from './roast';
 import { breakOpen, charge, mendShaft, newShaft, stepShaft, tapShaft, tickShaft } from './shaft';
 import { BOX, newBox, tickBox } from './steeling';
 import { AMBIENT_K, SMELT, type SmeltCommand, type SmeltCore, type SmeltEvent, type SmeltState } from './types';
@@ -58,16 +58,18 @@ export function createSmeltCore(saved?: SmeltState): SmeltCore {
         break;
       }
       case 'closeVents':
-        clamp(unit).phase = 'shut';
-        for (const crack of clamp(unit).cracks) crack.open = false;
+        closeClamp(clamp(unit));
         break;
       case 'openClamp':
         events.push({ type: 'clampOpened', unit, ...openClamp(clamp(unit)) });
         delete state.clamps[unit];
         break;
       case 'loadPit': {
-        const { stuff, massKg, ore, damp } = command;
-        loadPit(pit(unit), { stuff, massKg, ...(ore ? { ore } : {}), ...(damp ? { damp } : {}) });
+        const { stuff, massKg, ore, dryInH } = command;
+        const load = { stuff, massKg, ...(ore ? { ore } : {}), ...(dryInH ? { dryInH } : {}) };
+        if (takesLoad(pit(unit))) loadPit(pit(unit), load);
+        // Refused, it lies beside the pit as if it had been taken off again.
+        else events.push({ type: 'pitEmptied', unit, out: [load], roasted: null, burst: false });
         break;
       }
       case 'feedPit':
@@ -79,7 +81,7 @@ export function createSmeltCore(saved?: SmeltState): SmeltCore {
         break;
       case 'emptyPit': {
         const was = pit(unit);
-        const wood = was.woodKg > 0.5 && !was.lit ? [{ stuff: 'cordwood', massKg: was.woodKg }] : [];
+        const wood = was.woodKg > 0.5 ? [{ stuff: 'cordwood', massKg: was.woodKg }] : [];
         const touched = was.load?.ore && was.roast01 > was.load.ore.roasted01;
         events.push({
           type: 'pitEmptied', unit, out: [...pitOut(was), ...wood], burst: was.burst01 > 0,
@@ -122,8 +124,8 @@ export function createSmeltCore(saved?: SmeltState): SmeltCore {
         Object.assign(box(unit), { lit: true, chimneyM: command.chimneyM });
         break;
       case 'openBox': {
-        const { bars, seams, coalKg } = box(unit);
-        events.push({ type: 'boxOpened', unit, bars, sealed: seams === BOX.seams, charcoalKg: coalKg });
+        const { bars, seams, hottestK, coalKg } = box(unit);
+        events.push({ type: 'boxOpened', unit, bars, sealed: seams === BOX.seams, hottestK, charcoalKg: coalKg });
         state.boxes[unit] = newBox();
         break;
       }

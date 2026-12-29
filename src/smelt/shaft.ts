@@ -8,7 +8,7 @@
  * Shortened: a burn of half a day passes in five minutes. Simplified: the gas is not followed, only what it does.
  */
 import type { Composition, OreMake } from '../contracts/item';
-import { AMBIENT_K, clamp01, ramp, SMELT, TICK_H, type Shaft, type ShaftCells } from './types';
+import { AMBIENT_K, clamp01, ramp, SMELT, TICK_H, type Shaft, type ShaftCells, type Slag, type Stiff } from './types';
 
 export const SHAFT = {
   cells: 12,
@@ -29,13 +29,19 @@ export const SHAFT = {
   coalP: 0.00025,
   /** Slag held in a fresh bloom, of its mass. */
   bloomSlag: 0.25,
+  /** Limestone to a part of silica: all the good it can do, and where the slag begins to go stiff with it. */
+  limeEnough: 1.2,
+  limeTooMuch: 3,
   mendClayKg: 6,
 } as const;
 const N = SHAFT.cells;
 const SPECIES = ['coal', 'oxide', 'iron', 'silica', 'lime', 's', 'p', 'eager', 'ore', 'mate', 'dust'] as const satisfies readonly (keyof ShaftCells)[];
 
+/** What is counted in the slag. */
+const IN_SLAG = ['kg', 'fe', 'silica', 'lime', 's', 'p'] as const satisfies readonly (keyof Slag)[];
+
 const none = () => new Array<number>(N).fill(0);
-const noSlag = () => ({ kg: 0, fe: 0, silica: 0, s: 0, p: 0 });
+export const noSlag = (): Slag => ({ kg: 0, fe: 0, silica: 0, lime: 0, s: 0, p: 0 });
 const noBloom = () => ({ fe: 0, c: 0, s: 0, p: 0, dense: 0, slag: noSlag() });
 export const newShaft = (): Shaft => ({
   lit: false, breast: 'closed', wet01: 1, cracked01: 0, tempK: none().fill(AMBIENT_K),
@@ -101,11 +107,12 @@ export function charge(shaft: Shaft, stuff: string, massKg: number, ore?: OreMak
 
 /** How the hearth stands for iron: 0 too cold for the slag to let go of it, 1 good. */
 const welds01 = (hearthK: number) => 0.45 + 0.55 * ramp(hearthK, 1330, 1410);
-/** Share of the slag that runs. Too much lime stiffens it. */
-export const runs01 = ({ tempK, cells }: Shaft): number => {
-  const silica = cells.silica[0]! + cells.silica[1]!, lime = cells.lime[0]! + cells.lime[1]!;
-  return ramp(tempK[0]!, 1300, 1400) * (silica > 0.001 && lime / silica > 3 ? 0.5 : 1);
-};
+/** Share of the slag that runs, and what stiffens it. */
+export function slagRuns({ tempK, slag }: Shaft): { runs01: number; stiff: Stiff } {
+  const hot = ramp(tempK[0]!, 1300, 1400);
+  const thin = 1 - 0.5 * ramp(slag.lime / Math.max(slag.silica, 1e-6), SHAFT.limeTooMuch, 1.2 * SHAFT.limeTooMuch);
+  return { runs01: hot * thin, stiff: hot * thin >= 0.6 ? null : hot < thin ? 'cold' : 'lime' };
+}
 /** The bloom lies under slag. */
 export const drowned01 = ({ slag }: Shaft): number => ramp(slag.kg, SHAFT.gurgleKg + 1, SHAFT.drownKg);
 
@@ -127,13 +134,15 @@ function settle(shaft: Shaft, dt: number) {
   take('eager');
   take('dust');
   // Silica takes nearly twice its weight of iron, or the lime that stands in for it. Raw ore gives its own first.
-  const perSilica = 1.9 - 0.7 * clamp01(silica > 0 ? lime / silica / 1.2 : 0);
+  const perSilica = 1.9 - 0.7 * clamp01(silica > 0 ? lime / silica / SHAFT.limeEnough : 0);
   const free = Math.max(0, iron - Math.max(0, perSilica * silica - oxide));
   const good = welds01(hearthK) * (1 - 0.6 * drowned01(shaft));
   const caught = 0.55 * good * free;
   const cast = caught * 0.9 * ramp(hearthK, 1550, 1610);
   const kept = caught - cast;
-  const ironS = s * SHAFT.sulphurToIron * good * (lime > silica ? 0.8 : 1), ironP = p * SHAFT.phosphorusToIron * good;
+  // Iron that runs carries its share of both away with it.
+  const stays = caught > 0 ? good * (kept / caught) : 0;
+  const ironS = s * SHAFT.sulphurToIron * stays * (lime > silica ? 0.8 : 1), ironP = p * SHAFT.phosphorusToIron * stays;
   bloom.fe += kept;
   bloom.c += (kept * carbonFor(ore > 0 ? mate / ore : 1.35, hearthK)) / 100;
   bloom.s += ironS;
@@ -143,11 +152,11 @@ function settle(shaft: Shaft, dt: number) {
   shaft.metFe += oxide + iron;
   shaft.goodFe += (oxide + iron) * (hearthK > 1340 ? 1 : 0);
   const fe = oxide + iron - caught;
-  const made = { kg: 1.286 * fe + silica + 0.56 * lime, fe, silica, s: s - ironS, p: p - ironP };
+  const made: Slag = { kg: 1.286 * fe + silica + 0.56 * lime, fe, silica, lime, s: s - ironS, p: p - ironP };
   // Some of it stays in the pores of the bloom. A cold hearth leaves a ragged lump, half of it cinder.
   const pores = SHAFT.bloomSlag + 0.35 * (1 - good);
   const held = made.kg > 0 ? Math.min(1, (kept * pores) / (1 - pores) / made.kg) : 0;
-  for (const key of ['kg', 'fe', 'silica', 's', 'p'] as const) {
+  for (const key of IN_SLAG) {
     bloom.slag[key] += made[key] * held;
     slag[key] += made[key] * (1 - held);
   }
@@ -221,17 +230,17 @@ export function tickShaft(shaft: Shaft): void {
 }
 
 /** The slag hole is opened: what runs, runs out. */
-export function tapShaft(shaft: Shaft): { massKg: number; tempK: number; stiff: boolean } {
+export function tapShaft(shaft: Shaft): { massKg: number; tempK: number; stiff: Stiff } {
   const { slag, tempK } = shaft;
-  const runs = runs01(shaft);
-  const share = 0.85 * runs * ramp(slag.kg, 0, 0.6);
+  const { runs01, stiff } = slagRuns(shaft);
+  const share = 0.85 * runs01 * ramp(slag.kg, 0, 0.6);
   const massKg = slag.kg * share;
-  for (const key of ['kg', 'fe', 'silica', 's', 'p'] as const) slag[key] -= slag[key] * share;
+  for (const key of IN_SLAG) slag[key] -= slag[key] * share;
   const outK = tempK[0]!;
   // An open hole blows the heat out, most of all with no slag before it.
   tempK[0] = outK - (massKg > 0.8 ? 15 : 60);
   if (massKg > 0.3) shaft.tapped = true;
-  return { massKg, tempK: outK, stiff: runs < 0.6 };
+  return { massKg, tempK: outK, stiff };
 }
 
 export interface BrokenOpen {
@@ -241,7 +250,10 @@ export interface BrokenOpen {
   tapped: boolean;
   slagKg: number;
   charcoalKg: number;
+  limestoneKg: number;
 }
+/** There is something in it that only comes out by the breast: a bloom, or a cold stack that nothing will light. */
+export const breaksOpen = (shaft: Shaft): boolean => shaft.ore !== null || (!shaft.lit && stack01(shaft) > 0.01);
 /** The breast wall is pulled out and the hearth emptied. The shaft is then cold clay with a hole in it. */
 export function breakOpen(shaft: Shaft): BrokenOpen {
   // What has come down to the tuyere is in the hearth.
@@ -250,7 +262,9 @@ export function breakOpen(shaft: Shaft): BrokenOpen {
   const sum = (key: keyof ShaftCells) => cells[key].reduce((a, b) => a + b, 0);
   const made = bloom.fe + castFe;
   const good = made > 0 ? bloom.dense / Math.max(1e-9, bloom.fe) : 0;
-  const rawKg = 1.43 * sum('oxide') + sum('iron') + sum('silica') + sum('lime');
+  // Below a dull red nothing in it burns away in the open air, and limestone is still limestone.
+  const cold = shaft.tempK[0]! < 900;
+  const rawKg = 1.43 * sum('oxide') + sum('iron') + sum('silica') + (cold ? 0 : sum('lime'));
   let held: BrokenOpen['bloom'] = null;
   if (bloom.fe > 0.3) {
     const massKg = bloom.fe + bloom.c + bloom.s + bloom.p + bloom.slag.kg;
@@ -265,7 +279,7 @@ export function breakOpen(shaft: Shaft): BrokenOpen {
     burn: castFe > 0.2 * made ? 'castLumps' : goodFe > 0.6 * metFe && bloom.fe > 0.3 ? 'good' : 'cold',
     slagKg: slag.kg + rawKg + castFe + (held ? 0 : bloom.fe + bloom.slag.kg),
     // Drawn out glowing and drowned with water: some burns away first.
-    charcoalKg: 0.7 * sum('coal'),
+    charcoalKg: (cold ? 1 : 0.7) * sum('coal'), limestoneKg: cold ? sum('lime') : 0,
   };
   Object.assign(shaft, newShaft(), { breast: 'open', wet01: 0, cracked01: shaft.cracked01, tempK: shaft.tempK });
   return out;

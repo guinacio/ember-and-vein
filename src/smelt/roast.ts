@@ -21,6 +21,9 @@ export const ROAST = {
   /** Limestone keeps this much of its weight. */
   lime: 0.56,
   brick: 0.92,
+  /** Pressed bricks dry for a night (hours). Damp inside, most of them burst as the steam finds no way out. */
+  brickDriesH: 10,
+  burst: 0.7,
   maxKg: 60,
   maxWoodKg: 80,
 } as const;
@@ -41,10 +44,15 @@ export const newPit = (): Pit => ({
 /** Water in an ore (share of its mass): what is neither iron, its oxygen nor waste. */
 export const waterShare = (ore: OreMake): number => Math.max(0, 100 - ore.fe * (1 + ROAST.oxygen) - ore.silica - ore.s - ore.p - 2) / 100;
 
-/** Spreads a load on a cold pit, or more of the same stuff on what lies there. */
+/** Nothing raw is laid on what the fire has been at: part of its wood has burnt. */
+export const takesLoad = ({ load, lit, woodKg, woodLaidKg }: Pit): boolean => !lit && (!load || woodKg === woodLaidKg);
+
+/** Spreads a load on a cold pit, or more of the same stuff on what lies there raw. */
 export function loadPit(pit: Pit, load: NonNullable<Pit['load']>): void {
   const { woodKg, woodLaidKg, tempK, load: there } = pit;
-  const joined = there ? { ...there, massKg: there.massKg + load.massKg, ...(load.damp ? { damp: true } : {}) } : { ...load };
+  const joined = there ? { ...there, massKg: there.massKg + load.massKg } : { ...load };
+  const dryInH = Math.max(there?.dryInH ?? 0, load.dryInH ?? 0);
+  if (dryInH > 0) joined.dryInH = dryInH;
   if (there?.ore && load.ore) {
     const share = load.massKg / joined.massKg, ore = { ...there.ore };
     for (const key of ['fe', 'silica', 's', 'p', 'size01', 'roasted01'] as const) ore[key] += (load.ore[key] - ore[key]) * share;
@@ -69,6 +77,8 @@ export function tickPit(pit: Pit): void {
   if (pit.lit && pit.woodKg === 0 && pit.tempK < 500) pit.lit = false;
   pit.tempK += (toK - pit.tempK) * (1 - Math.exp(-TICK_H / (kiln ? 0.6 : 0.07)));
   if (!load) return;
+  // Bricks laid on the pit dry there as they would beside it.
+  if (load.dryInH && !pit.lit) load.dryInH = Math.max(0, load.dryInH - TICK_H);
   if (load.ore) {
     if (pit.waterKg > 0) {
       const all = load.massKg * waterShare(load.ore);
@@ -85,20 +95,20 @@ export function tickPit(pit: Pit): void {
   } else {
     const burns = BURNS[load.stuff]!;
     pit.burnt01 = clamp01(pit.burnt01 + ((1.2 * ramp(pit.tempK, burns.needsK, burns.needsK + 60) * burns.size) / burns.hours) * TICK_H);
-    if (load.damp && pit.tempK > 420) pit.burst01 = 0.7;
-    pit.steam01 = load.damp && pit.tempK > 350 && pit.tempK < 700 ? 1 : 0;
+    if (load.dryInH && pit.tempK > 420) pit.burst01 = ROAST.burst;
+    pit.steam01 = load.dryInH && pit.tempK > 350 && pit.tempK < 700 ? 1 : 0;
   }
 }
 
 /** What the pit holds now, as it would come out. */
-export function pitOut({ load, waterKg, roast01, fused01, burnt01, burst01 }: Pit): { stuff: string; massKg: number; ore?: OreMake }[] {
+export function pitOut({ load, waterKg, roast01, fused01, burnt01, burst01 }: Pit): NonNullable<Pit['load']>[] {
   if (!load) return [];
   if (!load.ore) {
     const { into, keeps } = BURNS[load.stuff]!;
     const whole = load.massKg * (1 - burst01), done = load.massKg * burnt01;
     const out = [
       { stuff: into, massKg: keeps * whole * burnt01 },
-      { stuff: load.stuff === 'buildingStone' ? 'limestone' : load.stuff, massKg: whole * (1 - burnt01) },
+      { stuff: load.stuff === 'buildingStone' ? 'limestone' : load.stuff, massKg: whole * (1 - burnt01), ...(load.dryInH && !burst01 ? { dryInH: load.dryInH } : {}) },
       // Burst brick is good for crushing into the next clay.
       { stuff: 'oldBrick', massKg: burst01 * (keeps * done + load.massKg - done) },
     ];

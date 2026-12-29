@@ -34,7 +34,8 @@ export interface Clamp {
 }
 
 export interface Pit {
-  load: { stuff: string; massKg: number; ore?: OreMake; damp?: boolean } | null;
+  /** `dryInH`: raw brick is damp inside for so many hours yet. */
+  load: { stuff: string; massKg: number; ore?: OreMake; dryInH?: number } | null;
   /** Wood lying on it, and all that was laid on since it was filled. */
   woodKg: number;
   woodLaidKg: number;
@@ -72,12 +73,15 @@ export interface ShaftCells {
 }
 export interface Slag {
   kg: number;
-  /** Of it: iron, silica, sulphur and phosphorus. */
+  /** Of it: iron, silica, sulphur and phosphorus, and the limestone that went into it. */
   fe: number;
   silica: number;
+  lime: number;
   s: number;
   p: number;
 }
+/** Why slag will not run: the hearth is too cold for it, or there is too much lime in it. Null: it runs. */
+export type Stiff = 'cold' | 'lime' | null;
 export interface Shaft {
   lit: boolean;
   breast: 'closed' | 'open';
@@ -115,6 +119,8 @@ export interface Box {
   seams: number;
   lit: boolean;
   tempK: number;
+  /** The hottest its coals have made it. As cold as the air: it has not burnt. */
+  hottestK: number;
   chimneyM: number;
 }
 
@@ -133,7 +139,7 @@ export type SmeltCommand =
   | { type: 'advance'; hours: number; resting: boolean }
   | { type: 'lightClamp' | 'closeVents' | 'openClamp' | 'lightPit' | 'emptyPit' | 'lightShaft' | 'tap' | 'breakOpen' | 'mendShaft' | 'sealBox' | 'openBox'; unit: string }
   | { type: 'patchClamp'; unit: string; crack: number }
-  | { type: 'loadPit'; unit: string; stuff: string; massKg: number; ore?: OreMake; damp?: boolean }
+  | { type: 'loadPit'; unit: string; stuff: string; massKg: number; ore?: OreMake; dryInH?: number }
   | { type: 'feedPit'; unit: string; massKg: number }
   /** A scoop into the throat: charcoal, limestone or ore. */
   | { type: 'charge'; unit: string; stuff: string; massKg: number; ore?: OreMake }
@@ -144,16 +150,16 @@ export type SmeltCommand =
 
 export type SmeltEvent =
   | { type: 'clampOpened'; unit: string; charcoalKg: number; brandsKg: number; when: 'early' | 'right' | 'late' }
-  | { type: 'pitEmptied'; unit: string; out: { stuff: string; massKg: number; ore?: OreMake }[]; roasted: { stuff: string; stopped: 'haze' | 'clear' | 'fused' } | null; burst: boolean }
+  | { type: 'pitEmptied'; unit: string; out: NonNullable<Pit['load']>[]; roasted: { stuff: string; stopped: 'haze' | 'clear' | 'fused' } | null; burst: boolean }
   | { type: 'shaftCracked'; unit: string }
-  | { type: 'tapped'; unit: string; massKg: number; tempK: number; stiff: boolean }
+  | { type: 'tapped'; unit: string; massKg: number; tempK: number; stiff: Stiff }
   | {
     type: 'brokenOpen'; unit: string; smelt: number; ore: string; tapped: boolean; burn: 'cold' | 'good' | 'castLumps';
     /** Null: nothing in there holds together. */
     bloom: { massKg: number; iron: Composition; solid01: number; tempK: number } | null;
-    slagKg: number; charcoalKg: number;
+    slagKg: number; charcoalKg: number; limestoneKg: number;
   }
-  | { type: 'boxOpened'; unit: string; bars: BoxBar[]; sealed: boolean; charcoalKg: number };
+  | { type: 'boxOpened'; unit: string; bars: BoxBar[]; sealed: boolean; hottestK: number; charcoalKg: number };
 
 export interface SmeltSnapshot {
   /** Commands handled so far. */

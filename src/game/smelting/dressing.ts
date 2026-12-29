@@ -122,10 +122,11 @@ export function stepWash({ speed01, clean01, lost01 }: Wash, swirling: boolean, 
   const carries = Math.max(0, speed - DRESSING.carriesAt) / (1 - DRESSING.carriesAt) + (size01 < 0.3 ? 0.4 * lifts : 0);
   return { speed01: speed, clean01: 1 - (1 - clean01) * Math.exp(-0.22 * lifts * dtS), lost01: 1 - (1 - lost01) * Math.exp(-0.05 * carries * dtS) };
 }
-/** The ore as it comes out of the basket. The water runs clear at the end. */
+/** The water runs clear at the end. */
 export const runsClear = ({ clean01 }: Wash): boolean => clean01 > 0.85;
+/** The ore as it comes out of the basket. Lifted out before the water is clear, the clay settles in it again; what went over the rim is gone. */
 export function washed(massKg: number, ore: Readonly<OreMake>, wash: Wash): { massKg: number; ore: OreMake } {
-  const keep = 1 - wash.lost01, clean = ore.washed ? 0 : wash.clean01;
+  const keep = 1 - wash.lost01, clean = ore.washed || !runsClear(wash) ? 0 : wash.clean01;
   const of = (pct: number, gone = 0) => (pct / 100) * massKg * keep * (1 - gone);
   const fe = of(ore.fe), silica = of(ore.silica, DRESSING.washSilica * clean), s = of(ore.s), p = of(ore.p);
   const rest = of(100 - ore.fe - ore.silica - ore.s - ore.p);

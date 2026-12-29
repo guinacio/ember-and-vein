@@ -59,6 +59,14 @@ export function tickClamp(clamp: Clamp): void {
   clamp.charKg = Math.max(0, clamp.charKg - loss * TICK_H);
 }
 
+export const woodTurned = ({ woodKg }: Clamp): boolean => woodKg < CLAMP.woodKg * (1 - CLAMP.water);
+
+/** Every vent is closed. Before any wood has turned it only goes out, a little drier, and can be lit again. */
+export function closeClamp(clamp: Clamp): void {
+  clamp.phase = woodTurned(clamp) ? 'shut' : 'laid';
+  for (const crack of clamp.cracks) crack.open = false;
+}
+
 /** Opened: the charcoal, and wood that was only half burnt. */
 export function openClamp(clamp: Clamp): { charcoalKg: number; brandsKg: number; when: 'early' | 'right' | 'late' } {
   const brandsKg = clamp.woodKg * 0.5;

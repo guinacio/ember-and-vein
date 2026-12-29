@@ -3,11 +3,13 @@ import { Mesh } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { breathOf, createSmeltSound, lumpBlow } from '../src/audio/smelting';
 import { createSmeltClient, type SmeltPort } from '../src/core/smelting/client';
+import { createPress } from '../src/core/smelting/yard';
 import { dropWork, startWork, stepWork } from '../src/game/smelting/stump';
 import { CLAMP, newClamp } from '../src/smelt/clamp';
 import { serveSmelt, type SmeltReply } from '../src/smelt/serve';
-import { newShaft, SHAFT } from '../src/smelt/shaft';
-import { clampSmoke, shaftSigns } from '../src/smelt/signs';
+import { newShaft, noSlag, SHAFT } from '../src/smelt/shaft';
+import { newPit } from '../src/smelt/roast';
+import { clampSmoke, pitSigns, shaftSigns } from '../src/smelt/signs';
 import { heapLook } from '../src/world/smelting/parts';
 import { clampView, furnaceView, pitView, steelBoxView, stoneView, stumpView } from '../src/world/smelting/units';
 import { SMELT, type Shaft, type SmeltEvent } from '../src/smelt/types';
@@ -31,7 +33,7 @@ describe('the signs of the furnace', () => {
     expect(new Set([shaft(), shaft({}, 1450, 1.65), shaft({}, 1280), shaft({}, 1590), shaft({}, 700)].map((one) => shaftSigns(one).words)).size).toBe(5);
   });
   it('the slag gurgles before it does harm', () => {
-    const slag = (kg: number) => shaftSigns(shaft({ slag: { kg, fe: 0, silica: 0, s: 0, p: 0 } }));
+    const slag = (kg: number) => shaftSigns(shaft({ slag: { ...noSlag(), kg } }));
     expect(slag(SHAFT.gurgleKg - 0.1).gurgle01).toBe(0);
     expect(slag(SHAFT.gurgleKg + 0.5).gurgle01).toBeGreaterThan(0);
     expect(slag(SHAFT.gurgleKg + 0.5).words).toContain('slag gurgles');
@@ -43,6 +45,23 @@ describe('the signs of the furnace', () => {
   });
   it('gives no number away', () => {
     for (const k of [700, 1280, 1450, 1590]) expect(shaftSigns(shaft({}, k)).words).not.toMatch(/\d/);
+  });
+});
+
+describe('what is seen of a cold hearth and of the pit', () => {
+  it('a cold furnace with something in it is not called empty', () => {
+    const cold = (over: Partial<Shaft>) => shaftSigns({ ...newShaft(), wet01: 0, ...over }).words;
+    const coal = (kg: number) => ({ ...newShaft().cells, coal: newShaft().cells.coal.map((_, i) => (i > 5 ? kg : 0)) });
+    expect(cold({})).toBe('Empty and cold');
+    expect(cold({ ore: { stuff: 'hematite', kg: 20 } })).toContain('something in the hearth');
+    expect(cold({ cells: coal(1.4) })).toContain('No charcoal lies at the tuyere');
+  });
+  it('raw bricks that would burst are seen to be damp, until the fire has been at them', () => {
+    const pit = { ...newPit(), load: { stuff: 'rawBrick', massKg: 20, dryInH: 4 } };
+    expect(pitSigns(pit).words).toContain('damp');
+    expect(pitSigns({ ...pit, woodKg: 20, woodLaidKg: 20 }).words).toMatch(/Wood laid on.*damp/);
+    expect(pitSigns({ ...pit, load: { ...pit.load, dryInH: 0 } }).words).not.toContain('damp');
+    expect(pitSigns({ ...pit, woodLaidKg: 20, burst01: 0.7 }).words).not.toContain('damp');
   });
 });
 
@@ -164,6 +183,48 @@ describe('the smelting client', () => {
     expect(client.failed()).toBe(true);
     expect(client.settled()).toBe(false);
     error.mockRestore();
+  });
+});
+
+describe('a press of E while the core has a command still to hear', () => {
+  function open(settled = false) {
+    const now = { settled, words: 'light it', done: [] as string[] };
+    const presses = createPress(() => now.settled);
+    const offer = () => { const { words } = now; return { words, act: () => void now.done.push(words) }; };
+    return { now, press: () => presses.press(offer), frames: (count: number, active = true) => { for (let i = 0; i < count; i++) presses.update({ dtS: 0.05, active } as never); } };
+  }
+  it('is done at once when nothing is waited for', () => {
+    const { now, press, frames } = open(true);
+    press();
+    expect(now.done).toEqual(['light it']);
+    frames(5);
+    expect(now.done).toHaveLength(1);
+  });
+  it('is kept until the core is ready, and done once', () => {
+    const { now, press, frames } = open();
+    press();
+    frames(3);
+    expect(now.done).toEqual([]);
+    now.settled = true;
+    frames(5);
+    expect(now.done).toEqual(['light it']);
+  });
+  it('is not turned into something else: what E does may have changed meanwhile', () => {
+    const { now, press, frames } = open();
+    press();
+    Object.assign(now, { settled: true, words: 'close the vents' });
+    frames(5);
+    expect(now.done).toEqual([]);
+  });
+  it('is forgotten after half a second, and when the game stops', () => {
+    for (const wait of [(frames: (count: number, active?: boolean) => void) => frames(12), (frames: (count: number, active?: boolean) => void) => frames(1, false)]) {
+      const { now, press, frames } = open();
+      press();
+      wait(frames);
+      now.settled = true;
+      frames(5);
+      expect(now.done).toEqual([]);
+    }
   });
 });
 

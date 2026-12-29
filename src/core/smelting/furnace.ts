@@ -4,14 +4,14 @@ import type { SmeltUnit } from '../../contracts/building';
 import type { HeapItem } from '../../contracts/item';
 import { STUFF } from '../../contracts/stuff';
 import { restingBellows, stepBellows } from '../../game/bellows';
-import { newShaft, SHAFT, takesScoop } from '../../smelt/shaft';
+import { breaksOpen, newShaft, SHAFT, takesScoop } from '../../smelt/shaft';
 import { shaftSigns } from '../../smelt/signs';
 import { FURNACE, furnaceView } from '../../world/smelting/units';
 import { createSlagRun } from '../../world/smelting/hands';
 import { glow } from '../../world/smelting/parts';
 import type { Activity, Fixture } from '../areas/area';
 import { at } from './bench';
-import { spotOf, type Work, type Yard } from './yard';
+import { spotOf, type Offer, type Work, type Yard } from './yard';
 
 /** A scoop of each (kg). One of charcoal to one of ore is 1.3 parts; an extra one now and then makes it rich. */
 export const SCOOP_KG = { charcoal: 2, ore: 1.5, limestone: 1.5 } as const;
@@ -19,13 +19,16 @@ export const SCOOP_KG = { charcoal: 2, ore: 1.5, limestone: 1.5 } as const;
 const BREAK_S = 1.2;
 /** A run of slag stays bright this long (s). */
 const RUN_S = 9;
+/** Cooler than this (K), what comes out of the hearth neither glows nor sparks. */
+const GLOWS_K = 1000;
 
-export function furnaceWork({ host, bench, core, air, sound }: Yard, unit: SmeltUnit, view: ReturnType<typeof furnaceView>): Work {
+export function furnaceWork({ host, bench, core, air, press, sound }: Yard, unit: SmeltUnit, view: ReturnType<typeof furnaceView>): Work {
   const { input, items } = host;
   const NEW = newShaft();
   const now = () => core.state()?.shafts[unit.id] ?? NEW;
   const isOre = (heap: Readonly<HeapItem>) => heap.ore !== undefined;
-  let bellows = restingBellows, sentFlow = 0, breaking = 0, working = false, gurgled = false;
+  // Nobody is at the bellows after a load, whatever the saved fire was blown with: the first frame says so.
+  let bellows = restingBellows, sentFlow = NaN, breaking = 0, working = false, gurgled = false;
   const mouth = spotOf(unit, FURNACE.run), throat = spotOf(unit, FURNACE.throat);
   const run = createSlagRun(view.group, FURNACE.run);
   let runAge = Infinity, runK = 0;
@@ -58,9 +61,9 @@ export function furnaceWork({ host, bench, core, air, sound }: Yard, unit: Smelt
       if (input.pressed('KeyF')) {
         if (shaft.lit) core.send({ type: 'tap', unit: unit.id });
         else if (shaft.cells.coal[0]! > 0.5) core.send({ type: 'lightShaft', unit: unit.id });
-        else host.say('There is nothing in it to light. Charcoal first.');
+        else host.say(breaksOpen(shaft) ? 'No charcoal lies at the tuyere, and no fire will take. Break it open and charge it again.' : 'There is nothing in it to light. Charcoal first.');
       }
-      breaking = input.held('KeyG') && shaft.ore ? breaking + dtS : 0;
+      breaking = input.held('KeyG') && breaksOpen(shaft) ? breaking + dtS : 0;
       if (breaking < BREAK_S) return;
       breaking = 0;
       core.send({ type: 'breakOpen', unit: unit.id });
@@ -71,7 +74,7 @@ export function furnaceWork({ host, bench, core, air, sound }: Yard, unit: Smelt
       const shaft = now();
       const keys = [
         'LMB bellows', 'RMB charcoal', 'R ore', bench.kg(unit, 'limestone') > 0 ? 'T limestone' : null, shaft.lit ? 'F tap the slag' : 'F light it',
-        shaft.ore ? 'hold G break it open' : null, 'E step back',
+        breaksOpen(shaft) ? 'hold G break it open' : null, 'E step back',
       ];
       return { prompt: [shaftSigns(shaft).words, ...keys].filter(Boolean).join('   ·   '), reticle: 'hidden', charge01: breaking > 0 ? breaking / BREAK_S : null };
     },
@@ -79,22 +82,30 @@ export function furnaceWork({ host, bench, core, air, sound }: Yard, unit: Smelt
   /** Each stuff has its place on the furnace's left; the bellows stand on its right. */
   const beside = (heap: Readonly<HeapItem>) => (heap.ore ? at(unit, -0.95, 0, 1.25) : heap.stuff === 'charcoal' ? at(unit, -1.25, 0, 0.25) : heap.stuff === 'clay' ? at(unit, 1.2, 0, 1.1) : at(unit, -1.75, 0, 1));
 
+  const mending = (): Offer | null => {
+    if (now().breast === 'closed') return null;
+    if (bench.kg(unit, 'clay') < SHAFT.mendClayKg) return { words: 'The breast is open. It wants clay beside it to wall it up' };
+    return {
+      words: 'E — wall up the breast with clay',
+      act() {
+        bench.take(unit, 'clay', SHAFT.mendClayKg);
+        core.send({ type: 'mendShaft', unit: unit.id });
+        sound()?.pat();
+      },
+    };
+  };
   const fixture: Fixture = {
     id: `smelt:${unit.id}`, place: unit.place, object: view.target,
     prompt() {
-      const item = items.inHands(), shaft = now();
+      const item = items.inHands();
       if (item) return item.kind === 'heap' ? `E — set the ${STUFF[item.stuff]!.name.toLowerCase()} down by the furnace` : null;
-      if (shaft.breast === 'closed') return `${shaftSigns(shaft).words}   ·   E — work the furnace`;
-      return bench.kg(unit, 'clay') < SHAFT.mendClayKg ? 'The breast is open. It wants clay beside it to wall it up' : 'E — wall up the breast with clay';
+      return mending()?.words ?? `${shaftSigns(now()).words}   ·   E — work the furnace`;
     },
     use() {
       const item = items.inHands();
       if (item?.kind === 'heap') return bench.setBeside(unit, item, beside(item));
       if (now().breast === 'closed') return void host.begin(work);
-      if (!core.settled() || bench.kg(unit, 'clay') < SHAFT.mendClayKg) return;
-      bench.take(unit, 'clay', SHAFT.mendClayKg);
-      core.send({ type: 'mendShaft', unit: unit.id });
-      sound()?.pat();
+      press(mending);
     },
   };
 
@@ -109,29 +120,33 @@ export function furnaceWork({ host, bench, core, air, sound }: Yard, unit: Smelt
       if (event.type === 'tapped') {
         if (event.massKg < 0.3) {
           sound()?.hiss();
-          return host.say(event.stiff ? 'It will not run: thick as dough, and dull.' : 'Only fire comes out. There is no slag to speak of.', 'tap', 3);
+          return host.say(event.stiff === 'cold' ? 'It will not run: thick as dough, and dull.' : 'Only fire comes out. There is no slag to speak of.', 'tap', 3);
         }
-        sound()?.run(event.stiff);
+        sound()?.run(event.stiff !== null);
         runAge = 0;
         runK = event.tempK;
         air.sparks(mouth.x, mouth.y + 0.1, mouth.z, 24, event.tempK, 0.8);
-        if (event.stiff) host.say('It creeps out thick and dull. The hearth is too cold for it.', 'tap', 6);
+        if (event.stiff) host.say(event.stiff === 'cold' ? 'It creeps out thick and dull. The hearth is too cold for it.' : 'It is bright, and creeps out thick and pale. There is too much lime in it.', 'tap', 6);
         bench.put(unit.place, at(unit, -0.35, 0, 1), 'slag', event.massKg);
       }
       if (event.type === 'brokenOpen') {
         const { bloom, smelt, ore, burn, tapped } = event;
+        const hearthK = bloom?.tempK ?? now().tempK[0]!, glows = hearthK > GLOWS_K;
         sound()?.split(1);
-        air.sparks(mouth.x, mouth.y + 0.25, mouth.z, 60, 1500, 1.6);
+        if (glows) air.sparks(mouth.x, mouth.y + 0.25, mouth.z, 60, hearthK, 1.6);
         bench.put(unit.place, at(unit, -0.35, 0, 1), 'slag', event.slagKg);
         bench.put(unit.place, at(unit, -1.25, 0, 0.25), 'charcoal', event.charcoalKg);
+        bench.put(unit.place, at(unit, -1.75, 0, 1), 'limestone', event.limestoneKg);
+        if (!ore) return host.say('No ore had gone in. It is empty again, and wants its breast walled up.');
         host.happen({ type: 'smelted', smelt, ore, bloomKg: bloom?.massKg ?? 0, burn, tapped });
         if (!bloom) return host.say('Nothing in there holds together. It is all cinder.');
         const lump = { kind: 'bloom', ...bloom, atH: host.clock.atH, origin: { ore, smelt } } as const;
         if (!items.add({ ...lump, where: { at: 'hands' } }, 'furnace').ok) {
           items.add({ ...lump, where: { at: 'floor', place: unit.place, pose: { ...at(unit, 0.3, 0, 0.95), yaw: 0 } } }, 'furnace');
         }
-        host.say(burn === 'castLumps' ? 'The bloom is small, and hard shining lumps lie in the slag: iron that ran, and is lost.'
-          : burn === 'cold' ? 'A ragged thing, half of it cinder.' : 'It comes out glowing in the tongs. To the stump, while it is hot.');
+        const poor = burn === 'castLumps' ? 'The bloom is small, and hard shining lumps lie in the slag: iron that ran, and is lost.' : burn === 'cold' ? 'A ragged thing, half of it cinder.' : null;
+        host.say(glows ? poor ?? 'It comes out glowing in the tongs. To the stump, while it is hot.'
+          : `${poor ?? 'It holds together.'} It is black and cold, and must be heated through again before it is struck.`);
       }
     },
     update({ dtS, active }) {

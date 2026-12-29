@@ -9,7 +9,8 @@ import { createSmeltCore } from '../src/smelt';
 import { bears01, cooledK, foldLump, freshDetail, heatLump, LUMP, notReady, partLump, sandLump, strikeLump, turnLump, type Lump } from '../src/smelt/bloom';
 import { CLAMP } from '../src/smelt/clamp';
 import { ROAST } from '../src/smelt/roast';
-import { SHAFT, takesScoop } from '../src/smelt/shaft';
+import { breaksOpen, newShaft, SHAFT, slagRuns, takesScoop } from '../src/smelt/shaft';
+import { BOX } from '../src/smelt/steeling';
 import { SMELT, type Shaft, type SmeltCommand, type SmeltEvent } from '../src/smelt/types';
 
 type Heap = { massKg: number; ore: OreMake };
@@ -200,6 +201,21 @@ describe('charcoal (docs/04 §2)', () => {
     expect(burn(56).charcoalKg - burn(60).charcoalKg).toBeCloseTo(4 * CLAMP.glowLossKg, 1);
     expect(burn(36, false).charcoalKg).toBeLessThan(burn(36).charcoalKg - 7);
   });
+  it('shut before any wood has turned it only goes out, and lit again it burns as well as ever', () => {
+    const core = createSmeltCore();
+    const now = () => core.snapshot().state.clamps.c!;
+    core.handle({ type: 'lightClamp', unit: 'c' });
+    core.handle({ type: 'closeVents', unit: 'c' });
+    expect(now()).toMatchObject({ phase: 'laid', woodKg: 240 });
+    core.handle({ type: 'lightClamp', unit: 'c' });
+    core.handle({ type: 'advance', hours: 13, resting: false });
+    core.handle({ type: 'closeVents', unit: 'c' });
+    expect(now().phase, 'dry, but still wood').toBe('laid');
+    core.handle({ type: 'lightClamp', unit: 'c' });
+    core.handle({ type: 'advance', hours: 2, resting: false });
+    core.handle({ type: 'closeVents', unit: 'c' });
+    expect(now().phase, 'some of it is charcoal').toBe('shut');
+  });
 });
 
 describe('dressing the ore (docs/04 §3)', () => {
@@ -228,6 +244,24 @@ describe('dressing the ore (docs/04 §3)', () => {
     for (let t = 0; t < 30; t += 0.05) wild = stepWash(wild, true, 0.05, 0.5);
     expect(feKg(washed(heap.massKg, heap.ore, wild))).toBeLessThan(0.5 * feKg(heap));
     expect(feKg(swirled(heap))).toBeGreaterThan(0.99 * feKg(heap));
+  });
+  it('a basket lifted out before the water is clear is no cleaner, however often it is dipped', () => {
+    const heap = broken(raw('hematite', 20));
+    let dipped: Heap = heap;
+    for (let dip = 0; dip < 8; dip++) {
+      let wash = startWash;
+      while (wash.clean01 < 0.84) wash = stepWash(wash, wash.speed01 < 0.7, 0.05, dipped.ore.size01);
+      dipped = washed(dipped.massKg, dipped.ore, wash);
+      expect(dipped.ore.washed).toBe(false);
+    }
+    expect(dipped.massKg).toBeCloseTo(heap.massKg, 9);
+    expect(dipped.ore.silica).toBeCloseTo(heap.ore.silica, 9);
+    expect(swirled(dipped).ore.silica).toBeCloseTo(swirled(heap).ore.silica, 9);
+    // What went over the rim is gone all the same.
+    let wild = startWash;
+    for (let t = 0; t < 4; t += 0.05) wild = stepWash(wild, true, 0.05, 0.5);
+    expect(runsClear(wild)).toBe(false);
+    expect(washed(heap.massKg, heap.ore, wild).massKg).toBeLessThan(heap.massKg * 0.99);
   });
   it('washing raises the yield', () => {
     const plain = broken(raw('hematite', 60)), clean = swirled(plain);
@@ -266,9 +300,9 @@ describe('dressing the ore (docs/04 §3)', () => {
 });
 
 describe('lime and brick (docs/04 §3.1)', () => {
-  const night = (stuff: string, massKg: number, woodKg: number, damp = false) => {
+  const night = (stuff: string, massKg: number, woodKg: number, dryInH = 0) => {
     const core = createSmeltCore();
-    core.handle({ type: 'loadPit', unit: 'pit', stuff, massKg, damp });
+    core.handle({ type: 'loadPit', unit: 'pit', stuff, massKg, dryInH });
     core.handle({ type: 'feedPit', unit: 'pit', massKg: woodKg });
     core.handle({ type: 'lightPit', unit: 'pit' });
     core.handle({ type: 'advance', hours: 10, resting: true });
@@ -286,9 +320,62 @@ describe('lime and brick (docs/04 §3.1)', () => {
   });
   it('dry bricks fire; damp ones burst', () => {
     expect(night('rawBrick', 30, 35).firebrick).toBeCloseTo(27.6, 1);
-    const burst = night('rawBrick', 30, 35, true);
+    const burst = night('rawBrick', 30, 35, 1);
     expect(burst.firebrick).toBeLessThan(10);
     expect(burst.oldBrick).toBeGreaterThan(15);
+  });
+  it('bricks laid damp on the pit dry there while it is unlit, by the hour, and what is poured on them damp makes them damp', () => {
+    const nights = (hours: number[], again = 0) => {
+      const core = createSmeltCore();
+      core.handle({ type: 'loadPit', unit: 'pit', stuff: 'rawBrick', massKg: 20, dryInH: ROAST.brickDriesH });
+      core.handle({ type: 'feedPit', unit: 'pit', massKg: 35 });
+      for (const h of hours) core.handle({ type: 'advance', hours: h, resting: true });
+      if (again) core.handle({ type: 'loadPit', unit: 'pit', stuff: 'rawBrick', massKg: 10, dryInH: again });
+      return core;
+    };
+    const fired = (core: Core) => {
+      core.handle({ type: 'lightPit', unit: 'pit' });
+      core.handle({ type: 'advance', hours: 10, resting: true });
+      core.handle({ type: 'emptyPit', unit: 'pit' });
+      return heard(core, 'pitEmptied');
+    };
+    for (const hours of [[11], [3, 3, 5], new Array<number>(44).fill(0.25)]) expect(fired(nights(hours))).toMatchObject({ burst: false, out: [{ stuff: 'firebrick' }] });
+    expect(fired(nights([4])).burst).toBe(true);
+    expect(fired(nights([11], 5)).burst).toBe(true);
+    // Taken off again, they have the hours they still want.
+    const off = nights([4]);
+    off.handle({ type: 'emptyPit', unit: 'pit' });
+    expect(heard(off, 'pitEmptied').out[0]).toEqual({ stuff: 'rawBrick', massKg: 20, dryInH: expect.closeTo(6, 6) });
+  });
+  it('nothing raw is laid on what the fire has been at: it lies beside the pit, and the burn is not undone', () => {
+    const { ore } = broken(raw('magnetite'));
+    for (const load of [{ stuff: 'limestone', massKg: 20 }, { stuff: 'rawBrick', massKg: 20 }, { stuff: 'magnetite', massKg: 20, ore }]) {
+      const burnt = (more: boolean) => {
+        const core = createSmeltCore();
+        core.handle({ type: 'loadPit', unit: 'pit', ...load });
+        core.handle({ type: 'feedPit', unit: 'pit', massKg: 25 });
+        core.handle({ type: 'lightPit', unit: 'pit' });
+        core.handle({ type: 'advance', hours: 10, resting: true });
+        expect(core.snapshot().state.pits.pit!.lit).toBe(false);
+        core.events();
+        if (more) {
+          core.handle({ type: 'loadPit', unit: 'pit', ...load, massKg: 1 });
+          expect(heard(core, 'pitEmptied').out, 'it comes back as it was').toEqual([{ ...load, massKg: 1 }]);
+        }
+        core.handle({ type: 'emptyPit', unit: 'pit' });
+        return heard(core, 'pitEmptied').out;
+      };
+      expect(burnt(true), load.stuff).toEqual(burnt(false));
+      expect(burnt(true)[0], load.stuff).not.toEqual({ ...load, massKg: 21 });
+    }
+  });
+  it('raked off early, the pit gives back the load and the wood that has not burnt', () => {
+    const core = createSmeltCore();
+    core.handle({ type: 'loadPit', unit: 'pit', stuff: 'limestone', massKg: 20 });
+    core.handle({ type: 'feedPit', unit: 'pit', massKg: 25 });
+    core.handle({ type: 'lightPit', unit: 'pit' });
+    core.handle({ type: 'emptyPit', unit: 'pit' });
+    expect(heard(core, 'pitEmptied').out).toEqual([{ stuff: 'limestone', massKg: 20 }, { stuff: 'cordwood', massKg: 25 }]);
   });
 });
 
@@ -362,6 +449,33 @@ describe('the bloomery (docs/04 §4)', () => {
     const heap = dressed('hematite');
     expect(smelt(heap, { limeEvery: 7 }).ironKg).toBeGreaterThan(1.08 * smelt(heap).ironKg);
   });
+  it('slag runs in a hot hearth with one part of limestone in seven; at one in two it is stiff, and lime is what is named', () => {
+    const taps = (stuff: string, limeEvery: number, flow = 0.68) =>
+      smelt(dressed(stuff), { stuff, limeEvery, flow }).events.flatMap((one) => (one.type === 'tapped' && one.tempK > 1400 ? [one.stiff] : []));
+    for (const stuff of ['bogIron', 'hematite', 'magnetite']) {
+      for (const flow of stuff === 'magnetite' ? [0.6, 0.85] : [0.68]) expect(new Set(taps(stuff, 7, flow)), stuff).toEqual(new Set([null]));
+      expect(new Set(taps(stuff, 2)), stuff).toEqual(new Set(['lime']));
+    }
+    // One in three is too much for a clean ore.
+    expect(taps('hematite', 3)).toContain('lime');
+    expect(slagRuns({ ...newShaft(), tempK: new Array<number>(SHAFT.cells).fill(1330) }).stiff).toBe('cold');
+  });
+  it('a shaft filled so that no fire will take can be broken open cold, and all of it comes out as it went in', () => {
+    const core = createSmeltCore(), unit = 'f';
+    for (let i = 0; i < 8; i++) core.handle({ type: 'charge', unit, stuff: 'limestone', massKg: 1.5 });
+    let coalKg = 0;
+    while (takesScoop(core.snapshot().state.shafts[unit]!)) {
+      core.handle({ type: 'charge', unit, stuff: 'charcoal', massKg: 2 });
+      coalKg += 2;
+    }
+    const shaft = core.snapshot().state.shafts[unit]!;
+    expect(shaft.cells.coal[0]).toBeLessThan(0.5);
+    expect(breaksOpen(shaft)).toBe(true);
+    expect(breaksOpen(newShaft()), 'not an empty one').toBe(false);
+    core.handle({ type: 'breakOpen', unit });
+    expect(heard(core, 'brokenOpen')).toMatchObject({ ore: '', bloom: null, smelt: 0, slagKg: 0, limestoneKg: expect.closeTo(12, 9), charcoalKg: expect.closeTo(coalKg, 9) });
+    expect(core.snapshot().state.shafts[unit]!.breast).toBe('open');
+  });
   it('more charcoal for the ore gives more carbon: about 0.05 % at 1.2 parts, 0.5 % at 1.6', () => {
     const heap = dressed('hematite');
     const lean = smelt(heap, { coalScoop: 1.8 }), rich = smelt(heap, { coalScoop: 2.4 });
@@ -382,6 +496,14 @@ describe('the bloomery (docs/04 §4)', () => {
     expect(hot.open.burn).toBe('castLumps');
     expect(hot.ironKg).toBeLessThan(0.7 * good.ironKg);
     expect(hot.c).toBeGreaterThan(good.c);
+  });
+  it('iron that runs off takes its sulphur and phosphorus along: what is left is no worse than from a good burn', () => {
+    for (const stuff of ['bogIron', 'hematite', 'magnetite']) {
+      const heap = dressed(stuff), good = smelt(heap, { stuff }), hot = smelt(heap, { stuff, flow: 1.15, endFlow: 1.15 });
+      expect(hot.open.burn, stuff).toBe('castLumps');
+      expect(hot.s, stuff).toBeLessThan(1.1 * good.s);
+      expect(hot.p, stuff).toBeLessThan(1.1 * good.p);
+    }
   });
   it('charged too fast, or in raw lumps, the ore reaches the hearth unreduced and leaves as slag', () => {
     const heap = dressed('hematite'), good = smelt(heap);
@@ -571,6 +693,21 @@ describe('the steeling box (docs/04 §6)', () => {
   it('under the ruin\'s stump of a chimney no carbon goes in', () => {
     expect(steel(0.012, { chimneyM: 0.9 }).c).toBeCloseTo(0.05, 6);
     expect(steel(0.012, { chimneyM: 0 }).c).toBeCloseTo(0.05, 6);
+  });
+  it('says how hot it got, so that a box that only smoked is told from a night in one', () => {
+    const opened = (chimneyM: number, hours: number) => {
+      const core = createSmeltCore();
+      core.handle({ type: 'fuelBox', unit: 'b', massKg: 8 });
+      core.handle({ type: 'lightBox', unit: 'b', chimneyM });
+      core.handle({ type: 'advance', hours, resting: true });
+      core.handle({ type: 'openBox', unit: 'b' });
+      return heard(core, 'boxOpened').hottestK;
+    };
+    expect(opened(0.9, 0)).toBe(293);
+    expect(opened(0.9, 0.01)).toBeGreaterThan(293);
+    expect(opened(3, 0.05)).toBeLessThan(BOX.softensK);
+    expect(opened(0.9, 11), 'long cold again').toBeGreaterThan(BOX.softensK);
+    expect(opened(3, 11)).toBeGreaterThan(1150);
   });
   it('a leaking seal burns the bars, and phosphorus slows the carbon', () => {
     expect(steel(0.012, { seams: 2 }).burn01).toBeGreaterThan(0.3);

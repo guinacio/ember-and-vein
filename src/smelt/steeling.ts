@@ -14,9 +14,12 @@ export const BOX = {
   burnsH: 9,
   /** What the iron would come to if left for ever (%). */
   fullPct: 1.3,
+  /** Iron that has been hotter than this goes soft as it cools in the box (K). */
+  softensK: 900,
 } as const;
 
-export const newBox = (): Box => ({ bars: [], coalKg: 0, seams: 0, lit: false, tempK: AMBIENT_K, chimneyM: 0 });
+export const newBox = (): Box => ({ bars: [], coalKg: 0, seams: 0, lit: false, tempK: AMBIENT_K, hottestK: AMBIENT_K, chimneyM: 0 });
+export const boxHasBurnt = ({ hottestK }: Box): boolean => hottestK > AMBIENT_K;
 
 /** The chimney's own pull keeps the coals this hot with nobody at the bellows (K). */
 export const boxHeatK = (chimneyM: number): number => 950 + 250 * Math.min(1.2, Math.max(0, (chimneyM - 0.9) / 2.1));
@@ -24,6 +27,7 @@ export const boxHeatK = (chimneyM: number): number => 950 + 250 * Math.min(1.2, 
 export function tickBox(box: Box): void {
   const burning = box.lit && box.coalKg > 0;
   box.tempK += ((burning ? boxHeatK(box.chimneyM) : AMBIENT_K) - box.tempK) * (1 - Math.exp(-TICK_H / (burning ? 0.3 : 1)));
+  if (burning) box.hottestK = Math.max(box.hottestK, box.tempK);
   if (!burning) {
     if (box.tempK < 400) box.lit = false;
     return;

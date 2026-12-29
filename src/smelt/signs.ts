@@ -3,8 +3,8 @@
  * these, so they never disagree, and none of them gives a number.
  */
 import { CLAMP } from './clamp';
-import { ROAST } from './roast';
-import { drowned01, runs01, SHAFT, stack01 } from './shaft';
+import { ROAST, takesLoad } from './roast';
+import { drowned01, SHAFT, stack01 } from './shaft';
 import { ramp, type Clamp, type Pit, type Shaft } from './types';
 
 /** `none`: nothing rises. */
@@ -27,7 +27,8 @@ export function heatWord(k: number): string {
 
 export function pitSigns(pit: Pit): { steam01: number; haze01: number; words: string } {
   const { steam01, haze01, load, lit, tempK, fused01, roast01 } = pit;
-  const sees = !lit ? (pit.woodKg > 0 ? 'Wood laid on' : null)
+  const wood = pit.woodKg > 0 ? 'Wood laid on' : null;
+  const sees = !lit ? (load?.dryInH && takesLoad(pit) ? `${wood ?? 'No wood yet'}, and the bricks are dark with damp: they would burst` : wood)
     : load && !load.ore ? (steam01 > 0.5 ? 'Steam, and a crack like a shot' : `Coals ${heatWord(tempK)}`)
       : steam01 > 0.05 ? 'White steam'
         : haze01 > 0.08 ? 'A sharp yellow-blue haze'
@@ -45,8 +46,6 @@ export interface ShaftSigns {
   /** The clay is still dark with water. */
   wet01: number;
   stack01: number;
-  /** How well the slag would run. */
-  runs01: number;
   /** What is seen through the tuyere (K). */
   eyeK: number;
   words: string;
@@ -63,7 +62,7 @@ export function shaftSigns(shaft: Shaft): ShaftSigns {
   const gurgle01 = lit ? ramp(slag.kg, SHAFT.gurgleKg, SHAFT.drownKg) : 0;
   const words = [
     breast === 'open' ? 'The breast is open'
-      : !lit ? (cells.coal[0]! > 0.5 ? 'Charcoal lies at the tuyere' : 'Empty and cold')
+      : !lit ? (cells.coal[0]! > 0.5 ? 'Charcoal lies at the tuyere' : shaft.ore ? 'Burnt out, with something in the hearth' : full > 0.01 ? 'No charcoal lies at the tuyere' : 'Empty and cold')
         : flame === 'none' ? 'Smoke, and no flame yet'
           : flame === 'dull' ? 'A short dull flame'
             : flame === 'white' ? 'A white roaring flame'
@@ -74,6 +73,6 @@ export function shaftSigns(shaft: Shaft): ShaftSigns {
   ];
   return {
     flame, flame01: flame === 'none' ? 0 : Math.min(1, 0.25 + 0.7 * blow01) * ramp(eyeK, 900, 1450), gurgle01, wet01, stack01: full,
-    runs01: runs01(shaft), eyeK, words: words.filter(Boolean).join(', '),
+    eyeK, words: words.filter(Boolean).join(', '),
   };
 }
