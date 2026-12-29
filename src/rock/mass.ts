@@ -119,6 +119,8 @@ export interface RockMass {
   isOpen(p: Vec3): boolean;
   /** Bits of the chunk, open where there is no standing rock. Belongs to the mass: copy it. Null: nothing open. */
   grid(key: number): Uint8Array | null;
+  /** Chunks that may hold open space, in order: those of the old openings, and wherever something was dug. */
+  openChunks(): readonly number[];
   /** Cells of a chunk that have a face on open space, or once had. */
   shown(key: number): Iterable<Cell>;
   /** Cells that differ from the untouched hill. */
@@ -139,6 +141,9 @@ export function createMass(hill: Hill, saved?: { blocks: [number, SavedBlock[]][
   const grids = new Map<number, Uint8Array | null>();
   const shown = new Map<number, Set<Cell>>();
   let dirty = new Set<number>();
+  /** Chunks with open space, and the same in order until there is another. */
+  const airy = new Set<number>();
+  let inOrder: readonly number[] | null = null;
   let nextId = saved?.nextId ?? 1;
   let version = 0;
 
@@ -193,6 +198,14 @@ export function createMass(hill: Hill, saved?: { blocks: [number, SavedBlock[]][
     const blocks = changed.get(cell.key);
     return blocks !== undefined && (blocks.length !== cell.pieces.length || blocks.some((one) => one.cuts.length > 0));
   };
+  const airIn = (min: Vec3, max: Vec3) => {
+    for (const key of chunksOf(min, max, 0)) if (!airy.has(key)) {
+      airy.add(key);
+      inOrder = null;
+    }
+  };
+  for (const { min, max } of [...hill.openings, ...hill.airIn]) airIn(min, max);
+
   /** A chunk's grid with these cells as they are now. What a cell left open is open unless a dug block stands there. */
   const drawn = (key: number, was: Uint8Array | null, these: Iterable<Cell>, round: Iterable<Cell>): Uint8Array | null => {
     const at = chunkAt(key);
@@ -282,6 +295,7 @@ export function createMass(hill: Hill, saved?: { blocks: [number, SavedBlock[]][
       const min = add(solid.min, [1, 1, 1], -0.02), max = add(solid.max, [1, 1, 1], 0.02);
       for (const one of mass.near(min, max)) touches.delete(one.id);
       touches.delete(block.id);
+      if (dug(cell)) for (const piece of cell.pieces) airIn(piece.solid.min, piece.solid.max);
       const round = dug(cell) ? cell.pieces.flatMap((piece) => cells.near(piece.solid.min, piece.solid.max)) : [];
       for (const key of chunksOf(min, max, 0)) {
         const was = grids.get(key);
@@ -307,6 +321,7 @@ export function createMass(hill: Hill, saved?: { blocks: [number, SavedBlock[]][
       grids.set(key, (grid = drawn(key, untouched(key), all, all)));
       return grid;
     },
+    openChunks: () => (inOrder ??= [...airy].sort((a, b) => a - b)),
     shown: shownIn,
     touched: () => changed,
     dirty() {
@@ -330,6 +345,7 @@ export function createMass(hill: Hill, saved?: { blocks: [number, SavedBlock[]][
   for (const [key, blocks] of changed) {
     const { pieces } = cells.at(key)!;
     if (blocks.length !== pieces.length || blocks.some((one) => one.cuts.length || one.heat01 > 0)) for (const { solid } of pieces) show(solid.min, solid.max);
+    if (dug(cells.at(key)!)) for (const { solid } of pieces) airIn(solid.min, solid.max);
   }
   return mass;
 }

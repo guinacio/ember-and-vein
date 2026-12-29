@@ -5,7 +5,7 @@ import {
 import { SITE } from '../contracts/site';
 import { createBodies, heapHeightAt, heapShape, kgOfBody, reportBody, solidOfBody, type Body } from './bodies';
 import { createAir, type SavedAir } from './air';
-import { BURNS_S, burn, heatOf, lightFire, type Fire } from './fire';
+import { BURNS_S, burn, burning, lightFire, type Fire } from './fire';
 import { BARE_GROUND, LAYERS, THE_HILL } from './hill';
 import { chunkAt, chunkKey, createMass, kgOf, loadBlock, mark, saveBlock, type Block, type SavedBlock } from './mass';
 import { meshBlock, meshChunk } from './mesh';
@@ -62,7 +62,7 @@ export const createRock: CreateRockCore = (options, savedRock) => {
   const hillside = options.scene === 'hill';
   let fires: Fire[] = saved?.fires.map((fire) => ({ ...fire })) ?? [];
   const roof = createRoof(world, saved?.roof);
-  const air = createAir(world, () => fires.map((fire) => ({ at: fire.at, heat01: heatOf(fire) })), saved?.air);
+  const air = createAir(world, () => burning(fires), saved?.air);
   if (!hillside && !saved) {
     const block = mass.blocks(mass.cells.at(-1)!)[0]!;
     const id = mass.newId();
@@ -242,11 +242,14 @@ export const createRock: CreateRockCore = (options, savedRock) => {
         case 'setProp': roof.setProp(command.prop, seq); break;
         case 'knockProp': roof.knock(command.id, seq); break;
         case 'fire': lightFire(world, air, fires, command, seq); break;
-        case 'advance':
+        case 'advance': {
+          // `burn` makes the fires older: the air asks how they were.
+          const lit = fires.map((fire) => ({ ...fire }));
           fires = burn(world, fires, command.hours * BURNS_S, seq);
           roof.advance(command.hours);
-          air.advance(command.hours);
+          air.advance(command.hours, (laterS) => burning(lit, laterS));
           break;
+        }
       }
     },
     step() {
@@ -301,7 +304,7 @@ export const createRock: CreateRockCore = (options, savedRock) => {
           id: hole.id, ...holeInWorld(world, hole), depthM: hole.depthM, radiusM: hole.radiusM, wedge: hole.wedge && { load01: hole.wedge.load01, bentRad: hole.wedge.bentRad },
         })).filter((hole) => near(hole.at)),
         props: [...roof.props.values()].filter((prop) => near(prop.at)).map(({ strainedS: _s, ...prop }) => prop),
-        fires: fires.map((fire) => ({ at: fire.at, heat01: heatOf(fire) })).filter((fire) => near(fire.at)),
+        fires: burning(fires).filter((fire) => near(fire.at)),
         dust: [...roof.hanging.values()].filter((one) => near(one.at)).sort((a, b) => a.safety - b.safety).slice(0, DUST_AT_MOST)
           .map((one) => ({ at: one.at, amount01: clamp01((TRICKLES - one.safety) / (TRICKLES - 0.9)) })),
         drips: drips(), air: air.report(), needleYaw: needle(),
