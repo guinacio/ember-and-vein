@@ -21,13 +21,16 @@ export interface RockView {
   apply(snapshot: Pick<RockSnapshot, 'chunks' | 'dropped' | 'bodies'>, layers: readonly string[]): void;
   /** A heap as an item, in the same stone. Whoever has it frees it. */
   heap(stuff: string, massKg: number, seed: number): THREE.Mesh;
-  /** Solid rock that is far from the flame throws no shadow of it: it is most of what a long drift costs. Null: all of it does. */
-  shadowsNear(flame: THREE.Vector3 | null): void;
+  /**
+   * Solid rock far from here throws no shadow: here is where the flame is, which is most of what a long drift costs, or the
+   * rock that lies in the sun.
+   */
+  shadowsNear(at: THREE.Vector3): void;
   /** A wall and a loose piece that show nothing, so that a scene has their shaders before rock is seen in it. */
   primer(): THREE.Object3D;
 }
 
-/** How far from the flame that is (m). */
+/** How far that is (m). */
 const SHADOWS_M = 7;
 
 export function createRockView(): RockView {
@@ -109,11 +112,11 @@ export function createRockView(): RockView {
       (mesh.material as THREE.MeshStandardMaterial).customProgramCacheKey = material.customProgramCacheKey;
       return mesh;
     },
-    shadowsNear(flame) {
+    shadowsNear(at) {
       for (const mesh of chunks.values()) {
         box.min.fromArray((mesh.userData.chunk as RockSnapshot['chunks'][number]).key).multiplyScalar(ROCK.chunkM);
         box.max.copy(box.min).addScalar(ROCK.chunkM);
-        mesh.castShadow = !flame || box.distanceToPoint(flame) < SHADOWS_M;
+        mesh.castShadow = box.distanceToPoint(at) < SHADOWS_M;
       }
     },
     primer: () => new THREE.Group().add(solidMesh(nothing()), createLoose(material, nothing(), 1, 3).mesh),

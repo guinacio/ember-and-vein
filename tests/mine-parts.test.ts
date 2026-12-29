@@ -222,7 +222,7 @@ describe('what the mine leaves out of a picture', () => {
       expect(Math.min(x, z)).toBeLessThan(0.07);
     });
   });
-  it('is the shadow of rock far from the lamp, and of none in daylight', () => {
+  it('is the shadow of rock far from the lamp', () => {
     const core = createRockCore({ scene: 'hill', drillGain: 1 });
     core.handle({ type: 'player', at: [19, 0, 5.2], heightM: 1.75, lampLit: true });
     const view = createRockView();
@@ -240,8 +240,6 @@ describe('what the mine leaves out of a picture', () => {
     expect(dark.length).toBeGreaterThan(3);
     expect(dark.length).toBeLessThan(chunks.length);
     for (const chunk of dark) expect(nearestM(chunk, lamp)).toBeGreaterThan(6.9);
-    view.shadowsNear(null);
-    expect(chunks.every((chunk) => chunk.castShadow)).toBe(true);
   });
 });
 

@@ -43,6 +43,8 @@ export interface Fittings {
   setProps(props: RockSnapshot['props']): void;
   setHoles(holes: readonly RockHole[]): void;
   setFires(fires: RockSnapshot['fires']): void;
+  /** Timber stands under a roof, so the sun never throws its shadow. */
+  underSun(sun: boolean): void;
 }
 
 export function createFittings(): Fittings {
@@ -91,6 +93,9 @@ export function createFittings(): Fittings {
 
   return {
     group,
+    underSun(sun) {
+      posts.castShadow = caps.castShadow = !sun;
+    },
     setProps(props) {
       clear(posts, caps);
       for (const { at: foot, yaw, kind, heightM, widthM, thicknessM, load01 } of props) {
