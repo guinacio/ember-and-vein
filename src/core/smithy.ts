@@ -136,8 +136,8 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
   let anvilSpan: { from01: number; to01: number } | null | undefined;
   let greeted = false;
   let magnetPull01 = 0;
-  /** When the flint was last struck. */
-  let kindledAtS = -Infinity;
+  /** Play time (s) since the flint was last struck. */
+  let kindledS = Infinity;
   /** How fast the bar's hottest surface is rising, for the sparks warning (B1). */
   let heatRise: HeatRise | null = null;
   let discard: DiscardState = null;
@@ -158,7 +158,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     timeS: host.timeS,
     remark: (text) => hud.remark(text),
     flint() {
-      kindledAtS = now.timeS;
+      kindledS = 0;
       audio.flint();
     },
     landed(blow, energy01, result) {
@@ -329,6 +329,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
 
   const showWorld = (snapshot: SimSnapshot | null) => {
     const { active } = now;
+    if (active) kindledS += now.dtS;
     world.update(now.dtS, {
       timeS: now.timeS,
       fire01: snapshot?.fire01 ?? 0,
@@ -339,7 +340,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
       magnetPull01,
       flare01: active ? (snapshot?.flare01 ?? 0) : 0,
       plateK: snapshot?.plateK ?? TEMP_K.ambient,
-      kindling01: kindling01(now.timeS - kindledAtS),
+      kindling01: kindling01(kindledS),
     });
     audio.setHearth({ fire01: snapshot?.fire01 ?? 0, airflow01: bellows.flow01 });
     audio.setQuench(active ? (snapshot?.boil01 ?? 0) : 0);
@@ -449,6 +450,7 @@ export function createSmithyPlace(host: Host, options: SmithyOptions): SmithyPla
     },
     leave() {
       journey?.leave();
+      kindledS = Infinity;
       // Nobody is at the bellows now. In a Journey the fire burns on without the smith.
       bellows = restingBellows;
       sentAirflow = 0;

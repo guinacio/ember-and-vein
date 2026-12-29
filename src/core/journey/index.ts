@@ -116,18 +116,18 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
   };
 
   const happened: Happening[] = [];
-  /** Something to say a little later, unless it has been seen to by then. */
-  let later: { atS: number; text: string; seen?: () => boolean } | null = {
-    atS: LETTER_AFTER_S, text: 'There is a letter nailed to the hearth.', seen: () => state.letterRead,
+  /** Something to say after so many more seconds of play in the smithy, unless it has been seen to by then. */
+  let later: { inS: number; text: string; seen?: () => boolean } | null = {
+    inS: LETTER_AFTER_S, text: 'There is a letter nailed to the hearth.', seen: () => state.letterRead,
   };
 
   /** What the first fire is for. Said at each lighting, and after a reload, until the pick has been under the hammer. */
   let lit = false;
-  const firstFire = (timeS: number) => {
+  const firstFire = () => {
     const was = lit;
     lit = host.forge.fire().lit;
     const dull = () => items.all().some((item) => item.kind === 'piece' && item.name === 'Pick' && item.record.blows === 0);
-    if (lit && !was && dull()) later = { atS: timeS + PICK_AFTER_S, text: 'That is fire enough for the pick. Its point is rolled over.', seen: () => !dull() };
+    if (lit && !was && dull()) later = { inS: PICK_AFTER_S, text: 'That is fire enough for the pick. Its point is rolled over.', seen: () => !dull() };
   };
 
   return {
@@ -148,7 +148,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
         }
       }
     },
-    update({ active, timeS }) {
+    update({ active, dtS, timeS }) {
       if (active) tools.tick(timeS);
       else tools.settle();
       naming.settle(gate.reforged);
@@ -156,15 +156,15 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
       hungUp.clear();
       if (!active) return;
       burnHandle();
-      firstFire(timeS);
+      firstFire();
       if (host.input.pressed('Tab')) openLedger();
       const morning = morningsAt(clock.atH);
       if (morning > state.morning) {
         state.morning = morning;
-        if (gate.morning(morning)) later = { atS: timeS + POST_AFTER_S, text: 'There is a parcel at the gate.' };
+        if (gate.morning(morning)) later = { inS: POST_AFTER_S, text: 'There is a parcel at the gate.' };
       }
       // All of it is about the smithy and its yard, and waits for whoever is in the hill.
-      if (later && timeS >= later.atS && host.place() === 'smithy') {
+      if (later && host.place() === 'smithy' && (later.inS -= dtS) <= 0) {
         if (!later.seen?.()) host.say(later.text);
         later = null;
       }

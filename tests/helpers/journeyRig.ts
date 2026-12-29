@@ -102,6 +102,7 @@ export interface JourneyRig {
   journey: Journey;
   rock: Journey['rock'];
   host: Host;
+  world: SmithyWorld;
   player: Stance;
   /** The last value the HUD was given, by method. */
   hud: Record<string, unknown>;
@@ -218,7 +219,7 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
   };
 
   const rig: JourneyRig = {
-    journey, rock: journey.rock, host, player, hud: hud.last, said: hud.said, saves, frame, lookAt,
+    journey, rock: journey.rock, host, world: smithyWorld, player, hud: hud.last, said: hud.said, saves, frame, lookAt,
     place: () => current,
     state: () => ({ place: current.id, ...current.state() }),
     seconds: (s) => frame(Math.round(s / FRAME_S)),

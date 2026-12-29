@@ -1,6 +1,6 @@
 /** The first ten minutes (docs/06 §2): the letter in the first look, one repair, and the fire it gives. */
 import { Object3D, Vector3 } from 'three';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Provides } from '../src/contracts/building';
 import { openJourney, type JourneyRig } from './helpers/journeyRig';
 import { kindling01 } from '../src/game/kindling';
@@ -33,6 +33,15 @@ describe('the first look', () => {
     rig.seconds(13);
     expect(rig.said).not.toContain('There is a letter nailed to the hearth.');
     rig.seconds(3);
+    expect(rig.said).toContain('There is a letter nailed to the hearth.');
+  });
+
+  it('does not count the time behind the title card', () => {
+    open();
+    rig.frame(20 * 30, false);
+    rig.seconds(5);
+    expect(rig.said).not.toContain('There is a letter nailed to the hearth.');
+    rig.seconds(11);
     expect(rig.said).toContain('There is a letter nailed to the hearth.');
   });
 
@@ -141,6 +150,23 @@ describe('kindling', () => {
     expect([2, 20, 40].map(kindling01)).toEqual([1, 1, 1]);
     expect(kindling01(65)).toBeCloseTo(0.5, 1);
     expect(kindling01(90)).toBe(0);
+  });
+
+  it('burns down in play, not behind the title card', () => {
+    rig = openJourney();
+    rig.clearHearth();
+    const shown = vi.spyOn(rig.world, 'update');
+    const flame = () => shown.mock.lastCall![1].kindling01!;
+    rig.use('hearth');
+    rig.seconds(10);
+    expect(flame()).toBe(1);
+    rig.frame(20 * 120, false);
+    rig.seconds(1);
+    expect(flame()).toBe(1);
+    rig.seconds(85);
+    expect(flame()).toBe(0);
+    shown.mockRestore();
+    rig.close();
   });
 
   it('lights the room more than embers do, and more than the bellows', () => {
