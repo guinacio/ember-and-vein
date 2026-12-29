@@ -35,7 +35,7 @@ export interface Host {
   readonly cameraRig: CameraRig;
   /** Where the player stands and looks, in the current place's scene. One shared object, written only by that place. */
   readonly player: Stance;
-  /** For the draw counts in the readouts. Places never draw with it. */
+  /** For the draw counts in the readouts. Places draw with it only while they load, to have their shaders made. */
   readonly renderer: THREE.WebGLRenderer;
   /** Seconds of play since the page loaded, this frame included. */
   timeS(): number;

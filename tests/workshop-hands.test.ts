@@ -53,7 +53,9 @@ describe('the drawings, and setting furniture down', () => {
 
   it('what the hands hold stays in them meanwhile', () => {
     open();
-    rig.use(`item:${named('lamp').id}`);
+    // Not the lamp: that goes to the other hand.
+    const [graver] = bring({ thing: 'graver' }, 1.4, 1);
+    rig.use(`item:${graver}`);
     const { camera } = rig.host.cameraRig, inHand = () => rig.place().scene.children.filter((one) => camera.worldToLocal(one.position.clone()).distanceTo(new Vector3(0.22, -0.28, -0.55)) < 0.01).length;
     expect(inHand()).toBe(1);
     rig.use('drawings');

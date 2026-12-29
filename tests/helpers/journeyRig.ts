@@ -113,8 +113,8 @@ export interface JourneyRig {
   /** Runs frames. `active` false: the player is on the title card. */
   frame(count?: number, active?: boolean): void;
   seconds(s: number): void;
-  /** A key goes down for one frame, which is run. */
-  press(code: string): void;
+  /** A key goes down, stays down for so many frames, which are run, and is up from the next one on. */
+  press(code: string, frames?: number): void;
   hold(...codes: string[]): void;
   /** The left button goes down or up, for the next frame on. */
   left(held: boolean): void;
@@ -216,9 +216,13 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
     place: () => current,
     state: () => ({ place: current.id, ...current.state() }),
     seconds: (s) => frame(Math.round(s / FRAME_S)),
-    press(code) {
+    press(code, frames = 1) {
+      // As `core/input.ts`: a key that was just pressed is also held.
+      const was = held.has(code);
       pressed.add(code);
-      frame();
+      held.add(code);
+      frame(frames);
+      if (!was) held.delete(code);
     },
     hold(...codes) {
       held.clear();

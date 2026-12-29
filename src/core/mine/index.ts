@@ -1,169 +1,273 @@
 /**
- * The mine (track M, docs/03): the rock's picture, the ground under the player's feet, the lamp, and the hands that dig.
- * The hill reaches into the yard at the bog cut, so all of it works in both places.
+ * The mine (track M, docs/03): the rock's picture, the ground under the player's feet, the lamp, the hands that dig, and
+ * what is heard, seen and suffered in there. The hill reaches into the yard at the bog cut, so all of it works in both
+ * places. What the rock does comes in through `hear` and is shown, sounded and felt at once.
  */
 import * as THREE from 'three';
-import { CARRY, type Item, type NewItem } from '../../contracts/item';
-import type { MiningIntent, MiningStep, RockHit } from '../../contracts/mining';
-import { PLANES, type RockChunk, type RockEvent, type Vec3 } from '../../contracts/rock';
+import type { Item } from '../../contracts/item';
+import type { SavedPart } from '../../contracts/journey';
+import type { RockEvent, Vec3 } from '../../contracts/rock';
+import { BODY, type PlaceId, type WalkSpace } from '../../contracts/place';
 import { SITE } from '../../contracts/site';
 import { STUFF } from '../../contracts/stuff';
-import { BODY, type PlaceId } from '../../contracts/place';
-import { mining } from '../../game/mining';
+import { PLAYER } from '../../game/movement';
 import { createRockView } from '../../render/rock';
-import type { Activity, Area, AreaHost, Fixture, Ground } from '../areas/area';
+import { addMineLights, createFittings, createMineAir, createVeil, feetOf, foundTool, setSmoke } from '../../world/mine';
+import type { Activity, Area, AreaFrame, AreaHost, Ground } from '../areas/area';
 import { rockWalk } from '../rockWalk';
+import { createAhead } from './ahead';
+import { createAim } from './aim';
+import { createDrillLog } from './drillLog';
+import { createEye } from './eye';
+import { createFireSetting } from './fire';
+import { createHands } from './hands';
+import { createKit } from './kit';
+import { createLamp } from './lamp';
+import { createLoads } from './loads';
+import { createMishaps } from './mishaps';
+import { createNoise } from './noise';
+import { freshState, readState, saveState } from './state';
+import { createStrewn } from './strewn';
 
-const REACH_M = 2.2;
 /** The rock hears of the player again after they moved this far (m). */
 const PLAYER_STEP_M = 0.05;
-const LAMP_AT = new THREE.Vector3(-0.3, -0.25, -0.35);
-const TOOL_AT = new THREE.Vector3(0.24, -0.22, -0.5);
+/** Stuff that lies in a heap of stones, drawn as the rock it came from. Fuel and iron are other tracks'. */
+const STONY = new Set(['ore', 'rock', 'earth']);
+/** Ore in smaller pieces than this has been broken by somebody, and is the smelter's to draw. Pouring heaps together averages it. */
+const AS_DUG_01 = 0.95;
 
-export function createMine(host: AreaHost): Area {
-  const { rock, items, camera } = host;
+export function createMine(host: AreaHost, saved?: SavedPart): Area {
+  const state = saved ? readState(saved) : freshState();
+  const { rock, scenes, player } = host;
   const view = createRockView();
-  let fixtures: Fixture[] = [];
-  /** The command that lifts something, until the rock answers: what it really was goes to the hands. */
-  let lifting: number | null = null;
+  const fittings = createFittings(), air = createMineAir();
+  const lights = addMineLights(scenes);
+  const veil = { smithy: createVeil(), mine: createVeil() };
+  // Each scene's shaders are made from what is in it now (`shaders.ts`). These follow the player from then on.
+  const shown = [view.group, fittings.group, air.group];
+  for (const place of ['smithy', 'mine'] as const) scenes[place].add(veil[place].mesh, createAhead(view));
+  scenes.mine.add(...shown);
 
-  // One lamp for each scene, always lit: the number of lights in a scene must not change.
-  const lamps = { smithy: new THREE.PointLight(0xffb060, 0, 9, 1.6), mine: new THREE.PointLight(0xffb060, 0, 9, 1.6) };
-  for (const place of ['smithy', 'mine'] as const) host.scenes[place].add(lamps[place]);
+  const aim = createAim(host, view), kit = createKit(host, aim), eye = createEye(host);
+  const hands = createHands(host, aim, kit), loads = createLoads(host, view, aim, kit), fire = createFireSetting(host, aim, kit);
+  const lamp = createLamp(host, state, lights, aim, kit), mishaps = createMishaps(host, state, kit, eye, veil, (at) => tellRock(at, BODY.standingM));
+  const noise = createNoise(host), drillLog = createDrillLog(host.items);
 
-  // ---- digging
-  const raycaster = new THREE.Raycaster();
-  const centre = new THREE.Vector2();
-  const vec = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];
-  const look = (): RockHit | null => {
-    raycaster.setFromCamera(centre, camera);
-    raycaster.far = REACH_M;
-    const hit = raycaster.intersectObject(view.group, true)[0];
-    if (!hit?.face) return null;
-    const { body, chunk, massKg } = hit.object.userData as { body?: number; chunk?: RockChunk; massKg?: number };
-    const layers = rock.hello()?.layers ?? [];
-    return {
-      at: vec(hit.point), normal: vec(hit.face.normal), dir: vec(raycaster.ray.direction), distanceM: hit.distance,
-      layer: layers[chunk?.ground[hit.face.a * 4] ?? 0] ?? '', plane: PLANES[chunk?.planes[hit.faceIndex ?? 0] ?? 0]!,
-      ore01: (chunk?.ground[hit.face.a * 4 + 1] ?? 0) / 255, wet01: (chunk?.ground[hit.face.a * 4 + 2] ?? 0) / 255,
-      on: body === undefined ? { is: 'rock' } : { is: 'body', body, massKg: massKg ?? 0 },
-    };
+  // ---- the ground
+  const inRock = rockWalk(() => rock.near().chunks);
+  let posts: { x: number; z: number; y0: number; y1: number; r: number }[] = [];
+  const walk: WalkSpace = {
+    floorAt: inRock.floorAt,
+    blocked(x, z, y, heightM) {
+      for (const post of posts) {
+        if (y + heightM > post.y0 && y < post.y1 && (x - post.x) ** 2 + (z - post.z) ** 2 < (post.r + PLAYER.radius) ** 2) return true;
+      }
+      return inRock.blocked(x, z, y, heightM);
+    },
   };
-  let rules = mining.start();
-  let last: MiningStep<unknown> | null = null;
-  let toolItem: Readonly<Item> | null = null;
-  const dig: Activity = {
-    id: 'dig', view: null, posesHands: true,
-    rooted: () => last?.rooted ?? false,
-    begin() {},
-    end() {
-      rules = mining.release(rules);
-      last = null;
-    },
-    release() {
-      rules = mining.release(rules);
-    },
-    step({ dtS }) {
-      const { input } = host;
-      const is = toolItem && host.tools.miningTool(toolItem), edge = toolItem && host.tools.edgeOf(toolItem);
-      const intent: MiningIntent = {
-        dtS, work: input.leftHeld(), workReleased: input.leftReleased(), lean: input.rightHeld(), wheel: input.wheelDelta(),
-        fine: input.held('ShiftLeft') || input.held('ShiftRight'), tool: is && edge ? { is, edge } : null, wet: false, hit: look(),
-      };
-      last = mining.step(rules, intent);
-      rules = last.state;
-      for (const command of last.commands) rock.send(command);
-      if (last.remark) host.say(last.remark.text, last.remark.key);
-    },
-    pose() {
-      if (!toolItem) return;
-      const tool = host.look(toolItem);
-      const scene = host.scenes[host.place()];
-      if (tool.parent !== scene) scene.add(tool);
-      const back = last?.pose?.windup01 ?? 0;
-      tool.position.copy(TOOL_AT).setZ(TOOL_AT.z + 0.15 * back).applyMatrix4(camera.matrixWorld);
-      tool.quaternion.copy(camera.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4 + 0.9 * back, Math.PI / 2, 0, 'YXZ')));
-    },
-    hud: () => ({ prompt: last?.prompt ?? null, reticle: last?.prompt ? 'active' : 'idle', charge01: last?.charge01 ?? null }),
+  const { bog } = SITE;
+  const grounds: Record<PlaceId, Ground> = {
+    smithy: { covers: (x, z) => x > bog.minX && x < bog.maxX && z > bog.minZ && z < bog.maxZ, walk },
+    mine: { covers: () => true, walk },
   };
+  const strewn = createStrewn(host, aim, kit, { floorAt: walk.floorAt, covers: ({ place, pose }) => grounds[place].covers(pose.x, pose.z) });
 
-  // ---- what the rock says
-  const heap = (stuff: string, massKg: number, where: NewItem['where']): NewItem => {
-    const ore = STUFF[stuff]?.ore;
-    return { kind: 'heap', stuff, massKg, where, ...(ore ? { ore: { ...ore } } : {}) };
-  };
-  const lifted = (kg: Readonly<Record<string, number>>) => {
-    const { x, y, z, yaw } = host.player;
-    // Hands hold one thing: the heaviest. The rest stays at the player's feet.
-    for (const [stuff, massKg] of Object.entries(kg).sort((a, b) => b[1] - a[1])) {
-      const inHands = items.add(heap(stuff, massKg, { at: 'hands' }), 'hill');
-      if (!inHands.ok) items.add(heap(stuff, massKg, { at: 'floor', place: host.place(), pose: { x, y, z, yaw } }), 'hill');
-      host.happen({ type: 'dug', stuff, massKg });
+  // ---- what the rock says: seen, heard and felt in the same frame
+  const UP: Vec3 = [0, 1, 0], DOWN: Vec3 = [0, -1, 0];
+  const near01 = (at: Vec3) => 1 / (1 + 0.35 * Math.max(0, Math.hypot(at[0] - player.x, at[2] - player.z) - 1));
+  const hear = (event: RockEvent) => {
+    const stroke = hands.hear(event);
+    loads.hear(event);
+    fire.hear(event);
+    const words = hands.caption(event);
+    if (words) host.caption(words);
+    noise.hear(event, stroke, stroke ? hands.power01(stroke.energyJ) : 0);
+    const out = stroke?.hit.normal ?? UP;
+    switch (event.type) {
+      case 'refused':
+        host.say(event.why, 'rock', 3);
+        break;
+      case 'chipped': {
+        const power = stroke ? hands.power01(stroke.energyJ) : 0.5;
+        eye.jolt((event.bounced ? 0.5 : 0.28) * power);
+        const kg = Object.values(event.kg).reduce((a, b) => a + b, 0);
+        air.puff(event.at, out, event.bounced ? 0.02 : Math.min(0.5, 0.08 + 0.1 * power + kg * 0.05));
+        air.chips(event.at, out, event.bounced ? 2 : Math.round(4 + 8 * power));
+        air.sparks(event.at, out, Math.round(event.sparks01 * 12));
+        break;
+      }
+      case 'drilled':
+        eye.jolt(event.jammed ? 0.3 : 0.12);
+        air.puff(event.at, out, 0.02 + 0.06 * event.dust01);
+        if (!event.jammed) air.chips(event.at, out, 2);
+        if (stroke) drillLog.bored(event.hole, stroke.item, event.stepM);
+        break;
+      case 'wedged':
+        eye.jolt(0.1 + 0.12 * event.load01);
+        break;
+      case 'split':
+        eye.jolt(0.7);
+        air.puff(event.at, event.normal, 0.45);
+        air.chips(event.at, event.normal, 10);
+        host.happen({ type: 'split', plane: event.plane === 'broken' ? 'across' : event.beside ? 'beside' : 'along', clean: event.clean, tools: [...drillLog.parted(event.holes), ...wedgesOut(event.holes, event.at, 1)] });
+        break;
+      case 'holesLost':
+        holesLost(event.holes, event.at);
+        break;
+      case 'freed':
+        air.puff(event.at, DOWN, 0.15);
+        break;
+      case 'landed':
+        eye.jolt(near01(event.at) * Math.min(1.2, Math.sqrt(event.massKg) * event.speedMps * 0.035));
+        air.puff(event.at, UP, Math.min(1, event.massKg / 150 + 0.1));
+        break;
+      case 'heard':
+        host.happen({ type: 'tapped', sound: event.kind, x: event.at[0], y: event.at[1], z: event.at[2] });
+        break;
+      case 'roof':
+        // Grit comes down where it works; near the end the ground itself shakes.
+        air.puff(event.at, DOWN, 0.08 * event.level);
+        if (event.level > 1) eye.jolt(near01(event.at) * (event.level === 3 ? 1.3 : 0.35));
+        host.happen({ type: 'roofWarned', level: event.level });
+        break;
+      case 'fell':
+        eye.jolt(2 * near01(event.at));
+        for (let i = 0; i < 5; i++) air.puff([event.at[0] + (i - 2) * 0.4, event.at[1], event.at[2] + ((i * 3) % 5 - 2) * 0.4], DOWN, 1);
+        if (event.hitPlayer) mishaps.fell(event.at);
+        host.happen({ type: 'roofFell', hitPlayer: event.hitPlayer });
+        break;
+      case 'propBroke':
+        eye.jolt(0.5);
+        break;
+      case 'air':
+        if (event.what === 'lampOut') lamp.goOut();
+        else mishaps.fainted();
+        break;
     }
   };
-  const hear = (event: RockEvent) => {
-    rules = mining.heard(rules, event);
-    const words = mining.caption(event);
-    if (words) host.caption(words);
-    if (event.type === 'refused') host.say(event.why, 'rock');
-    if (event.type === 'taken') lifted(event.kg);
-    if (event.type === 'roof') host.happen({ type: 'roofWarned', level: event.level });
-    if (event.type === 'fell') host.happen({ type: 'roofFell', hitPlayer: event.hitPlayer });
-    if (event.type === 'heard') host.happen({ type: 'tapped', sound: event.kind, x: event.at[0], y: event.at[1], z: event.at[2] });
-    if (event.seq !== undefined && event.seq === lifting) lifting = null;
+  /** The rock has let go of its wedges: they fall this far before it, on the player's side, clear of what came down. */
+  const wedgesOut = (holes: readonly number[], [x, y, z]: Vec3, outM: number) => {
+    const out = kit.wedgesIn(holes), [dx, dz] = [player.x - x, player.z - z];
+    const part = Math.min(0.5, outM / Math.hypot(dx, dz));
+    kit.drop(out, [x + dx * part, y, z + dz * part]);
+    return out;
   };
+  /** Half a hole holds no wedge (docs/20, 111). */
+  const holesLost = (holes: readonly number[], at: Vec3) => {
+    const out = wedgesOut(holes, at, 0.35);
+    const gone = holes.length > 1 ? 'Your drill holes went with the rock they were in' : 'Your drill hole went with the rock it was in';
+    host.say(out.length > 1 ? `${gone}. The wedges lie at its foot.` : out.length ? `${gone}. The wedge lies at its foot.` : `${gone}.`);
+  };
+
   let listening = false;
+  let feet: { dust: ReturnType<typeof rock.near>['dust']; fires: ReturnType<typeof rock.near>['fires'] } = { dust: [], fires: [] };
   const listen = () => {
     listening = true;
     rock.subscribe({
       event: hear,
       changed(snapshot) {
         view.apply(snapshot, rock.hello()?.layers ?? []);
-        fixtures = [...view.bodies].map(([id, object]) => ({
-          id: `rock:${id}`, place: host.place(), object,
-          prompt: () => (items.inHands() || lifting !== null || host.forge.live()?.location === 'held' ? null : 'E — pick it up'),
-          use: () => void (lifting = rock.send({ type: 'take', body: id, maxKg: CARRY.basketKg })),
-        }));
+        loads.changed();
+        hands.changed(snapshot);
+        fittings.setProps(snapshot.props);
+        posts = snapshot.props.flatMap((prop) => feetOf(prop).map((foot) => ({ ...foot, y0: prop.at[1], y1: prop.at[1] + prop.heightM, r: prop.thicknessM / 2 })));
+        strewn.changed(snapshot);
+        fittings.setHoles(snapshot.holes);
+        // A fire is told by the face it works on; its wood stands on the floor before it.
+        const fires = snapshot.fires.map(({ at, heat01 }) => ({ at: standsBefore(at), heat01 }));
+        fittings.setFires(fires);
+        feet = { dust: snapshot.dust, fires };
       },
     });
   };
-
-  // ---- the ground
-  const walk = rockWalk(() => rock.near().chunks);
-  const { bog } = SITE;
-  const grounds: Record<PlaceId, Ground> = {
-    smithy: { covers: (x, z) => x > bog.minX && x < bog.maxX && z > bog.minZ && z < bog.maxZ, walk },
-    mine: { covers: () => true, walk },
+  const standsBefore = ([x, y, z]: Vec3): Vec3 => {
+    for (let far = 0.3; far <= 0.6; far += 0.15) for (let i = 0; i < 8; i++) {
+      const [fx, fz] = [x + far * Math.cos(i * 0.785), z + far * Math.sin(i * 0.785)];
+      const floor = walk.floorAt(fx, fz, y);
+      if (floor !== null && !walk.blocked(fx, fz, floor, 0.6)) return [fx, floor, fz];
+    }
+    return [x, y, z];
   };
 
-  /** Where the player is, for falls, air and the lamp's flame. */
-  let told: Vec3 | null = null;
-  const tellRock = () => {
-    const { x, y, z } = host.player;
-    if (!rock.awake() || (told && Math.hypot(x - told[0], y - told[1], z - told[2]) < PLAYER_STEP_M)) return;
-    told = [x, y, z];
-    const crouched = host.walk().blocked(x, z, y, BODY.standingM);
-    rock.send({ type: 'player', at: told, heightM: crouched ? BODY.crouchedM : BODY.standingM, lampLit: true });
+  // ---- the player, as the rock knows them
+  let told: { at: Vec3; tall: number; lit: boolean } | null = null;
+  const tellRock = ({ x, y, z }: Readonly<{ x: number; y: number; z: number }>, tall: number) => {
+    const lit = lamp.lit();
+    if (told && lit === told.lit && tall === told.tall && Math.hypot(x - told.at[0], y - told.at[1], z - told.at[2]) < PLAYER_STEP_M) return;
+    told = { at: [x, y, z], tall, lit };
+    rock.send({ type: 'player', at: told.at, heightM: tall, lampLit: lit });
   };
+
+  /** Set while nothing else has the player's hands and keys. */
+  let free = false;
+  const ahead = new THREE.Vector3();
+  const compass = () => {
+    const held = kit.now().hands;
+    if (held?.kind !== 'thing' || held.thing !== 'compass') return;
+    const look = host.look(held), needle = look.getObjectByName('needle');
+    if (!needle) return;
+    // As the case is held, which is not straight ahead.
+    ahead.set(0, 0, -1).applyQuaternion(look.quaternion);
+    needle.rotation.y = rock.near().needleYaw - Math.atan2(-ahead.x, -ahead.z);
+  };
+  let warned = false;
+  /** Into the dark without a lamp: said once, at the mouth. */
+  const missLamp = () => {
+    const inside = player.x > SITE.adit.line[0][0] + 0.6 && player.z < SITE.bog.minZ;
+    if (inside && !warned && !lamp.lit()) host.say('It is black in there. The lamp is not with you.');
+    warned = inside;
+  };
+
+  const activityFor = (item: Readonly<Item> | null): Activity | null => hands.using(item) ?? fire.stacking(item) ?? loads.tipping(item);
 
   return {
     id: 'mine',
-    fixtures: () => fixtures,
+    fixtures: loads.fixtures,
     ground: (place) => grounds[place],
     solid: () => view.solid,
     inHand(item) {
-      toolItem = item;
-      return item && host.tools.miningTool(item) ? dig : null;
+      free = true;
+      return activityFor(item);
     },
-    update() {
+    look(item) {
+      if (item.kind === 'thing') return lamp.look(item) ?? foundTool(item.thing);
+      if (item.kind !== 'heap' || (item.stuff !== 'rubble' && !STONY.has(STUFF[item.stuff]?.is ?? ''))) return null;
+      if (item.ore && item.ore.size01 < AS_DUG_01) return null;
+      return new THREE.Group().add(view.heap(item.stuff, item.massKg, item.id));
+    },
+    update(frame: AreaFrame) {
       if (!listening) listen();
-      tellRock();
-      const place = host.place();
-      if (view.group.parent !== host.scenes[place]) host.scenes[place].add(view.group);
-      const dark = place === 'mine' || host.player.x > SITE.adit.line[0][0];
-      lamps[place].intensity = dark ? 6 : 0;
-      lamps[place].position.copy(LAMP_AT).applyMatrix4(camera.matrixWorld);
+      if (rock.awake()) tellRock(player, host.walk().blocked(player.x, player.z, player.y, BODY.standingM) ? BODY.crouchedM : BODY.standingM);
+      fire.update();
+      drillLog.update(kit.now().hands?.id);
+      eye.lean(frame.active && free && host.input.rightHeld() ? hands.leansTo() : null);
+      eye.settle(frame);
+      if (frame.active && free) {
+        kit.keys();
+        lamp.keys(frame.dtS, () => fire.light(lamp.flameFor));
+        mishaps.keys(frame);
+        missLamp();
+      } else lamp.release();
+      free = false;
+      const place = host.place(), scene = scenes[place];
+      for (const part of shown) if (part.parent !== scene) scene.add(part);
+      const now = rock.near();
+      mishaps.update(frame, now.air);
+      const flame = lamp.update(frame);
+      view.seenFrom(place, flame.at);
+      fittings.seenFrom(place);
+      if (frame.active) air.update(frame.dtS, frame.timeS, { dust: feet.dust, drips: now.drips, fires: feet.fires, air: now.air, eye: host.camera.position, floorY: player.y, lampAt: flame.at, lamp01: flame.light01 });
+      const fireLight = lights.fire, burning = feet.fires[0];
+      fireLight.intensity = burning ? burning.heat01 * (10 + 2 * Math.sin(frame.timeS * 11) + Math.sin(frame.timeS * 27)) : 0;
+      if (burning) fireLight.position.set(burning.at[0], burning.at[1] + 0.5, burning.at[2]);
+      setSmoke(scenes.mine, now.air.smoke01);
+      compass();
+      noise.update(frame, { missed01: hands.missed(), fires: feet.fires, gutter01: flame.gutter01 });
     },
-    debugState: () => ({ rockNear: { chunks: rock.near().chunks.size, bodies: rock.near().bodies.length }, digging: last?.prompt ?? null }),
+    save: () => saveState(state),
+    debugState: () => ({
+      rockNear: { chunks: rock.near().chunks.size, bodies: rock.near().bodies.length }, digging: hands.digging(),
+      lamp: { carried: lamp.carried(), lit: lamp.lit() }, air: rock.near().air, holes: rock.near().holes, black: mishaps.black(),
+    }),
   };
 }

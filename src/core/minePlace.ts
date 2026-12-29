@@ -5,6 +5,7 @@ import { SITE } from '../contracts/site';
 import { lookAndWalk } from '../game/stations/roam';
 import type { Journey } from './areas/journey';
 import type { Host, Place } from './place';
+import { makeShaders } from './shaders';
 
 /** The scenes change this far past the bend (m), so that a step back does not change them again. */
 export const BEND_SLACK_M = 0.15;
@@ -16,6 +17,8 @@ export function createMinePlace(host: Host, scene: Scene, journey: Journey): Pla
   const walk = journey.walk('mine');
   let crouchM = 0;
   let crouching = false;
+  // While the player is still in the smithy, so that the way round the bend has no halt.
+  makeShaders(host, scene);
 
   return {
     id: 'mine',
@@ -57,7 +60,10 @@ export function createMinePlace(host: Host, scene: Scene, journey: Journey): Pla
       hud.setCharge(null);
     },
     debugText: () => JSON.stringify(journey.state()),
-    state: () => ({ pose: { ...player }, ...journey.state() }),
+    state: () => {
+      const { calls, triangles } = host.renderer.info.render;
+      return { pose: { ...player }, drawCalls: calls, triangles, ...journey.state() };
+    },
     flush: () => journey.autosave.flush(),
   };
 }
