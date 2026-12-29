@@ -44,6 +44,11 @@ function shell(block: Block, shows: (face: number) => boolean, emit: (loop: Vec3
   for (const face of shown) {
     const plane = PLANES.indexOf(block.planes[face.plane]!.kind);
     const { loop, n } = face, middle = middleOf(loop);
+    // Earth lies close: it has no cracks to show.
+    if (block.cell.layer.soft) {
+      emit([...loop], n, plane);
+      continue;
+    }
     const inner = loop.map((p): Vec3 => {
       const to = sub(middle, p), far = length(to);
       return add(p, to, Math.min(0.35, (RIM_M * 1.4) / Math.max(far, 1e-6)));
