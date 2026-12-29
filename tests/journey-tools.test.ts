@@ -15,7 +15,7 @@ import { endHalfM, wearWords, wornShape, type EndState } from '../src/game/tools
 import { createSimCore } from '../src/sim/simCore';
 import { startingItems } from '../src/core/journey/start';
 import type { PieceItem } from '../src/contracts/item';
-import { asItem, CLEAN, drawnTo, make, RIGHT, STEEL } from './helpers/madePieces';
+import { asItem, CLEAN, drawnTo, make, RIGHT, STEEL, type Make } from './helpers/madePieces';
 
 const DRILL = [[0, 0.024, 0.024], [0.8, 0.022, 0.022], [1, 0.028, 0.004]] as const;
 const drill = (more = {}) => asItem(make({ name: 'Drill', lengthM: 0.3, outline: DRILL, iron: STEEL, ...more }));
@@ -235,9 +235,11 @@ describe('a struck tool', () => {
     expect(strikeTool(struckBody(reading(asItem(RIGHT.alden()))), 90).broke).toBeUndefined();
   });
 
-  it('a hard head throws a chip, a soft one spreads', () => {
-    const hard = struckBody(reading(asItem(RIGHT.alden({ iron: STEEL, hv: 750 }))));
-    expect(strikeTool(hard, 100).broke).toBeDefined();
+  it('loses a piece of its head where only that is hard, and a soft one spreads', () => {
+    const struck = (hv: NonNullable<Make['hv']>) => strikeTool(struckBody(reading(asItem(RIGHT.alden({ iron: STEEL, hv })))), 100);
+    expect(struck((t) => (t < 0.1 ? 750 : 220)).broke).toBe('head');
+    expect(struck(750).broke, 'hard all through: the body is thinner').toBe('body');
+    expect(struck((t) => (t < 0.1 ? 220 : 750)).broke, 'and with a soft head').toBe('body');
     expect(strikeTool(struckBody(reading(asItem(RIGHT.alden()))), 100).mushroomM).toBeGreaterThan(0);
   });
 

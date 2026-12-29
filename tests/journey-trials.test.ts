@@ -97,6 +97,17 @@ describe('the struck wedge', () => {
     }
   });
 
+  const HARD = 700, SOFT = 220;
+  it.each([
+    ['hard only at the struck end', (t: number) => (t < 0.1 ? HARD : SOFT), 'headBroke'],
+    ['hardest at the struck end, and softer from there on', (t: number) => Math.max(SOFT, 760 - 2000 * t), 'headBroke'],
+    ['hard all through', () => HARD, 'snapped'],
+    ['hard but for its head', (t: number) => (t < 0.1 ? SOFT : HARD), 'snapped'],
+    ['soft all through', () => SOFT, 'held'],
+  ] as const)('%s ends so at any power, by the player\'s blow or by his', (_, hv, end) => {
+    for (const power01 of [0, 0.5, 1]) expect(how('alden', { outline: GUIDED, iron: STEEL, hv }, power01), `at ${power01}`).toBe(end);
+  });
+
   it('of soft clean iron bends when there is too little of it, and never snaps', () => {
     for (const hv of [110, 120, 130]) {
       const ends = [0.006, 0.009, 0.012, 0.016, 0.02, 0.024].map((thickM) => how('alden', { iron: { ...CLEAN, p: 0.02 }, hv, outline: [[0, 0.024, thickM], [1, 0.024, 0.003]] }));

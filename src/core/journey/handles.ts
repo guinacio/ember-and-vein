@@ -10,6 +10,7 @@ import type { Activity, AreaHost, Fixture } from '../areas/area';
 import { createSets, isFirst } from './sets';
 import { play } from './sounds';
 import { strokeActivity } from './strokes';
+import type { Tools } from './tools';
 
 /** Wood is at hand when it lies this near the block (m). */
 const NEAR_M = 3.5;
@@ -29,7 +30,7 @@ const handleKind = (item: Readonly<PieceItem>): Handle['kind'] | null =>
 export const asPole = ({ wood, moisture01 }: Handle): Omit<TimberItem, 'id' | 'where'> =>
   ({ kind: 'timber', wood, form: 'pole', lengthM: 0.8, widthM: 0.032, thicknessM: 0.026, moisture01 });
 
-export function handleBlock(host: AreaHost, props: JourneyProps): Fixture {
+export function handleBlock(host: AreaHost, props: JourneyProps, tools: Tools): Fixture {
   const { items } = host;
   const sets = createSets(host);
   const near = ({ where }: Readonly<Item>): boolean =>
@@ -125,7 +126,11 @@ export function handleBlock(host: AreaHost, props: JourneyProps): Fixture {
         return host.say(isGreen(handle.moisture01) ? 'Tighter. The wood has shrunk, and will again.' : 'Tight.');
       }
       const kind = handleKind(piece);
-      if (!kind) return sets.make(piece);
+      if (!kind) {
+        // A set copies its first as it is now, with the last blows it struck.
+        tools.settle(piece.id);
+        return sets.make(held()!);
+      }
       if (hottestK(cooled(piece.rest, host.clock.atH)) > TOO_HOT_K) return host.say('It would char the wood. Let it cool.');
       const found = findWood();
       if (!found) return host.say('There is no wood by the block to make a handle of.');

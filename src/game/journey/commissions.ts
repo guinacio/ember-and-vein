@@ -43,7 +43,7 @@ export const COMMISSION: Readonly<Record<CommissionId, Commission>> = {
       snapped: 'It broke, the same as the last. Flat across.',
       bent: 'It bent over. It wants more iron in the body, or harder iron.',
       blunt: 'It would not go in. It wants to be thin at one end and to thicken evenly.',
-      headBroke: 'A piece flew off the head and past my ear. That end is too hard to be struck.',
+      headBroke: 'A piece flew off the head and past my ear. The end that is struck has to be soft, and this one breaks.',
     },
     gifts: [{ kind: 'part', part: 'feather', count: 6, quality: { hardnessHV: 190, toughness01: 0.95, fit01: 0.95, c: 0.15, s: 0.01, p: 0.03, slag: 1.5 } }],
     page: 'The feathers are my father\'s. If it was my drift I would go on from the old face about three metres, and up with the beds. The wall is stained there.',

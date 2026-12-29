@@ -101,7 +101,7 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
         props.letter.visible = !state.letterRead;
       },
     },
-    handleBlock(host, props),
+    handleBlock(host, props, tools),
     gate.fixture,
     {
       id: 'pegs', place: 'smithy', object: props.pegs, reachM: 2.4,

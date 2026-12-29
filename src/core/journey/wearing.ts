@@ -8,6 +8,7 @@ import { damageIsReal } from '../../game/settings';
 import { NO_WEAR, type Damage } from '../../game/journey/trials';
 import { otherEnd, workingEnd } from '../../game/tools/edge';
 import { loosened, looseWords } from '../../game/tools/handle';
+import { within } from '../../game/tools/reading';
 import { addWear, bentShape, BROKE_WORDS, endState, openedShape, wearWords, wornPart, wornShape } from '../../game/tools/wear';
 import type { AreaHost, ToolsPort } from '../areas/area';
 import { broken, reading } from './pieces';
@@ -136,9 +137,10 @@ export function createWearing(host: AreaHost, headOff: (id: ItemId) => void): We
       if (less.ok) drop({ kind: 'heap', stuff: 'scrap', massKg: each, iron: { c, s, p, slag } });
       return;
     }
-    const read = reading(tool), end = workingEnd(read);
-    if (wear.broke === 'body' && breakAt(tool, Math.round(read.stations.length / 2))) return;
-    patch(tool, wornShape(tool.piece.shape, wear.broke === 'head' ? otherEnd(end) : end, { ...wear, chipM: CHIP_OFF_M }));
+    const read = reading(tool), end = workingEnd(read), { length } = read.stations;
+    if (wear.broke === 'edge') return patch(tool, wornShape(tool.piece.shape, end, { ...wear, chipM: CHIP_OFF_M }));
+    const off = wear.broke === 'head' ? within(read, otherEnd(end), CHIP_OFF_M).length : Math.round(length / 2);
+    breakAt(tool, end === 'tip' ? off : length - off);
   };
 
   return {

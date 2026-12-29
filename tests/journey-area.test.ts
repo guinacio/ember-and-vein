@@ -412,6 +412,21 @@ describe('a set', () => {
     balanced();
   });
 
+  it('copies its first as it is now, with the last blows it struck', () => {
+    const made = (dullM: number) => {
+      open();
+      fire();
+      const id = hold(first());
+      if (dullM) other.host!.tools.wear(id, { dullM, chipM: 0, bendRad: 0, mushroomM: 0 });
+      atBlock();
+      const { quality } = items().inHands() as PartItem;
+      rig.close();
+      return quality;
+    };
+    const keen = made(0), blunt = made(7e-4);
+    expect(keen.fit01 - blunt.fit01, 'too little to be said, and it drives worse').toBeGreaterThan(0.05);
+  });
+
   it('of a clean first and a bog bar is a mix of the two, and says so before and after', () => {
     open();
     fire();
@@ -548,6 +563,24 @@ describe('a commission', () => {
     tryIt(0.05);
     expect(rig.said.join(' ')).toMatch(/the block falls in two\. Alden reaches for his own sledge\..*He strikes it once, and it snaps/);
     expect(commission('alden')).toEqual({ stage: 'open', tries: ['snapped'] });
+    balanced();
+  });
+
+  it('takes the end off a wedge that is hard there, and leaves a shorter wedge and a bit of scrap', async () => {
+    await allOpen();
+    const id = hold(RIGHT.alden({ iron: STEEL, hv: (t) => (t < 0.1 ? 700 : 220) }));
+    const { shape } = (items().get(id) as PieceItem).piece;
+    const kg = items().massKg(items().get(id)!), headM = Math.max(...shape.section.slice(0, 32));
+    tryIt();
+    expect(commission('alden')).toEqual({ stage: 'open', tries: ['headBroke'] });
+    expect(rig.said.at(-1)).toContain('has to be soft');
+    const left = items().get(id) as PieceItem;
+    expect(left.name).toBe('Wedge');
+    expect(Math.max(...left.piece.shape.section.slice(0, 32)), 'no wider than it was').toBeLessThanOrEqual(headM + 1e-6);
+    const bit = items().all().find((item) => item.kind === 'heap' && item.stuff === 'scrap') as HeapItem;
+    expect(bit).toMatchObject({ iron: STEEL, massKg: expect.closeTo(kg - items().massKg(left), 6) });
+    expect(bit.massKg).toBeGreaterThan(0.015);
+    expect(bit.massKg).toBeLessThan(0.05);
     balanced();
   });
 
