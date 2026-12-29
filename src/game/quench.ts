@@ -160,6 +160,8 @@ const SOFT_HRC = 20;
 
 /** How a quench left the steel. The verdict on the screen and a Journey's ledger both take it from `cameOut`. */
 export type CameOut = 'hard' | 'partly' | 'soft';
+/** Carbon (%) from which a quench does something (docs/00). */
+export const HARDENS_FROM_C = 0.3;
 /** `settledHRC` is the hardest of it once cooled on. However hard that is, with a part gone soft it is only partly hardened. */
 export const cameOut = (settledHRC: number, partSoft: boolean): CameOut => {
   const hrc = Math.round(settledHRC);
@@ -364,9 +366,10 @@ export function quenchVerdict(
  * The last word of a Journey's quench: what a file tells of the steel, and what it wanted. The number is on the back of the
  * piece's page in the ledger.
  */
-function byTheFile(came: CameOut, { hotEnough }: Pick<QuenchEntry, 'hotEnough'>): string {
+function byTheFile(came: CameOut, { hotEnough }: Pick<QuenchEntry, 'hotEnough'>, cooledFirst: boolean): string {
   if (came === 'hard') return 'Hard: a file skates off it.';
   const how = came === 'partly' ? 'Harder than it was, but a file still bites.' : 'As soft as it went in: a file bites easily.';
+  if (cooledFirst) return `${how} It had cooled on the way: take it straight from the fire, at a full orange.`;
   if (hotEnough === undefined) return how;
   if (!hotEnough) return `${how} It wanted more heat, up to a full orange.`;
   return came === 'partly' ? how : `${how} There is too little carbon in it to harden.`;
@@ -375,7 +378,7 @@ function byTheFile(came: CameOut, { hotEnough }: Pick<QuenchEntry, 'hotEnough'>)
 /** The core's record of the quench the piece is in, or was lifted from: carried along, stepped by `stepQuench`. */
 export interface QuenchWatch {
   entry: QuenchEntry;
-  /** The verdicts said this quench ("leave it in" is never added: it repeats on its interval). */
+  /** The verdicts said this quench ("leave it in" is never added in Free forge: there it repeats on its interval). */
   said: ReadonlySet<QuenchVerdictKind>;
   /**
    * Round 3b: the watch's work is done: its last word is said (or a quench that never hardens has none) and the piece
@@ -421,17 +424,19 @@ export function stepQuench(
   const verdict = quenchVerdict(watch.entry, now, steel, said, facts.inHand);
   let finalText: string | null = null;
   if (verdict?.kind === 'leaveIn') {
-    effects.push({ type: 'remark', key: 'quenchLeaveIn', everyS: LEAVE_IN_EVERY_S, text: verdict.text });
+    // A Journey says it once, and what went wrong with the last word: four remarks in ten seconds were none.
+    if (!said.has('leaveIn')) effects.push({ type: 'remark', key: 'quenchLeaveIn', everyS: LEAVE_IN_EVERY_S, text: verdict.text });
+    if (facts.journey) said.add('leaveIn');
   } else if (verdict) {
     said.add(verdict.kind);
-    if (verdict.kind === 'hard') finalText = facts.journey ? byTheFile(cameOut(now.settledHRC, said.has('cooled')), watch.entry) : verdict.text;
-    else effects.push({ type: 'remark', text: verdict.text });
+    if (verdict.kind === 'hard') finalText = facts.journey ? byTheFile(cameOut(now.settledHRC, said.has('cooled')), watch.entry, said.has('cooled')) : verdict.text;
+    else if (!facts.journey) effects.push({ type: 'remark', text: verdict.text });
   }
   // Too cold to harden at all. A piece that is hard already is only being cooled, and nothing is said of that.
   const tooCold = !!facts.journey && !watch.entry.hardening && watch.entry.wentInK >= HISSES_K;
   if (tooCold && now.hottestK < FILED_K) {
     said.add('hard');
-    if (cameOut(now.settledHRC, false) !== 'hard') finalText = byTheFile('soft', { hotEnough: false });
+    if (cameOut(now.settledHRC, false) !== 'hard') finalText = byTheFile('soft', { hotEnough: false }, false);
   }
 
   const { worked, finished } = facts.status;
@@ -464,5 +469,13 @@ export function liftRemark(watch: QuenchWatch, s: Pick<QuenchStations, 'surfaceK
   return LIFTED_HARDENING_REMARK;
 }
 
-/** The tub and oil pot prompts' tail: the hottest station's heat. */
-export const quenchHeatTail = (hottestK: number): string => `hottest ${roundedC(hottestK)} °C`;
+/** Steel that went in like this is glowing or was a moment ago, and would not come out hard. `ds`: each station's length (m). */
+export function tooCoolToHarden({ hotEnough, late, wentInK }: QuenchEntry, ds: ArrayLike<number>): boolean {
+  let lateM = 0;
+  for (let i = 0; i < late.length; i++) if (late[i]) lateM += ds[i]!;
+  return wentInK >= HISSES_K && (!hotEnough || lateM >= LOST_MIN_M);
+}
+
+/** The tub and oil pot prompts' tail: the hottest station's heat, and before a quench that would be for nothing, that. */
+export const quenchHeatTail = (hottestK: number, tooCool = false): string =>
+  `hottest ${roundedC(hottestK)} °C${tooCool ? ', too cool to turn hard: back to the fire first' : ''}`;

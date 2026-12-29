@@ -192,10 +192,12 @@ export function createRunner({ areas, input, camera, scenes, inHands, tongsFull,
     hud(place, taken) {
       if (work) return work.hud();
       const own = tool?.hud() ?? null;
-      const here = taken ? null : aimed ? aimed.fixture.prompt() : elsewhere(place)?.prompt() ?? null;
-      if (!own && here === null) return null;
+      const here = taken || !aimed ? null : aimed.fixture.prompt();
+      const down = taken || aimed ? null : elsewhere(place)?.prompt() ?? null;
+      if (!own && here === null && down === null) return null;
       return {
-        prompt: joined(aside, here, own?.prompt),
+        // What the tool does to what it points at comes before what else the hands could do.
+        prompt: joined(aside, here, own?.prompt, down),
         reticle: aimed && !taken ? 'active' : own?.reticle ?? 'idle',
         charge01: own?.charge01 ?? null,
       };

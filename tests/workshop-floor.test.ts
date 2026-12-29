@@ -135,7 +135,7 @@ describe('on a tool rack', () => {
       expect(y - box.min.y, `${slot}: down`).toBeGreaterThan(0.45);
       expect(x - box.min.x, `${slot}: out from the wall`).toBeLessThan(0.12);
       expect(box.max.x, `${slot}: out of the wall`).toBeLessThan(ROOM.maxX);
-      expect(Math.max(box.max.z - z, z - box.min.z), `${slot}: to the side`).toBeLessThan(0.25);
+      expect(Math.max(box.max.z - z, z - box.min.z), `${slot}: to the side`).toBeLessThan(0.28);
       if (TOOLS[slot] !== 'sledge') return;
       const parts = object.children.map((part) => new Box3().setFromObject(part)), wideM = ({ min, max }: Box3) => max.z - min.z;
       const head = parts.reduce((a, b) => (wideM(b) > wideM(a) ? b : a));

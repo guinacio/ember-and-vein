@@ -6,12 +6,13 @@ import * as THREE from 'three';
 import type { Item } from '../../contracts/item';
 import type { PlaceId } from '../../contracts/place';
 import { SITE } from '../../contracts/site';
+import { asideOf, LAMP_CARRIED } from '../../game/items/aside';
 import { createLampModel, type LampModel, type MineLights } from '../../world/mine';
 import { FLAME_Y, HOOK_Y } from '../../world/mine/lamp';
 import type { AreaFrame, AreaHost } from '../areas/area';
 import type { Aim } from './aim';
 import { AIR, flameIn } from './breath';
-import { LAMP_CARRIED, type Kit } from './kit';
+import type { Kit } from './kit';
 import { keepOffLining } from './lining';
 import type { MineState } from './state';
 
@@ -167,10 +168,10 @@ export function createLamp(host: AreaHost, state: MineState, lights: MineLights,
     /** After the eye has settled: where it is, how it burns, and the light it gives. */
     update({ dtS, timeS }: AreaFrame): { at: THREE.Vector3; light01: number; gutter01: number } {
       const { lamp, hands } = kit.now();
-      // Taken up by hand, it goes to the other hand and leaves this one free.
+      // Out of the basket or off the belt, it goes to the other hand and leaves this one free.
       if (lamp && hands?.id === lamp.id) {
         items.move(lamp.id, LAMP_CARRIED);
-        host.say('You take the lamp. L hangs it up; hold L to hold it out.');
+        host.say(asideOf(lamp)!.said);
       }
       const place = host.place();
       const { oxygen } = rock.near().air;

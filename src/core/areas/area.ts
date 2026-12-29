@@ -101,8 +101,11 @@ export interface Area {
    * same object while the answer stays the same. Null: not mine.
    */
   inHand?(item: Readonly<Item> | null, place: PlaceId): Activity | null;
-  /** What `E` does while the reticle rests on nothing that can be used: set down what the hands hold. */
-  elsewhere?(place: PlaceId): Pick<Fixture, 'prompt' | 'use'> | null;
+  /**
+   * What `E` does while the reticle rests on nothing that can be used: set down what the hands hold. A prompt of no hints: it
+   * would come to nothing here, and `use` says why.
+   */
+  elsewhere?(place: PlaceId): { prompt(): Prompt; use(): void } | null;
   /** What the reticle cannot reach through: walls, solid rock. Asked while something that can be used is under it. */
   solid?(place: PlaceId): THREE.Object3D | null;
   /**

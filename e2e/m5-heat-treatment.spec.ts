@@ -122,7 +122,7 @@ test('high-carbon stock: magnet, a thin tip hardened in oil, and a temper on the
   await expect.poll(async () => (await state(page)).cutMode).toBe('Slope');
   await expect.poll(async () => (await state(page)).cutVolumeM3 ?? 0).toBeGreaterThan(0);
   await page.mouse.click(750, 175);
-  await expect(page.locator('.ev-anvil')).toContainText('Freehand');
+  await expect(page.locator('.ev-anvil')).toContainText('freehand');
   const sloped = await state(page);
   console.log(`sloped: tip ${(stock.tipAreaM2 * 1e6).toFixed(0)} -> ${(sloped.tipAreaM2 * 1e6).toFixed(0)} mm²`);
   expect(sloped.tipAreaM2, 'the tip is a thin section now').toBeLessThan(stock.tipAreaM2 * 0.35);

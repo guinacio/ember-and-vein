@@ -290,7 +290,7 @@ The user asked for a reason to explore the workshop, one attainable repair, a vi
 | 238 | In a Journey the reach is measured over the floor, 2 m, with a stoop down to 2.65 m from the eye | 2 m from the eye, as in Free forge | What lay on the floor could be reached from 1.2 m only, and the prompt came and went | Low |
 | 239 | A small thing on the ground is found from 7 cm beside it | 4 cm, as for a long one; a mark over it | A compass is a hand wide. On a rack nothing changes, because the next bar is nearer than that | Low |
 | 240 | What is laid down goes beside what lies there, a step ahead if it can | On top of it; refuse | Things lay through each other and could not be told apart | Low |
-| 241 | The prompt says that there is no room to lay a thing down, before `E` is pressed | Say it after | A key that is offered should work | Low |
+| 241 | The prompt says that there is no room to lay a thing down, before `E` is pressed (changed by 266) | Say it after | A key that is offered should work | Low |
 | 242 | The ledger can be read with a bar in the tongs | Put it down first | The letter was refused at the moment it was wanted | Low |
 | 243 | A thing that is missed is said with where it is: "One hangs in the smithy" | Only say that it is missing; mark it | A person who works there would know | Low |
 | 244 | The box at the gate says what it is for while it is empty | No prompt until something comes | Players looked it over and could not tell | Low |
@@ -301,12 +301,30 @@ The user asked for a reason to explore the workshop, one attainable repair, a vi
 | 249 | Lighting the fire leaves the piece in your hand | The same key lights the fire and puts the piece in the tongs, as before | One key did two things, and the second was not asked for | Low |
 | 250 | Nothing is said about the pick's handle or the rusty ground until the pick has been struck at the anvil | Say it as soon as the head is off | The head comes off before the forging, and the words sent people away from the fire | Low |
 | 251 | "That is a point again" is said once, and again only after the end has been blunt in between | Every time it is under 7 mm; once in a game | It came back at each blow near the limit | Low |
-| 252 | `P` at the anvil begins with the outline of the piece in the tongs | Begin where Free forge does, at the knife | Whoever has a pick wants to see a pick | Low |
+| 252 | `P` at the anvil begins with the outline of the piece in the tongs, unless one is shown already (258) | Begin where Free forge does, at the knife | Whoever has a pick wants to see a pick | Low |
 | 253 | A handle can be laid back on the chopping block, and the game says where it lies when it is somewhere else | It always goes back to the block by itself | Things stay where you put them, everywhere in the game | Low |
 | 254 | The heap under the reticle says that free hands or a basket would take it, when your hands are full | No prompt; put down what you hold by itself | A heap that is silent looks like part of the ground | Low |
 | 255 | *Steady view* also stills the blows at the anvil in a Journey | The mine only, as before | The setting promises blows. Free forge does not show the setting, and does not change | Low |
 | 256 | The word at the tub begins with what to do: "Leave it in: …", in both games | Begin with what the steel does | It is read while the seconds run | Low |
 | 257 | Nothing is laid down behind a wall or a closed door | Any free spot in reach | A pick could end up out in the yard, on the other side of the logs | Low |
+| 258 | The old pick lies along its outline from the start, and only its end is out of it. The outline is shown when it comes to the anvil | A bar with the wrong shape all along, as before; no outline until `P` is pressed | A player who followed the line forged the whole bar and still had a stub. Now following it gives a point in seven to ten blows, in one heat | Low |
+| 259 | The pick's outline ends 6 mm thick | 8 mm, as before | The pick bites at 7 mm. An outline that stops short of that sends people away too soon | Low |
+| 260 | The anvil names the next step only when the end itself is near the outline, and the fit is 78 % | The fit alone | The fit was good while the end was still blunt, and the next step was named too soon | Low |
+| 261 | The pick's outline no longer asks for a slight curve | Keep the line; judge the curve in the mine | Nothing in the game used the curve. A step that changes nothing is a false lesson | Low |
+| 262 | Whoever takes the pick off the anvil blunt hears how thick its end is, and what bites: "Not a point yet: its end is 14 mm thick. At 7 it bites." | Say nothing; say it at the tub; keep it on the anvil | It is said while there is still heat to go back to | Low |
+| 263 | In a Journey the tub says before the dip that the steel is too cool to turn hard | Say it only after; refuse the dip | The lesson costs a walk to the fire and not a whole heat. The dip is still yours to make. Free forge is as it was | Low |
+| 264 | The word after a soft quench names the reason: it had cooled on the way, or it was never hot enough | One line for both | The two want different things done: walk faster, or heat longer | Low |
+| 265 | "Leave it in" is said once for each dip | At every change of the sound, as before | Three lines came one over the other in four seconds | Low |
+| 266 | Where a thing cannot be laid down, the prompt offers nothing, and `E` says why (instead of 241) | Say all the time that there is no room | The line stood on the screen through half of the walk, and nobody had asked | Low |
+| 267 | Nothing is laid down on loose rock or ore | Let it lie there; push the rock aside | A pick laid on its own spoil could not be told from it, and `E` took up a stone | Low |
+| 268 | The lamp hangs on a nail beside the door from the start | On the floor; on the bench; only by the adit | It is passed on the way out, and hangs where a smith would hang it | Low |
+| 269 | How deep the piece lies in the coals is said only once some of it is drawn back | Always | A number that means nothing yet was the first thing people read at the fire | Low |
+| 270 | The panel says "outline" and "hammer" before what is chosen, and names the power as a blow in joules | Names and numbers alone, as before | Players took "Face" for a part of the pick, and the power for heat. Free forge has the same panel, so it changes there too | Low |
+| 271 | A plan with a place in the yard is staked out there, with four pegs and a cord | A glow; a mark on a map; words only | People walked past the place of the roast pit twice. Pegs and a cord are how it is really done | Low |
+| 272 | The swing, the tap, setting down, the belt and the basket are lessons too, and go once they are known | Their full lines, always | The mine had the longest line of all, over the darkest picture | Low |
+| 273 | What the tool in the hand does is said before where the hand could put it | The other way round, as before | At the rock face the first words were about the floor | Low |
+| 274 | A part that lies by the tongs, outside the coals, is not sent to the fire again: "To reheat this part, take the other end in the tongs (tap G)". In both games | "Reheat", as before; heat the whole bar alike | "Reheat" sent the smith back and forth for a part the fire never reached, and there was no way on | Low |
+| 275 | The lamp and the basket can be taken along with full hands: "E — take the lamp in the other hand" | Put down what you hold first, as before; take the lamp by itself on the way out | The lamp has always gone to the other hand. With the mended pick in the hand nothing was offered at its nail, just when a player walks out | Low |
 
 ## Chosen by the track agents
 

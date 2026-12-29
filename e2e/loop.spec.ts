@@ -183,7 +183,7 @@ test('previews, cancels and commits edits on the actual workpiece', async ({ pag
   await expect(panel).toContainText(/7[23]% depth/);
   await shot('bevel-preview');
   await page.mouse.click(620,375,{button:'right'});
-  await expect(panel).toContainText('Freehand');
+  await expect(panel).toContainText('freehand');
   expect((await state(page)).volumeM3).toBe(original.volumeM3);
   for (const [mode, digit, x, y] of [['Bevel','1',620,300],['Slope','2',750,175],['Trim','3',730,175]] as const) {
     const before = await state(page);
@@ -198,7 +198,7 @@ test('previews, cancels and commits edits on the actual workpiece', async ({ pag
     expect(preview.volumeM3).toBe(before.volumeM3);
     expect(preview.cutVolumeM3).toBeGreaterThan(0);
     await page.mouse.click(x,y);
-    await expect(panel).toContainText('Freehand');
+    await expect(panel).toContainText('freehand');
     const after = await state(page);
     expect(after.volumeM3).toBeCloseTo(before.volumeM3 - preview.cutVolumeM3!, 10);
     if (mode === 'Trim') expect(after.lengthM).toBeLessThan(before.lengthM);
@@ -235,7 +235,7 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
   await page.mouse.move(630, 340, {steps: 8});
   await expect(panel).toContainText('cm³');
   await page.mouse.click(630, 340);
-  await expect(panel).toContainText('Freehand');
+  await expect(panel).toContainText('freehand');
   const custom = await state(page);
   expect(custom.volumeM3).toBeLessThan(initial.volumeM3);
   expect(custom.worked).toBe(true);
@@ -244,7 +244,7 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
   await page.waitForTimeout(450);
   await shot('custom-finished');
   await key('p');
-  await expect(panel).toContainText('Outline only');
+  await expect(panel).toContainText('outline: ');
   await key('q');
   await page.waitForTimeout(120);
   await key('q');
@@ -269,7 +269,7 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
   await page.waitForTimeout(400);
   await shot('guide-finished');
   for (let i = 0; i < 4; i++) await key('p');
-  await expect(panel).toContainText('Freehand');
+  await expect(panel).toContainText('freehand');
   await expect(panel).toContainText('Finished');
   await key('e');
   await key('i');

@@ -2,6 +2,7 @@
 import type { Happening, SavedPart } from '../../contracts/journey';
 import type { Where } from '../../contracts/item';
 import type { Handle } from '../../contracts/tool';
+import { forge } from '../../forge';
 import { morningsAt, untilMorning } from '../../game/journey/clock';
 import { notTheBlade } from '../../game/journey/ending';
 import { noted } from '../../game/journey/known';
@@ -139,16 +140,21 @@ export function createJourneyArea(host: AreaHost, saved?: SavedPart): JourneyAre
     if (lit && !was && dull()) later = { inS: PICK_AFTER_S, text: 'That is fire enough for the pick. Its point is rolled over.', seen: () => !dull() };
   };
 
-  /** The pick on the anvil still wants a point. Null: it does not lie there. */
-  let stub: boolean | null = null;
-  /** Says when the old pick has a point again: nobody can see from its outline how thin is thin enough. */
+  /** The pick on the anvil: whether it still wants a point, and how long it was when it was laid down. Null: it does not lie there. */
+  let point: { stub: boolean; laidM: number } | null = null;
+  /** Says when the old pick has a point again, or is taken off without one: nobody can see from its outline how thin is thin enough. */
   const watchPoint = () => {
-    const live = host.forge.live(), item = live?.location === 'anvil' ? items.get(live.id) : null;
-    if (item?.kind !== 'piece' || item.name !== 'Pick') return void (stub = null);
+    const live = host.forge.live(), item = live ? items.get(live.id) : null;
+    if (item?.kind !== 'piece' || item.name !== 'Pick') return void (point = null);
     const { shape } = live!.piece;
-    const endM = Math.min(endHalfM(shape, 'tip'), endHalfM(shape, 'tang'));
-    if (stub && endM <= POINT_M) host.say('That is a point again. Hot and into the water, it would be a hard one.');
-    stub = endM > (stub === false ? BLUNT_M : POINT_M);
+    const endM = Math.min(endHalfM(shape, 'tip'), endHalfM(shape, 'tang')), lengthM = forge.lengthM(shape);
+    if (live!.location !== 'anvil') {
+      // Every blow draws it out a little.
+      if (point?.stub && lengthM !== point.laidM) host.say(`Not a point yet: its end is ${Math.ceil(2000 * endM)} mm thick. At ${2000 * POINT_M} it bites.`);
+      return void (point = null);
+    }
+    if (point?.stub && endM <= POINT_M) host.say('That is a point again. Hot and into the water, it would be a hard one.');
+    point = { stub: endM > (point?.stub === false ? BLUNT_M : POINT_M), laidM: point?.laidM ?? lengthM };
   };
 
   return {

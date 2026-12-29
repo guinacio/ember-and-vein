@@ -72,6 +72,25 @@ describe('the lamp', () => {
     expect(items().inHands()?.id).toBe(pick().id);
   });
 
+  it('is taken off its nail on the way out, with the pick in the hand', () => {
+    open();
+    items().move(pick().id, { at: 'hands' });
+    rig.standAt(`item:${thing('lamp').id}`);
+    expect(rig.hud.setPrompt).toContain('E — take the lamp in the other hand');
+    rig.press('KeyE');
+    rig.frame(2);
+    expect(lamp()).toEqual({ carried: true, lit: true });
+    expect(items().inHands()?.id).toBe(pick().id);
+    // The basket goes on the back, and a second one does not.
+    const basket = thing('basket');
+    rig.standAt(`item:${basket.id}`);
+    expect(rig.hud.setPrompt).toContain('E — take the basket on your back');
+    rig.press('KeyE');
+    rig.frame(2);
+    expect(thing('basket').where.at).toBe('back');
+    expect(items().inHands()?.id).toBe(pick().id);
+  });
+
   it('hangs on the rock with L, lights it from there, and is taken back', async () => {
     open();
     rig.use(`item:${thing('lamp').id}`);
@@ -163,7 +182,7 @@ describe('the lamp', () => {
   it('is missed at the mouth by one who left it behind, once', () => {
     open();
     toFace();
-    expect(rig.said.filter((text) => text.includes('The lamp is not with you'))).toEqual(['It is black in there. The lamp is not with you: it lies in the smithy.']);
+    expect(rig.said.filter((text) => text.includes('The lamp is not with you'))).toEqual(['It is black in there. The lamp is not with you: it hangs in the smithy.']);
   });
 });
 
@@ -455,7 +474,7 @@ describe('drilling and wedging', () => {
     const says = new Map<string, number>();
     for (let y = 1.2; y < 1.7; y += 0.04) for (const z of [4.8, 4.93, 5.06, 5.2]) {
       rig.lookAt(20.2, y, z);
-      const words = String(rig.hud.setPrompt).replace(/.*start a hole, /, '');
+      const words = String(rig.hud.setPrompt).replace(/.*start a hole, ([^·]*?)   ·.*/, '$1');
       says.set(words, (says.get(words) ?? 0) + 1);
     }
     expect(says.get('along the crack')).toBeGreaterThan(3);
@@ -612,6 +631,30 @@ describe('loads', () => {
     const came = items().all().filter((item) => !before.has(item.id));
     expect(came.reduce((sum, item) => sum + items().massKg(item), 0)).toBeCloseTo(massKg, 6);
     expect(kg()).toBeCloseTo(owed(), 6);
+  });
+
+  it('what is laid down beside them can be told from them, and is taken up again itself', () => {
+    open();
+    rig.use(`item:${pick().id}`);
+    for (const [x, z] of [[1.4, 1.9], [1.4, 3.6], [5.5, 9.4], [5.5, 10.4]] as const) expect(rig.walkTo(x, z)).toBe(true);
+    for (let i = 0; i < 10; i++) {
+      rig.lookAt(5.26 + 0.12 * (i % 5), 0, 11.38 + 0.12 * Math.floor(i / 5));
+      rig.swing();
+      rig.frame(2);
+    }
+    const heaps = rig.rock.near().bodies;
+    expect(heaps.length).toBeGreaterThan(0);
+    // The heap is where the pick would go: a step ahead.
+    const [hx, , hz] = heaps[0]!.position, yaw = Math.atan2(rig.player.x - hx, rig.player.z - hz);
+    Object.assign(rig.player, { x: hx + 0.7 * Math.sin(yaw), z: hz + 0.7 * Math.cos(yaw), yaw, pitch: 0.9 });
+    rig.frame(3);
+    rig.press('KeyE');
+    rig.frame(2);
+    const { where } = pick();
+    if (where.at !== 'floor') throw new Error(`The pick is at ${where.at}: ${rig.said.at(-1)}`);
+    for (const { position: [x, , z] } of heaps) expect(Math.hypot(where.pose.x - x, where.pose.z - z)).toBeGreaterThan(0.12);
+    rig.standAt(`item:${pick().id}`);
+    expect(rig.hud.setPrompt).toContain('E — pick up the pick');
   });
 
   it('of bog ground are peat and bog iron: named so, shown so, and each a heap of its own in the basket', () => {

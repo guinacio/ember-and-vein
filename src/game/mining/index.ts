@@ -3,7 +3,9 @@
  * sounds the rock, a held and released button swings. What the rock answers shapes the next prompt.
  */
 import type { MiningIntent, MiningRules, MiningStep, MiningTool, RockHit, ToolPose } from '../../contracts/mining';
+import type { Prompt } from '../../contracts/presentation';
 import { ROCK, type RockCommand, type RockEvent, type Vec3 } from '../../contracts/rock';
+import { teach } from '../lessons';
 
 /** Seconds of holding the button for a full swing, by tool: weight takes time. */
 const WINDUP_S: Readonly<Record<MiningTool, number>> = { pick: 0.7, sledge: 0.95, hammer: 0.5, drill: 0.5, wedge: 0.5, bar: 1 };
@@ -64,15 +66,17 @@ const AT_PROP: Readonly<Record<MiningTool, string>> = {
 };
 const knocksProps = (tool: MiningTool) => tool === 'hammer' || tool === 'sledge';
 
-function promptFor(state: State, tool: MiningTool, hit: RockHit): string {
+/** The two things a tool does to standing rock. Every press of the button counts for both, so listening has its turn after swinging. */
+const swings = (does: string): Prompt => [teach('swing', ['left'], `Hold left mouse, then let go — ${does}`, 4), teach('listen', ['left'], 'Quick tap — listen to the rock', 10)];
+
+function promptFor(state: State, tool: MiningTool, hit: RockHit): Prompt {
   const { on } = hit;
   if (on.is === 'prop') return AT_PROP[tool];
-  const swing = 'Hold left mouse, then let go — swing   ·   quick tap — listen';
   switch (tool) {
     case 'pick': case 'sledge': case 'hammer':
       if (on.is === 'hole' && on.wedged && tool !== 'pick') return 'Hold left mouse, then let go — drive the wedge';
       if (on.is === 'body') return tool === 'hammer' ? 'Quick tap — listen' : 'Hold left mouse, then let go — break it';
-      return tool === 'hammer' ? 'Quick tap — listen   ·   hold left mouse, then let go — strike' : swing;
+      return swings(tool === 'hammer' ? 'strike' : 'swing');
     case 'drill': {
       if (on.is === 'hole' && on.wedged) return 'There is a wedge in this hole';
       const hole = holeAt(state, hit), known = state.drilling?.hole === hole ? state.drilling : null;
