@@ -84,6 +84,30 @@ describe('the barrow', () => {
     expect(canTake(named('Pick').id)).toBe(true);
   });
 
+  it('keeps loose charcoal within the boards without shrinking its pickup target', () => {
+    ready();
+    const [id] = bring({ stuff: 'charcoal', kg: 40 }, 1.6, 9);
+    rig.frame(2);
+    const target = () => rig.journey.fixtures('smithy').find((one) => one.id === `item:${id}`)!.object;
+    const width = () => {
+      const { min, max } = new Box3().setFromObject(target().clone());
+      return max.x - min.x;
+    };
+    const onFloor = width();
+    load(id!);
+    rig.frame(2);
+    const object = target();
+    // One heap and its reticle target. Measure detached copies in tray coordinates.
+    const heap = object.parent!.children.find((child) => child !== object)!;
+    const { min, max } = new Box3().setFromObject(heap.clone());
+    expect(Math.max(-min.x, max.x)).toBeLessThanOrEqual(0.251);
+    expect(min.z).toBeGreaterThanOrEqual(-0.471);
+    expect(max.z).toBeLessThanOrEqual(0.231);
+    expect(onFloor).toBeGreaterThan(0.6);
+    expect(width()).toBeCloseTo(onFloor);
+    expect(canTake(id!)).toBe(true);
+  });
+
   it('gives back small things and light heaps too', () => {
     ready();
     const [nails] = bring({ part: 'nail', count: 20 }, 1.6, 9), [clay] = bring({ stuff: 'clay', kg: 25 }, 1.6, 9);

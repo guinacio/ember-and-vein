@@ -288,6 +288,12 @@ export function createCarry(host: AreaHost, { provides, supply, timber, tray, bi
       }
       // What hangs on a nail leaves the floor under it free.
       const lies = item.where.at === 'floor' && at.roll === 0, easy = easyTarget(look, lies);
+      // Keep the pickup target and the height under long tools. Only the visible heap is confined by the tray boards.
+      if (item.kind === 'heap' && item.where.at === 'barrow') {
+        const { min, max } = new THREE.Box3().setFromObject(look);
+        look.scale.x = 1 / Math.max(1, -min.x / 0.25, max.x / 0.25);
+        look.scale.z = 1 / Math.max(1, -min.z / (at.z + 0.47), max.z / (0.23 - at.z));
+      }
       if (lies && !(at.place === 'smithy' && at.y > ON_WALL_Y)) lying.push({ place: at.place, covers: covers(boxOf(look), at) });
       // A forged head has its handle square to it, and hangs head up as it is.
       if (item.kind === 'thing' && at.roll !== 0) at.hangsByM = new THREE.Box3().setFromObject(look).max.x;

@@ -23,3 +23,7 @@ The comparisons use prepared construction states. The browser tests exercise the
 The furnace below was tapped during the ore-to-bar test. The HUD is visible here so the working side and interaction prompt can be checked.
 
 ![Tapping the bloomery in the browser test](tap.png)
+
+The workshop test carries a bar and an armful of charcoal through the door. The pile fits between the boards, leaving the bar visible along its side.
+
+![Pushing the loaded barrow in the workshop test](barrow.png)
