@@ -39,7 +39,7 @@ A forged bar is never flat. With a 1 mm bend or wave beside the aim, the wheel g
 
 | | Change | Size |
 | --- | --- | --- |
-| T2 | **"Scaled over" when the bright strip lies off the plate.** It says so instead: "The bright strip lies off the plate — no colour will show there." | S |
+| T2 | **"Scaled over" when the bright strip lies off the plate.** It says so instead, and how to turn the bar: "The bright strip is by the tongs, off the plate: no colour will show there." | S |
 | Q2 | **Reload mid-quench.** A quench watch rebuilt on the first frame after a load flags no station as late. Autosave runs every second while the piece is in the tub, the oil, on the plate, or above about 400 K, and also flushes on `pagehide`. | M |
 | H2 | **A short bar goes only 3 cm into the fire.** For short bars the tongs' jaws, not a fixed 10.5 cm, set how far the bar goes in; ordinary bars keep today's depth. The at-limit remark names the tongs. | S |
 | U13 | **The bellows note reads as the bar's target.** It becomes "Pump slow and steady till the coals' heart glows white-gold; the bar is ready at orange to yellow". The hearth label adds "· forging heat" from orange up. | S |

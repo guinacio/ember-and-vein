@@ -2,7 +2,7 @@
  * M6 bench work, from a fresh page (docs/14): the vise (file, stones, drill, saw) and the treadle grindstone (dry heat
  * stays local, a wet wheel takes most of it away). No `R` and no RMB at the anvil: M1 is changing those keys.
  */
-import { expect, test, type Page } from './fixtures';
+import { expect, test, watchErrors, type Page } from './fixtures';
 
 type Station = 'rack' | 'vise' | 'grindstone';
 type Finish = { scale: number; forged: number; filed: number; ground: number; polished: number };
@@ -38,7 +38,7 @@ const state = (page: Page) => page.evaluate(() => (window as unknown as { __ev: 
 
 async function enterGame(page: Page) {
   // A fresh browser context has no save, so every run starts from the same stock.
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());
@@ -70,18 +70,9 @@ async function pedal(page: Page, ms: number) {
   }
 }
 
-function collectErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
-  });
-  return errors;
-}
-
 test('the vise: file, stone, drill and saw a bar', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
-  const errors = collectErrors(page);
+  const errors = watchErrors(page);
   const shot = (name: string) => page.screenshot({ path: testInfo.outputPath(`vise-${name}.png`) });
   await enterGame(page);
   await use(page, 'rack', { location: 'held' });
@@ -174,7 +165,7 @@ test('the vise: file, stone, drill and saw a bar', async ({ page }, testInfo) =>
 
 test('the grindstone: dry grinding heats the edge locally, a wet wheel much less', async ({ page }, testInfo) => {
   test.setTimeout(150_000);
-  const errors = collectErrors(page);
+  const errors = watchErrors(page);
   await enterGame(page);
   await use(page, 'rack', { location: 'held' });
   const stock = await state(page);

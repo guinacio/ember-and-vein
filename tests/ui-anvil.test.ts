@@ -44,7 +44,8 @@ describe('anvil drawing helpers', () => {
     expect(peenAlong({ kind: 'face', yawRad: Math.PI / 2 })).toBe(false);
   });
   it('fits captions', () => {
-    expect(fitCaption('AT AIM', 142)).toEqual({ text: 'AT AIM', size: 19 });
+    // Shown at half this size: small capitals lost their crossbars and read as "ΛT ΛIM".
+    for (const text of ['At aim', 'End view']) expect(fitCaption(text, 142)).toEqual({ text, size: 25 });
     const long = fitCaption('Lifted 4 mm off the step, nothing under the end', 142);
     expect(long.text.endsWith('\u2026')).toBe(true);
     expect(long.size).toBe(10);
@@ -190,7 +191,7 @@ describe('the kerf and the holes on the strip', () => {
     expect(thin[0]!.r).toBeLessThan(HOLE_RING_R);
   });
 
-  it('shades the AT AIM inset only with the aim on the kerf station', () => {
+  it('shades the "At aim" inset only with the aim on the kerf station', () => {
     expect(kerfShadeAtAim({ edges, aim: 0.6 })).toBe(0);
     expect(kerfShadeAtAim({ edges, aim: 0.6, kerf: { at: 0.6, depth01: 0.25 } })).toBe(0.25);
     expect(kerfShadeAtAim({ edges, aim: 0.6, kerf: { at: 0.7, depth01: 0.25 } })).toBe(0.25);

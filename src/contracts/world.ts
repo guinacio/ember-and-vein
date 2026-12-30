@@ -46,6 +46,8 @@ export interface WorldVisualState {
   flare01?: number;
   /** M5: temper plate temperature (K). */
   plateK?: number;
+  /** Base game: the flame of kindling just lit, 0..1, over whatever the coals do. */
+  kindling01?: number;
 }
 
 /** M6: the hand tools used at the vise. */
@@ -129,6 +131,10 @@ export interface HoleView {
   depthM: number;
   /** Through the bar: drawn open at both ends. A blind hole has a floor. */
   through: boolean;
+  /** Base game: an oval hole (an eye). The way along the bar where it lies, unit; absent for a round one. */
+  along?: readonly [number, number, number];
+  /** Half an oval's length that way (m); `radiusM` is then half its width. Absent: round. */
+  longM?: number;
 }
 
 export interface BilletView {

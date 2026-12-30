@@ -10,7 +10,6 @@ import type { BellowsState } from '../game/bellows';
 import { finishCounts } from '../game/finish';
 import type { PlayerPose } from '../game/stations/roam';
 import { quarterTurnsOf } from '../game/hands';
-import { promptFor } from '../game/session';
 import { freeEndPull } from '../game/stations/roam';
 import { freeSpan } from '../game/grip';
 import type { createBilletRig } from './billetRig';
@@ -82,7 +81,6 @@ export function createReadouts(src: ReadoutSources) {
     const anvilSpan = src.anvilSpan?.();
     return {
       location, lit, target,
-      prompt: promptFor({ location, lit }, target, status.finished),
       bedK: snapshot?.bedK ?? 0,
       fire01: snapshot?.fire01 ?? 0,
       airflow01: src.bellows().flow01,

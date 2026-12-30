@@ -13,13 +13,16 @@ const GROUPS = {
   'At the anvil': 'At the anvil',
   'At the vise': 'At the vise',
   'At the grindstone': 'At the grindstone',
+  'On your back and in your hands': 'On your back and in your hands',
+  'In the hill': 'In the hill',
+  'At the furnace, the stone and the stump': 'At the furnace, the stone and the stump',
 } as const;
 
 type Side = 'readmeOnly' | 'cardOnly';
 /** Group heading → keys that one side lists and the other deliberately does not, and why. */
 const ALLOWED: Record<string, Partial<Record<Side, Record<string, string>>>> = {};
 
-const NAMED = new Set(['Shift', 'Space', 'Esc', 'F2', 'F3', 'Backspace']);
+const NAMED = new Set(['Shift', 'Space', 'Esc', 'F2', 'F3', 'Backspace', 'Tab']);
 
 /**
  * The keys a first-column cell names. Mouse buttons become LMB / RMB, scrolling becomes Wheel, other mouse use is

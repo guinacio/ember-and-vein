@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTROL_GROUPS, onChange, quantiseCharge, remarkDurationMs, TITLE } from '../src/ui/logic';
+import { CONTROL_GROUPS, controlsIn, onChange, quantiseCharge, remarkDurationMs, TITLE } from '../src/ui/logic';
 
 describe('onChange', () => {
   it('writes only when the value changes', () => {
@@ -48,11 +48,26 @@ describe('title card', () => {
     }
     expect(TITLE.name).toBe('Ember & Vein');
     expect(TITLE.enter).toBe('Click to enter');
-    expect(TITLE.first).toMatch(/hearth/);
   });
 
-  it('has a group for the vise and one for the grindstone, after the smithy and the anvil', () => {
-    expect(CONTROL_GROUPS.map((g) => g.heading)).toEqual(['In the smithy', 'At the anvil', 'At the vise', 'At the grindstone']);
+  it('lists in each game the places that game has', () => {
+    const headings = (mode: 'forge' | 'journey') => controlsIn(mode).map((g) => g.heading);
+    expect(headings('forge')).toEqual(['In the smithy', 'At the anvil', 'At the vise', 'At the grindstone']);
+    expect(headings('journey')).toEqual([
+      'In the smithy', 'On your back and in your hands', 'At the anvil', 'At the furnace, the stone and the stump', 'At the vise', 'At the grindstone', 'In the hill',
+    ]);
+  });
+
+  it('names no key that does nothing in that game', () => {
+    const keysIn = (mode: 'forge' | 'journey') => controlsIn(mode).flatMap((g) => g.controls.map(([k]) => k));
+    for (const key of ['Backspace twice', 'Q at the rack', 'C']) {
+      expect(keysIn('forge')).toContain(key);
+      expect(keysIn('journey')).not.toContain(key);
+    }
+    for (const key of ['Tab', 'T / B', 'L / Hold L']) {
+      expect(keysIn('journey')).toContain(key);
+      expect(keysIn('forge')).not.toContain(key);
+    }
   });
 
   it('says which way each anvil key moves the bar, left and right as the camera sees them', () => {

@@ -1,5 +1,6 @@
 /** Main thread <-> simulation worker protocol. */
 import type { BilletGeometrySummary } from './billet';
+import type { HearthCurve } from './building';
 
 /** `oil` is the quench oil pot and `plate` the temper plate by the hearth (M5). */
 export type Medium = 'air' | 'hearth' | 'anvil' | 'water' | 'oil' | 'plate';
@@ -76,7 +77,13 @@ export type SimCommand =
   /** Replace the bar and hearth with saved state. Starts a new generation, like `reset`. */
   | { type: 'restore'; state: SimRestore }
   /** M5: change the worker's settings. Does not start a new generation. */
-  | ({ type: 'settings' } & SimSettings);
+  | ({ type: 'settings' } & SimSettings)
+  /** Base game: the masonry sets the fire's curve. Never sent in Free forge, whose hearth is `FINISHED_HEARTH`. */
+  | { type: 'hearth'; curve: HearthCurve }
+  /** Base game: how much faster a bar cools in this room's air than in a closed one. Default 1. */
+  | { type: 'draught'; gain: number }
+  /** Base game: hours of the day pass at once. The bar and plate reach the room's heat, and the fire is banked. */
+  | { type: 'rest'; hours: number };
 
 /** Everything the worker needs to resume a saved session. Per-station arrays have length BILLET.stations. */
 export interface SimRestore {
@@ -94,6 +101,8 @@ export interface SimRestore {
   phases?: SteelPhases;
   /** `plateK` (M5): the temper plate. Omitted means ambient. */
   hearth: { lit: boolean; fire01: number; bedK: number; plateK?: number };
+  /** Base game: what phosphorus adds to the hardness of the part no quench hardened (HV). Absent: 0. */
+  phosphorusHV?: number;
 }
 
 /** What the worker accepts: a SimCommand, or a clock control that the SimCore never sees. */

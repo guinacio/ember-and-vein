@@ -1,5 +1,5 @@
 {
-  "summary":  "Comprehensive design document for Ember & Vein's mining and geology simulation: stratigraphy, acoustic rock sounding, non-arcade extraction (picking, feather-and-wedge, fire-setting/quicklime), roof stability and timber shoring, ventilation/blackdamp and water drainage, ore dressing chemistry (crushing, sluicing, roasting), and canonical ore/mineral reference tables.",
-  "updatedAt":  "2026-12-06T13:16:33.424568800Z",
-  "userFacing":  true
+  "summary": "Mining design: one hill with three depths, real blocks cut by bedding and joints, reading rock by eye and ear, picking, drilling, wedging, fire-setting, roof load and timber, air, hauling and ore data.",
+  "updatedAt": "2026-12-29T01:46:32.000Z",
+  "userFacing": true
 }

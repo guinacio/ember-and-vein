@@ -6,6 +6,8 @@
  * y = v (thickness axis), z = u (width axis).
  */
 
+import type { Composition } from './item';
+
 export interface BilletShape {
   /** Slab length of each station (m). length = BILLET.stations */
   ds: Float32Array;
@@ -25,6 +27,12 @@ export interface BilletShape {
   trimmed?: boolean;
   /** M6: the tang end is a sawn face (a saw cut kept the tip side), shown as bare metal like a trimmed tip. */
   trimmedTang?: boolean;
+  /**
+   * Base game (docs/04 §8.3): the turn of each station against the one before it, about u and about v (rad), packed
+   * (u, v), length `BILLET.stations * 2`. Station 0's entry is its turn against the tong axis. Absent: a straight bar,
+   * which must then give results identical to the last bit to a bar from before bends existed.
+   */
+  bend?: Float32Array;
 }
 
 export interface StockDims {
@@ -44,7 +52,16 @@ export interface BilletGeometrySummary {
 
 export type HammerKind = 'face' | 'peen';
 
-export type Pattern = 'Spatula' | 'Paddle' | 'Knife' | 'Short sword';
+/** Guides Free forge cycles through with P. */
+export const FORGE_PATTERNS = ['Spatula', 'Paddle', 'Knife', 'Short sword'] as const;
+/** Base game: guides for tools and parts (docs/05 §6). The anvil track draws them; the ledger offers them. */
+export const TOOL_PATTERNS = [
+  'Drill', 'Wedge', 'Feather', 'Gad', 'Chisel', 'Pick', 'Pry bar', 'Nail', 'Bracket', 'Strap hinge', 'Strap', 'Pin',
+  'Crank', 'Pruning hook', 'Flat spring', 'Touchmark',
+] as const;
+export type ForgePattern = (typeof FORGE_PATTERNS)[number];
+export type ToolPattern = (typeof TOOL_PATTERNS)[number];
+export type Pattern = ForgePattern | ToolPattern;
 
 export interface StrikeInput {
   /** Hit position, metres along the bar from the tang end. */
@@ -67,6 +84,12 @@ export interface StrikeInput {
    * `hammer`. Phase B reads `yawRad`; phase D reads the rest.
    */
   die?: StrikeDie;
+  /**
+   * Base game: a blow on metal past the anvil's edge, on the horn or on a hump may bend the bar (`BilletShape.bend`),
+   * and an edge spread on one side curls it. True in a Journey. Absent or false: Free forge, where every blow gives
+   * exactly the result it gave before.
+   */
+  bends?: boolean;
 }
 
 /** Strike v2: the upper die's orientation over the bar. Every field is optional; see `StrikeInput.die`. */
@@ -99,6 +122,8 @@ export interface StrikeRest {
   contact01: Float32Array;
   /** The surface under each station, as an index into `SUPPORT_KINDS` (`contracts/handling.ts`). */
   support: Uint8Array;
+  /** Base game: the curve of the edge or horn that a bend follows (m). Absent: the anvil's own edge. */
+  radiusM?: number;
 }
 
 /** Per-station state a blow depends on. Arrays of length BILLET.stations. */
@@ -117,14 +142,21 @@ export interface BilletMaterialState {
   grain?: Float32Array;
   /** Martensite fraction (`SteelPhases.martensite`). */
   martensite?: Float32Array;
+  /**
+   * Base game (docs/04 §7): sulphur tears the bar when hot, phosphorus snaps it cold, slag splits it lengthwise.
+   * Absent, or all three zero: factors of exactly 1.
+   */
+  composition?: Composition;
 }
 
 /**
  * Strike v2 phase C: why a blow parts the bar (docs/17 §4.3). `through`: a web driven under the parting thickness by
  * a narrow die (the peen, an anvil edge); that is cutting and always parts. `fracture`: a station's crack damage
- * reached 1; it parts only with Real damage on (docs/16 Decisions 1).
+ * reached 1; it parts only with Real damage on (docs/16 Decisions 1). Base game, only of iron with a `Composition`: what
+ * took most of its ductility away. `hotShort`: sulphur. `coldShort`: phosphorus. `slag`: pulled across its strings.
+ * `burnt`: burnt in the fire, whatever iron it is.
  */
-export type PartCause = 'through' | 'fracture';
+export type PartCause = 'through' | 'fracture' | 'hotShort' | 'coldShort' | 'slag' | 'burnt';
 
 export interface StrikeResult {
   /** Compressive (log) strain applied per station, >= 0. */
@@ -150,6 +182,11 @@ export interface StrikeResult {
    */
   partAt?: number;
   partCause?: PartCause;
+  /**
+   * Base game (docs/04 §7): per station, 1 where the blow pulled the bar open across the slag's strings, at a free edge
+   * or a hinge. The tears it leaves there may be the slag's doing. Absent: the iron has no `Composition`.
+   */
+  pulled?: Uint8Array;
 }
 
 export interface BilletMeshBuffers {

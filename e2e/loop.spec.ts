@@ -1,5 +1,5 @@
 /** Plays "cold hearth -> glowing taper" with real keyboard and mouse input. */
-import { expect, test, type Page } from './fixtures';
+import { DRAW, expect, test, watchErrors, type Page } from './fixtures';
 
 type Station = 'hearth' | 'bellows' | 'anvil' | 'tub' | 'rack';
 
@@ -79,14 +79,7 @@ async function strike(page: Page) {
 }
 
 test('cold hearth to glowing taper', async ({ page }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('response', (response) => {
-    if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
-  });
-  page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
-  });
+  const errors = watchErrors(page);
   const shot = async (name: string) => {
     await page.screenshot({ path: info.outputPath(`${name}.png`) });
     // Match the four concept views without changing the camera or game state.
@@ -98,7 +91,7 @@ test('cold hearth to glowing taper', async ({ page }, info) => {
     }
   };
 
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window);
   await shot('0-title');
   // The click below asks for pointer lock: fail first if the fake is not in place.
@@ -173,10 +166,8 @@ test('cold hearth to glowing taper', async ({ page }, info) => {
 });
 
 test('previews, cancels and commits edits on the actual workpiece', async ({ page }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  await page.goto('/');
+  const errors = watchErrors(page);
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());
@@ -192,7 +183,7 @@ test('previews, cancels and commits edits on the actual workpiece', async ({ pag
   await expect(panel).toContainText(/7[23]% depth/);
   await shot('bevel-preview');
   await page.mouse.click(620,375,{button:'right'});
-  await expect(panel).toContainText('Freehand');
+  await expect(panel).toContainText('freehand');
   expect((await state(page)).volumeM3).toBe(original.volumeM3);
   for (const [mode, digit, x, y] of [['Bevel','1',620,300],['Slope','2',750,175],['Trim','3',730,175]] as const) {
     const before = await state(page);
@@ -207,7 +198,7 @@ test('previews, cancels and commits edits on the actual workpiece', async ({ pag
     expect(preview.volumeM3).toBe(before.volumeM3);
     expect(preview.cutVolumeM3).toBeGreaterThan(0);
     await page.mouse.click(x,y);
-    await expect(panel).toContainText('Freehand');
+    await expect(panel).toContainText('freehand');
     const after = await state(page);
     expect(after.volumeM3).toBeCloseTo(before.volumeM3 - preview.cutVolumeM3!, 10);
     if (mode === 'Trim') expect(after.lengthM).toBeLessThan(before.lengthM);
@@ -226,9 +217,8 @@ test('previews, cancels and commits edits on the actual workpiece', async ({ pag
 });
 
 test('finish belongs to the work across guide changes, edits and reheating', async ({ page }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
-  await page.goto('/');
+  const errors = watchErrors(page);
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());
@@ -245,7 +235,7 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
   await page.mouse.move(630, 340, {steps: 8});
   await expect(panel).toContainText('cm³');
   await page.mouse.click(630, 340);
-  await expect(panel).toContainText('Freehand');
+  await expect(panel).toContainText('freehand');
   const custom = await state(page);
   expect(custom.volumeM3).toBeLessThan(initial.volumeM3);
   expect(custom.worked).toBe(true);
@@ -254,7 +244,7 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
   await page.waitForTimeout(450);
   await shot('custom-finished');
   await key('p');
-  await expect(panel).toContainText('Outline only');
+  await expect(panel).toContainText('outline: ');
   await key('q');
   await page.waitForTimeout(120);
   await key('q');
@@ -279,7 +269,7 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
   await page.waitForTimeout(400);
   await shot('guide-finished');
   for (let i = 0; i < 4; i++) await key('p');
-  await expect(panel).toContainText('Freehand');
+  await expect(panel).toContainText('freehand');
   await expect(panel).toContainText('Finished');
   await key('e');
   await key('i');
@@ -292,6 +282,8 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
   await key('f');
   await expect.poll(() => state(page)).toMatchObject({ finished:false, volumeM3:edited.volumeM3 });
   await key('f');
+  // Only finished work takes a grip, and on a slow machine both keys could fall in one frame.
+  await expect.poll(() => state(page)).toMatchObject({ finished:true });
   await key('h');
   await expect.poll(() => state(page)).toMatchObject({ finished:true, grip:true });
   await scrap(page);
@@ -300,7 +292,7 @@ test('finish belongs to the work across guide changes, edits and reheating', asy
 });
 
 test('pattern selection and repeatable light blow', async ({ page }, info) => {
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());
@@ -311,7 +303,7 @@ test('pattern selection and repeatable light blow', async ({ page }, info) => {
   const panel = page.locator('.ev-anvil');
   await expect(panel).toContainText('Spatula');
   // F1: the fit has a decimal, the guide band sits on its own row of the strip, and the aim has a line of advice.
-  await expect(panel).toContainText(/Spatula · \d+\.\d% fit/);
+  await expect(panel).toContainText(/Spatula, \d+\.\d% fit/);
   await expect(page.locator('.ev-legend')).toBeVisible();
   await expect(page.locator('.ev-advice')).toBeVisible();
   await expect(page.locator('.ev-advice')).toContainText(/too (thick|wide)|Too cold|Cooling/);
@@ -321,16 +313,16 @@ test('pattern selection and repeatable light blow', async ({ page }, info) => {
   });
   expect(band[3]).toBeGreaterThan(0);
   await page.mouse.down();
-  await expect(panel).toContainText('30 / 30 J');
+  await expect(panel).toContainText('30 of 30 J');
   await page.mouse.up();
   await expect.poll(async () => (await state(page)).swing).toBe('ready');
-  await expect(panel).toContainText('30 / 30 J');
+  await expect(panel).toContainText('30 of 30 J');
   await expect(panel).toContainText('Too cold');
   await page.screenshot({ path: info.outputPath('pattern.png') });
   await page.keyboard.press('F3');
   for (const [quality, width] of [['High', 1600], ['Performance', 1152], ['Balanced', 1600]] as const) {
     await page.keyboard.press('F2');
     await expect(page.locator('.ev-debug')).toContainText(quality);
-    await expect(page.locator('#view')).toHaveJSProperty('width', width);
+    await expect(page.locator('#view')).toHaveJSProperty('width', width * DRAW.scale);
   }
 });

@@ -1,7 +1,8 @@
 /**
  * docs/18 U14: where a blow would move nothing (the aim lifted over the step, or held up by a prop), the advice line
  * named dies and blows the anvil would not take. It now gives the way out, in the dead blow's own words, and keeps
- * them while nothing they read changes.
+ * them while nothing they read changes. With a guide it gives the way out only if a blow is worth striking once it is
+ * taken (review of round 6), and otherwise says where the work is.
  */
 import { describe, expect, it } from 'vitest';
 import { STOCK } from '../src/contracts/constants';
@@ -22,12 +23,22 @@ const aimM = (r: ReturnType<typeof rig>) => (r.anvil.debugState() as { aimM: num
 const BLOW_WORDS = /peen|\bR\b|strike|Press \d|Tap it|too thick|too wide|too narrow|too thin/;
 
 describe('a dead aim gets the way out, not blow advice (docs/18 U14)', () => {
+  /** Slides the bar with `key` until the aim lies over something else than it does now. */
+  const slideWhile = (r: ReturnType<typeof rig>, key: 'KeyA' | 'KeyD', here: RegExp) => {
+    let hud = r.tick();
+    for (let n = 0; n < 240 && here.test(under(hud)); n++) hud = r.hold(key, 1);
+    return hud;
+  };
+
   it('over the step: the line says to slide toward the heel, as the dead blow does, and the guide comes back on the face', () => {
     const r = rig();
-    const live = advice(r.tick())!;
-    expect(live).toMatch(/too thick/);
-    // Aimed by the tongs, where the bar hangs over the step 35 mm below the face.
-    let hud = r.aim(-1e6);
+    r.store.setGuide('Knife');
+    // Aimed on the blade, and slid toward the horn until that part hangs over the step, 35 mm below the face.
+    r.aim((0.2 - aimM(r)) / AIM_M_PER_PX);
+    expect(advice(r.read())).toMatch(/too thick.*: .*strike/);
+    slideWhile(r, 'KeyA', /anvil face|near edge|far edge/);
+    r.hold('KeyA', 5);
+    let hud = r.read();
     expect(under(hud)).toMatch(/^Lifted \d+ mm off the step$/);
     const way = advice(hud)!;
     expect(way).toMatch(/slide the bar toward the heel \(D\)/);
@@ -37,15 +48,41 @@ describe('a dead aim gets the way out, not blow advice (docs/18 U14)', () => {
     r.blow();
     expect(r.store.piece().shape.section).toEqual(shape);
     expect(r.remarks.at(-1)).toBe(way);
-    // D until the aim lies on the face: the way out is gone. By the tongs the aim is on the guide's handle, which has no
-    // line; aimed back along the blade, the guide's advice is there again.
-    for (let n = 0; n < 120 && /step/.test(under(hud)); n++) hud = r.hold('KeyD', 1);
+    // While D is held the words stand, until the aim lies on the face; then the guide's advice is there again.
+    hud = r.hold('KeyD', 1);
+    expect(under(hud)).toMatch(/off the step$/);
+    expect(advice(hud)).toBe(way);
+    slideWhile(r, 'KeyD', /step/);
+    hud = r.read();
     expect(under(hud)).toMatch(/anvil face/);
+    expect(advice(hud)).toMatch(/too thick.*: .*strike/);
+  });
+
+  it('aimed at the handle over the step, with a guide: the line sends the aim to the work, not the bar along the anvil', () => {
+    const r = rig();
+    r.aim(-1e6);
+    const hud = r.read();
+    expect(under(hud)).toMatch(/^Lifted \d+ mm off the step$/);
     expect(hud.anvil!.stats).toMatch(/Outside pattern$/);
-    expect(advice(hud)).toBeUndefined();
-    hud = r.aim((0.85 * forge.lengthM(r.store.piece().shape) - aimM(r)) / AIM_M_PER_PX);
+    expect(advice(hud)).toMatch(/^Aim \d+ cm toward the free end: the most to do is there$/);
+  });
+
+  it.each([null, 'Spatula'] as const)('past the heel, over nothing: the line and the dead blow name A, which brings it back (guide: %s)', (guide) => {
+    // Before, "the blow has no anvil to work against" and no key: a player who did as told stood there until the bar was cold.
+    const r = rig();
+    r.store.setGuide(guide);
+    r.aim((0.29 - aimM(r)) / AIM_M_PER_PX);
+    slideWhile(r, 'KeyD', /anvil/);
+    let hud = r.read();
+    expect(under(hud)).toBe('Nothing under it here');
+    expect(advice(hud)).toBe('Nothing under the bar there — hold A to slide it back over the face.');
+    r.blow();
+    expect(r.remarks.at(-1)).toBe(advice(hud));
+    slideWhile(r, 'KeyA', /Nothing/);
+    hud = r.read();
     expect(under(hud)).toMatch(/anvil face/);
-    expect(advice(hud)).toMatch(/too thick/);
+    if (guide) expect(advice(hud)).toMatch(/strike/);
+    else expect(advice(hud)).toBeUndefined();
   });
 
   it('in Freehand too: the way out takes the place of the parting warning\'s empty line', () => {
@@ -65,8 +102,8 @@ describe('a dead aim gets the way out, not blow advice (docs/18 U14)', () => {
     r.press('KeyQ');
     r.press('KeyQ');
     for (let n = 0; n < 60; n++) r.tick();
-    let hud = r.aim((0.1745 - aimM(r)) / AIM_M_PER_PX);
-    for (let n = 0; n < 5; n++) hud = r.tick();
+    r.aim((0.1745 - aimM(r)) / AIM_M_PER_PX);
+    const hud = r.read();
     expect(under(hud)).toMatch(/^Lifted \d+ mm: the end holds it up$/);
     const way = advice(hud)!;
     expect(way).toBe('The end holds the bar up off the face — turn it over (Q twice) and it lies flat.');

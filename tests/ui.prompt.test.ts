@@ -1,8 +1,11 @@
-/** The prompt line: its words leave the page with the fade, so a hidden prompt never shows a station's old hints. */
+/**
+ * The prompt line: its words leave the page with the fade, so a hidden prompt never shows a station's old hints. And the
+ * keys, which nobody is shown before they ask.
+ */
 import { describe, expect, it } from 'vitest';
 import { createHud } from '../src/ui';
 
-type Listener = () => void;
+type Listener = (event: { stopPropagation(): void }) => void;
 
 class FakeNode {
   className = '';
@@ -31,6 +34,9 @@ class FakeNode {
   append(...nodes: FakeNode[]) {
     this.children.push(...nodes);
   }
+  replaceChildren(...nodes: FakeNode[]) {
+    this.children.splice(0, this.children.length, ...nodes);
+  }
   setAttribute() {}
   addEventListener(type: string, fn: Listener) {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
@@ -39,7 +45,7 @@ class FakeNode {
     return new Proxy({}, { get: () => () => {}, set: () => true });
   }
   fire(type: string) {
-    for (const fn of this.listeners.get(type) ?? []) fn();
+    for (const fn of this.listeners.get(type) ?? []) fn({ stopPropagation() {} });
   }
   find(pred: (n: FakeNode) => boolean): FakeNode | undefined {
     if (pred(this)) return this;
@@ -67,8 +73,8 @@ function setup() {
   const doc = new FakeDocument();
   const root = doc.createElement('div');
   const hud = createHud(root as unknown as HTMLElement);
-  const prompt = root.find((n) => n.className === 'ev-prompt')!;
-  return { hud, prompt };
+  const named = (name: string) => root.find((n) => n.className.split(' ').includes(name))!;
+  return { hud, named, prompt: named('ev-prompt') };
 }
 
 const ANVIL_HINT = 'LMB strike   ·   A / D slide along   ·   E take';
@@ -108,5 +114,35 @@ describe('HUD prompt', () => {
     hud.setPrompt('E — take the bar in the tongs');
     prompt.fire('transitionend');
     expect(prompt.textContent).toBe('E — take the bar in the tongs');
+  });
+});
+
+describe('the keys', () => {
+  const lists = (title: FakeNode) => title.children.filter((n) => n.className === 'ev-controls');
+
+  it('are folded on the title card of either game until the player asks, and then are those of that game', () => {
+    const { hud, named } = setup(), title = named('ev-title');
+    for (const mode of ['journey', 'forge'] as const) {
+      hud.setModes(mode, () => {});
+      expect(lists(title).map((list) => list.hidden), mode).toEqual([true, true]);
+    }
+    named('ev-keys').fire('click');
+    expect(lists(title).filter((list) => !list.hidden).map((list) => list.dataset.mode)).toEqual(['forge']);
+    hud.setModes('journey', () => {});
+    expect(lists(title).filter((list) => !list.hidden).map((list) => list.dataset.mode)).toEqual(['journey']);
+    named('ev-keys').fire('click');
+    expect(lists(title).every((list) => list.hidden)).toBe(true);
+  });
+
+  it('of one place show beside the work, and go', () => {
+    const { hud, named } = setup(), here = named('ev-here');
+    expect(here.hidden).toBe(true);
+    hud.setModes('journey', () => {});
+    hud.setKeys('anvil');
+    expect(here.hidden).toBe(false);
+    expect(here.find((n) => n.textContent === 'At the anvil')).toBeDefined();
+    expect(here.find((n) => n.textContent === 'In the hill')).toBeUndefined();
+    hud.setKeys(null);
+    expect(here.hidden).toBe(true);
   });
 });

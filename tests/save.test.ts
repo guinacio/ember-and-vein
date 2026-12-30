@@ -227,13 +227,14 @@ describe('a bite longer than the bar allows', () => {
 });
 
 describe('saved-game stores', () => {
-  it('a rejected save loads as null and is cleared', async () => {
+  it('a rejected save loads as null and is set aside, not deleted', async () => {
     const bad = clone(freshGame()) as Any;
     bad.version = 4;
     const saves = createMemorySaves(bad);
     expect(saves.raw()).toBeDefined();
     expect(await saves.load()).toBeNull();
     expect(saves.raw()).toBeUndefined();
+    expect(saves.aside()).toEqual([bad]);
   });
 
   it('an empty store loads null and stays empty', async () => {

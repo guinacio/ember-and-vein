@@ -12,9 +12,20 @@ export interface GameSettings {
    * when quenched. Off keeps the 2026-12-07 decision that damage is visual only.
    */
   realDamage: boolean;
+  /** Base game: the same rule in a Journey, where it is on by default because the commissions rest on it. */
+  journeyDamage: boolean;
+  /** Base game: words for sounds the player must act on: "Hollow behind". */
+  captions: boolean;
+  /** Base game: the view does not jolt with blows, landings and falling rock. */
+  steadyView: boolean;
 }
 
-export const DEFAULT_SETTINGS: Readonly<GameSettings> = { heatingPace: 'workshop', realDamage: false };
+export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
+  heatingPace: 'workshop', realDamage: false, journeyDamage: true, captions: true, steadyView: false,
+};
 
 /** Heating gain sent to the worker for each pace. */
 export const HEAT_GAIN: Readonly<Record<HeatingPace, number>> = { workshop: 3.5, realistic: 1 };
+
+/** Base game: how much faster than life a drill goes at each pace (`RockOptions.drillGain`). */
+export const DRILL_GAIN: Readonly<Record<HeatingPace, number>> = { workshop: 8, realistic: 1 };

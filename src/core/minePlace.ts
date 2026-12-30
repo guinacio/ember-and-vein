@@ -1,0 +1,70 @@
+/** The mine, as a place (`place.ts`): walking, and a Journey's areas. All that is in it belongs to them. */
+import type { Scene } from 'three';
+import { BODY } from '../contracts/place';
+import { SITE } from '../contracts/site';
+import { lookAndWalk } from '../game/stations/roam';
+import type { Journey } from './areas/journey';
+import type { Host, Place } from './place';
+import { makeShaders } from './shaders';
+
+/** The scenes change this far past the bend (m), so that a step back does not change them again. */
+export const BEND_SLACK_M = 0.15;
+const CROUCH_PER_S = 8;
+
+export function createMinePlace(host: Host, scene: Scene, journey: Journey): Place {
+  const { input, hud, cameraRig, player } = host;
+  const { runner } = journey;
+  const walk = journey.walk('mine');
+  let crouchM = 0;
+  let crouching = false;
+  // While the player is still in the smithy, so that the way round the bend has no halt.
+  makeShaders(host, scene);
+
+  return {
+    id: 'mine',
+    scene,
+    step(frame) {
+      runner.step(frame, 'mine', false);
+      if (!frame.active || runner.work()?.view) return;
+      const { dx, dy } = input.look();
+      const may = runner.rooted() ? 0 : 1;
+      const moved = lookAndWalk(player, {
+        lookDx: dx, lookDy: dy,
+        forward: may * (Number(input.held('KeyW')) - Number(input.held('KeyS'))),
+        strafe: may * (Number(input.held('KeyD')) - Number(input.held('KeyA'))),
+      }, frame.dtS, walk);
+      Object.assign(player, moved.player);
+      crouching = moved.crouching;
+      if (player.x < SITE.bendX - BEND_SLACK_M) host.go('smithy', { ...player });
+    },
+    update(frame) {
+      crouchM += ((crouching ? BODY.standingM - BODY.crouchedM : 0) - crouchM) * (1 - Math.exp(-frame.dtS * CROUCH_PER_S));
+      const view = runner.work()?.view ?? null;
+      cameraRig.update(frame.dtS, player, view !== null, false, view ?? undefined, crouchM);
+      runner.pose(frame, 'mine');
+      journey.update(frame, false);
+      const shown = frame.active ? runner.hud('mine', false) : null;
+      host.prompt(shown?.prompt ?? null);
+      hud.setReticle(frame.active ? shown?.reticle ?? 'idle' : 'hidden');
+      hud.setCharge(shown?.charge01 ?? null);
+    },
+    presence: journey.presence,
+    at: () => runner.work()?.id ?? 'mine',
+    remark: hud.remark,
+    enter(at) {
+      Object.assign(player, at);
+      journey.enter('mine');
+    },
+    leave() {
+      journey.leave();
+      host.prompt(null);
+      hud.setCharge(null);
+    },
+    debugText: () => JSON.stringify(journey.state()),
+    state: () => {
+      const { calls, triangles } = host.renderer.info.render;
+      return { pose: { ...player }, drawCalls: calls, triangles, ...journey.state() };
+    },
+    flush: () => journey.autosave.flush(),
+  };
+}

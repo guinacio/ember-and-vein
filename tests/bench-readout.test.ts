@@ -23,6 +23,7 @@ import { locate } from '../src/game/holes';
 import { TOOLS } from '../src/game/stations/vise';
 import { KERF_COLOUR, STRIP_W, stripX, TIP_MARK_W } from '../src/ui/anvilDraw';
 import { fakeHud } from './helpers/fakeHud';
+import { offered } from './helpers/prompts';
 
 const N = BILLET.stations;
 const DT = 1 / 60;
@@ -275,13 +276,13 @@ describe('the vise readout', () => {
 
   it('with a stone in hand, the prompt points to the file and the wheel for cutting a bevel', () => {
     const r = rig(createVise);
-    expect(r.tick().hud.prompt).not.toContain('cut the bevel');
+    expect(offered(r.tick().hud.prompt)).not.toContain('cut the bevel');
     for (const tool of ['Coarse stone', 'Fine stone', 'Leather strop']) {
       const { hud } = r.press('Digit4');
       expect(hud.anvil!.name, tool).toContain(tool);
-      expect(hud.prompt, tool).toContain('cut the bevel with the file (2) or at the wheel');
+      expect(offered(hud.prompt), tool).toContain('cut the bevel with the file (2) or at the wheel');
     }
-    expect(r.press('Digit2').hud.prompt).not.toContain('cut the bevel');
+    expect(offered(r.press('Digit2').hud.prompt)).not.toContain('cut the bevel');
   });
 
   // V2 (docs/18): the vise reads the surface heat under the tool from the snapshot, as it reads the hardness.
@@ -435,7 +436,7 @@ describe('the vise readout', () => {
     expect(shown).toBeGreaterThanOrEqual(Math.floor(READOUT_HOLD_S / DT) - 1);
     expect(shown).toBeLessThanOrEqual(Math.ceil(READOUT_HOLD_S / DT) + 1);
     expect(fresh.tick().hud.anvil).toBeNull();
-    expect(fresh.tick().hud.prompt).toContain('LMB stroke');
+    expect(offered(fresh.tick().hud.prompt)).toContain('one stroke');
   });
 
   it('a stroke still waits for the live snapshot while the strip shows the kept one', () => {
@@ -650,7 +651,7 @@ describe('the grindstone readout', () => {
     expect(kept).toBeGreaterThanOrEqual(Math.floor(READOUT_HOLD_S / DT) - 2);
     expect(kept).toBeLessThanOrEqual(Math.ceil(READOUT_HOLD_S / DT) + 1);
     expect(shownAfter.slice(kept).some(Boolean)).toBe(false);
-    expect(r.tick().hud.prompt).toContain('Space treadle');
+    expect(offered(r.tick().hud.prompt)).toContain('tread the pedal');
   });
 
   it('drops the kept snapshot when the piece is replaced', () => {
@@ -739,6 +740,21 @@ describe('the grindstone names the high spot it rides', () => {
     // Once the aim is ground, both go.
     expect(after.stats.filter((line) => line.includes('high spot'))).toEqual([]);
     expect(after.remarks).toEqual([]);
+  }, 30_000);
+
+  // Its numbers change with every pass, so along a sweep it was a new remark several times a second.
+  it('says nothing of high spots while the aim is moving, and says it once where it rests', () => {
+    const r = rig(createGrindstone, sword(1));
+    const swept: Remark[] = [], rested: Remark[] = [];
+    let passes = 0;
+    grind(r, 24, ({ effects }, t) => {
+      if (effects.some(isRemove)) passes++;
+      r.mouse.dx = t < 12 ? (Math.floor(t / 2) % 2 ? -4 : 4) : 0;
+      (t < 12.5 ? swept : rested).push(...highRemarks(effects));
+    });
+    expect(passes).toBeGreaterThan(20);
+    expect(swept).toEqual([]);
+    expect(rested.length).toBeLessThanOrEqual(1);
   }, 30_000);
 
   it('never names a high spot on a uniform blade', () => {
@@ -893,4 +909,22 @@ describe('the grindstone throws sparks where it bites', () => {
     still.run(2);
     expect(still.sparks).toEqual([]);
   });
+});
+
+it('a Journey keeps what the saw takes off, all of it, and Free forge says nothing of it', () => {
+  const sawn = (keepsEnds: boolean) => {
+    const r = rig(((deps: object) => createVise({ ...deps, keepsEnds } as never)) as never);
+    r.press('Digit1');
+    const before = forge.volumeM3(r.piece().shape);
+    const seen: StationEffect[] = [];
+    for (let k = 0; k < 40 && !seen.some((e) => e.type === 'remove'); k++) seen.push(...r.stroke());
+    const off = seen.find((e): e is Extract<StationEffect, { type: 'offcut' }> => e.type === 'offcut');
+    return { off, order: seen.map((e) => e.type), lost: before - forge.volumeM3(r.piece().shape) };
+  };
+  const journey = sawn(true);
+  expect(journey.off!.lengthM * journey.off!.areaM2).toBeCloseTo(journey.lost, 9);
+  expect(journey.order.indexOf('offcut')).toBeLessThan(journey.order.indexOf('remove'));
+  const free = sawn(false);
+  expect(free.lost).toBeCloseTo(journey.lost, 12);
+  expect(free.off).toBeUndefined();
 });

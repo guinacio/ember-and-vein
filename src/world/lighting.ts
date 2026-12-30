@@ -28,6 +28,7 @@ export interface DuskLights {
   hemi: HemisphereLight;
   sun: DirectionalLight;
   doorFill: SpotLight;
+  windowFill: SpotLight;
 }
 
 export function createDuskLights(parent: Object3D): DuskLights {
@@ -53,10 +54,11 @@ export function createDuskLights(parent: Object3D): DuskLights {
   sun.shadow.normalBias = 0.03;
   sun.shadow.radius = 4;
 
-  // Cool sky spill just inside the doorway, falling across the floor.
-  const doorFill = new SpotLight(0x9cb9dc, 19, 7, 0.95, 1, 2);
+  // Cool sky spill just inside the doorway, falling across the floor. It stands for a whole doorway of sky, so it fades with the
+  // distance and not with its square: that burnt a white spot into the lintel and the jambs beside it.
+  const doorFill = new SpotLight(0x9cb9dc, 7.5, 7, 0.95, 1, 1);
   doorFill.name = 'sky:door';
-  doorFill.position.set((DOOR.minX + DOOR.maxX) / 2, DOOR.topY - 0.1, ROOM.maxZ + 0.6);
+  doorFill.position.set((DOOR.minX + DOOR.maxX) / 2, DOOR.topY - 0.3, ROOM.maxZ + 0.6);
   doorFill.target.position.set(0.2, 0, 0.0);
   doorFill.castShadow = false;
 
@@ -66,7 +68,7 @@ export function createDuskLights(parent: Object3D): DuskLights {
   windowFill.target.position.set(-.7, .25, -.3);
   parent.add(windowFill, windowFill.target);
   parent.add(hemi, sun, sun.target, doorFill, doorFill.target);
-  return { hemi, sun, doorFill };
+  return { hemi, sun, doorFill, windowFill };
 }
 
 /**

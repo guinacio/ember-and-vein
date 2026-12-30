@@ -10,7 +10,7 @@ import { mulberry32 } from './rng';
 const GRAVITY = -9.81;
 
 export interface Effects {
-  update(dtS: number, timeS: number, fire01: number, bedK: number, airflow01: number, boil01: number): void;
+  update(dtS: number, timeS: number, fire01: number, bedK: number, airflow01: number, boil01: number, kindling01?: number): void;
   /** docs/18 G4: with `direction`, a stream that way (a grinding wheel's rim); without, a pop up and out (hammer scale). */
   burstSparks(at: Vector3, count: number, tempK: number, direction?: Vector3): void;
 }
@@ -40,7 +40,7 @@ export function createEffects(parent: Object3D, steamOrigin: { x: number; y: num
   let steamAcc = 0;
   const fire = HEARTH.fire;
 
-  const update: Effects['update'] = (dt, t, fire01, bedK, air, boil) => {
+  const update: Effects['update'] = (dt, t, fire01, bedK, air, boil, kindling = 0) => {
     const d = Math.min(dt, 0.05);
     const heat = fire01 * Math.min(1, Math.max(0, (bedK - 750) / 600));
 
@@ -117,13 +117,13 @@ export function createEffects(parent: Object3D, steamOrigin: { x: number; y: num
     }
     embers.commit();
 
-    // --- flame licks: short, soft, bright tongues over the hottest coals.
-    flameAcc += d * heat * (22 + 30 * air);
+    // --- flame licks: short, soft, bright tongues over the hottest coals, and tall yellow ones while kindling burns.
+    flameAcc += d * (heat * (22 + 30 * air) + kindling * 55);
     while (flameAcc >= 1) {
       flameAcc -= 1;
       const r = Math.sqrt(rng()) * 0.15;
       const a = rng() * Math.PI * 2;
-      const i = flames.spawn(fire.x + Math.cos(a) * r, fire.y - 0.01, fire.z + Math.sin(a) * r * 0.8, 0, 0.23 + rng() * 0.26 + air * 0.44, 0, 0.25 + rng() * 0.3);
+      const i = flames.spawn(fire.x + Math.cos(a) * r, fire.y - 0.01, fire.z + Math.sin(a) * r * 0.8, 0, 0.23 + rng() * 0.26 + air * 0.44 + kindling * 0.3, 0, 0.25 + rng() * (0.3 + 0.35 * kindling));
       if (i >= 0) {
         flames.a[i] = 1 - r / 0.16;
         flames.b[i] = rng() * Math.PI * 2;
@@ -144,15 +144,15 @@ export function createEffects(parent: Object3D, steamOrigin: { x: number; y: num
       const drift = .09 * Math.sin(t * 4.3) + .14 * Math.sin(phase);
       const vx = drift - (p[i * 3]! - fire.x) * (1 + air);
       const vz = .12 * Math.cos(phase) - (p[i * 3 + 2]! - fire.z) * 1.5;
-      v[i * 3 + 1]! += (air * 1.4 + heat * .6) * d;
+      v[i * 3 + 1]! += (air * 1.4 + heat * .6 + kindling * .9) * d;
       p[i * 3 + 1]! += v[i * 3 + 1]! * d;
       p[i * 3]! += vx * d;
       p[i * 3 + 2]! += vz * d;
       const k = age / life;
-      blackbodyRGB(Math.max(900, bedK + 120) * (1 - 0.25 * k), c);
-      const a = Math.sin(Math.PI * k) * .39 * (0.5 + 0.5 * flames.a[i]!) * fire01;
-      const len = 0.06 + 0.1 * (1 - k) + air * 0.06;
-      flames.setVisual(i, -vx * .18, -len, -vz * .18, c.r * 0.7, c.g * 0.6, c.b * 0.5, a, 0.043 * (1 - 0.85 * k) + 0.007);
+      blackbodyRGB(Math.max(900, bedK + 120, 1650 * kindling) * (1 - 0.25 * k), c);
+      const a = Math.sin(Math.PI * k) * .39 * (0.5 + 0.5 * flames.a[i]!) * Math.max(fire01, kindling);
+      const len = 0.06 + 0.1 * (1 - k) + air * 0.06 + kindling * 0.1;
+      flames.setVisual(i, -vx * .18, -len, -vz * .18, c.r * 0.7, c.g * 0.6, c.b * 0.5, a, (0.043 + 0.02 * kindling) * (1 - 0.85 * k) + 0.007);
       i++;
     }
     flames.commit();

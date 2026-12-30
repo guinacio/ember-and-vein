@@ -1,5 +1,5 @@
 /** A piece worked mid-heat survives a page reload: shape, heat, location, hearth and pose (docs/10, M0). */
-import { expect, test, type Page } from './fixtures';
+import { expect, test, watchErrors, type Page } from './fixtures';
 
 type Station = 'hearth' | 'bellows' | 'anvil' | 'rack';
 
@@ -89,13 +89,9 @@ async function enterGame(page: Page) {
 }
 
 test('a piece worked mid-heat survives a reload', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
-  });
+  const errors = watchErrors(page);
 
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await enterGame(page);
   await use(page, 'hearth', { lit: true });
   await pumpUntil(page, (s) => s.bedK > 1250, 60);

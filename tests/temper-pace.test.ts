@@ -1,7 +1,7 @@
 /**
  * docs/18 T1: on a working-fire plate (479 °C) a 30 × 4 mm high-carbon blade runs from golden straw to bronze in about
- * 2.5 s and lifting it off does not stop it, so the plate prompt names the next colour and when it comes, measured
- * through the real sim core by sim ticks.
+ * 2.5 s and lifting it off does not stop it, so the plate prompt names the colour and the one it is turning to, read
+ * through the real sim core.
  */
 import { describe, expect, it } from 'vitest';
 import { BILLET, STEELS, TEMP_K } from '../src/contracts/constants';
@@ -14,8 +14,7 @@ import { forge } from '../src/forge';
 import { TANG_GRIP } from '../src/game/grip';
 import { placementFor } from '../src/game/session';
 import {
-  colourName, COLOURS_RUN_ABOVE_K, LIFT_HOT_REMARK, nextColour, plateLiftRemark, plateReading, plateTail, stepFilmPace,
-  type FilmPace,
+  COLOURS_RUN, COLOURS_RUN_ABOVE_K, colourWords, LIFT_HOT_REMARK, plateLiftRemark, plateReading, plateTail,
 } from '../src/game/temper';
 import { SimEngine } from '../src/sim/simCore';
 import { PLATE } from '../src/sim/tuning';
@@ -37,50 +36,36 @@ function onPlate(bedK: number) {
   return { sim, read: () => { const s = sim.snapshot(); return { s, r: plateReading(shape, surface, TANG_GRIP, s.oxide01, s.plateK) }; } };
 }
 
-describe('the plate lead (T1)', () => {
-  it('names the next colour within about 1.5 s of when it comes, on a working-fire plate', () => {
-    const { sim, read } = onPlate(1500);
-    let pace: FilmPace | null = null;
-    let promised: { name: string; atS: number; said: string } | null = null;
-    let t = 0;
-    const firsts = new Map<string, number>();
-    for (; t < 60; t += 0.05) {
+describe('the plate names the colour and the one it is turning to, and counts no seconds (round 6 F2)', () => {
+  /** The words, one after another, on a plate left to itself for `forS`. */
+  const wordsOver = (bedK: number, forS: number) => {
+    const { sim, read } = onPlate(bedK);
+    const said: string[] = [];
+    for (let t = 0; t < forS; t += 0.05) {
       sim.step();
-      const { s, r } = read();
-      // The frame loop reads each snapshot about three times: the pace counts ticks, not frames.
-      for (let f = 0; f < 3; f++) pace = stepFilmPace(pace, { tick: s.tick, oxide01: r.oxide01 });
-      const name = colourName(r.oxide01);
-      if (name && !firsts.has(name)) firsts.set(name, t);
-      if (!promised && name === 'golden straw' && pace!.ratePerS !== null) {
-        const next = nextColour(r.oxide01, pace!.ratePerS);
-        promised = { name: next!.name, atS: t + next!.inS, said: plateTail(r, pace!.ratePerS) };
-      }
-      if (firsts.has('purple')) break;
+      const words = plateTail(read().r).split(' · ')[0]!;
+      if (said.at(-1) !== words) said.push(words);
     }
-    expect(promised!.name).toBe('bronze');
-    expect(promised!.said).toMatch(/^golden straw · bronze in \d+ s · plate 47\d °C$/);
-    expect(Math.abs(promised!.atS - firsts.get('bronze')!)).toBeLessThanOrEqual(1.5);
+    return said;
+  };
+  const ORDER = ['no colour yet', 'pale straw', 'pale straw, turning golden straw', 'golden straw', 'golden straw, turning bronze', 'bronze',
+    'bronze, turning purple', 'purple', 'purple, turning blue', 'blue', 'blue, turning grey-blue', 'grey-blue', 'grey-blue, turning past blue', COLOURS_RUN];
+
+  it.each([[1500, 'a working fire'], [1000, 'a banked fire, cooling']] as const)('at a bed of %s K (%s) the words only ever go on', (bedK, _fire) => {
+    const said = wordsOver(bedK, 120);
+    const at = said.map((words) => ORDER.indexOf(words));
+    expect(at, said.join(' | ')).not.toContain(-1);
+    expect(at).toEqual([...at].sort((x, y) => x - y));
+    expect(said.length).toBeGreaterThan(3);
+    expect(said.join()).not.toMatch(/\d/);
   });
 
-  it('measures the pace by sim ticks: repeated snapshots change nothing, a second of ticks does, a new bar starts over', () => {
-    const start = stepFilmPace(null, { tick: 100, oxide01: 0.2 });
-    expect(start.ratePerS).toBeNull();
-    expect(stepFilmPace(start, { tick: 100, oxide01: 0.2 })).toBe(start);
-    expect(stepFilmPace(start, { tick: 119, oxide01: 0.25 })).toBe(start);
-    expect(stepFilmPace(start, { tick: 120, oxide01: 0.25 }).ratePerS).toBeCloseTo(0.05, 9);
-    expect(stepFilmPace(start, { tick: 3, oxide01: 0 }).ratePerS).toBeNull();
-  });
-
-  it('gives no lead when the film is not growing or the next colour is far off', () => {
-    expect(nextColour(0.25, 0)).toBeNull();
-    expect(nextColour(0.25, -0.01)).toBeNull();
-    expect(nextColour(0.25, 0.0001)).toBeNull();
-    expect(nextColour(0.25, 0.01)).toEqual({ name: 'bronze', inS: 5 });
-    expect(nextColour(0.05, 0.01)).toEqual({ name: 'pale straw', inS: 5 });
-    expect(nextColour(0.9, 0.05)).toEqual({ name: 'past blue', inS: 2 });
-    expect(nextColour(1.2, 0.05)).toBeNull();
-    expect(plateTail({ bright01: 1, oxide01: 0.25, plateK: 753.15, brightOff: 0, hardOffM: 0 }, 0.01)).toBe('golden straw · bronze in 5 s · plate 480 °C');
-    expect(plateTail({ bright01: 1, oxide01: 0.25, plateK: 753.15, brightOff: 0, hardOffM: 0 }, null)).toBe('golden straw · plate 480 °C');
+  it('names the next colour in the later half of a band', () => {
+    expect(colourWords(0.23)).toBe('golden straw');
+    expect(colourWords(0.27)).toBe('golden straw, turning bronze');
+    expect(colourWords(0.9)).toBe('grey-blue, turning past blue');
+    expect(colourWords(0.02)).toBe('no colour yet');
+    expect(plateTail({ bright01: 1, oxide01: 0.27, plateK: 753.15, brightOff: 0, hardOffM: 0 })).toBe('golden straw, turning bronze · plate 480 °C');
   });
 });
 
@@ -88,7 +73,7 @@ describe('the plate in the roam controller (T1)', () => {
   function rig() {
     const roam = createRoam({
       world: { colliders: [], walkBounds: { minX: -3, maxX: 3, minZ: -3, maxZ: 3 } } as never,
-      player: { x: 0, z: 0, yaw: 0, pitch: 0 }, billet: { place() {} }, hands: createHands(), findTarget: () => null,
+      player: { x: 0, z: 0, yaw: 0, pitch: 0 }, billet: { place() {} }, hands: createHands(), findTarget: () => null, plunge: () => 'edge',
     });
     const shape = forge.createStock({ lengthM: 0.3, widthM: 0.03, thicknessM: 0.004 });
     const piece: Workpiece = { ...newPiece('highCarbon'), shape, surface: { ...newPiece().surface, finish: new Uint8Array(N * R).fill(FINISH.ground) } };
@@ -103,20 +88,12 @@ describe('the plate in the roam controller (T1)', () => {
     return { roam, frame, piece };
   }
 
-  it('the prompt carries the lead once a second of sim time has passed, however many frames read it', () => {
+  it('the prompt carries the colour and the plate\'s heat', () => {
     const { sim } = onPlate(1500);
     const { roam, frame } = rig();
     for (let t = 0; t < 14; t += 0.05) sim.step();
     roam.step(frame(sim, 'plate'));
-    // Sixty frames over one snapshot: no pace yet.
-    for (let f = 0; f < 60; f++) roam.step(frame(sim, 'plate'));
-    expect(roam.hud(frame(sim, 'plate')).prompt).toMatch(/   ·   (pale|golden) straw · plate 4\d\d °C$/);
-    for (let k = 0; k < 20; k++) {
-      sim.step();
-      roam.step(frame(sim, 'plate'));
-      roam.step(frame(sim, 'plate'));
-    }
-    expect(roam.hud(frame(sim, 'plate')).prompt).toMatch(/   ·   (pale|golden) straw · (golden straw|bronze) in \d+ s · plate 4\d\d °C$/);
+    expect(roam.hud(frame(sim, 'plate')).prompt).toMatch(/   ·   (pale|golden) straw(, turning (golden straw|bronze))? · plate 4\d\d °C$/);
   });
 
   it('lifted off the plate still hot, it is told the colours keep running; cold, nothing is said', () => {

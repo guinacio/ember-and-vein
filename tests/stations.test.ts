@@ -10,7 +10,7 @@ import { HAMMERING, newHammer } from '../src/game/hammering';
 import { restingHands } from '../src/game/hands';
 import { followRise, narrate, resultLine, SPARKS_LOOKAHEAD_S, type HeatFacts } from '../src/game/narration';
 import { newQuenchWatch, stepQuench } from '../src/game/quench';
-import { newAnvil, stepAnvil, releaseAnvil, type AnvilFacts, type AnvilIntents, type AnvilState } from '../src/game/stations/anvil';
+import { kerfUnder, newAnvil, rebaseKerf, stepAnvil, releaseAnvil, type AnvilFacts, type AnvilIntents, type AnvilState } from '../src/game/stations/anvil';
 import { inspectStart, stepInspect } from '../src/game/stations/inspect';
 import { stepRoam, type RoamFacts, type RoamIntents, type RoamState } from '../src/game/stations/roam';
 
@@ -122,6 +122,22 @@ describe('anvil rule', () => {
       { type: 'status', patch: { decorativeGrip: false } },
       { type: 'remark', text: 'Bare metal.' },
     ]);
+  });
+
+  it('keeps the cut begun on the hardy with its place in the bar, until that end falls', () => {
+    const kerf = { atM: .2, depthM: .01 };
+    expect(kerfUnder(kerf, .203)).toBe(kerf);
+    expect(kerfUnder(kerf, .205)).toBeNull();
+    // It goes with the bar off the anvil, and through a loss of focus.
+    const cut = { ...start(), kerf };
+    expect(run(cut, { take: true }).state.kerf).toBe(kerf);
+    expect(releaseAnvil(cut).kerf).toBe(kerf);
+    // The tang end breaks off: the cut is nearer the new end, or was in what fell.
+    expect(rebaseKerf(kerf, .05)).toEqual({ atM: expect.closeTo(.15), depthM: .01 });
+    expect(rebaseKerf(kerf, .2)).toBeNull();
+    // The tip end breaks off past it, then with it.
+    expect(run(cut, {}, { lengthM: .21 }).state.kerf).toBe(kerf);
+    expect(run(cut, {}, { lengthM: .198 }).state.kerf).toBeNull();
   });
 
   it('cycles the guides in order and back to freehand', () => {
@@ -354,7 +370,7 @@ describe('narration', () => {
   });
 
   it('a bar that has cooled from finishing the U1 way keeps its finish and reads as bare metal', () => {
-    const watch = newQuenchWatch({ hardening: false, late: new Uint8Array(1), thickEnd: false });
+    const watch = newQuenchWatch({ hardening: false, late: new Uint8Array(1), thickEnd: false, hotEnough: false, wentInK: 0 });
     const now = { hottestK: 400, hardestHRC: 10, settledHRC: 10, lateSoftM: 0, settled: true };
     const steel = { ac1K: 1000, msK: 724, noseK: 820 };
     const [patch] = stepQuench(watch, now, { maxSurfaceK: 400, status: status({ worked: true }), inHand: false }, steel).effects;

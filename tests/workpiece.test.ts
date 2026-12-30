@@ -164,9 +164,11 @@ describe('grip-aware placement', () => {
         if (medium === 'hearth' || medium === 'water') from01 *= STOCK.lengthM / lengthM;
         // docs/18 H2: a bar with less than 21 cm free keeps half of it out of the coals, not a stock bar's 10.5 cm.
         if (medium === 'hearth') from01 = Math.min(from01, 0.5);
-        expect(placementFor(location, 1.5, TANG_GRIP, lengthM)).toEqual({
-          medium, from01, to01: 1, airSpeed: location === 'held' ? 1.5 : 0,
-        });
+        // Round 6 F5: and one shorter than stock keeps the share of itself out of the tub that stock does.
+        if (medium === 'water') from01 = Math.min(from01, IMMERSION_FROM.water);
+        const placed = placementFor(location, 1.5, TANG_GRIP, lengthM);
+        expect(placed).toEqual({ medium, from01: expect.any(Number), to01: 1, airSpeed: location === 'held' ? 1.5 : 0 });
+        expect(placed.from01).toBeCloseTo(from01, 12);
       }
       const aim = newHammer(lengthM);
       // M1: the aim may go anywhere clear of the tongs' jaws.

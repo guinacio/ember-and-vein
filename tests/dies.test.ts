@@ -195,17 +195,18 @@ describe('the cost of a blow', () => {
     const state = uniform(1250);
     const dies: Die[] = ['face', 'across', 'along'];
     const blows = Array.from({ length: 600 }, (_, k) => blowOf(dies[k % 3]!, 0.05 + rand() * 0.24, 15 + rand() * 75, rand() < 0.5 ? 0 : ALONG));
-    // The fastest of three timed passes, each on fresh stock: the suite runs in parallel workers, and one pass alone
-    // reads the other workers' load as the blow's cost.
+    // The fastest of several timed passes, each on fresh stock: the suite runs in parallel workers, and a pass reads
+    // the other workers' load as the blow's cost. One quiet pass is enough, and a blow that is too dear has none.
+    const limitMs = 0.2;
     let perBlowMs = Infinity;
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < 20 && perBlowMs >= limitMs; pass++) {
       const shapes = blows.map(() => forge.createStock(STOCK));
       for (let k = 0; k < 100; k++) forge.applyStrike(shapes[k]!, state, blows[k]!, STOCK.carbonPct);
       const t0 = performance.now();
       for (let k = 100; k < blows.length; k++) forge.applyStrike(shapes[k]!, state, blows[k]!, STOCK.carbonPct);
       perBlowMs = Math.min(perBlowMs, (performance.now() - t0) / (blows.length - 100));
     }
-    expect(perBlowMs).toBeLessThan(0.2);
+    expect(perBlowMs).toBeLessThan(limitMs);
   });
 });
 

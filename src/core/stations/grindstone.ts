@@ -6,11 +6,13 @@ import type { StationEffect } from '../../contracts/station';
 import type { SmithyWorld } from '../../contracts/world';
 import { forge } from '../../forge';
 import { stationAt, stationsIn, toolNormal } from '../../forge/bench';
+import { grindstoneHints } from '../../game/lessons';
 import { GRIND, grindRoll, idleGrind, isWet, newGrind, releaseGrind, stepGrind, type GrindIntents, type GrindState } from '../../game/stations/grindstone';
 import type { createBilletRig } from '../billetRig';
 import type { Input } from '../input';
+import { createNotchCounter } from '../wheel';
 import {
-  benchReadout, biteOf, biteWords, contactText, createNotchCounter, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn,
+  benchReadout, biteOf, biteWords, contactText, createReadoutMemory, degrees, edgeAt, edgeText, finishName, hardestIn,
   highSpotText, passEffects, turnedOver, turnedOverRemark, type BarPose, type Bite,
 } from './bench';
 import type { StationController, StationFrame } from './station';
@@ -33,6 +35,8 @@ const X_AXIS = new THREE.Vector3(1, 0, 0);
 const HIGH_SPOT_SHOW_M = 0.0001;
 /** Beyond this gap (m), about ten seconds of light grinding on hardened steel, the 'high' remark points to Shift. */
 const BEAR_DOWN_GAP_M = 0.0005;
+/** The 'high' remark waits until the aim has stayed on one station this long (s): along a sweep it would change with every pass. */
+const HIGH_REST_S = 0.6;
 
 /** Said when a pass lands beside the aim without touching it (G1, G2). */
 export function highSpotRemark(bite: Bite): string {
@@ -68,6 +72,8 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
   let heatSentJ = 0;
   /** The last pass that landed: at which aim station and tool normal, and whether it missed the aim. */
   let lastPass: { station: number; nu: number; nv: number; missedAim: boolean } | null = null;
+  /** The station the wheel has pressed on without the aim leaving it, for how long (s), and whether its high spot was named. */
+  let rest = { station: -1, s: 0, said: false };
   /** Quarter turns of the piece when the wheel last worked it: half a turn on, the other edge meets the wheel. */
   let workedTurns = 0;
   const shown = createReadoutMemory();
@@ -152,6 +158,8 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
         effects.unshift({ type: 'friction', heatJ: heatPerStation(piece.shape, out.heat.fromM, out.heat.toM, out.heat.joules) });
       }
       if (out.sparks > 0) throwSparks(piece, out.sparks);
+      const at = state.pressing ? stationAt(piece.shape, state.aimM) : -1;
+      rest = at === rest.station ? { ...rest, s: rest.s + frame.dtS } : { station: at, s: 0, said: false };
       if (out.work) {
         const pass = passEffects(piece, out.work);
         if (pass.effects.length === 0 && pass.limited) {
@@ -164,8 +172,12 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
         const missedAim = pass.touched.length > 0 && !pass.touched.includes(aim) && !pass.limitedAt.includes(aim);
         lastPass = { station: aim, nu, nv, missedAim };
         workedTurns = state.turns;
-        const bite = missedAim ? biteOf(piece.shape, state.aimM - GRIND.halfBandM, state.aimM + GRIND.halfBandM, nu, nv, state.aimM) : null;
-        if (bite && bite.station !== aim) effects.push({ type: 'remark', text: highSpotRemark(bite), key: 'high', everyS: 12 });
+        const resting = missedAim && rest.s >= HIGH_REST_S && !rest.said;
+        const bite = resting ? biteOf(piece.shape, state.aimM - GRIND.halfBandM, state.aimM + GRIND.halfBandM, nu, nv, state.aimM) : null;
+        if (bite && bite.station !== aim) {
+          effects.push({ type: 'remark', text: highSpotRemark(bite), key: 'high', everyS: 12 });
+          rest.said = true;
+        }
         effects.unshift(...pass.effects);
       }
       wheelRad += (state.treadle.speed01 * GRIND.rimMPerS / WHEEL_RADIUS_M) * frame.dtS;
@@ -187,7 +199,7 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
       axis.copy(X_AXIS).applyQuaternion(anchor.quaternion);
       normal.set(0, 1, 0).applyQuaternion(anchor.quaternion);
       bar.position.copy(anchor.position).addScaledVector(axis, -state.aimM).addScaledVector(normal, high + lift);
-      billet.mount(bar.position, bar.quaternion, bar.rollRad);
+      billet.mount(bar.position, bar.quaternion, bar.rollRad, state.aimM);
       world.bench.holdTool(null);
       world.bench.setGrindstone({ angleRad: wheelRad, pedal01: state.treadle.pedal01, water01: state.water01 });
       return 'grindstone';
@@ -195,8 +207,7 @@ export function createGrindstone({ world, billet, sound }: GrindDeps): Grindston
     hud(frame) {
       const { active, piece } = frame;
       if (!active) return { prompt: null, reticle: 'hidden', charge01: null, anvil: null };
-      const prompt = 'Space treadle   ·   LMB press   ·   Shift bear down   ·   Mouse ↔ along   ·   Wheel tilt   ·   Q turn   ·   '
-        + `T ${isWet(state) ? 'top up' : 'fill'} trough   ·   E take`;
+      const prompt = grindstoneHints(isWet(state));
       // The strip stays up while the worker answers a grind's cut; grinding itself waits for the live snapshot.
       const snapshot = shown.read(frame.snapshot, frame.timeS);
       if (!snapshot) return { prompt, reticle: 'hidden', charge01: null, anvil: null };

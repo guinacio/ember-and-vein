@@ -47,6 +47,7 @@ export function createAudioWith({ createContext, page, random = Math.random }: A
   });
 
   return {
+    stage: () => rig?.stage ?? null,
     unlock() {
       if (!rig) {
         try {

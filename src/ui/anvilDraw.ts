@@ -96,8 +96,8 @@ export function lowestY(packed: ArrayLike<number>): number {
 /** Monospace glyph advance as a share of the font size. */
 const GLYPH = 0.6;
 
-/** A caption that fits `maxWidth` px: shrinks from `size` to `minSize`, then truncates with an ellipsis. */
-export function fitCaption(text: string, maxWidth: number, size = 19, minSize = 10): { text: string; size: number } {
+/** A caption that fits `maxWidth` px: shrinks from `size` to `minSize`, then truncates with an ellipsis. The panel shows the inset at half its size. */
+export function fitCaption(text: string, maxWidth: number, size = 25, minSize = 10): { text: string; size: number } {
   const fits = (s: number) => Math.floor(maxWidth / (s * GLYPH));
   let s = size;
   while (s > minSize && text.length > fits(s)) s--;
@@ -264,7 +264,7 @@ export function holeRings(data: Pick<AnvilReadout, 'holes' | 'edges' | 'top' | '
 }
 
 /**
- * docs/18 S1b: how much of the AT AIM section to shade from its top, when the aim is on the kerf's station: at the
+ * docs/18 S1b: how much of the "At aim" section to shade from its top, when the aim is on the kerf's station: at the
  * kerf the section lies in the plane of the cut, so the cut is a band across its full width. 0 elsewhere.
  */
 export function kerfShadeAtAim(data: Pick<AnvilReadout, 'kerf' | 'edges' | 'aim'>): number {

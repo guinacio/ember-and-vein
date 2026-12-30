@@ -14,7 +14,10 @@
 import { TEMP_K } from '../contracts/constants';
 import type { StationEffect } from '../contracts/station';
 import type { PieceStatus } from '../contracts/workpiece';
+import type { Hint } from '../contracts/presentation';
+import { TIP_DIP_M } from './hands';
 import { roundedC } from './heat';
+import { teach } from './lessons';
 
 /** Per-station readings over the whole bar, tang end first (`SimSnapshot` fields). */
 export interface QuenchStations {
@@ -47,7 +50,7 @@ export interface StationSpan {
 export interface SteelPoints {
   /** Austenite starts to form above this; below it, it turns to pearlite. */
   ac1K: number;
-  /** Martensite start: the hardening point. */
+  /** Martensite start: hardening begins as the steel cools past it. */
   msK: number;
   /** The nose of the C-curve: austenite above it in the air turns soft before it can harden. */
   noseK: number;
@@ -64,6 +67,10 @@ export interface QuenchEntry {
   late: Uint8Array;
   /** The sections under the quench differ (a blade with a thick end), not one even bar. */
   thickEnd: boolean;
+  /** Some of it was all austenite: had it the carbon, the quench would harden it there. Absent: nobody saw it go in. */
+  hotEnough?: boolean;
+  /** The hottest of it as it went in (K). 0: nobody saw it. */
+  wentInK: number;
 }
 
 /**
@@ -93,6 +100,8 @@ export interface QuenchNow extends HardnessReading {
   hottestK: number;
   /** The length (m) of the stations that went in late and have already turned more than half soft. */
   lateSoftM: number;
+  /** The bar is held less deep than the tongs allow, so only its tip is under. Absent reads as a whole dip. */
+  tipOnly?: boolean;
 }
 
 export type QuenchVerdictKind = 'cooled' | 'leaveIn' | 'hard';
@@ -109,9 +118,15 @@ const AUSTENITIZED01 = 0.5;
  * less: 0.8 % C keeps at most about 0.17 retained austenite in the oil, 0.11 in the tub. The latest stations of the
  * round-2 knife had already begun to turn in the air and went in at 0.31, so the bar is not `AUSTENITIZED01`.
  */
-const LIVE_AUSTENITE01 = 0.25;
+export const LIVE_AUSTENITE01 = 0.25;
+/** From this much austenite nothing is left that more heat would have turned. */
+const ALL_AUSTENITE01 = 0.95;
 /** A piece that went in at least this hot (K) was meant to harden. */
 const HOT_ENTRY_K = 900;
+/** And one that still hissed like this (K) may have been, by somebody who took too long over it. A Journey says so. */
+const HISSES_K = 600;
+/** Cold enough for a file (K). */
+const FILED_K = 420;
 /**
  * The Scheil sum that marks a station as gone in late. A prompt quench enters at 0; the round-2 knife's blade, held
  * in the air until its thick end cooled, entered at about 2.1; a station at the very edge of the fire may reach 1.
@@ -143,11 +158,27 @@ const HARD_HRC = 50;
 /** Below this the Rockwell C number means little (the scale is extended down for soft steel). */
 const SOFT_HRC = 20;
 
-export const COOLED_REMARK = 'Part of the blade had cooled below critical heat before it went in — it stayed soft there. Quench straight from the fire.';
-export const LEAVE_IN_REMARK = 'The thick end is still above the hardening point — leave it in.';
-const LEAVE_IN_EVEN_REMARK = 'It is still above the hardening point — leave it in.';
+/** How a quench left the steel. The verdict on the screen and a Journey's ledger both take it from `cameOut`. */
+export type CameOut = 'hard' | 'partly' | 'soft';
+/** Carbon (%) from which a quench does something (docs/00). */
+export const HARDENS_FROM_C = 0.3;
+/** `settledHRC` is the hardest of it once cooled on. However hard that is, with a part gone soft it is only partly hardened. */
+export const cameOut = (settledHRC: number, partSoft: boolean): CameOut => {
+  const hrc = Math.round(settledHRC);
+  return hrc < SOFT_HRC ? 'soft' : hrc >= HARD_HRC && !partSoft ? 'hard' : 'partly';
+};
+/** Part of the blade had cooled before it went in, and stayed soft for it. */
+export const partWentSoft = (now: Pick<QuenchNow, 'lateSoftM'>): boolean => now.lateSoftM >= LOST_MIN_M;
+
+export const COOLED_REMARK = 'Part of it had cooled below critical heat before it went in — it stayed soft there. Quench straight from the fire.';
+/**
+ * "May": thick stock in water loses 17 HRC lifted there, but in the oil less than 1 for most of the time this is said
+ * (review of round 6). `LIFTED_ABOVE_MS_REMARK` says the same.
+ */
+export const LEAVE_IN_REMARK = 'Leave it in: the thick end is still too hot to be hard, and may come out softer.';
+export const LEAVE_IN_EVEN_REMARK = 'Leave it in: it is still too hot to be hard, and may come out softer.';
 /** Below Ms, until the number settles: martensite is still forming in steel turning hard, so it is not done either. */
-export const STILL_HARDENING_REMARK = 'It is still hardening — leave it in.';
+export const STILL_HARDENING_REMARK = 'Leave it in: it is still hardening.';
 /** U1: the quench finishes a worked piece as bare metal; the grip is the smith's choice. */
 export const QUENCH_FINISHED_REMARK = 'Finished. Press I to inspect the piece in hand. H adds a grip at the anvil.';
 /** C8: the same, said with the hardness that ends a hardening quench. */
@@ -160,8 +191,8 @@ const FINISHED_TAIL = 'Finished — H adds a grip at the anvil.';
  * lifted at 240 °C, 17 K above Ms, reached 63.55 against 62.85 left in), so above Ms it "may" come out less hard.
  */
 export const LIFTED_GLOWING_REMARK = 'Out of the bath too soon: part of it is still hot enough to go soft in the air.';
-export const LIFTED_ABOVE_MS_REMARK = 'Out of the bath above the hardening point: it goes on hardening in the air, and may come out less hard.';
-export const LIFTED_HARDENING_REMARK = 'Out of the bath below the hardening point: it finishes hardening in the air.';
+export const LIFTED_ABOVE_MS_REMARK = 'Out of the bath early: it hardens on in the air as it cools, and may come out less hard.';
+export const LIFTED_HARDENING_REMARK = 'Out of the bath: it is cool enough to finish hardening by itself.';
 
 const underCm = (m: number) => `${Math.max(0, Math.round(m * 100))} cm under`;
 
@@ -175,15 +206,31 @@ export function dipRemark(deltaM: number, movedM: number, underM: number): strin
   return deltaM > 0 ? `That is as deep as the tongs allow: ${underCm(underM)}.` : `That is as shallow as it goes: ${underCm(underM)}.`;
 }
 
-/**
- * docs/18 Q1: the tub's and the oil pot's prompt with the bar in a tip-first dip: the wheel directions that move it
- * (up deeper, down lifts it, as at the hearth) and how much is under.
- */
-export function dipHint(underM: number, canDeeper: boolean, canLift: boolean): string {
-  const wheel = canDeeper && canLift ? 'Wheel up — deeper, down — lift it'
-    : canDeeper ? 'Wheel up — deeper' : canLift ? 'Wheel down — lift it' : null;
-  return [wheel, underCm(underM)].filter(Boolean).join('   ·   ');
+/** A tip-first dip: how much is under, or will be with the bar still in the tongs, and where the hand can move it. */
+export interface Dip {
+  underM: number;
+  canDeeper: boolean;
+  canLift: boolean;
+  inBath: boolean;
 }
+/**
+ * What is taught at the tub and the oil pot. `act`: what `E` does. docs/18 Q1: the wheel moves a tip-first dip (up deeper,
+ * down lifts it, as at the hearth), Q goes to the tip alone or back to all of it (round 6 F1), and how much is under is
+ * said once that is not all of it. "The tip", not "the edge": on a blade that is the edge along its side.
+ */
+export const bathHints = (act: string, dip: Dip | null, heat: string | null): readonly Hint[] => [
+  { words: act },
+  // With the tip alone in it, the heat is that of the tip: over the water it may well glow.
+  ...(dip?.canDeeper && dip.inBath ? [{ words: [underCm(dip.underM), heat].filter(Boolean).join(', ') }] : [
+    ...(dip?.canDeeper ? [{ words: `${underCm(dip.underM)} when it goes in` }] : []),
+    ...(heat ? [{ words: heat }] : []),
+  ]),
+  ...(dip && (dip.canDeeper || dip.canLift) ? [
+    teach('dipTip', ['KeyQ'], dip.canDeeper ? 'Q — all of it' : `Q — only the tip (${Math.round(TIP_DIP_M * 100)} cm)`),
+    teach('dipDepth', ['wheel'], 'Wheel — how deep it goes'),
+  ] : []),
+  ...(dip?.inBath === false ? [teach('layFlat', ['ShiftLeft', 'ShiftRight'], 'Shift + E — lay it in flat')] : []),
+];
 
 /**
  * The stations whose middles lie within `from01..to01` of the bar's length (fractions from the tang, as a
@@ -210,16 +257,19 @@ export function stationSpan(ds: ArrayLike<number>, from01: number, to01: number)
  *
  * docs/18 Q2: `restored` is a piece a loaded save left in the bath, read part way through its quench. The save cannot
  * know how it went in, so no station counts as late (cooled in the bath is not cooled before it); any station under
- * the bath still holding live austenite makes it a hardening quench, so its verdict is still said.
+ * the bath still holding live austenite makes it a hardening quench, so its verdict is still said. Nor can it know
+ * whether that was hot enough.
  */
 export function quenchEntry(
   s: QuenchStations, area: ArrayLike<number>, span: StationSpan, steel: SteelPoints, restored = false,
 ): QuenchEntry {
   const late = new Uint8Array(s.surfaceK.length);
-  let hardening = false, minArea = Infinity, maxArea = 0;
+  let hardening = false, hotEnough = false, wentInK = 0, minArea = Infinity, maxArea = 0;
   for (let i = span.first; i <= span.last; i++) {
     const tK = s.surfaceK[i]!;
     if (s.austenite[i]! >= AUSTENITIZED01 || tK >= HOT_ENTRY_K) hardening = true;
+    if (s.austenite[i]! >= ALL_AUSTENITE01) hotEnough = true;
+    wentInK = Math.max(wentInK, tK);
     if (restored) {
       if (s.austenite[i]! >= LIVE_AUSTENITE01) hardening = true;
     } else if (s.austenite[i]! >= LIVE_AUSTENITE01 && tK < steel.ac1K && s.incubation[i]! >= LATE_INCUBATION) {
@@ -231,7 +281,7 @@ export function quenchEntry(
     minArea = Math.min(minArea, area[i]!);
     maxArea = Math.max(maxArea, area[i]!);
   }
-  return { hardening, late, thickEnd: maxArea > THICK_RATIO * minArea };
+  return { hardening, late, thickEnd: maxArea > THICK_RATIO * minArea, ...(restored ? { wentInK: 0 } : { hotEnough, wentInK }) };
 }
 
 /** Round 3b: the hardness of stations `span`, and whether it has settled (`HardnessReading`). */
@@ -279,9 +329,9 @@ export function quenchNow(
  * What the smith is told about a quench, or null for nothing (yet):
  * - "Part of the blade had cooled below critical heat before it went in": as soon as 2 cm of the stations that went
  *   in late have turned more than half soft, which the quench cannot undo (a thin blade gets there in seconds);
- * - "… still above the hardening point — leave it in": until the hottest station under the quench passes Ms (24 mm
- *   stock takes half a minute in the oil); then "It is still hardening — leave it in" until the number settles;
- * - "Hard: about N HRC at the edge": once settled (no station holding live austenite is above Ms − `SETTLE_K`) and
+ * - "Leave it in: … still too hot to be hard": until the hottest station under the quench passes Ms (24 mm stock
+ *   takes half a minute in the oil); then "Leave it in: it is still hardening" until the number settles;
+ * - "Hard: about N HRC at the edge", or "at the tip" of a dip that was not whole: once settled (no station holding live austenite is above Ms − `SETTLE_K`) and
  *   less than `TO_COME_HRC` of hardening is still to come. N is the settled number, the one the result line gives.
  * `said` holds the verdicts already given this quench: "cooled" is said once, then the watch goes on to the hardness,
  * which can then be no better than "Only partly hardened". `inHand`: the piece was lifted out before its verdict, so
@@ -290,13 +340,14 @@ export function quenchNow(
  * the verdict comes once it has settled, where nothing but martensite forms any more (the knife
  * at about 3 minutes, the blade at 5-6), and gives the number it will reach once cold, saying so. The air's own low
  * temper over the minutes after takes up to about 1.2 HRC off that number.
- * A quench that was never going to harden (a cold dip after tempering) says nothing.
+ * A quench that was never going to harden (a cold dip after tempering) says nothing. In a Journey `stepQuench` says so of
+ * one that went in hot.
  */
 export function quenchVerdict(
   entry: QuenchEntry, now: QuenchNow, steel: SteelPoints, said: ReadonlySet<QuenchVerdictKind> = new Set(), inHand = false,
 ): QuenchVerdict | null {
   if (!entry.hardening || said.has('hard')) return null;
-  if (!said.has('cooled') && now.lateSoftM >= LOST_MIN_M) return { kind: 'cooled', text: COOLED_REMARK };
+  if (!said.has('cooled') && partWentSoft(now)) return { kind: 'cooled', text: COOLED_REMARK };
   const leaveIn = (text: string): QuenchVerdict | null => (inHand ? null : { kind: 'leaveIn', text });
   if (now.hottestK > steel.msK) return leaveIn(entry.thickEnd ? LEAVE_IN_REMARK : LEAVE_IN_EVEN_REMARK);
   const toCome = !(now.settledHRC - now.hardestHRC < TO_COME_HRC);
@@ -305,17 +356,39 @@ export function quenchVerdict(
     return now.settledHRC >= SOFT_HRC ? leaveIn(STILL_HARDENING_REMARK) : null;
   }
   const hrc = Math.round(now.settledHRC);
-  // Part of it already went soft (said as "cooled"), so however hard the rest, it is only partly hardened.
   const cold = toCome ? ' once cold' : '';
-  const text = hrc >= HARD_HRC && !said.has('cooled') ? `Hard: about ${hrc} HRC at the edge${cold}.`
-    : hrc >= SOFT_HRC ? `Only partly hardened: about ${hrc} HRC at its hardest${cold}.` : 'It stayed soft.';
+  const text = {
+    hard: `Hard: about ${hrc} HRC at the ${now.tipOnly ? 'tip' : 'edge'}${cold}.`,
+    partly: `Only partly hardened: about ${hrc} HRC at its hardest${cold}.`,
+    soft: 'It stayed soft.',
+  }[cameOut(now.settledHRC, said.has('cooled'))];
   return { kind: 'hard', text };
+}
+
+const HARD_WORDS = 'Hard: a file skates off it.';
+/** What a Journey says after that word: what becomes of the rest, and that hard is brittle until it is tempered. */
+function journeyTail(word: string, hard: boolean, { restGoesIn, runsBack }: QuenchFacts): string {
+  if (hard && runsBack) return `${word} Take it out while the rest still glows.`;
+  if (!restGoesIn) return word;
+  return `${word} The rest goes in to cool.${hard ? ' It is brittle like this, until it is tempered.' : ''}`;
+}
+/**
+ * The last word of a Journey's quench: what a file tells of the steel, and what it wanted. The number is on the back of the
+ * piece's page in the ledger.
+ */
+function byTheFile(came: CameOut, { hotEnough }: Pick<QuenchEntry, 'hotEnough'>, cooledFirst: boolean): string {
+  if (came === 'hard') return HARD_WORDS;
+  const how = came === 'partly' ? 'Harder than it was, but a file still bites.' : 'As soft as it went in: a file bites easily.';
+  if (cooledFirst) return `${how} It had cooled on the way: take it straight from the fire, at a full orange.`;
+  if (hotEnough === undefined) return how;
+  if (!hotEnough) return `${how} It wanted more heat, up to a full orange.`;
+  return came === 'partly' ? how : `${how} There is too little carbon in it to harden.`;
 }
 
 /** The core's record of the quench the piece is in, or was lifted from: carried along, stepped by `stepQuench`. */
 export interface QuenchWatch {
   entry: QuenchEntry;
-  /** The verdicts said this quench ("leave it in" is never added: it repeats on its interval). */
+  /** The verdicts said this quench ("leave it in" is never added in Free forge: there it repeats on its interval). */
   said: ReadonlySet<QuenchVerdictKind>;
   /**
    * Round 3b: the watch's work is done: its last word is said (or a quench that never hardens has none) and the piece
@@ -332,6 +405,12 @@ export interface QuenchFacts {
   status: Readonly<PieceStatus>;
   /** The piece is out of the bath (lifted before the watch was done). */
   inHand: boolean;
+  /** In a Journey no piece is ever marked finished: it is what its shape makes it, and it can always go back to the fire. */
+  journey?: boolean;
+  /** The end in the tongs is still hot, and follows the rest into the water once this quench has had its last word. */
+  restGoesIn?: boolean;
+  /** Only the end is under, and what glows over it can still run back into it. */
+  runsBack?: boolean;
 }
 
 /** How often "leave it in" may repeat while the piece cools (s). */
@@ -357,21 +436,29 @@ export function stepQuench(
   const verdict = quenchVerdict(watch.entry, now, steel, said, facts.inHand);
   let finalText: string | null = null;
   if (verdict?.kind === 'leaveIn') {
-    effects.push({ type: 'remark', key: 'quenchLeaveIn', everyS: LEAVE_IN_EVERY_S, text: verdict.text });
+    // A Journey says it once, and what went wrong with the last word: four remarks in ten seconds were none.
+    if (!said.has('leaveIn')) effects.push({ type: 'remark', key: 'quenchLeaveIn', everyS: LEAVE_IN_EVERY_S, text: verdict.text });
+    if (facts.journey) said.add('leaveIn');
   } else if (verdict) {
     said.add(verdict.kind);
-    if (verdict.kind === 'hard') finalText = verdict.text;
-    else effects.push({ type: 'remark', text: verdict.text });
+    if (verdict.kind === 'hard') finalText = facts.journey ? byTheFile(cameOut(now.settledHRC, said.has('cooled')), watch.entry, said.has('cooled')) : verdict.text;
+    else if (!facts.journey) effects.push({ type: 'remark', text: verdict.text });
+  }
+  // Too cold to harden at all. A piece that is hard already is only being cooled, and nothing is said of that.
+  const tooCold = !!facts.journey && !watch.entry.hardening && watch.entry.wentInK >= HISSES_K;
+  if (tooCold && now.hottestK < FILED_K) {
+    said.add('hard');
+    if (cameOut(now.settledHRC, false) !== 'hard') finalText = byTheFile('soft', { hotEnough: false }, false);
   }
 
   const { worked, finished } = facts.status;
   const cold = facts.maxSurfaceK < FINISH_BELOW_K;
-  const finishes = worked && !finished && cold && (!watch.entry.hardening || said.has('hard'));
+  const finishes = !facts.journey && worked && !finished && cold && (!watch.entry.hardening || said.has('hard'));
   if (finishes) effects.push({ type: 'status', patch: { finished: true, decorativeGrip: false } });
-  if (finalText) effects.push({ type: 'remark', text: finishes ? `${finalText} ${FINISHED_TAIL}` : finalText });
+  if (finalText) effects.push({ type: 'remark', text: finishes ? `${finalText} ${FINISHED_TAIL}` : journeyTail(finalText, finalText === HARD_WORDS, facts) });
   else if (finishes) effects.push({ type: 'remark', text: QUENCH_FINISHED_REMARK });
-  const spoken = !watch.entry.hardening || said.has('hard');
-  const done = spoken && (finishes || !worked || finished);
+  const spoken = said.has('hard') || (!watch.entry.hardening && !tooCold);
+  const done = spoken && (finishes || !worked || finished || !!facts.journey);
   return { watch: { entry: watch.entry, said, done }, effects };
 }
 
@@ -394,5 +481,13 @@ export function liftRemark(watch: QuenchWatch, s: Pick<QuenchStations, 'surfaceK
   return LIFTED_HARDENING_REMARK;
 }
 
-/** The tub and oil pot prompts' tail: the hottest station's heat. */
-export const quenchHeatTail = (hottestK: number): string => `hottest ${roundedC(hottestK)} °C`;
+/** Steel that went in like this is glowing or was a moment ago, and would not come out hard. `ds`: each station's length (m). */
+export function tooCoolToHarden({ hotEnough, late, wentInK }: QuenchEntry, ds: ArrayLike<number>): boolean {
+  let lateM = 0;
+  for (let i = 0; i < late.length; i++) if (late[i]) lateM += ds[i]!;
+  return wentInK >= HISSES_K && (!hotEnough || lateM >= LOST_MIN_M);
+}
+
+/** The tub and oil pot prompts' tail: the hottest station's heat, and before a quench that would be for nothing, that. */
+export const quenchHeatTail = (hottestK: number, tooCool = false): string =>
+  `hottest ${roundedC(hottestK)} °C${tooCool ? ', too cool to turn hard: back to the fire first' : ''}`;

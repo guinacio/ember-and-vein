@@ -1,6 +1,6 @@
 /** Quiet DOM overlay: reticle, prompt, wind-up arc, remarks, debug panel and title card. */
-import type { CreateHud, Hud } from '../contracts/presentation';
-import { chargeArc, element, titleCard } from './dom';
+import type { CreateHud, GameMode, Hud } from '../contracts/presentation';
+import { chargeArc, element, keyLists, titleCard } from './dom';
 import {
   adviceLine, BAND_H, BAND_Y, centroid, coalsEdgePx, fitCaption, fitOutlines, hammerLine, peenAlong, HEAT_H, HEAT_W, heatColour, holeRings,
   isTouching, KERF_COLOUR, kerfNotch, kerfShadeAtAim, lowestY, MARK_COLOURS, MARK_LEGEND, markRuns,
@@ -8,8 +8,9 @@ import {
   supportCaption,
   sliceX, sliceY, splitRuns, stripEnds,
 } from './anvilDraw';
+import { modesPanel } from './modes';
 import { settingsPanel } from './settings';
-import { onChange, quantiseCharge, remarkDurationMs } from './logic';
+import { controlsAt, onChange, quantiseCharge, remarkDurationMs } from './logic';
 import { HUD_CSS } from './styles';
 
 export const createHud: CreateHud = (root) => {
@@ -27,10 +28,18 @@ export const createHud: CreateHud = (root) => {
   });
   const remarkLine = element(doc, 'div', 'ev-remark');
   remarkLine.setAttribute('aria-live', 'polite');
+  const captionLine = element(doc, 'div', 'ev-caption');
+  captionLine.setAttribute('aria-live', 'polite');
   const debug = element(doc, 'pre', 'ev-debug');
   debug.hidden = true;
 
+  const modes = modesPanel(doc);
   const settings = settingsPanel(doc);
+  const title = titleCard(doc, modes.node, settings.node);
+  /** The keys of where the player is, while they ask for them. */
+  const here = element(doc, 'div', 'ev-here');
+  here.hidden = true;
+  let mode: GameMode = 'forge';
   const panel = element(doc, 'div', 'ev-anvil');
   const result = element(doc, 'div', 'ev-result');
   result.hidden = true;
@@ -82,13 +91,24 @@ export const createHud: CreateHud = (root) => {
     charge.svg,
     prompt,
     remarkLine,
-    titleCard(doc, settings.node),
+    captionLine,
+    here,
+    title.node,
     debug,
   );
   root.append(hud);
 
-  let remarkTimer: ReturnType<typeof setTimeout> | undefined;
-  let remarkText = '';
+  /** A line of words that shows, stays long enough to read, and fades on its own. */
+  const passingLine = (line: HTMLElement) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return (text: string) => {
+      clearTimeout(timer);
+      // Keep the last words while the line fades out.
+      if (text && text !== line.textContent) line.textContent = text;
+      line.classList.toggle('ev-show', Boolean(text));
+      if (text) timer = setTimeout(() => line.classList.remove('ev-show'), remarkDurationMs(text));
+    };
+  };
 
   const setCharge = onChange<number | null>((value) => {
     charge.svg.classList.toggle('ev-show', value !== null);
@@ -284,7 +304,7 @@ export const createHud: CreateHud = (root) => {
       const caption = (text: string, color: string) => {
         const fit = fitCaption(text, SLICE_W - 6);
         detail.fillStyle = color;
-        detail.font = `${fit.size}px monospace`;
+        detail.font = `bold ${fit.size}px monospace`;
         detail.fillText(fit.text, SLICE_W / 2, 121);
       };
       const sight = data.sight;
@@ -365,7 +385,7 @@ export const createHud: CreateHud = (root) => {
           detail.lineTo(mx + half * 2.2, my - 14);
           detail.stroke();
         }
-        caption('AT AIM', '#dec795');
+        caption('At aim', '#dec795');
         return;
       }
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -407,9 +427,7 @@ export const createHud: CreateHud = (root) => {
         detail.fillRect(0, top, SLICE_W, sawn * (y1 - y0) * zoom);
         detail.restore();
       }
-      detail.fillStyle = cut?.blocked ? '#ff8762' : '#dec795';
-      detail.font = '19px monospace';
-      detail.fillText(cut?.after.length ? 'END VIEW' : 'AT AIM', 74, 121);
+      caption(cut?.after.length ? 'End view' : 'At aim', cut?.blocked ? '#ff8762' : '#dec795');
     },
     setHeat(data) {
       heatPanel.hidden = !data;
@@ -440,15 +458,8 @@ export const createHud: CreateHud = (root) => {
 
     setCharge: (charge01) => setCharge(quantiseCharge(charge01)),
 
-    remark(text) {
-      clearTimeout(remarkTimer);
-      if (text && text !== remarkText) {
-        remarkText = text;
-        remarkLine.textContent = text;
-      }
-      remarkLine.classList.toggle('ev-show', Boolean(text));
-      if (text) remarkTimer = setTimeout(() => remarkLine.classList.remove('ev-show'), remarkDurationMs(text));
-    },
+    remark: passingLine(remarkLine),
+    caption: passingLine(captionLine),
 
     setDebug: onChange<string | null>((text) => {
       debug.hidden = text === null;
@@ -456,6 +467,17 @@ export const createHud: CreateHud = (root) => {
     }, null),
 
     setSettings: (current, callback) => settings.set(current, callback),
+    setKeys: onChange<string | null>((at) => {
+      here.hidden = at === null;
+      here.textContent = '';
+      if (at !== null) here.append(keyLists(doc, controlsAt(mode, at)));
+    }, null),
+    setModes(current, onChoose) {
+      mode = current;
+      modes.set(current, onChoose);
+      title.show(current);
+      settings.show(current);
+    },
 
     setTitleVisible: onChange<boolean>((visible) => {
       hud.classList.toggle('ev-title-open', visible);

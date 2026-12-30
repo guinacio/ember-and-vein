@@ -102,6 +102,14 @@ ${ADVICE_CSS}
 }
 .ev-hud .ev-remark.ev-show { opacity: 0.92; transition: opacity 0.35s ease-out; }
 
+.ev-hud .ev-caption {
+  position: absolute; left: 50%; bottom: 3.5%; transform: translateX(-50%);
+  width: max-content; max-width: 86%; text-align: center; font-size: 14px; letter-spacing: 0.04em;
+  color: ${BRASS}; text-shadow: ${CHALK_SHADOW};
+  opacity: 0; transition: opacity 0.8s ease-in;
+}
+.ev-hud .ev-caption.ev-show { opacity: 0.95; transition: opacity 0.12s ease-out; }
+
 .ev-hud .ev-debug {
   position: absolute; left: 12px; top: 12px; z-index: 2;
   padding: 8px 10px; max-height: calc(100% - 24px); overflow: hidden;
@@ -127,19 +135,30 @@ ${ADVICE_CSS}
   font-weight: 400; font-size: clamp(36px, 7vw, 68px); letter-spacing: 0.05em;
   text-shadow: 0 0 24px rgba(232, 93, 26, 0.35), 0 2px 4px ${INK};
 }
+.ev-hud .ev-modes {
+  pointer-events: auto; user-select: none; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 17px;
+}
+.ev-hud .ev-modes[hidden] { display: none; }
 .ev-hud .ev-mood { font-style: italic; font-size: 17px; opacity: 0.82; }
 .ev-hud .ev-enter {
   color: ${EMBER}; font-size: 20px; letter-spacing: 0.14em;
   margin: 8px 0; padding: 6px 4px; border-bottom: 1px solid ${EMBER};
   text-shadow: ${CHALK_SHADOW};
 }
-/* Four groups in two columns, scaled by the window's height: the card never scrolls, since the HUD lets the click
-   through to the canvas, and the sizes stay in em so the whole block shrinks together. */
-.ev-hud .ev-first { font-size: 14px; opacity: 0.88; }
+.ev-hud .ev-keys { pointer-events: auto; user-select: none; font-size: 14px; }
+/* Unfolded, the keys take the place of the settings: the card never scrolls, since the HUD lets the click through to the
+   canvas. Four groups in two columns, scaled by the window's height, with sizes in em so the whole block shrinks together. */
+.ev-hud .ev-title[data-keys='open'] .ev-settings { display: none; }
 .ev-hud .ev-controls {
   display: grid; grid-template-columns: repeat(2, max-content); justify-content: center; align-items: start;
   gap: 1.3em 3.2em; font-size: clamp(9px, min(1.45vh, 0.85vw), 13.5px);
 }
+/* A Journey has seven groups to Free forge's four: they fill three columns, and take no more height. */
+.ev-hud .ev-controls[data-mode='journey'] {
+  display: block; columns: 3; column-gap: 2.4em; font-size: clamp(9px, min(1.45vh, 0.78vw), 13px);
+}
+.ev-hud .ev-controls[data-mode='journey'] dl { break-inside: avoid; margin-bottom: 1.3em; }
+.ev-hud .ev-controls[hidden] { display: none; }
 .ev-hud .ev-controls h2 {
   grid-column: 1 / -1; color: ${BRASS};
   font-weight: 400; font-style: italic; font-size: 1.1em; margin-bottom: 0.3em;
@@ -157,6 +176,7 @@ ${ADVICE_CSS}
 }
 .ev-hud .ev-settings h2 { color: ${BRASS}; font-weight: 400; font-style: italic; font-size: 15px; }
 .ev-hud .ev-setting { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; font-size: 13.5px; }
+.ev-hud .ev-setting[hidden] { display: none; }
 .ev-hud .ev-label { color: ${BRASS}; }
 .ev-hud .ev-hint { opacity: 0.7; font-style: italic; font-size: 12.5px; }
 .ev-hud .ev-segments { display: inline-flex; }
@@ -169,6 +189,14 @@ ${ADVICE_CSS}
 .ev-hud .ev-option:focus-visible { outline: 1px solid ${EMBER}; outline-offset: 2px; }
 .ev-hud .ev-option[aria-pressed='true'] { background: rgba(232, 93, 26, 0.28); color: #fff3dc; border-color: ${EMBER}; }
 .ev-hud .ev-toggle .ev-state { margin-left: 8px; font-style: italic; opacity: 0.85; }
+
+/* The keys of one place, beside the work. */
+.ev-hud .ev-here {
+  position: absolute; right: 2%; top: 50%; transform: translateY(-50%);
+  padding: 12px 18px; background: rgba(19,16,14,.88); border-top: 1px solid ${BRASS};
+}
+.ev-hud .ev-here[hidden] { display: none; }
+.ev-hud .ev-here .ev-controls { grid-template-columns: max-content; gap: 1em; font-size: clamp(10px, 1.45vh, 13.5px); }
 
 @media (max-height: 960px) {
   .ev-hud .ev-title { gap: 8px; padding: 12px; }

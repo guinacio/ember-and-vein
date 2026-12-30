@@ -104,9 +104,11 @@ export function buildHearthMasonry(batch: StaticBatch, rng: Rng): void {
   slab(pot.maxX, maxX + lip, pot.minZ, pot.maxZ, rng);
   // Ash floor of the pot and its walls (soot-dark).
   batch.add('ash', bevelBox(pot.maxX - pot.minX, 0.04, pot.maxZ - pot.minZ, 0.005), trs((pot.minX + pot.maxX) / 2, pot.floorY + 0.02, (pot.minZ + pot.maxZ) / 2));
+}
 
-
-  // Timber posts and bressummer carrying the hood.
+/** Timber posts and bressummer carrying the hood. */
+export function buildHoodFrame(batch: StaticBatch): void {
+  const { minX, maxX, maxZ, topY } = HEARTH;
   const beamY = HEARTH.hoodBottomY - 0.09;
   for (const x of [minX + 0.06, maxX - 0.06]) timber(batch, 'oak', v3(x, topY, maxZ - 0.04), v3(x, beamY - 0.09, maxZ - 0.04), 0.11, 0.11, { tint: 0xa39689 });
   timber(batch, 'oak', v3(minX - 0.06, beamY, maxZ - 0.04), v3(maxX + 0.06, beamY, maxZ - 0.04), 0.15, 0.18, { tint: 0xab9d90 });
@@ -350,8 +352,11 @@ export interface FireLights {
   glow: PointLight;
   /** Shadow-casting light thrown out of the hearth mouth across the anvil and floor. */
   mouth: SpotLight;
-  update(dtS: number, timeS: number, fire01: number, bedK: number, airflow01: number): { color: Color; power: number };
+  update(dtS: number, timeS: number, fire01: number, bedK: number, airflow01: number, kindling01?: number): { color: Color; power: number };
 }
+
+/** Of a full kindling flame, where a bed under the bellows gives about 1.8. */
+const KINDLING_POWER = 3;
 
 export function createFireLights(parent: Object3D): FireLights {
   const { fire, maxZ } = HEARTH;
@@ -383,16 +388,16 @@ export function createFireLights(parent: Object3D): FireLights {
   return {
     glow,
     mouth,
-    update(dtS, t, fire01, bedK, air) {
+    update(dtS, t, fire01, bedK, air, kindling = 0) {
       // Layered, irregular flicker; faster and stronger with airflow.
       const f =
         1 +
-        (0.07 + 0.05 * air) *
+        (0.07 + 0.05 * air + 0.06 * kindling) *
           (Math.sin(t * 11.3) * 0.5 + Math.sin(t * 17.9 + 1.3) * 0.3 + Math.sin(t * 4.1 + 0.4) * 0.6 + Math.sin(t * 29.7) * 0.15);
-      const target = fire01 * (0.6 + 0.55 * air) * Math.min(1.6, Math.max(0.25, (bedK - 600) / 700));
+      const target = fire01 * (0.6 + 0.55 * air) * Math.min(1.6, Math.max(0.25, (bedK - 600) / 700)) + KINDLING_POWER * kindling;
       smoothed += (target - smoothed) * (1 - Math.exp(-dtS * 10));
       const power = Math.max(0, smoothed * f);
-      color.copy(banked).lerp(roaring, Math.min(1, Math.max(0, (bedK - 950) / 600)));
+      color.copy(banked).lerp(roaring, Math.min(1, Math.max(0, (bedK - 950) / 600, 0.8 * kindling)));
       glow.color.copy(color);
       mouth.color.copy(color);
       glow.intensity = .68 * power;

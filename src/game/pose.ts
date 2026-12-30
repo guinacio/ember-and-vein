@@ -8,12 +8,57 @@
  */
 import type { AnvilGeometry } from '../contracts/anvil';
 import type { BilletShape } from '../contracts/billet';
-import type { BarPose } from '../contracts/handling';
+import type { BarPose, SupportKind } from '../contracts/handling';
 import type { Grip } from '../contracts/workpiece';
-import { restHeight } from './contact';
+import { newContact, restHeight, solveContact, strikeMovesMetal, strikeSupport, supportKind } from './contact';
 
 /** Where the bar lands when laid on the anvil: today's anvil anchor (`BAR_POSES.anvil`) in the anvil frame. */
 export const ANVIL_HOME: Readonly<BarPose> = { x: -0.235, z: 0, tiltRad: 0 };
+
+/** Base game: laid across the horn, the free end away from the smith, where the horn is about as thick as a wrist. */
+export const HORN_HOME: Readonly<BarPose> = { x: -0.36, z: 0.2, tiltRad: 0, across: true };
+
+/** How far either side of the hammer the bar is to lie flat (m); how far the tongs go up at a time for it, and at most (rad). */
+const FLAT_M = 0.045, RAISE_RAD = 0.01, RAISE_MOST_RAD = 0.09;
+/** Lying this much nearer the face (m) is worth raising the tongs once more. */
+const NEARER_M = 1e-4;
+
+/**
+ * Base game: how far a hand raises the tongs so that the bar lies as flat on the face as it goes about `atM` (metres from
+ * the tang), whichever side is up. The thick eye of a pick holds its point over the anvil, and every blow there would
+ * bend it down before it forged it. Never so far that the tongs hold up the very spot that is to be struck.
+ */
+export function lieAbout(atM: number, pose: Readonly<BarPose>, ctx: Readonly<PoseContext>): number {
+  const { ds } = ctx.shape, about: number[] = [];
+  let at = 0;
+  for (let i = 0, m = 0; i < ds.length; m += ds[i++]!) {
+    if (Math.abs(m + ds[i]! / 2 - atM) <= FLAT_M) about.push(i);
+    if (m <= atM) at = i;
+  }
+  let best = 0, leastM = Infinity;
+  for (let k = 0; k * RAISE_RAD <= RAISE_MOST_RAD; k++) {
+    const raised: BarPose = { ...pose, tiltRad: k * RAISE_RAD };
+    if (k > 0 && !canHold(raised, ctx)) break;
+    let offM = 0, onFace = false;
+    for (const turn of [0, Math.PI / 2]) {
+      const { clearanceM, support } = solveContact(ctx.shape, ctx.grip, raised, ctx.rollRad + turn, ctx.anvil, trial);
+      if (k > 0 && turn === 0) {
+        const carried = strikeSupport(ctx.shape, ctx.grip, raised, trial, at);
+        if (carried === 'hung' || !strikeMovesMetal(carried)) return best;
+      }
+      for (const i of about) {
+        if (!FACE.has(supportKind(support[i]!))) continue;
+        onFace = true;
+        offM = Math.max(offM, clearanceM[i]!);
+      }
+    }
+    if (!onFace) break;
+    if (offM < leastM - NEARER_M) [best, leastM] = [raised.tiltRad, offM];
+  }
+  return best;
+}
+const FACE: ReadonlySet<SupportKind> = new Set(['face', 'nearEdge', 'farEdge']);
+const trial = newContact();
 
 /** What the tongs hand can reach and hold, in the anvil frame. */
 export const REACH = {
@@ -24,12 +69,19 @@ export const REACH = {
   heldY: [-0.1, 0.1],
 } as const satisfies Record<string, readonly [number, number]>;
 
+/** The same for a bar laid across: along the horn or the face, and from hard against it to a long overhang beyond. */
+const REACH_ACROSS = { ...REACH, x: [-0.53, 0.18], z: [0.03, 0.55], heldY: [-0.16, 0.1] } as const;
+const REACH_OVER_FACE = { ...REACH, x: [-0.8, 0.12] } as const;
+const reachOf = (pose: Readonly<BarPose>, ctx: PoseContext) => (pose.across ? REACH_ACROSS : ctx.overFace ? REACH_OVER_FACE : REACH);
+
 /** Everything other than the pose that decides where the bar rests. */
 export interface PoseContext {
   shape: Readonly<BilletShape>;
   grip: Readonly<Grip>;
   rollRad: number;
   anvil: AnvilGeometry;
+  /** Base game: the tongs may come over the face, so a short bar reaches the holes by the heel. */
+  overFace?: boolean;
 }
 
 const AXES = ['x', 'z', 'tiltRad'] as const;
@@ -39,7 +91,7 @@ const clamp = (value: number, [min, max]: readonly [number, number]) => Math.max
 /** How far the tong end is outside what the hand can hold (m); 0 for a pose that can be held. */
 export function strain(pose: Readonly<BarPose>, ctx: PoseContext): number {
   const heldY = restHeight(ctx.shape, ctx.grip, pose, ctx.rollRad, ctx.anvil);
-  const [low, high] = REACH.heldY;
+  const [low, high] = reachOf(pose, ctx).heldY;
   return Math.max(0, heldY - high, low - heldY);
 }
 
@@ -59,7 +111,7 @@ export function resolvePose(current: Readonly<BarPose>, delta: Readonly<BarPose>
   for (const axis of AXES) {
     if (delta[axis] === 0) continue;
     const from = pose[axis];
-    const to = clamp(from + delta[axis], REACH[axis]);
+    const to = clamp(from + delta[axis], reachOf(pose, ctx)[axis]);
     if (to === from) continue;
     // t = 1 lands exactly on the target: `from + (to - from)` can round past a reach limit.
     const at = (t: number): BarPose => ({ ...pose, [axis]: t === 1 ? to : from + (to - from) * t });

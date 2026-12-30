@@ -25,10 +25,12 @@ import { BENCH_PROXIES, buildBench, GRINDSTONE_COLLIDER, VISE_COLLIDER_MIN_X } f
 import { quenchRipples } from './water';
 import { createEffects } from './effects';
 import { createOffcutProps } from './offcut';
-import { buildCoalBed, buildHearthMasonry, buildHood, createFireLights } from './hearth';
-import { boxUV, StaticBatch, trs } from './kit';
+import { buildCoalBed, buildHearthMasonry, buildHood, buildHoodFrame, createFireLights } from './hearth';
+import { boxUV, trs } from './kit';
 import { ANVIL, ANVIL_GEOMETRY, BAR_POSES, BELLOWS, HEARTH, OIL_POT, PLATE, RACK, ROOM, SPAWN, TUB } from './layout';
 import { createDuskLights, createEnvironment, SUN_DIR } from './lighting';
+import { PartBatch } from './workshop/parts';
+import { keepRoom } from './workshop/room';
 import { createMaterials, TILES, type SmithyMaterials } from './materials';
 import { addBlob, buildAnvil, buildDressing, buildRack, buildTub, createBlobMaterial, hammerParts, tongsParts, type ToolParts } from './props';
 import { mulberry32 } from './rng';
@@ -55,8 +57,9 @@ export const COLLIDERS: readonly FloorBox[] = [
 
 /** Raycast proxies (generous, and enclosing the billet where it rests). */
 const PROXIES: Record<Exclude<InteractableId, 'oil' | 'plate' | 'magnet'>, { min: [number, number, number]; max: [number, number, number] }> = {
+  // Down over its front: with a bar in the tongs, whoever looks at the stones means the fire behind them.
   // M5: starts past the temper plate on the capstone's left shoulder, which has its own proxy; nearest hit wins.
-  hearth: { min: [PLATE.maxX + 0.04, 0.55, ROOM.minZ + 0.05], max: [HEARTH.maxX + 0.02, 1.35, HEARTH.maxZ + 0.12] },
+  hearth: { min: [PLATE.maxX + 0.04, 0.1, ROOM.minZ + 0.05], max: [HEARTH.maxX + 0.02, 1.35, HEARTH.maxZ + 0.12] },
   bellows: { min: [ROOM.minX + 0.05, 0.3, ROOM.minZ + 0.05], max: [HEARTH.minX - 0.04, 1.6, -1.3] },
   anvil: { min: [ANVIL.x - 0.6, 0.45, ANVIL.z - 0.2], max: [ANVIL.x + 0.3, 1.0, ANVIL.z + 0.2] },
   tub: { min: [TUB.x - 0.36, 0, TUB.z - 0.36], max: [TUB.x + 0.36, 0.95, TUB.z + 0.36] },
@@ -118,7 +121,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
   const mats = createMaterials(textures, surface);
 
   // ---- static geometry, merged per material
-  const batch = new StaticBatch(rng);
+  const batch = new PartBatch(rng);
   for (const key of Object.keys(TILES) as (keyof SmithyMaterials)[]) {
     if (key === 'water' || key === 'ground') continue;
     batch.define(key, mats[key], TILES[key], key === 'floor' ? { cast: false, receive: true } : { cast: true, receive: true });
@@ -127,10 +130,11 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
 
   buildWalls(batch, rng);
   batch.add('floor', floorGeometry(), undefined, { keepUV: true, vary: 0 });
-  buildRoof(batch, rng);
-  buildDoorLeaf(batch, rng);
+  const roofGap = buildRoof(batch, rng);
+  batch.part('door', () => buildDoorLeaf(batch, rng));
   buildHearthMasonry(batch, rng);
-  buildHood(batch);
+  buildHoodFrame(batch);
+  batch.part('hood', () => buildHood(batch));
   buildAnvil(batch, rng);
   const water = buildTub(batch, rng, mats.water);
   buildRack(batch, rng);
@@ -159,8 +163,8 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
   const coals = buildCoalBed(rng);
   scene.add(coals.mesh, water, bellows.group, bench.group);
   const fire = createFireLights(scene);
-  createDuskLights(scene);
-  buildOutside(scene, mats.ground, SUN_DIR, textures.valley);
+  const lights = createDuskLights(scene);
+  const sky = buildOutside(scene, mats.ground, SUN_DIR, textures.valley);
 
   const tubPose = pose('tub');
   const steamAt = tubPose.position.clone().addScaledVector(new Vector3(...BAR_POSES.tub.dir).normalize(), 0.09);
@@ -206,6 +210,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
 
   const forgeColor = new Color();
   scene.updateMatrixWorld(true);
+  keepRoom(scene, { parts: batch.parts, mats, textures, roofGap, lights, mouth: fire.mouth, sky, showStation: bench.showStation });
 
   return {
     scene,
@@ -221,7 +226,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
     patternTrim: createPatternTrim(mats.oak),
     bench: bench.props,
     update(dtS: number, s: WorldVisualState) {
-      const { color, power } = fire.update(dtS, s.timeS, s.fire01, s.bedK, s.airflow01);
+      const { color, power } = fire.update(dtS, s.timeS, s.fire01, s.bedK, s.airflow01, s.kindling01 ?? 0);
       forgeColor.copy(color).multiplyScalar(Math.sqrt(power) * .55);
       surface.uTimeS.value = s.timeS;
       surface.uForgeColor.value.copy(forgeColor);
@@ -231,7 +236,7 @@ export const createSmithy: CreateSmithy = (): SmithyWorld => {
       coals.uniforms.uTime.value = s.timeS;
       bellows.update(s.bellows01);
       quench.update(dtS, s);
-      effects.update(dtS, s.timeS, s.fire01, s.bedK, s.airflow01, s.boil01);
+      effects.update(dtS, s.timeS, s.fire01, s.bedK, s.airflow01, s.boil01, s.kindling01 ?? 0);
       offcuts.update(dtS);
       const n = mats.water.normalMap;
       if (n) {

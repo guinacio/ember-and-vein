@@ -2,7 +2,7 @@
  * M5 with real keyboard and mouse input: choose high-carbon stock, read the magnet cold and hot, harden in the
  * oil, temper on the plate, and set the title-card settings (docs/13). Pointer lock is faked (e2e/fixtures.ts).
  */
-import { expect, test, type Page } from './fixtures';
+import { expect, test, watchErrors, type Page } from './fixtures';
 
 type Target = 'hearth' | 'bellows' | 'rack' | 'anvil' | 'oil' | 'plate' | 'magnet';
 
@@ -60,18 +60,9 @@ async function pumpUntil(page: Page, done: (s: State) => boolean, limitS: number
   }
 }
 
-function watchErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
-  });
-  return errors;
-}
-
 test('the settings on the title card stay put and do not start play', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   const panel = page.locator('.ev-settings');
   const realistic = panel.locator('[data-setting=heatingPace] [data-value=realistic]');
@@ -101,7 +92,7 @@ test('the settings on the title card stay put and do not start play', async ({ p
 test('high-carbon stock: magnet, a thin tip hardened in oil, and a temper on the plate', async ({ page }, info) => {
   const errors = watchErrors(page);
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
-  await page.goto('/');
+  await page.goto('/?mode=forge');
   await page.waitForFunction(() => '__ev' in window && '__fakePointerLock' in window);
   await page.mouse.click(800, 450);
   await page.evaluate(() => (window as unknown as { __ev: Hook }).__ev.enter());
@@ -131,7 +122,7 @@ test('high-carbon stock: magnet, a thin tip hardened in oil, and a temper on the
   await expect.poll(async () => (await state(page)).cutMode).toBe('Slope');
   await expect.poll(async () => (await state(page)).cutVolumeM3 ?? 0).toBeGreaterThan(0);
   await page.mouse.click(750, 175);
-  await expect(page.locator('.ev-anvil')).toContainText('Freehand');
+  await expect(page.locator('.ev-anvil')).toContainText('freehand');
   const sloped = await state(page);
   console.log(`sloped: tip ${(stock.tipAreaM2 * 1e6).toFixed(0)} -> ${(sloped.tipAreaM2 * 1e6).toFixed(0)} mm²`);
   expect(sloped.tipAreaM2, 'the tip is a thin section now').toBeLessThan(stock.tipAreaM2 * 0.35);

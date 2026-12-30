@@ -15,12 +15,13 @@ import type { StationFrame } from '../src/core/stations/station';
 import { createWorkpieceStore, newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { TANG_GRIP } from '../src/game/grip';
-import { DIP_MIN_M, dipFull, dipUnderM, fullDipM, restingHands, slideInDip } from '../src/game/hands';
-import { dipHint, dipRemark } from '../src/game/quench';
+import { DIP_MIN_M, dipFull, dipLiftM, dipUnderM, TIP_DIP_M, flatLayM, fullDipM, restingHands, slideInDip, toggleDip } from '../src/game/hands';
+import { bathHints, dipRemark, type Dip } from '../src/game/quench';
+import { NOTHING_LEARNT, told } from '../src/game/lessons';
 import { placementFor } from '../src/game/session';
 import { SimEngine } from '../src/sim/simCore';
 import { createSmithy } from '../src/world';
-import { OIL_POT } from '../src/world/layout';
+import { OIL_POT, TUB } from '../src/world/layout';
 
 const N = BILLET.stations;
 const L = STOCK.lengthM;
@@ -44,10 +45,10 @@ describe('the dip depth in the placement', () => {
     expect(dipUnderM(5, 'water', L)).toBeCloseTo(L - 0.09, 12);
     expect(dipUnderM(5, 'oil', 2 * L)).toBe(OIL_REACH_M);
     expect(dipUnderM(0, 'water', L)).toBe(DIP_MIN_M);
-    expect(fullDipM('water', L, 0.05)).toBeCloseTo(L - 0.09 - 0.05, 12);
+    expect(fullDipM('water', L, 0.05)).toBeCloseTo(0.7 * (L - 0.05), 12);
   });
 
-  it('the hand: each dip starts full; deeper and shallower within reach; back at full it is a full dip again', () => {
+  it('the hand: deeper and shallower within reach; back at full it is a full dip again', () => {
     const lifted = slideInDip(restingHands, -0.18, 'water', L);
     expect(lifted.quenchDepthM).toBeCloseTo(0.03, 12);
     expect(slideInDip(lifted, -1, 'water', L).quenchDepthM).toBe(DIP_MIN_M);
@@ -56,24 +57,29 @@ describe('the dip depth in the placement', () => {
     expect(dipFull(restingHands)).toBe(restingHands);
   });
 
-  it('says how much is under, or why it did not move, and the prompt names the wheel and the depth', () => {
+  it('says how much is under, or why it did not move, and the prompt gives the depth and teaches Q, then the wheel', () => {
     expect(dipRemark(-0.01, -0.01, 0.2)).toBe('Lifted: 20 cm under.');
     expect(dipRemark(0.01, 0.01, 0.04)).toBe('Deeper: 4 cm under.');
     expect(dipRemark(0.01, 0, 0.21)).toBe('That is as deep as the tongs allow: 21 cm under.');
     expect(dipRemark(-0.01, 0, 0.01)).toBe('That is as shallow as it goes: 1 cm under.');
     expect(dipRemark(0, 0, 0.21)).toBeNull();
-    expect(dipHint(0.03, true, true)).toBe('Wheel up — deeper, down — lift it   ·   3 cm under');
-    expect(dipHint(0.21, false, true)).toBe('Wheel down — lift it   ·   21 cm under');
-    expect(dipHint(0.01, true, false)).toBe('Wheel up — deeper   ·   1 cm under');
+    const at = (dip: Dip, uses = {}) => told(bathHints('E — lift it out', dip, null), { ...NOTHING_LEARNT, uses });
+    const tip: Dip = { underM: 0.03, canDeeper: true, canLift: true, inBath: true };
+    expect(at(tip)).toBe('E — lift it out   ·   3 cm under   ·   Q — all of it   ·   K — every key');
+    expect(at({ ...tip, inBath: false })).toBe('E — lift it out   ·   3 cm under when it goes in   ·   Q — all of it   ·   K — every key');
+    // Whole, there is no depth to tell. Q known, the wheel has its turn.
+    const whole: Dip = { underM: 0.21, canDeeper: false, canLift: true, inBath: true };
+    expect(at(whole)).toBe('E — lift it out   ·   Q — only the tip (3 cm)   ·   K — every key');
+    expect(at(whole, { dipTip: 1 })).toBe('E — lift it out   ·   Wheel — how deep it goes   ·   K — every key');
   });
 });
 
 /** The roam controller with stand-ins for the world, the rig and the input. */
 function roamRig() {
-  const hands = createHands();
+  const hands = createHands(), lies = { plunge: 'edge' as 'edge' | 'flat' };
   const roam = createRoam({
     world: { colliders: [], walkBounds: { minX: -3, maxX: 3, minZ: -3, maxZ: 3 } } as never,
-    player: { x: 0, z: 0, yaw: 0, pitch: 0 }, billet: { place() {} }, hands, findTarget: () => null,
+    player: { x: 0, z: 0, yaw: 0, pitch: 0 }, billet: { place() {} }, hands, findTarget: () => null, plunge: () => lies.plunge,
   });
   const frame = (f: { location: StationFrame['location']; target: StationFrame['target']; piece?: Workpiece;
     sim?: SimEngine | null; press?: string; shift?: boolean; wheel?: number }): StationFrame => ({
@@ -85,24 +91,24 @@ function roamRig() {
       leftHeld: () => false, leftPressed: () => false, wheelDelta: () => f.wheel ?? 0,
     } as never,
   });
-  return { hands, roam, frame };
+  return { hands, lies, roam, frame };
 }
 
 const remarks = (effects: StationEffect[]) => effects.flatMap((e) => (e.type === 'remark' ? [e.text] : []));
 
 describe('the wheel at the tub and the oil pot', () => {
-  it('lifts the tip a centimetre a notch, says so, names the depth in the prompt, and each dip starts full', () => {
+  it('lifts the tip a centimetre a notch, says so, names the depth in the prompt, and the next dip starts there (round 6 F1)', () => {
     const { hands, roam, frame } = roamRig();
     roam.step(frame({ location: 'held', target: 'tub', press: 'KeyE' }));
     expect(hands.state.quenchDepthM ?? null).toBeNull();
     expect(remarks(roam.step(frame({ location: 'tub', target: 'tub', wheel: 18 })).effects)).toEqual(['Lifted: 3 cm under.']);
     expect(hands.state.quenchDepthM).toBeCloseTo(0.03, 6);
-    expect(roam.hud(frame({ location: 'tub', target: 'tub' })).prompt)
-      .toBe('E — take the bar in the tongs   ·   Wheel up — deeper, down — lift it   ·   3 cm under');
-    // Out and back in: a full dip again.
+    expect(told(roam.hud(frame({ location: 'tub', target: 'tub' })).prompt, NOTHING_LEARNT))
+      .toBe('E — take the bar in the tongs   ·   3 cm under   ·   Q — all of it   ·   K — every key');
+    // Out and into the other bath: the hand still holds it there. It was a full dip every time, 22 notches from the edge.
     roam.step(frame({ location: 'tub', target: 'tub', press: 'KeyE' }));
     roam.step(frame({ location: 'held', target: 'oil', press: 'KeyE' }));
-    expect(hands.state.quenchDepthM ?? null).toBeNull();
+    expect(hands.state.quenchDepthM).toBeCloseTo(0.03, 6);
   });
 
   it('the watch reads the stations under the depth: the heat tail follows it', () => {
@@ -113,18 +119,20 @@ describe('the wheel at the tub and the oil pot', () => {
     sim.bar.surfaceK.fill(1100);
     for (let i = N - 6; i < N; i++) sim.bar.surfaceK[i] = 373.15;
     roam.step(frame({ location: 'held', target: 'tub', press: 'KeyE', sim }));
-    expect(roam.hud(frame({ location: 'tub', target: 'tub', sim })).prompt).toMatch(/hottest 830 °C$/);
+    expect(told(roam.hud(frame({ location: 'tub', target: 'tub', sim })).prompt, NOTHING_LEARNT)).toContain('hottest 830 °C');
     roam.step(frame({ location: 'tub', target: 'tub', wheel: 18, sim }));
-    expect(roam.hud(frame({ location: 'tub', target: 'tub', sim })).prompt).toMatch(/hottest 100 °C$/);
+    expect(told(roam.hud(frame({ location: 'tub', target: 'tub', sim })).prompt, NOTHING_LEARNT)).toContain('hottest 100 °C');
   });
 
   it('a piece laid in flat goes in whole: the wheel does nothing and the prompt names no depth', () => {
-    const { hands, roam, frame } = roamRig();
+    const { hands, lies, roam, frame } = roamRig();
     const move = roam.step(frame({ location: 'held', target: 'tub', press: 'KeyE', shift: true })).effects;
     expect(move).toContainEqual({ type: 'move', to: 'tub', plunge: 'flat' });
+    // As the store keeps it from that move on.
+    lies.plunge = 'flat';
     expect(remarks(roam.step(frame({ location: 'tub', target: 'tub', wheel: 5 })).effects)).toEqual([]);
     expect(hands.state.quenchDepthM ?? null).toBeNull();
-    expect(roam.hud(frame({ location: 'tub', target: 'tub' })).prompt).not.toMatch(/under|Wheel/);
+    expect(told(roam.hud(frame({ location: 'tub', target: 'tub' })).prompt, NOTHING_LEARNT)).toBe('E — take the bar in the tongs');
   });
 });
 
@@ -184,12 +192,65 @@ describe('the rig holds a shallow dip up out of the bath', () => {
   it('a 3 cm dip in the oil meets the surface 3 cm from the tip', () => {
     const store = createWorkpieceStore();
     const rig = createBilletRig({ ...world, scene: new Scene(), tongs: new Group(), patternTrim: world.patternTrim.clone(), reflectBar: () => {} }, store);
-    const lift = fullDipM('oil', L) - 0.03;
+    const lift = dipLiftM(0.03, 'oil', L);
     rig.place('oil', new PerspectiveCamera(), 0, false, null, false, { quenchLiftM: lift });
     rig.mesh.updateWorldMatrix(true, false);
     const at = (s: number) => rig.mesh.localToWorld(new Vector3(s, 0, 0));
     expect(Math.abs(at(L - 0.03).y - OIL_POT.surfaceY)).toBeLessThan(0.01);
     expect(at(L).y).toBeLessThan(OIL_POT.surfaceY);
     expect(at(L - 0.06).y).toBeGreaterThan(OIL_POT.surfaceY);
+  });
+});
+
+describe('round 6: the dip is one key from the tip alone, and goes by the piece', () => {
+  it('F1: Q before the bar goes in, or in the bath, dips the tip alone, and Q again all of it', () => {
+    const { hands, roam, frame } = roamRig();
+    expect(told(roam.hud(frame({ location: 'held', target: 'tub' })).prompt, NOTHING_LEARNT)).toBe('E — plunge it in the tub   ·   Q — only the tip (3 cm)   ·   K — every key');
+    roam.step(frame({ location: 'held', target: 'tub', press: 'KeyQ' }));
+    expect(hands.state.quenchDepthM).toBe(TIP_DIP_M);
+    expect(told(roam.hud(frame({ location: 'held', target: 'tub' })).prompt, NOTHING_LEARNT)).toBe('E — plunge it in the tub   ·   3 cm under when it goes in   ·   Q — all of it   ·   K — every key');
+    // It goes in at the edge from the first frame: the body never touches the water.
+    roam.step(frame({ location: 'held', target: 'tub', press: 'KeyE' }));
+    expect(placementFor('tub', 0, TANG_GRIP, L, 0, 'edge', undefined, hands.state.quenchDepthM).from01).toBeCloseTo(1 - 0.03 / L, 12);
+    expect(remarks(roam.step(frame({ location: 'tub', target: 'tub', press: 'KeyQ' })).effects)).toEqual(['Deeper: 21 cm under.']);
+    expect(remarks(roam.step(frame({ location: 'tub', target: 'tub', press: 'KeyQ' })).effects)).toEqual(['Lifted: 3 cm under.']);
+    // Away from the baths Q and the wheel leave the depth alone.
+    roam.step(frame({ location: 'held', target: 'rack', press: 'KeyQ', wheel: 3 }));
+    expect(hands.state.quenchDepthM).toBe(TIP_DIP_M);
+    // A new piece starts with a full dip.
+    hands.reset();
+    expect(hands.state.quenchDepthM ?? null).toBeNull();
+  });
+
+  it('F4: a bar laid in flat goes under whole, held part and all; in the oil as much as the pot takes', () => {
+    for (const lengthM of [0.1, L, 0.5]) for (const fromEndM of [0, 0.04]) {
+      expect(placementFor('tub', 0, { end: 'tang', fromEndM }, lengthM, 0, 'flat')).toMatchObject({ from01: 0, to01: 1, plunge: 'flat' });
+    }
+    expect(placementFor('oil', 0, TANG_GRIP, L, 0, 'flat')).toMatchObject({ from01: 0, to01: 1 });
+    expect(placementFor('oil', 0, TANG_GRIP, 0.5, 0, 'flat').from01).toBeCloseTo(1 - OIL_REACH_M / 0.5, 12);
+  });
+
+  it('F5: a short piece goes under as far for its size as stock does, and stock and longer bars as before', () => {
+    // A 10 cm chisel reached 1 cm into the water, a 9 cm one not at all.
+    expect(fullDipM('water', 0.1)).toBeCloseTo(0.07, 12);
+    expect(fullDipM('oil', 0.09)).toBeCloseTo(0.063, 12);
+    expect(fullDipM('water', L)).toBeCloseTo(L - 0.09, 12);
+    expect(fullDipM('water', 0.5)).toBeCloseTo(0.41, 12);
+    // Nothing jumps as a bar grows, and Q still has an edge to go to on a short piece.
+    for (let l = 0.06; l < 0.5; l += 0.01) expect(fullDipM('water', l + 0.01)).toBeGreaterThan(fullDipM('water', l));
+    expect(toggleDip(restingHands, 'water', 0.1).quenchDepthM).toBe(TIP_DIP_M);
+  });
+
+  it('F4, F5: the drawn bar is under as far as the heat is: a short piece, and one laid flat', () => {
+    const world = createSmithy();
+    for (const [lengthM, underM] of [[0.1, fullDipM('water', 0.1)], [L, flatLayM('water', L)], [L, fullDipM('water', L)]] as const) {
+      const store = createWorkpieceStore();
+      store.load({ ...newPiece(), shape: forge.createStock({ ...STOCK, lengthM }) }, 'tub');
+      const rig = createBilletRig({ ...world, scene: new Scene(), tongs: new Group(), patternTrim: world.patternTrim.clone(), reflectBar: () => {} }, store);
+      rig.place('tub', new PerspectiveCamera(), 0, false, null, false, { quenchLiftM: dipLiftM(underM, 'water', lengthM) });
+      rig.mesh.updateWorldMatrix(true, false);
+      const meets = rig.mesh.localToWorld(new Vector3(lengthM - underM, 0, 0));
+      expect(Math.abs(meets.y - TUB.waterY), `${lengthM} m, ${underM} m under`).toBeLessThan(0.01);
+    }
   });
 });

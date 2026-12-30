@@ -1,405 +1,294 @@
-# 03 — Mining & Geological Simulation: *Ember & Vein*
+# 03 · Mining and geology
 
-**Version:** 1.0  
-**Status:** System Design Specification  
-**Parent Index:** [00_master_index.md](./00_master_index.md)  
-**Product Requirements:** [01_prd.md](./01_prd.md)
+**Status** — Rewritten on 2026-12-28 for the base game, and built. Where play asked for something else than first planned, the section says what the game does. Requirements: `MIN` in [01](./01_prd.md). Code structure: [07](./07_system_architecture_and_tech_spec.md).
 
----
+The mine is the most simulated part of the new work. The rock is a mass of separate blocks held together by its own weight, by its shape and by weak bonds along the cracks. Mining is finding which bond to break.
 
-## 0. Design Philosophy: *Reading the Mountain*
+What must be right, in order: **reading the rock, freeing blocks, holding the roof, breathing.** If a track runs late, it ships in that order.
 
-In *Ember & Vein*, the Highland Drift Mine is not a randomized voxel piñata where holding left-click fills a backpack with abstract "Iron Ore ×12." It is an **anisotropic geological body** governed by sedimentary bedding, hydrothermal fault lines, gravity drainage, rock mechanics, and mineral chemistry.
+## 1. The hill
 
-Every mining system answers directly to the project's five pillars from [00_master_index.md](./00_master_index.md):
-1. **Material Truth:** Rock breaks along natural cleavage planes; quartz dulls soft iron picks; unroasted pyrite makes forged blades tear at red heat (`S > 0.08%`).
-2. **Diegetic Reading:** No floating ore outlines, no block health bars, and no oxygen percentage HUD. You read veins with a geology hammer's ring, a pocket compass needle, rust stains on limestone, and the height of your oil lamp's flame.
-3. **Spatial Ergonomics:** Every drift you drive is a permanent physical tunnel—you lay wooden rails for ore carts, grade ditches so water runs out the portal, and cut air raises so smoke and blackdamp clear.
-4. **Self-Bootstrapped Craft:** Wooden wedges and stone mauls split shallow limestone; dressed limestone builds your forge and burns into quicklime; bloomery iron makes star-drills and steel feathers to split deep magnetite.
-5. **Wabi-Sabi Provenance:** Every mined lump retains its **Geological Origin Tag** (Stratum, Vein ID, Raw Composition Vector), which stays legible inside the final sword or tool's Metallurgical Biography.
+One designed hill, described as data. Three depths, each needing something made from the one before.
 
-### Requirement & Milestone Mapping
+| Depth | Ground | Ore | How it is won | What the player needs |
+| --- | --- | --- | --- | --- |
+| **1 · The bog and the cut** | Peat, clay and thin weak shale, in the open beside the stream | **Bog iron**, nodules and a crust under the peat | Dug and picked | The worn pick they start with |
+| **2 · The old drift** | Limestone in good beds, with a shale band above | **Hematite**, red bands in beds of ironstone | Undercut, drilled, wedged | A drill and wedges forged from bog iron, and timber where the shale is |
+| **3 · The hard ground** | Quartz-veined rock with few joints | **Magnetite** in black pods, with pyrite in it | Fire-setting, then the pick, or a good drill | A second opening to clear the smoke, and a sharp pick. A steel drill makes it quicker |
 
-| Requirement ID (from [01_prd.md](./01_prd.md)) | System Covered in This Doc | Release Scope |
-| :--- | :--- | :--- |
-| `FR-MIN-01` | Chunked 3D SDF rock deformation & rigid block calving | **MVP (Tiers 1–3)** |
-| `FR-MIN-02` | Modal acoustic hammer sounding & compass/stream prospecting | **MVP** |
-| `FR-MIN-03` | Bedding/joint plane visualization, undercutting & feather-and-wedge splitting | **MVP** (Fire-setting & Quicklime in **MVP / M2**) |
-| `FR-MIN-04` | Real-time roof-span stability solver & notched timber shoring sets | **MVP** |
-| `FR-MIN-05` | 20 Hz airflow network, blackdamp & diegetic oil-lamp flame response | **MVP** (Mechanical fan/ducting in **M2**) |
-| `FR-MIN-06` | Jaw-crushing, stream sluicing/jigging & open-yard ore roasting | **MVP** |
-| Post-MVP Deep Seams | Copper/Tin hydrothermal veins & Flooded Level 4–5 Archimedes dewatering | **Milestone 2 & 3** |
+- The **bog cut** is part of the same hill data and the same rock core. It lies in the open yard, so the player meets the digging rules there first.
+- An **old adit** runs 12 m into depth 2, timbered long ago and ending at a bare face. The first hematite lens is about 3 m past it, up the dip. Rust stains on the wall point there.
+- Depth 3 lies another 6 to 8 m in and lower, past a fault the player can see and hear.
+- An **old air shaft**, choked at its foot, stands above the way to depth 3. Clearing it is one way to bring air.
+- The hill is about 40 × 24 × 14 m. The player will move a small part of it. The rest must still be there if they choose another way.
+- Clay, sand and fieldstone are dug at the stream. Limestone blocks are the building stone of [05](./05_workshop_building_and_crafting.md).
 
----
+**Adding an ore, a layer or a hill later is adding data.** No rule may name an ore.
 
-## 1. Geological World Model & Stratigraphy
+## 2. Blocks and joints
 
-The playable basin uses the canonical world scale (`1.0 Three.js unit = 1.0 meter`, player eye height `1.68 m`) centered around the **Homestead Creek (`y = 0.0 m`)** and rising northeast into **Blackridge Escarpment (`y = +4 m` to `+45 m` ridge crest)**, which the Highland Drift Mine penetrates laterally via hillside adit portals and downward via inclined winzes.
+### 2.1 Where blocks come from
 
-### 1.1 Vertical & Lateral Stratigraphic Column
+Three families of planes cut the rock:
 
-Unlike flat Minecraft-style depth layers, the Highland Drift Mine sits on a **folded and faulted sedimentary sequence** tilted at an average regional dip of `12°–18°` toward the southeast, cut by a steep mineralized **Quartz-Magnetite Fault Zone (`72°` dip)** and overlain by alluvial creek deposits.
+- **Bedding**, dipping 12° to the south-east. Layers of rock begin and end on bedding planes.
+- **Two joint sets**, steep and roughly square to each other and to the bedding. The first runs through a layer. The second stops at the first, as cross-joints do.
 
-```mermaid
-flowchart TB
-    S1["Stratum I: Stream Bog & Alluvial Surface (y = +4m to -2m)\nPeat, Bog Iron (Limonite), Fireclay Beds, Float Pebbles"]
-    S2["Stratum II: Caprock Limestone & Sandstone (y = -2m to -14m)\nKarstic Limestone (Flux & Mortar), Cross-Bedded Sandstone, Clay Seams"]
-    S3["Stratum III: Hematite & Coal Measures (y = -14m to -32m)\nRed Hematite Lenses, Bituminous/Anthracite Coal, Laminated Shale Roof"]
-    S4["Stratum IV: Magnetite, Pyrite & Quartz Fault Zone (y = -32m to -54m)\nDense Magnetite Pods, High-S Pyrite Bands, Hard Quartz Gangue (Mohs 7)"]
-    WT["Regional Water Table (y = -52m baseline, +2m storm surge)"]
-    S5["Stratum V: Deep Copper, Tin & Chalybite Seams (y = -54m to -80m, Flooded)\nChalcopyrite/Malachite, Cassiterite, Low-S/P Chalybite (Siderite)"]
+Each layer has its own spacing for each family, and each plane is moved a little from its regular place by a fixed pseudo-random amount, so the rock looks natural but is always the same. A **cell** is the space between two neighbouring planes of each family. It is the natural block.
 
-    S1 -->|"Unconformity / Peat Contact"| S2
-    S2 -->|"Adit 1 & Quarry Bluff"| S3
-    S3 -->|"Adit 2 & Inclined Winze"| S4
-    S4 --- WT
-    WT -->|"Requires Archimedes Pump & Drainage"| S5
-```
+| Layer | Bed thickness | Joint spacing | Bond on bedding | Bond on joints | Strength of the rock itself |
+| --- | --- | --- | --- | --- | --- |
+| Shale | 0.08–0.15 m | 0.25–0.4 m | very weak | weak | 1.5 MPa in tension |
+| Limestone | 0.25–0.4 m | 0.35–0.5 m | weak | weak to fair, some clay-filled | 4 MPa |
+| Ironstone (hematite) | 0.2–0.35 m | 0.3–0.45 m | weak | fair | 5 MPa |
+| Hard rock | 0.4–0.6 m | 0.6–0.9 m | strong | strong, few | 10 MPa |
 
-#### Stratum Breakdown & Gameplay Role
+A limestone block is about 0.3 × 0.4 × 0.45 m and weighs 140 kg. An ironstone block weighs about 120 kg, and **a third of its volume or a little less is ore**, in bands along the bed. The rest is limestone.
 
-1. **Stratum I — Stream Bog & Alluvial Surface (`y = +4 m` to `-2 m`)**
-   - **Lithology:** Waterlogged peat, sandy creek gravel, grey-white **plastic Fireclay**, and nodular **Bog Iron (Limonite / Goethite)** precipitated along iron-rich spring margins.
-   - **Gameplay Role:** Zero-tool-tier entry point. Diggable with a wooden spade or simple iron mattock. Bog iron melts easily at low bloomery temperatures because entrapped phosphorus lowers the liquidus, teaching players early smelting—while its high `P` (`0.35–0.70%`) produces cold-brittle iron unsuitable for thin springs or fine blades. Fireclay dug from creek cutbanks builds the first bloomery walls, tuyeres, and crucibles.
+Cells are worked out from the plane numbers when they are needed and never stored. Only a block the player has touched becomes an object of its own.
 
-2. **Stratum II — Limestone & Cross-Bedded Sandstone Overburden (`y = -2 m` to `-14 m`)**
-   - **Lithology:** Thick-bedded fossiliferous grey **Limestone**, yellow-buff **Sandstone**, and thin marl partings. Contains small karst dissolution pockets (air cavities and clay-filled vugs).
-   - **Gameplay Role:** Accessed right behind the ruined smithy via the **Quarry Face** and **Adit Portal 1**. Limestone split cleanly along its horizontal bedding yields **Dressed Ashlar Blocks** for masonry hearths/chimneys (`05_workshop_building_and_crafting.md`), raw **Smelting Flux**, and kiln-burned **Quicklime ($\text{CaO}$)** for mortar and rock-expansion splitting. Sandstone yields sharp quartz grit and early **Grindstone Blanks**.
+### 2.2 What a touched block is
 
-3. **Stratum III — Hematite & Coal Measures (`y = -14 m` to `-32 m`)**
-   - **Lithology:** Cyclic beds of dark friable **Shale**, shiny **Bituminous & Anthracite Coal** seams (`0.6–1.4 m` thick), and lenticular **Red / Specular Hematite** ore bodies bounded by iron-stained sandstone.
-   - **Gameplay Role:** Accessed via **Adit Portal 2** and timbered cross-cuts. Coal supplies high-calorific forge fuel (requiring coking to drive off sulfur before direct steel forging!). Hematite delivers clean `Fe2O3` ore (`P <= 0.08%`) capable of forging reliable wrought iron and blister steel. **Primary Hazard:** Laminated shale ceilings delaminate rapidly when spans exceed `2.4 m`, making timber shoring mandatory.
+- a **convex solid**, made of its planes. Chipping adds a plane; it never makes a hollow
+- its layer, its ore share and how wet it is
+- the **bonds** it still has with each neighbour: area, kind of plane, and how much is broken
+- holes drilled in it, and heat damage near a face
 
-4. **Stratum IV — Magnetite, Pyrite & Quartz Fault Zone (`y = -32 m` to `-54 m`)**
-   - **Lithology:** Steep hydrothermal fracture zone cutting across the sedimentary strata. Dense black crystalline **Magnetite** pods intergrown with brassy **Pyrite ($\text{FeS}_2$)** and massive milky **Quartz** vein walls (`Mohs 7.0`).
-   - **Gameplay Role:** High-grade iron territory (`65–72% Fe` after dressing) needed for heavy tool steel and crucible melts. Cannot be brute-forced with hand picks: quartz veins bounce iron tools harmlessly, forcing players to read fault gouge soft-seams, split magnetite along octahedral parting with steel feathers & wedges, or apply **fire-setting / quicklime splitting**. Pyrite contamination punishes careless sorting with severe **hot-shortness** unless carefully cobbed and open-yard roasted.
+Splitting a block gives two blocks. A block below about 4 kg becomes rubble.
 
-5. **Stratum V — Deep Copper, Tin & Chalybite Seams (`y = -54 m` to `-80 m`, Post-MVP Milestones 2–3)**
-   - **Lithology:** Deep vein network beneath the `-52 m` regional water table. Hosted in dense greywacke/slate: green-stained **Malachite & Chalcopyrite ($\text{CuFeS}_2$)**, heavy brown **Cassiterite ($\text{SnO}_2$)** veinlets, and cream-buff **Chalybite / Siderite ($\text{FeCO}_3$)** carbonate iron seams enriched with trace **Manganese (`Mn`)**.
-   - **Gameplay Role:** Unlocks **Bronze & Brass casting** (`Cu + Sn / Zn`) and **Masterwork Steel**—chalybite carries near-zero sulfur and phosphorus plus natural `Mn`, making it the finest steelmaking iron in the valley once roasted and smelted, gated behind **water pumping** and **forced ventilation**.
+### 2.3 Why a block stays, and when it comes
 
----
+A block is held by what it rests on, by friction where it is squeezed between others, and by its unbroken bonds. After every change near it, the block is tested: if gravity and whatever the player applies can overcome all three in some direction that is free, it moves that way.
 
-### 1.2 Bedding Planes, Dip Angles & Natural Joint/Cleavage Geometry
+So these come out of one rule, and none is a special case:
 
-Every rock volume in the SDF terrain grid samples a continuous **Geological Orientation Field** $\mathbf{G}(\mathbf{x})$ evaluated at `0.5 m` spatial resolution:
+- **Undercutting.** Remove what is below a block and its weight hangs on side bonds. A thin bond lets go.
+- **Prying.** A bar in a crack adds a turning force. It needs a crack to enter and a free side to push toward.
+- **Keying.** A block wider at the back than at the front will not come out until its neighbour has.
+- **Roof falls**, section 5.
 
-$$\mathbf{G}(\mathbf{x}) = \big\{ \text{stratumId},\ \vec{n}_b(\mathbf{x}),\ \vec{n}_{j1}(\mathbf{x}),\ \vec{n}_{j2}(\mathbf{x}),\ \lambda_j(\mathbf{x}),\ \rho_{\text{frac}}(\mathbf{x}) \big\}$$
+A freed block drops or slides, comes to rest, and lies there. The player breaks big ones with the sledge, by swinging where a plane shows. With no plane to help, a freed block breaks in half across its longest side after a few blows. Three halvings turn a limestone block into **eight building stones of about 17 kg**. Pieces under 25 kg can be carried. Rubble gathers in heaps, each a mass with a composition.
 
-Where:
-- **Bedding Normal $\vec{n}_b$:** Determined by local **Strike** ($\phi$) and **Dip** ($\delta \in [0^\circ, 45^\circ]$ in sedimentary strata; $[65^\circ, 85^\circ]$ in the Fault Zone):
-  $$\vec{n}_b = \big(\sin\delta \cos\phi,\ \cos\delta,\ \sin\delta \sin\phi\big)$$
-- **Primary & Secondary Joint Normals ($\vec{n}_{j1}, \vec{n}_{j2}$):** Orthogonal or conjugate fracture planes spaced at $\lambda_j \in [0.25\text{ m}, 1.4\text{ m}]$.
-- **Fracture Density $\rho_{\text{frac}} \in [0, 1]$:** Increases near faults and blasts/fire-setting; governs both ease of picking and roof collapse risk.
+## 3. Reading the rock
 
-#### Visual & Tactile Legibility (Zero-HUD Geology)
-Players must be able to *see* rock structure without a scanner overlay:
-1. **Shader Triplanar Bedding Striations:** Custom world-space rock GLSL shader projects sedimentary bands along $\mathbf{x} \cdot \vec{n}_b$, visibly tilting strata down-dip across tunnel walls.
-2. **Ink-Crease Joint & Cleavage Lines:** Active joint planes ($\mathbf{x} \cdot \vec{n}_{j1} \equiv 0 \pmod{\lambda_j}$) render with subtle dark ambient-occlusion creases and micro-stepped normal offsets—showing players *exactly* where to line up star-drill holes and wedges.
-3. **Gossan & Mineral Halos:** Iron-bearing ore pods bleed downward-sloping rust/ochre staining along $\vec{n}_b$ and vertical drip joints for `0.8–1.5 m` around concealed pockets, rewarding observant miners who notice rusty seepage in a pale limestone wall.
-4. **Directional Resistance Tensor $R(\hat{d})$:** When a pick or wedge applies force along direction $\hat{d}$, effective rock resistance is:
-   $$R(\hat{d}) = R_{\text{matrix}} \cdot \left(1 - 0.55 \max\big(|\hat{d} \cdot \vec{n}_b|^2,\ |\hat{d} \cdot \vec{n}_{j1}|^2,\ |\hat{d} \cdot \vec{n}_{j2}|^2\big)\right)$$
-   Wedging or prying *across* a joint plane splits effortlessly; bashing *straight into* an unjointed face perpendicular to thick beds rebounds with sparks and heavy tool wear.
+The player should be able to plan a cut by looking and listening. There are no outlines, markers or percentages.
 
----
+**By eye, with the lamp held at an angle:**
 
-## 2. Acoustic Rock Sounding & Surface Prospecting
+- bedding shows as fine bands, joints as dark lines with a slight step
+- a clay-filled joint is pale and damp, and the pick goes into it
+- **rust stains** run down and along the bedding for about a metre from hidden iron
+- pyrite glints brassy, magnetite blue-black
+- wet rock is dark and shines
 
-Before spending sweat or timber driving a drift, the player prospects both the valley surface and underground headings using physical observation and sound.
+**By compass.** A pocket compass swings within about 4 m of magnetite. It is found in the old smith's box.
 
-### 2.1 Surface Prospecting Tools & Cues
+**By ear.** A light tap with the hammer sounds the rock behind the point, out to 1.5 m:
 
-| Prospecting Method | Physical Mechanism | Observable Player Cue | Gameplay Payoff |
-| :--- | :--- | :--- | :--- |
-| **Stream Float Tracing** | Eroded ore boulders ("float") wash downstream from outcropping veins; tumbling rounds sharp corners over distance. | Angularity & rust streak density of creek pebbles increases as you walk upstream; disappears abruptly above the mother vein! | Pinpoints where Stratum III hematite or Stratum IV/V veins cross the creek valley. |
-| **Bog-Iron Ochre & Clay Probing** | Anoxic groundwater rich in dissolved $\text{Fe}^{2+}$ oxidizes on contact with air at bog seeps. | Bright orange-ochre flocculent mounds along slow marsh eddies; steel probe rod crunches against hardpan bog-iron pans `0.3–0.6 m` under peat. | Locates rich limonite beds and clean grey fireclay banks without digging blind trenches. |
-| **Brass Compass Deflection** | High magnetic susceptibility ($\chi_m$) of magnetite distorts the local geomagnetic horizontal vector $\vec{B}_0$. | Pocket compass needle swings sluggishly, dips downward, or spins off North when held near a concealed magnetite lens (`< 4.5 m`). | Lets players trace hidden Stratum IV magnetite pods behind barren fault wall rock! |
+| Sound | Meaning | Pitch | Lasts | Caption |
+| --- | --- | --- | --- | --- |
+| Clear ring | Solid rock | 620–920 Hz | 0.2 s | "It rings clear: sound rock" |
+| Dull heavy knock | Ore, or anything much denser | 175–310 Hz | 0.1 s | "A dull, heavy knock: ore, or something as heavy" |
+| Drum | A void or an old working behind | 90–165 Hz | 0.45 s | "Hollow behind" |
+| Rattle | This slab is loose from what is behind it | 120–210 Hz with 1.5–4 kHz grit | 0.08 s | "It rattles: this piece is loose" |
 
-#### Magnetic Anomaly Formula
-The needle heading $\theta_{\text{compass}}$ blends Earth's horizontal field $\vec{B}_0$ (`48 µT` North) with nearby magnetite SDF cells $i$:
+The sound is worked out from the blocks that are really there: density, distance to the nearest open space, and the broken bonds of the block that was struck. The same probe serves the roof, so a careful miner taps the ceiling.
 
-$$\vec{B}_{\text{total}}(\mathbf{p}) = \vec{B}_0 + \sum_{i} \frac{\mu_0 \, M_{\text{mag}, i} \, V_i}{4\pi \, r_i^3} \left( 3(\hat{m}_i \cdot \hat{r}_i)\hat{r}_i - \hat{m}_i \right) + \vec{\eta}_{\text{hand}}(t)$$
+## 4. Breaking it
 
-Within `1.5–4.0 m` of a major magnetite pod (`> 200 kg` equivalent), deflection reaches `15°–75°`, visually shivering as the player sweeps the compass across the rock face.
+### 4.1 The tool in the hand
 
----
+Every mining tool is a piece with an edge, described by the same few numbers whether the player forged it or found it:
 
-### 2.2 Acoustic Sounding with the Geology Hammer
+| Property | From |
+| --- | --- |
+| Hardness at the edge | the piece's own heat treatment, station by station |
+| Toughness at the edge | temper, grain, phosphorus, cracks |
+| Edge radius | how sharp it was made, and wear since |
+| Edge angle and width | its shape |
+| Mass | its volume, and its handle |
 
-Tapping any stone face with the **Geology Hammer** (quick tap `LMB`, distinct from a full breaking swing) fires a forward acoustic probe hemisphere ($R_{\text{probe}} = 1.8\text{ m}$, weighted by cone cosine $\cos^2\theta$) into the SDF geology grid.
+How it meets rock:
 
-The solver inspects three hidden physical properties behind the impact point:
-1. **Average Acoustic Impedance** $Z_{\text{eff}} = \sum w_i (\rho_i c_i)$ (detects ultra-dense ore vs. normal limestone vs. air/water voids).
-2. **Void / Cavity Fraction** $V_{\text{cavity}}$ within `0.2–1.8 m` behind the skin.
-3. **Detached Slab Thickness & Air Gap** $d_{\text{gap}}$ (`2–35 mm` open bed separation immediately behind a roof or rib slab).
+- **Bite.** Each blow removes a volume equal to the energy that reaches the edge divided by the energy the rock needs per volume. A blunt edge spreads the blow and wastes most of it.
+- **Wear.** The edge rounds with each blow, slowly while it is harder than the grains in the rock, and quickly when it is not. Limestone hardly wears tempered steel. Quartz wears everything.
+- **Chipping.** An edge above about 60 HRC, coarse-grained or high in phosphorus can lose a flake on a hard blow. The colder and harder the rock, the sooner.
+- **Bending.** An edge below about 30 HRC turns over on hard rock.
+- **The struck end.** Left soft, it mushrooms slowly. Hardened, it can throw chips and crack. A smith leaves it soft.
 
-These parameters drive **Web Audio procedural modal + noise synthesis** (`02_art_and_audio_direction.md`), producing four unmistakable physical signatures:
+A flake, a turned edge and a mushroomed head are visible on the piece and stay until it is dressed.
 
-| Acoustic Signature | Underlying Geological State | Fundamental Pitch $f_0$ | Decay $\tau_{60}$ | Secondary Audio & Visual Cue | Recommended Action |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **1. Crisp Barren Ring** | Tight, intact country rock (limestone/sandstone/quartz) | `620 – 920 Hz` | `0.16 – 0.24 s` | Clean tonal chime; sharp small spark on quartz. | No hidden ore nearby; safe solid roof/rib. |
-| **2. Dense Ore Thud** | High-density ore pocket within `0.15–1.5 m` (Magnetite, Hematite, Cassiterite) | `175 – 310 Hz` | `0.07 – 0.11 s` | Heavy, deadened, low woody-iron "chunk"; hammer rebounds firmly. | **Drill & wedge here!** Vein lies directly behind the skin. |
-| **3. Hollow Drum Boom** | Open karst cavity, old drift, or water-filled pocket behind wall (`0.2–1.5 m`) | `90 – 165 Hz` | `0.35 – 0.55 s` | Resonant barrel-like boom; water pockets add a low `300 Hz` wet cutoff & dampen overtones. | **Caution!** Drill a tiny pilot weep-hole first before breaching (prevents sudden flood!). |
-| **4. "Drummy" Loose Rattle** | **Detached ceiling/wall slab** separated along a bedding crack (`FS <= 1.25`) | `120 – 210 Hz` (dull flat thump) | `0.06 – 0.10 s` | **Broadband gravel rattle (`1.5–4.0 kHz`)** + falling dust puff + dull dead rebound. | **HAZARD!** Immediately either pry the loose slab down safely with a scaling bar OR install a timber prop! |
+### 4.2 Picking
 
-#### Acoustic Decay & Pitch Model
-For a local rock cell cluster, modal frequency and damping scale cleanly with effective stiffness $E_{\text{eff}}$, mass density $\rho_{\text{eff}}$, and detachment gap $d_{\text{gap}}$:
+Hold and release to swing, as at the anvil. The pick bites where it lands:
 
-$$f_0 = f_{\text{base}} \sqrt{\frac{E_{\text{eff}}}{\rho_{\text{eff}}}} \cdot \left(1 - 0.52 \, V_{\text{cavity}}\right) \cdot \left(1 - 0.65 \cdot \mathbb{1}_{d_{\text{gap}} > 0}\right)$$
+- in clay, peat and shale it removes ground quickly
+- in jointed rock it chips edges and opens joints, and is best used to clear the soft band **under** or **beside** a block. In limestone that takes a point from the wheel: one that was only drawn out at the anvil bounces off, and says so
+- into a clean face of good rock it bounces, sparks on quartz, and dulls
 
-$$\zeta_{\text{damp}} = \zeta_0 + 0.35 \cdot \rho_{\text{frac}} + 0.45 \cdot \mathbb{1}_{\text{ore}} - 0.18 \cdot V_{\text{air}}$$
+Smashing ore straight on turns much of it to dust, which chokes the bloomery. A block that comes out whole is worth about three times as much ore as one that was beaten apart.
 
-Because `Magnetite` (`5,150 kg/m³`) is nearly double the density of `Limestone` (`2,600 kg/m³`), $f_0$ drops naturally by ~30% and $\zeta_{\text{damp}}$ rises—meaning players learn real mineral acoustics intuitively within 5 minutes.
+### 4.3 Drilling
 
----
+1. Set the drill's edge on the rock. The prompt says what plane it lies near, in words a miner would use: "along the bed", "across the grain".
+2. Strike the head. Hold and release sets the force.
+3. **Turn the drill a little between blows** with the wheel. A chisel bit that is not turned cuts a slot and jams. An eighth of a turn is right.
+4. Dust packs the hole and slows it. Drawing the drill out clears it. Water from the flask helps.
 
-## 3. Extraction Mechanics (No Click-Bar Mining)
+The hole's depth follows from bite. At Workshop pace a sound drill goes about 4 mm a blow in limestone and under 2 mm in hard rock, so a 90 mm hole takes twenty-odd blows or more than fifty. The sound rises as the hole deepens, and goes dull if the edge has.
 
-*Ember & Vein* replaces generic "hold button until block disappears" mining with **three historically grounded physical extraction methods**. Choosing the wrong method wastes stamina, ruins tool edges, and crushes ore into unusable gangue dust.
+### 4.4 Feathers and wedges
 
-```mermaid
-flowchart TD
-    Face["Inspect & Sound Rock Face"] --> Q1{"What is the host rock & jointing?"}
-    Q1 -->|"Soft matrix, coal, clay, or fault gouge around nodules"| M1["1. Manual Picking & Undercutting\nPick soft gouge until support ratio < 25%\nClean intact ore nodules pop free"]
-    Q1 -->|"Jointed / bedded rock (Limestone, Hematite, Magnetite)\nMohs 3 to 6.5"| M2["2. Feather-and-Wedge Splitting\nStar-drill pilot holes along joint line\nInsert steel feathers + wedges -> tap sequentially"]
-    Q1 -->|"Massive unjointed hard rock (Quartz, Granite)\nMohs >= 6.5"| M3{"Ventilation draft available?"}
-    M3 -->|"Yes (Good Airway)"| M3a["3a. Thermal Fire-Setting\nStack cordwood against face -> heat > 750 K\nOptional cold water douse -> spall & pry"]
-    M3 -->|"No (Blind Heading / Smoke Hazard)"| M3b["3b. Quicklime Expansion Splitting\nDrill wet holes -> pack CaO + water + wood plug\nSilent 35 MPa expansion cracks face in ~75s"]
-```
+1. Two to four holes in a line, 0.15–0.3 m apart.
+2. Two half-round feathers and a wedge in each. A wedge brings its two feathers with it.
+3. Tap the wedges **in turn**. Each blow adds load at that hole, less each time as the wedge tightens. The note of the tap rises with the load.
+4. The rock splits when the load along the whole line beats the strength of the plane through it.
 
----
+What decides the load needed is the area to be split and the kind of plane:
 
-### 3.1 Manual Picking & Undercutting (Holing)
+| The line runs | Load needed |
+| --- | --- |
+| Along an existing joint or bed | least: only the bond |
+| Parallel to one, through the block | about half the rock's own strength |
+| Across the grain | full strength, and the break wanders |
 
-Designed for **Stratum I** bog/clay, **Stratum III** coal seams & friable shale, and **Stratum IV** soft clay fault gouge enveloping hard ore pods.
+One wedge driven far ahead of the others binds or bends. **Wedges from bad iron fail here**, where the player can see why.
 
-- **Tool Behavior & Mohs Gate:** Every digging tool has an effective cutting edge hardness $H_{\text{tool}}$ (Wrought Iron $\approx 4.5$, Case-Hardened Iron $\approx 5.5$, Tempered Carbon Steel $\approx 6.5$).
-  $$\Delta V_{\text{chip}} = \begin{cases} k_p \cdot E_{\text{swing}} \cdot (1 / R(\hat{d})) \cdot (H_{\text{tool}} - H_{\text{rock}} + 1.2) & \text{if } H_{\text{tool}} \ge H_{\text{rock}} - 0.8 \\ 0 \text{ (Rebound + Spark + Edge Blunting)} & \text{otherwise} \end{cases}$$
-  Striking `Mohs 7.0` quartz with a `Mohs 5.0` iron pick produces zero excavation, bright orange sparks, sharp wrist-jarring camera kick, and rapid edge rounding.
-- **Undercutting ("Holing") Physics:** Rather than smashing brittle coal or hard hematite nodules straight-on (which shatters `40%` into low-yield dust fines), the player picks out the soft clay/shale seam *underneath or around* the ore body.
-  - Each ore pod or coal block tracks its connected SDF contact surface ratio $S_{\text{conn}} = A_{\text{attached}} / A_{\text{total}}$.
-  - Once $S_{\text{conn}} < 0.25$ (or gravity torque exceeds shear strength of remaining neck), the entire intact block **calves off** into a physical Rapier3D chunk with **100% intact yield**!
+A split gives two clean faces, and the freed block drops or can be pried out.
 
----
+### 4.5 Fire-setting
 
-### 3.2 Feather-and-Wedge Splitting
+For hard rock, as it was done for thousands of years. Stack cordwood against the face, light it and leave.
 
-The signature artisanal mining loop for **Limestone Ashlar Blocks**, **Sandstone**, **Hematite lenses**, and **Magnetite pods**.
+- The outer 0.2–0.3 m of the face heats, swells and cracks. Its strength falls to about a fifth. Quartz suffers most.
+- It takes about an hour of the day, six real minutes, or it is done by morning if the player rests.
+- It uses up air and fills the drift with smoke. Lighting it in a dead end and staying is how the player gets into trouble.
+- Afterwards the face sounds drummy everywhere, and the pick works on it.
 
-#### Step-by-Step Tactile Sequence
-1. **Read & Mark the Cleavage Line:** Align along a visible natural bedding plane or joint crease ($\vec{n}_b$ or $\vec{n}_{j1}$). Splitting *on-plane* yields clean flat blocks; splitting *off-plane* increases required wedge force by `2.2x` and fractures the block jaggedly.
-2. **Drill Pilot Holes (Star-Drill + Sledgehammer):**
-   - Equip **Star-Drill** in off-hand and **4 lb Single-Jack Sledge** in main hand (or swap hands).
-   - Strike the drill butt while twisting the drill `30°–45°` (`Q`/`E` or automatic rhythm prompt on release) between blows to clear triangular flutes.
-   - *Rhythm depth:* Failing to rotate causes the bit to bind ("rifling"), requiring a wrench twist to free; pouring a splash from a water flask flushes rock dust into slurry and boosts drill speed `+35%` while keeping the bit cool.
-   - Drill `2 to 4` holes (`120–180 mm` deep, spaced `0.25–0.40 m` apart) along the cleavage seam.
-3. **Set Feathers & Wedges:**
-   - Insert two half-round steel **Feathers** (concave outer shims that grip the hole walls) and one tapered steel **Wedge** into each hole. (Early MVP before iron wedges can use **seasoned dry Oak/Ash wedges** soaked in water to swell, at lower splitting force!)
-4. **Sequential Tensioning ("Singing the Line"):**
-   - Tap each wedge down the row in sequence (`W1 -> W2 -> W3 -> W1 -> W2 -> W3`), driving tensile stress $\sigma_{\text{line}}$ uniformly along the plane.
-   - **Diegetic Audio Pitch Rise:** As tension builds toward rock tensile strength ($\sigma_t \approx 3\text{–}12\text{ MPa}$), each hammer tap on the wedge rises perceptibly in pitch—from a dull *tink* to a tight, crystalline *ping!*
-   - Striking one wedge exclusively without balancing the line jams/bends the wedge and splits only a corner ear off the stone.
-   - When $\sum F_{\text{wedge}} \cdot \eta_{\text{plane}} \ge \sigma_t \cdot A_{\text{split}}$, a resonant subterranean *CRACK* echoes through the drift, a glowing dust puff traces the seam, and a massive clean polygonal slab (`40–180 kg`) slides free!
+## 5. The roof
 
-#### Feather-and-Wedge Yield & Workshop Synergy
-- **Ore Yield:** `2.5x–3.0x` recoverable ore mass per unit volume compared to blind smashing, with minimal gangue contamination.
-- **Masonry Bonus:** Splitting Stratum II Limestone along bedding planes produces **Dressed Limestone Blocks** (`0.40 × 0.25 × 0.20 m`) ready to carry out in the ore cart and lay directly into your workshop forge base, chimney flue, and quenching cistern!
+### 5.1 The rule
 
----
+Beds above an opening act as beams, lying from wall to wall or from wall to prop. A thick bed spans far, a thin one does not. For the lowest bed over the opening:
 
-### 3.3 Thermal Fire-Setting & Quicklime Expansion (Hard Rock Breakthrough)
+$$FS = \frac{2\,t\,\sigma}{\gamma\,W^2}$$
 
-When players hit **Stratum IV massive quartz veins** (`Mohs 7.0`) or dense unjointed granite dykes where steel star-drills dull in 3 hits:
+- *t* is the bed's thickness
+- *W* is the widest gap between supports at that point
+- *γ* is the rock's weight per volume, about 26 kN/m³
+- *σ* is the strength of the jointed bed in bending, far below the strength of a solid sample: about 200 kPa for the limestone and 80 kPa for the shale. Soaked rock keeps about two thirds of it
 
-#### Method A: Thermal Fire-Setting
-1. **Stack Cordwood:** Pile `8–12` dry hardwood/split-pine logs flush against the rock face (`~1.2 m` wide × `1.0 m` high).
-2. **Ignite & Soak Heat:** Light with tinder/lamp. Radiative & convective heat drives rock skin temperature $\Delta T$ upward over `45–90 seconds` of real time.
-3. **Thermal Spalling Formula:** Differential thermal expansion stresses the outer `0.15–0.28 m` quartz rind:
-   $$\sigma_{\text{thermal}} = \frac{E_{\text{rock}} \cdot \alpha_{\text{thermal}} \cdot \Delta T}{1 - \nu}$$
-   When $\Delta T > 450\text{ K}$ (Quartz has high $\alpha_{\text{thermal}} \approx 1.2 \times 10^{-5}\text{ K}^{-1}$ and undergoes an $\alpha\text{-}\beta$ crystal inversion spike at `846 K`!), internal tension exceeds quartz tensile strength ($\sim 8\text{ MPa}$).
-4. **Water Quench (Optional Accelerator) & Scaling:** Throwing buckets of cold water onto the glowing-hot face induces rapid brittle crazing (*pop-pop-crack!*), dropping rock hardness locally from `Mohs 7.0` to friable fractured rubble (`R_effective = 0.22 * R_matrix`) easily cleared with a crowbar/pick.
-5. **Atmospheric Trade-Off:** Fire-setting consumes oxygen aggressively (`-0.8 mol O2/s`) and fills blind headings with thick woodsmoke and $\text{CO}_2$. Players **must** establish return ventilation or retreat to the portal while the fire burns!
+So limestone 0.35 m thick stands to about 2.3 m, and shale 0.12 m thick to about 0.9 m. A timber set cuts *W*. These are the real proportions, and the player can learn them by eye.
 
-#### Method B: Quicklime ($\text{CaO}$) Expansion Splitting
-1. Burn Stratum II Limestone in the workshop lime-kiln (`> 1173 K`) to produce caustic **Quicklime ($\text{CaO}$)**.
-2. Drill shallow starter holes (`80–120 mm`), pack tightly with crushed quicklime, pour in water, and hammer tapered wooden plugs into the mouths of the holes.
-3. Exothermic hydration ($\text{CaO} + \text{H}_2\text{O} \rightarrow \text{Ca(OH)}_2 + 63.7\text{ kJ/mol}$) expands solid molar volume by `+98%`, steadily generating `30–40 MPa` internal pressure over `60–90 seconds`.
-4. **Result:** Clean, **smoke-free, spark-free** cracking in dead-end headings where fire-setting would suffocate the miner.
+It is worked out only when something changes: rock removed, a prop set or knocked, a face soaked.
 
----
+### 5.2 Warnings
 
-## 4. Structural Stability, Shoring & Mine Hazards
+| FS | The player notices | |
+| --- | --- | --- |
+| above 1.5 | Nothing. The roof rings clear | Safe |
+| 1.5 to 1.2 | A trickle of grit now and then. A tapped slab rattles | Time to set timber |
+| 1.2 to 1.0 | Steady dust, cracking sounds, props groan | Set a prop now or leave |
+| below 1.0 | The two rows above, until 20 s of warning have passed in all. Then a loud crack, and 1.5 s | It falls |
 
-Mining deeper is governed by real engineering limits. The mountain resists unsupported voids.
+A fall takes the lowest bed over the gap. The next bed up spans a little less, because the walls corbel inward, so falls stop by themselves at a natural arch. The fallen blocks are real blocks: they fill the drift and have to be cleared.
 
-### 4.1 Roof-Span Load Mechanics & Collapse Cascade
+**The game never drops a roof on fewer than 20 s of warning**, even when one blow takes FS from 2 to 0.8. The exception is a prop the player knocks out while it is holding the roof: then the crack comes at once.
 
-Whenever an excavation event updates the SDF chunk (picking, calving a block, or fire-setting spall), the **Structural Solver** (running asynchronously in a Web Worker) evaluates the local roof mesh around the edit:
+### 5.3 If it falls on you
 
-1. **Effective Span $W_{\text{eff}}$:** Maximum inscribed unsupported span diameter across the tunnel ceiling between intact rock pillars or active timber caps.
-2. **Stability Factor $FS$:**
-   $$FS = \frac{Q_{\text{stratum}} \cdot t_{\text{roof}}^2}{\gamma_{\text{depth}} \cdot W_{\text{eff}}^2 \cdot \big(1 + 1.4 \, \rho_{\text{frac}}\big) \cdot \big(1 + 0.35 \, w_{\text{wet}}\big)} + S_{\text{timber}}$$
-   Where:
-   - $Q_{\text{stratum}}$: Beam strength factor (`1.0` Sandstone, `0.85` Limestone, `0.38` Laminated Shale, `0.30` Fault Breccia).
-   - $\gamma_{\text{depth}}$: Overburden stress multiplier (`1.0 + 0.025 * depth_meters`).
-   - $w_{\text{wet}} \in [0, 1]$: Water saturation factor (wet clay/shale loses cohesion).
-   - $S_{\text{timber}}$: Normalized upward reaction force transferred by nearby notched timber sets within `1.5 m` load-cone radius.
+The screen goes dark. You wake at the adit mouth the next morning. The tunnel is blocked, and what you carried is under the rock, where it can be dug out. Tools may be bent.
 
-#### Diegetic Collapse Warning Cascade (Never Arbitrary Instant Death)
+This must never leave the player with nothing to dig with. **The salvaged pick is still in your hand when you wake.** The rock that buries the rest lands broken, in pieces that can be cleared by hand. The ledger notes what you had heard before it fell.
 
-| Stability Factor $FS$ | Structural State | Visual & Acoustic Cues (Diegetic) | Gameplay Consequence |
-| :--- | :--- | :--- | :--- |
-| **$FS > 1.50$** | **Sound Roof** | Crisp ring on geology hammer; clean dry ceiling. | Safe to work and widen chamber. |
-| **$1.20 < FS \le 1.50$** | **Working Roof (Early Stress)** | Faint grit/pebble trickle every `15–30s`; acoustic tap turns dull/drummy; hairline crack decal appears. | Warning to narrow heading or set timber within the next few meters. |
-| **$1.00 < FS \le 1.20$** | **Critical Imminent Failure** | Steady dust streams; nearby props groan and pop like pistol shots; timber wedges visibly bite deeper into caps. | **Immediate action required:** Drive an emergency prop or evacuate span! |
-| **$FS \le 1.00$** | **Localized Roof Fall** | `1.5s` loud tearing *CRACK* prelude (gives alert player time to dive back!) -> `0.5–3.0 m³` fractured Rapier3D slabs collapse onto drift floor. | Blocks tunnel & crushes unshielded ore carts; requires setting forepole timbers and mucking out rubble. Direct hit deals severe injury/blackout (never cheap wipe unless trapped under full collapse without recovery). |
+### 5.4 Timber sets
 
----
+Two posts and a notched cap, tightened with wedges against the roof. Built with the same steps as other timber work ([05](./05_workshop_building_and_crafting.md)):
 
-### 4.2 Timber Shoring (Notched Post-and-Cap Sets)
+1. Measure the height by standing a pole.
+2. Saw two posts and a cap. Notch the cap so the walls cannot push the posts in.
+3. Stand them, lay the cap, drive the wedges until the timber rings tight.
 
-Players fell highland trees, buck logs to length (`1.8–2.6 m`), and construct **Three-Piece or Four-Piece Timber Sets** directly inside the drift:
+| Wood | Strength | Before it fails |
+| --- | --- | --- |
+| Larch | 1.0 | **Talks**: bends and creaks for half a minute or more |
+| Oak | 1.8 | Quiet, then breaks suddenly |
 
-1. **Measure & Cut:** Measure drift clearance; saw **2 Posts (Legs)**, **1 Cap Beam**, and optional **Sill Beam** (required on soft clay/bog floors so posts don't sink into mud!).
-2. **Cut Joggle / Birdsmouth Notches:** Using saw & wood chisel, cut stepped shoulder notches (`25–40 mm` deep) into the ends of the cap beam. Why? Lateral hillside/shale squeeze pushes posts *inward*; a flat un-notched cap simply lets the posts kick out and collapse, whereas a joggle notch locks the post against inward shear!
-3. **Erect & Wedge Taut:** Place footblocks -> stand posts -> lift cap beam onto shoulders -> lay overhead **lagging poles/planks** above the cap to catch loose shale -> drive **opposing hardwood wedges** between cap/lagging and the rock ceiling until the wood rings taut.
+Green timber is fine for props. A single prop is quicker than a set and holds one spot. What the hammer or the sledge knocks out is timber again, and lies where it stood.
 
-#### Timber Species Engineering Specs
+## 6. Air
 
-| Timber Species | Bending/Compressive Strength | Wet Drift Rot Half-Life | Acoustic Warning Character (*Miners' Lore*) | Optimal Use |
-| :--- | :---: | :---: | :--- | :--- |
-| **Highland Spruce / Pine** | `1.0x` (Baseline, supports up to `3.2 m` span in Shale) | `~6` in-game days in wet seepage | **Best "Talking Timber"** — bends visibly, sheds bark, and groans/creaks loudly `30–60s` before failure. | Dry Stratum II–III production drifts; ideal early-warning shoring! |
-| **Sweet Chestnut** | `1.35x` | `~18` in-game days (high natural tannins) | Moderate warning pops; splits lengthwise before buckling. | Damp cross-cuts, drainage adits, and ore-chute framing. |
-| **White Oak** | `1.85x` | `~30+` in-game days (near-permanent in wet sumps) | **Silent / Sudden Failure** — stiff until extreme overload, then snaps sharply with minimal warning! | Deep Stratum IV–V main haulageways, heavy shaft stations, and folding **shoring wedges**. |
+The open space is treated as a chain of short lengths of drift joined at their ends. Each has oxygen, smoke and an exchange with its neighbours.
 
----
+- **Two openings at different heights** make a draught that keeps everything between them fresh. One opening does not reach far: past about 20 m the air goes stale. So the first lens can be worked with one opening, and the hard ground cannot.
+- Breathing and the lamp use a little, though far more than in life: a shift is minutes here, not hours. A fire uses a lot.
+- Smoke rises and leaves by the higher opening, or stays.
 
-### 4.3 Ventilation & Mine Atmosphere (Blackdamp & Smoke)
+The lamp tells the player:
 
-Running at the `20 Hz` fixed deterministic step alongside thermal physics, the mine's tunnel graph acts as a **1D Resistance-Network Airflow Solver** (analogous to real mine ventilation networks):
+| Oxygen | Flame | Player |
+| --- | --- | --- |
+| above 19.5 % | Tall and steady, light to 5 m | Nothing |
+| 19.5–17.5 % | A quarter shorter, sooty, unsteady | Slower breath, sounds a little muffled |
+| 17.5–15.5 % | A small bead, light to 2 m | Hard breathing, view darkens at the edges |
+| below 15.5 % | **Goes out** | 25 s to reach better air, then the same waking at the adit as section 5.3, without a fall |
 
-$$\Delta P_{\text{node}} = R_{\text{segment}} \cdot Q_{\text{air}} \cdot |Q_{\text{air}}| \qquad \text{with } R_{\text{segment}} \propto \frac{L}{A^{2.5}}$$
+To clear bad air: open the old shaft, break through between two drifts, or drive a small raise. A cloth door to steer the air is later.
 
-- **Natural Draft Driving Head:** Driven by elevation difference $\Delta h$ between portals/raises and geothermal/fire temperature delta $\Delta T$:
-  $$\Delta P_{\text{stack}} = \rho_{\text{air}} \, g \, \Delta h \, \frac{T_{\text{mine}} - T_{\text{outside}}}{T_{\text{outside}}}$$
-- **Dead-End Stagnation:** Any blind heading extending `> 10–12 m` past the last open airflow loop receives near-zero convective exchange ($Q_{\text{air}} \approx 0$), relying solely on slow molecular diffusion.
-- **Oxygen Depletion & Contaminant Sources:** Player breathing (`-0.015%/min` local), oil lamp combustion, coal seam outgassing (**Blackdamp / Chokedamp** $\text{CO}_2/\text{N}_2$ pooling along the floor!), rotting spruce timber, and **Fire-Setting** (`-O2` + dense $\text{CO}$/smoke).
+## 7. Damp
 
-#### Diegetic Oil Miner's Lamp Cue (`FR-MIN-05`)
+Some beds and joints are wet from the start. They drip, shine and darken, and they weaken the roof by the factor in 5.1. Water runs out along the floor. It does not rise, and there is nothing to pump.
 
-| Local $O_2$ / Gas State | Oil Lamp Flame Behavior (Visual + Audio) | Player Physiological & Camera Cues |
-| :--- | :--- | :--- |
-| **$O_2 \ge 19.5\%$ (Fresh)** | Tall, steady golden-amber teardrop flame; warm `4.5 m` light radius. | Normal breathing; crisp footsteps and echoes. |
-| **$17.5\% \le O_2 < 19.5\%$ (Stale)** | Flame shrinks `25%`, flickers nervously, orange-sooty tip. | Subtle deeper breathing cadence; faint ear pressure muffling. |
-| **$15.5\% \le O_2 < 17.5\%$ (Blackdamp)** | Flame pulls away from wick into a tiny trembling blue-orange bead; `1.8 m` dim radius. | Labored panting; vignette subtly desaturates edges; slow stamina drain. |
-| **$O_2 < 14.8\%$ (Suffocation)** | **Lamp gutters out completely!** Pitch darkness except distant ember/glow or flint spark. | `25-second` hypoxia grace window to crawl/follow rails toward fresh air before passing out at portal. |
-| **Firedamp ($\text{CH}_4$) Pocket (Coal)** | Tall pale-blue *"fire-cap"* halo dances *above* the flame tip! | **Critical Warning:** Do NOT fire-set or strike iron sparks until vented! |
+## 8. Hauling and dressing
 
-#### Engineering Solutions to Clear Bad Air
-1. **Cut a Ventilation Raise / Parallel Air-Drift:** Drive a small `1.2 × 1.2 m` raise up to a hillside surface shaft or connect two drifts in a loop; instant natural stack draft sweeps the face clean!
-2. **Canvas Brattice Cloth Partition:** Hang tarred linen/canvas curtains down the middle of a single wide drift to divide it into an **intake lane** (fresh air in) and **return lane** (foul air out).
-3. **Wooden Air Ducting + Hand-Crank Centrifugal Fan (M2):** Carpenter square wooden box-pipes (`0.25 × 0.25 m`) along the upper rib corner connected to a forged-blade wooden blower fan at the portal or cross-cut.
+- **Basket**: 25 kg, on the back, hands free. **Barrow**: 80 kg, both hands, needs a cleared floor.
+- The player can load ore and waste apart. Waste can be left in worked-out space.
+- In the yard, ore is sorted, broken to walnut size, washed and roasted. That is chemistry, so it is in [04](./04_metallurgy_and_smithing_system.md).
 
----
+One ironstone block of the second depth holds 40 to 60 kg of raw ore, enough for about two smelts. Breaking it up and throwing out the limestone is the first step of dressing.
 
-### 4.4 Water Seepage & Drainage Engineering
+## 9. Ores
 
-Below `y = -25 m`, perched fault aquifers weep into drifts; below **`y = -52 m`**, the entire Stratum V sits beneath the regional water table (and seasonal rainstorms surge the table by `+1.5 to +2.5 m`).
+Percent of dry ore by mass. The rest of an iron ore is oxygen, water and carbonate, which leave in the fire.
 
-- **Flooded Drift Consequences:**
-  - Knee-deep water slows walking speed (`0.65x`), blocks ore-cart wheels above `0.25 m` depth, rusts dropped iron tools, extinguishes low fires/lamps if dropped, and turns floor clay into treacherous mud that destabilizes un-silled timber posts.
-- **Gravity Drainage Ditches:** Adit portals are graded subtly upward (`1:100`, i.e., `1 cm` rise per `1 m` inward) — players cut a `0.25 m` trench along one wall to let upper seepage flow cleanly out to Homestead Creek by gravity.
-- **Sump & Archimedes Screw Pump (Milestone 3):** At deep winzes below portal grade, players excavate a rock **Sump Basin**, craft a wooden-helix **Archimedes Screw Pump** (sealed with pine pitch and iron gudgeon bearings forged at the anvil), and drive it either manually via crank or via **waterwheel rod-engine / flat-belt linkage** to lift deep water up to the main drainage adit—unlocking Stratum V Copper, Tin, and Chalybite!
+| | Bog iron | Hematite | Magnetite |
+| --- | --- | --- | --- |
+| Iron, as dug | 42 | 55 | 60 |
+| Waste rock (silica), as dug | 16 | 14 | 12 |
+| Waste rock, sorted and washed | 9 | 7 | 5 |
+| Sulphur, as dug | 0.06 | 0.10 | 0.60, in pyrite |
+| Phosphorus | 0.40 | 0.04 | 0.02 |
+| Density, t/m³ | 3.4 | 4.6 | 4.9 |
+| Looks | Yellow-brown, knobbly | Red streak, heavy | Black, heavy, pulls a magnet |
+| What it teaches | Easy iron that is brittle in the cold | Good iron from careful splitting | The best iron, if it is roasted |
 
----
+## 10. Controls in the mine
 
-## 5. Ore Dressing & Pre-Smelt Chemistry Pipeline
+| Input | |
+| --- | --- |
+| Left mouse, hold and release | Swing, strike or tap: a quick tap sounds the rock, a full swing works it |
+| Right mouse, hold | Lean in close. With the bar in a crack, push |
+| Wheel | Turn the drill |
+| `1` to `5` | Pick or sledge, hammer, drill, wedges, bar: those you brought |
+| `E` | Take, load, set down, set a wedge |
+| `L` | Hang the lamp or take it back. Held: hold it out |
+| `Space` | Climb a ledge or out of a hole |
 
-Mining raw ore is only half the extraction job. Throwing unwashed, unroasted mine-run rock straight into a bloomery produces **cold slag soup, choked tuyeres, and brittle tearing iron**.
+What you bring matters: one long tool in the hands, three small ones on the belt, a basket on the back.
 
-### 5.1 Why Raw Ore Fails in the Furnace
-Every mineral chunk carries its live composition vector `{ Fe, C, Cu, Sn, Zn, Mn, P, S, Slag }` plus **Physical State Tags** (`moisturePct`, `particleSizeMm`, `clayCoating`, `porosity`).
-- **Silicate Gangue (`SiO2` / Quartz):** Excess gangue above the iron-silicate fayalite balance ($\text{2FeO}\cdot\text{SiO}_2$) consumes valuable `FeO` just to liquefy slag, slashing bloom yield!
-- **Clay & Moisture:** Wet clay blankets charcoal, steals latent heat (`2,260 kJ/kg` to boil water), and sinters into impermeable clinker crusts.
-- **Sulfur (`S`):** In iron/steel, `S > 0.08%` forms low-melting iron sulfide ($\text{FeS}$) films at grain boundaries -> **Hot-Shortness** (splits open when hammered at orange-yellow heat!).
-- **Phosphorus (`P`):** Cannot be removed by roasting (must be managed via ore selection or basic limestone fluxing during fining); `P > 0.25%` causes **Cold-Shortness** (snaps brittlely at room temperature).
+## 11. What proves it
 
-### 5.2 Three-Stage Ore Dressing Pipeline
+Tests of the rock core state these claims and must hold without a browser:
 
-```mermaid
-flowchart LR
-    Raw["Raw Mine-Run Ore\nLarge chunks + Gangue + Clay\nHigh Moisture & Sulfur (S)"] -->|"1. Cobbing & Jaw-Crushing\nSort waste rock, crush to 8-20 mm"| Crushed["Crushed Ore & Fines\nLiberated mineral grains\nUniform surface area"]
-    Crushed -->|"2. Stream Sluicing / Jigging\nWash clay, gravity-separate\nby density (rho_ore vs rho_gangue)"| Conc["Washed Ore Concentrate\nSlag/Gangue -50% to -75%\nClay & Dust removed"]
-    Conc -->|"3. Open-Yard Ore Roasting\nWood-stacked stall at 750-1050 K\nOxidizing roast (SO2 + H2O + CO2 off)"| Dressed["Dressed Charge Ready for Smelt\nS reduced 60-85%\nPorous Oxide, Zero Moisture"]
-```
-
-#### Stage 1: Hand Sorting (Cobbing) & Jaw-Crushing
-- **Cobbing:** On the yard sorting table, strike large vein blocks with a flat-faced **Cobbing Hammer** to knock away barren white quartz or limestone rind before crushing.
-- **Hand Jaw-Crusher / Mortar Stamp:** Feed cobbed ore into a levered iron-jaw crusher (or heavy iron-shod wooden stamp mortar) to size lumps down to **`8–20 mm`** ("walnut-to-pea grade").
-  - *Too coarse (`> 35 mm`):* Reduction gas penetrates slowly; center stays unreduced core.
-  - *Too fine (`< 2 mm` dust):* Suffocates bloomery bellows airflow unless sintered/briquetted with clay!
-
-#### Stage 2: Stream Sluicing & Hydraulic Jigging
-- Dump crushed ore into the **Riffled Creek Sluice Trough** or a hand-bobbed **Mesh Jigging Sieve** submerged in a water barrel.
-- Gravity separation follows the **Concentration Criterion ($CC$)** in water ($\rho_w = 1.0\text{ g/cm}^3$):
-  $$CC = \frac{\rho_{\text{ore}} - \rho_w}{\rho_{\text{gangue}} - \rho_w}$$
-  Since Quartz/Limestone gangue has $\rho_{\text{gangue}} \approx 2.65\text{ g/cm}^3$ while Magnetite/Hematite sit at `5.15–5.26` ($CC \approx 2.52$) and Cassiterite sits at `6.95` ($CC \approx 3.61$):
-  - Washing away clay & mud drops `Slag` proxy by **`50%–75%`**.
-  - Over-aggressive creek sluice flow washes away fine ore particles too (reducing total mass recovery); steady rhythmic jigging recovers `90%+` heavy concentrate cleanly!
-
-#### Stage 3: Open-Yard Ore Roasting (Calcining)
-- Build a three-sided stone **Roasting Stall** outdoors (downwind of the workshop!).
-- Layer split cordwood/brush on the bottom, spread crushed washed ore (`100–250 kg` batch) `0.25 m` deep on top, add a thin cap of charcoal breeze, and ignite.
-- **Thermal Roast Window (`750 K – 1050 K`):**
-  1. **Dehydration (`373–650 K`):** Bog iron limonite loses chemically bound water, transforming from yellow-brown ochre into brick-red porous hematite:
-     $$2\,\text{FeO(OH)} \xrightarrow{\Delta} \text{Fe}_2\text{O}_3 + \text{H}_2\text{O}\uparrow$$
-  2. **Calcination (`720–880 K`):** Chalybite/Siderite drives off $\text{CO}_2$, leaving a sponge-textured iron oxide that reduces `3x` faster in the bloomery:
-     $$\text{FeCO}_3 \xrightarrow{\Delta} \text{FeO} + \text{CO}_2\uparrow$$
-  3. **Desulfurization (`780–1020 K`):** Pyrite traces and chalcopyrite oxidize in open air, venting sharp blue-yellow **$\text{SO}_2$ plumes**:
-     $$4\,\text{FeS}_2 + 11\,\text{O}_2 \xrightarrow{\Delta} 2\,\text{Fe}_2\text{O}_3 + 8\,\text{SO}_2\uparrow$$
-     **Chemical Outcome:** Reduces sulfur `S` by **`60%–85%`**! (Overheating `> 1150 K` sinters the pile into fused glassy clinker, locking remaining sulfur inside—players watch smoke color shift from white steam -> pungent blue-yellow sulfur haze -> clean pale shimmer when roasting finishes!).
-
----
-
-## 6. Canonical Ore, Fuel & Industrial Mineral Reference Table
-
-All composition percentages align with the canonical alloy & chemistry vector `{ Fe, C, Cu, Sn, Zn, Mn, P, S, Slag }` defined in [00_master_index.md](./00_master_index.md) (normalized to dry mineral/smeltable equivalent mass; non-metallic oxygen/water/carbonate volatiles release during roasting/reduction and are omitted from the post-roast metallic-slag accounting, with `Slag` representing entrapped gangue silicates).
-
-### 6.1 Metallic Ores (Raw -> Dressed Composition Vectors)
-
-| Ore / Mineral | Stratum | Mohs / Density | Raw Vector `{Fe, C, Cu, Sn, P, S, Slag}` *(+Mn/Zn)* | Dressed Vector (Post Wash + Roast) | Smelting & Forging Behavior |
-| :--- | :---: | :---: | :--- | :--- | :--- |
-| **Bog Iron (Limonite)** | **I** | `4.0` / `3.6` | `Fe: 44, C: 0, Cu: 0, Sn: 0, P: 0.55, S: 0.06, Slag: 55.39` | `Fe: 68, C: 0, Cu: 0, Sn: 0, P: 0.48, S: 0.02, Slag: 31.50` | Smelts easily at low bloomery temp (`1320 K`). High `P` yields tough, rust-resistant, silvery wrought iron—but **cold-short** if drawn into thin knives/springs. |
-| **Red Hematite** | **III** | `5.5` / `5.26` | `Fe: 58, C: 0, Cu: 0, Sn: 0, P: 0.07, S: 0.05, Slag: 41.88` | `Fe: 84, C: 0, Cu: 0, Sn: 0, P: 0.06, S: 0.015, Slag: 15.925` | Benchmark clean iron ore. Easy to consolidate; predictable carburization in hearth or crucible; low `P`/`S` makes reliable tools and blades. |
-| **Magnetite (Lodestone)** | **IV** | `6.0` / `5.15` | `Fe: 64, C: 0, Cu: 0, Sn: 0, P: 0.03, S: 0.14, Slag: 35.83` *(Mn: 0.1)* | `Fe: 90, C: 0, Cu: 0, Sn: 0, P: 0.025, S: 0.035, Slag: 9.94` *(Mn: 0.15)* | Very dense; requires roasting to crack crystal skin + burn off fault pyrite `S`. Highest iron yield per bloom; ideal crucible steel feedstock! |
-| **Chalybite (Siderite)** | **V** | `4.0` / `3.9` | `Fe: 48, C: 0, Cu: 0, Sn: 0, P: 0.015, S: 0.02, Slag: 51.965` *(Mn: 1.4)* | `Fe: 86, C: 0, Cu: 0, Sn: 0, P: 0.012, S: 0.006, Slag: 13.982` *(Mn: 2.1)* | **Premier Steel Ore (Milestone 3).** Roasting calcines carbonate into ultra-porous oxide; trace `Mn` ties up stray `S` and deepens steel hardenability! |
-| **Iron Pyrite** *("Fool's Gold")* | **III–IV** | `6.5` / `5.0` | `Fe: 46, C: 0, Cu: 0.2, Sn: 0, P: 0.01, S: 52.0, Slag: 1.79` | *(Never smelt raw! Must roast thoroughly or discard)* | **Contaminant Trap:** Even `1–2%` pyrite in an iron charge spikes `S > 0.15%`, causing catastrophic **hot-short tearing** at the anvil. Can be roasted to harvest sulfur/vitriol in M2+. |
-| **Malachite & Chalcopyrite** | **V** | `3.8` / `4.1` | `Fe: 18, C: 0, Cu: 38, Sn: 0, P: 0.01, S: 22.0, Slag: 21.99` | `Fe: 6, C: 0, Cu: 82, Sn: 0, P: 0.005, S: 0.8, Slag: 11.195` | **Milestone 2 Copper Source.** Roasting drives off chalcopyrite `S`; matte smelting + poling refines pure `Cu` (`1358 K` melt) for bronze casting & brazing. |
-| **Cassiterite (Tin Stone)** | **I (trace) / V** | `6.5` / `6.95` | `Fe: 1.5, C: 0, Cu: 0, Sn: 62, P: 0.01, S: 0.04, Slag: 36.45` | `Fe: 0.8, C: 0, Cu: 0, Sn: 91, P: 0.005, S: 0.01, Slag: 8.185` | Ultra-dense (`6.95 g/cm³`)—concentrates cleanly in creek sluices! Smelts at low temp (`1100 K`) with charcoal; alloy `8–12% Sn` with `Cu` for Bell/Tool Bronze. |
-
-> [!NOTE]
-> **Smelting Carbon Pickup:** `C` starts at `0%` in oxide/carbonate ores and is absorbed inside the bloomery or crucible (`0.05%–0.4% C` in wrought iron/steely blooms; `0.8%–1.5% C` in crucible steel) as a function of hearth temperature, tuyere reducing ratio, and charcoal contact time—detailed in `04_metallurgy_and_smithing_system.md`.
-
----
-
-### 6.2 Fuels, Fluxes & Industrial Minerals
-
-| Material | Stratum | Mohs / Density | Key Chemistry & Contamination | Workshop, Furnace & Construction Uses |
-| :--- | :---: | :---: | :--- | :--- |
-| **Hardwood Charcoal** *(Surface Coppice)* | **Surface** | `—` / `0.35` | `C: 88%, P: 0.03%, S: 0.01%, Ash/Slag: 3%` | **Cleanest Metallurgical Fuel.** Virtually zero sulfur; mandatory for bloomery smelting, forge welding, and blade heat-treating. |
-| **Bituminous / Anthracite Coal** | **III** | `2.2` / `1.35` | `C: 72–86%, S: 0.8–2.4%, Ash/Slag: 10%` | High heat density for heavy forging & boiler/kiln firing—but raw coal's `S` contaminates welds! Must be mound-baked into **Coke** (`S` dropped to `0.25%`) for clean hearth work. |
-| **Limestone ($\text{CaCO}_3$)** | **II** | `3.0` / `2.65` | `CaO: 56% (after calcine), MgO: 2%, Slag/SiO2: 4%` | **1. Smelting Flux:** Lowers bloomery/blast slag viscosity and binds `S` & `P` into fluid slag.<br>**2. Quicklime ($\text{CaO}$):** Kiln-burned for **masonry lime mortar**, **whitewash**, and **quicklime rock-expansion splitting**.<br>**3. Dressed Ashlar:** Split along bedding for forge hearths & chimneys! |
-| **Fireclay (Kaolinite)** | **I–II** | `2.0` / `2.1` | `Al2O3·2SiO2, Refractory up to 1750 K` | **Refractory Backbone:** Hand-molded into bloomery shafts, hearth fire-pots, air **tuyere nozzles**, **crucible pots** (tempered with crushed quartz/graphite grog), and **differential clay-quenching paste** (*yakiba-tsuchi*)! |
-| **Sandstone** | **II** | `5.0` / `2.35` | `SiO2 grains + iron/clay binder` | Shaped into **Treadle Grindstone Wheels**, sharpening whetstones, and hearth foundation blocks. |
-| **Milky Quartz / Flint** | **IV** | `7.0` / `2.65` | `SiO2: 99%, Slag: 100%` | **Mining Obstacle & Abrasive:** Resists iron picks (`fire-setting` target); crushed quartz serves as **forge-welding flux sand** (for wrought iron), crucible grog temper, and coarse grinding grit! |
-
----
-
-## 7. Performance & Simulation Integration Notes
-
-To preserve the `<= 160` draw calls and `60 FPS` @ `1080p` browser budget defined in [01_prd.md](./01_prd.md), the mining engine partitions into strict deterministic layers (detailed fully in `07_system_architecture_and_tech_spec.md`):
-
-- **Chunked SDF + Surface Nets / Dual Contouring (`4 × 4 × 4 m` chunks):** Only actively excavated chunks regenerate vertex buffers on a background Web Worker, keeping main-thread frame spikes `< 1.5 ms`.
-- **Material & Orientation Packing:** Vertex attributes pack `stratumId`, `oreConcentration`, `fractureDensity`, and quantized `beddingNormal` into compact `Uint8Array` / `Float16` attributes—driving triplanar strata striations, joint creases, and gossan halos in a single batched draw call per chunk group.
-- **Instanced Props:** Timber posts, cap beams, wedges, wooden rail ties, loose pebbles, and ore chunks render via `THREE.InstancedMesh` pools.
-- **Event-Driven Stability + 20 Hz Atmosphere:** Roof-span stability $FS$ solves strictly on excavation/shoring events (`0 ms` idle cost); the 1D ventilation graph and water seepage plane tick smoothly at `20 Hz` alongside the metallurgical thermal solver.
+1. The same blows on the same hill give the same result, block for block.
+2. No rock appears or vanishes: hill, loose blocks, rubble and what was hauled add up to the start.
+3. A block with its support removed comes down, and the same block with support does not.
+4. Splitting along a bed needs less than splitting parallel to it, which needs less than splitting across it.
+5. A well-tempered drill goes deeper in 50 blows than a soft one or a brittle one.
+6. Limestone stands wider than shale, dry wider than wet, a timbered span wider than a bare one.
+7. A roof fall stops at an arch.
+8. Two openings clear smoke; one does not.
+9. The four sounds are told apart by their numbers for at least 50 sampled places each.
+10. The first lens can be reached with salvaged and bog-iron tools. The magnetite cannot be reached without fire or a steel drill.
+11. **A drill and three wedges of bog iron at 0.25 % phosphorus survive one whole split along a bed of ironstone**, with light and medium blows. With full blows a wedge can break. The way forward depends on this.
+12. After any roof fall the player can dig out what was buried, starting with the salvaged pick alone.

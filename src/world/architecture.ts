@@ -83,7 +83,7 @@ function hewnBeam(length: number, height: number, width: number, bevel: number, 
 }
 
 /** A bevelled timber of cross-section w (local Z) x h (local Y) from a to b. */
-export function timber(batch: StaticBatch, key: string, a: Vector3, b: Vector3, w: number, h: number, opts: { tint?: number; r?: number; roll?: number } = {}): void {
+export function timber(batch: StaticBatch, key: string, a: Vector3, b: Vector3, w: number, h: number, opts: { tint?: Color | number; r?: number; roll?: number } = {}): void {
   const len = a.distanceTo(b);
   const bevel = opts.r ?? .012;
   const beam = len > .58 && w >= .075 && h >= .075
@@ -286,7 +286,18 @@ export function floorGeometry(): BufferGeometry {
 
 // ---------------------------------------------------------------- roof
 
-export function buildRoof(batch: StaticBatch, rng: Rng): void {
+/** A panel of boards and slates: where its middle is, and its width down the slope. */
+export interface RoofPanel {
+  x: number;
+  y: number;
+  z: number;
+  widthM: number;
+}
+export const ROOF = { panelM: 1.2, slope: ALPHA } as const;
+
+/** Gives the panels that have fallen in. */
+export function buildRoof(batch: StaticBatch, rng: Rng): RoofPanel[] {
+  const fallen: RoofPanel[] = [];
   const eaveZ = 3.2;
   const xs: number[] = [];
   for (let x = -3.35; x <= 3.36; x += 0.56) xs.push(x);
@@ -305,7 +316,7 @@ export function buildRoof(batch: StaticBatch, rng: Rng): void {
     }
     // Boards and slates in panels along the slope.
     const strips = 12;
-    const panelW = 1.2;
+    const panelW = ROOF.panelM;
     for (let k = 0; k < strips; k++) {
       const d0 = (k / strips) * slopeLen;
       const d1 = ((k + 1) / strips) * slopeLen;
@@ -314,8 +325,11 @@ export function buildRoof(batch: StaticBatch, rng: Rng): void {
       const yc = roofY(Math.abs(zc));
       for (let px = -3.6; px < 3.6 - 1e-3; px += panelW) {
         const xm = px + panelW / 2;
-        if (inGap(xm, s, dm) || (inGap(xm, s, d0) && rng() < 0.6) || (inGap(xm, s, d1) && rng() < 0.4)) continue;
         const width = d1 - d0 + .005;
+        if (inGap(xm, s, dm) || (inGap(xm, s, d0) && rng() < 0.6) || (inGap(xm, s, d1) && rng() < 0.4)) {
+          fallen.push({ x: xm, y: yc, z: zc, widthM: width });
+          continue;
+        }
         // boards (seen from inside)
         batch.add('timber', bevelBox(panelW, 0.025, width - .01, 0), trs(xm, yc + 0.0125, zc, s * ALPHA, 0, 0), { tint: 0x93887f, vary: 0.15 });
         // slates, each course lifted slightly at its lower edge
@@ -331,6 +345,7 @@ export function buildRoof(batch: StaticBatch, rng: Rng): void {
     timber(batch, 'oak', v3(x, 2.68, 0), v3(x, roofY(0) - 0.22, 0), 0.12, 0.12);
     for (const s of [-1, 1]) timber(batch, 'oak', v3(x, 2.75, s * 0.08), v3(x, roofY(1.25) - 0.15, s * 1.25), 0.09, 0.09);
   }
+  return fallen;
 }
 
 // ---------------------------------------------------------------- door leaf
@@ -368,8 +383,22 @@ void main() {
 }
 `;
 
+/** The sky at dusk, which is all Free forge has. A Journey's day turns them (`workshop/daylight.ts`). */
+export const DUSK_SKY = {
+  zenith: [0.010, 0.018, 0.045], high: [0.035, 0.060, 0.125], horizon: [.38, .47, .61], sunward: [0.62, 0.24, 0.10],
+  /** The glow right above the sun, dark and lit cloud, what the hills are seen by, and the stars. */
+  glow: [0.35, 0.12, 0.04], cloud: [0.05, 0.05, 0.08], cloudLit: [0.42, 0.16, 0.09], hills: [.81, .81, .81], stars: [0.5, 0.55, 0.7],
+} as const;
+export type SkyColours = Record<keyof typeof DUSK_SKY, readonly [number, number, number]>;
+
+/** Where the picture of the valley lies on the sky: the height in it of the horizon, and how much of it goes to a look upward by 1. */
+export const PANORAMA = { horizon: 0.672, perH: 3.8 } as const;
+/** How far below the horizon the wood under the yard begins: well before the picture ends. */
+export const NEAR_WOOD = -0.1;
+
 const skyFrag = /* glsl */ `
 uniform vec3 uSunDir;
+uniform vec3 uZenith, uHigh, uHorizon, uSunward, uGlow, uCloud, uCloudLit, uHills, uStars;
 uniform sampler2D uValley;
 varying vec3 vDir;
 varying vec3 vSight;
@@ -383,24 +412,20 @@ void main() {
   float h = d.y;
   vec3 sunH = normalize(vec3(uSunDir.x, 0.0, uSunDir.z));
   float toward = max(dot(normalize(vec3(d.x, 0.0, d.z)), sunH), 0.0);
-  vec3 zenith = vec3(0.010, 0.018, 0.045);
-  vec3 indigo = vec3(0.035, 0.060, 0.125);
-  vec3 horizonCool = vec3(.38,.47,.61);
-  vec3 peach = vec3(0.62, 0.24, 0.10);
-  vec3 col = mix(indigo, zenith, smoothstep(0.15, 0.85, h));
-  vec3 hz = mix(horizonCool, peach, pow(toward, 3.0));
+  vec3 col = mix(uHigh, uZenith, smoothstep(0.15, 0.85, h));
+  vec3 hz = mix(uHorizon, uSunward, pow(toward, 3.0));
   col = mix(hz, col, smoothstep(-0.02, 0.28 + 0.12 * toward, h));
   // Afterglow right above the set sun.
-  col += vec3(0.35, 0.12, 0.04) * pow(toward, 24.0) * smoothstep(0.25, 0.0, h);
+  col += uGlow * pow(toward, 24.0) * smoothstep(0.25, 0.0, h);
   // Long streaks of cloud, lit underneath on the sunset side.
   vec2 cp = d.xz / max(h + 0.12, 0.05);
   float c = n21(cp * vec2(1.2, 5.0)) * 0.6 + n21(cp * vec2(2.7, 11.0)) * 0.4;
   float cloud = smoothstep(0.55, 0.85, c) * smoothstep(0.02, 0.12, h) * smoothstep(0.6, 0.2, h);
-  col = mix(col, mix(vec3(0.05, 0.05, 0.08), vec3(0.42, 0.16, 0.09), pow(toward, 2.0)), cloud * 0.7);
+  col = mix(col, mix(uCloud, uCloudLit, pow(toward, 2.0)), cloud * 0.7);
   // A few early stars.
   vec2 sp = d.xz / max(h, 0.05) * 60.0;
   float star = step(0.9975, h21(floor(sp))) * smoothstep(0.35, 0.8, h);
-  col += vec3(0.5, 0.55, 0.7) * star;
+  col += uStars * star;
   #ifdef VALLEY
   // The west window looks down the wooded valley. Keep the panorama
   // fixed in direction, even when standing right against the sill.
@@ -435,10 +460,33 @@ void main() {
     vec3 trees = texture2D(uValley,vec2(.245+.178*a,.265+.46*(elevation+.167))).rgb;
     hills = mix(hills,trees*vec3(.99,1.13,1.26)+vec3(.004,.008,.016),smoothstep(-.007,.012,slope));
   } else {
-    vec2 uv = vec2(atan(d.z, -d.x) * (2.0/3.14159265) + .74, .672 + h*3.8);
+    vec2 uv = vec2(atan(d.z, -d.x) * (2.0/3.14159265) + .74, ${PANORAMA.horizon} + h*${PANORAMA.perH});
     hills = texture2D(uValley,uv).rgb;
+    #ifdef YARD
+    // The picture ends a little below the horizon. From the yard one looks
+    // farther down, on row after row of the wood that climbs toward it, each
+    // nearer and larger than the last and dark at its foot. The nearest row
+    // that reaches this high is the one that is seen.
+    float around = atan(d.z, -d.x);
+    for (int row = 8; row >= 0; row--) {
+      float k = float(row), size = .016*pow(1.34, k), crest = ${NEAR_WOOD.toFixed(3)}*pow(1.28, k);
+      if (h > crest + 2.*size) continue;
+      float tree = around / size + k*17.3, id = floor(tree), across = fract(tree)*2. - 1.;
+      float tall = h21(vec2(id, k)), fir = step(.55, h21(vec2(id, k + 9.)));
+      float crown = mix(.8*sqrt(max(0., 1. - across*across)), 1.5*(1. - abs(across)), fir) * (.6 + .8*tall);
+      float under = crest + size*crown + .5*size*(n21(vec2(tree*7., h/size*5.)) - .5)
+        + (.02 + .3*size)*(n21(vec2(around*3.1 + k*5., k)) - .5) - h;
+      if (under < 0.) continue;
+      vec2 leaf = vec2(tree*.013 + k*.21, (h - crest)/size*.03);
+      vec3 wood = textureLod(uValley, vec2(.03 + .3*abs(fract(leaf.x)*2. - 1.), .04 + .15*abs(fract(leaf.y)*2. - 1.)), 0.).rgb;
+      wood *= (.7 + .6*tall) * mix(1.05, .3, smoothstep(0., 1.9*size, under)) * mix(vec3(1., .95, .7), vec3(.55, .72, .45), fir);
+      // Air lies between the rows.
+      hills = mix(vec3(.020,.034,.034), wood, min(1., .5 + .1*k));
+      break;
+    }
+    #endif
   }
-  col = mix(hills * .81, col, smoothstep(.04,.16,h));
+  col = mix(hills * uHills, col, smoothstep(.04,.16,h));
   #else
   // Receding ridges below the smithy. Angular coordinates keep the skyline
   // distant as the player crosses the room. Fine peaks suggest conifer crowns.
@@ -454,21 +502,26 @@ void main() {
     float canopy = n21(vec2(trees, h*82.))*.55 + n21(vec2(a*38., h*27.))*.45;
     vec3 tint = mix(vec3(.115,.181,.257),vec3(.018,.033,.046),k/3.);
     tint += vec3(.032,.035,.023) * canopy * k;
-    col = mix(col,tint,smoothstep(-.001,.001,ridge-h));
+    col = mix(col,tint*uHills/.81,smoothstep(-.001,.001,ridge-h));
   }
   #endif
   gl_FragColor = vec4(col, 1.0);
 }
 `;
 
-export function buildOutside(parent: Object3D, ground: MeshStandardMaterial, sunDir: Vector3, valley?: Texture): void {
+export const skyUniform = (name: string): string => `u${name[0]!.toUpperCase()}${name.slice(1)}`;
+
+export function buildOutside(parent: Object3D, ground: MeshStandardMaterial, sunDir: Vector3, valley?: Texture): Mesh<SphereGeometry, ShaderMaterial> {
   const sky = new Mesh(
     new SphereGeometry(450, 32, 16),
     new ShaderMaterial({
       vertexShader: skyVert,
       fragmentShader: skyFrag,
       defines: valley ? { VALLEY: 1 } : {},
-      uniforms: { uValley: { value: valley }, uSunDir: { value: sunDir.clone().normalize() } },
+      uniforms: {
+        uValley: { value: valley }, uSunDir: { value: sunDir.clone().normalize() },
+        ...Object.fromEntries(Object.entries(DUSK_SKY).map(([name, rgb]) => [skyUniform(name), { value: new Vector3(...rgb) }])),
+      },
       side: BackSide,
       depthWrite: false,
     }),
@@ -495,4 +548,5 @@ export function buildOutside(parent: Object3D, ground: MeshStandardMaterial, sun
   groundMesh.receiveShadow = true;
   groundMesh.name = 'ground';
   parent.add(groundMesh);
+  return sky;
 }

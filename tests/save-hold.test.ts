@@ -16,6 +16,7 @@ import { holdDip, restingHands } from '../src/game/hands';
 import { parseSave, toSave } from '../src/game/save';
 import { placementFor } from '../src/game/session';
 import { SimEngine } from '../src/sim/simCore';
+import { offered } from './helpers/prompts';
 
 const N = BILLET.stations;
 const LENGTH_M = 0.36;
@@ -53,18 +54,22 @@ const save = (location: PieceLocation, quenchDepthM?: number | null, sim = hotCh
 const reload = (game: unknown) => parseSave(structuredClone(game));
 
 describe('the hold in the save', () => {
-  it('keeps a 3 cm dip, or a full one, through a save and a load', () => {
-    expect(reload(save('tub', 0.03))?.hold).toEqual({ quenchDepthM: 0.03 });
-    expect(reload(save('oil', 0.05))?.hold).toEqual({ quenchDepthM: 0.05 });
-    expect(reload(save('tub', null))?.hold).toEqual({ quenchDepthM: null });
+  // Round 6 F1: the depth is set before the bar goes in and kept from one dip to the next, so a reload with the bar in hand,
+  // in the fire or on the anvil has to keep it too. It was written only in a bath.
+  it('keeps a depth that is set through a save and a load, wherever the piece is', () => {
+    for (const location of ['tub', 'oil', 'held', 'hearth', 'anvil', 'plate', 'rack'] as const) {
+      expect(reload(save(location, 0.03))?.hold, location).toEqual({ quenchDepthM: 0.03 });
+    }
   });
 
-  it('is not written away from the baths', () => {
-    for (const location of ['anvil', 'hearth', 'held', 'plate', 'rack'] as const) {
-      const game = save(location, 0.03);
+  it('is not written for a full dip, and a save that says null loads as one', () => {
+    for (const location of ['tub', 'held'] as const) {
+      const game = save(location, null);
       expect('hold' in game, location).toBe(false);
       expect('hold' in reload(game)!, location).toBe(false);
     }
+    // As saves in a bath were written until now.
+    expect(reload({ ...save('tub'), hold: { quenchDepthM: null } })?.hold).toEqual({ quenchDepthM: null });
   });
 
   it('a malformed hold is dropped, and the rest of the save still loads', () => {
@@ -80,8 +85,6 @@ describe('the hold in the save', () => {
       expect(loaded!.location).toBe('tub');
       expect(loaded!.piece.shape.ds).toEqual(good.piece.shape.ds);
     }
-    // A hold where there is no bath is stale, not the piece's: dropped too.
-    expect('hold' in reload({ ...save('anvil'), hold: { quenchDepthM: 0.03 } })!).toBe(false);
     // Only the depth is kept.
     expect(reload({ ...good, hold: { quenchDepthM: 0.03, extra: 1 } })?.hold).toEqual({ quenchDepthM: 0.03 });
   });
@@ -99,7 +102,7 @@ function restored(game: SaveGame) {
   hands.state = holdDip(hands.state, game.hold);
   const roam = createRoam({
     world: { colliders: [], walkBounds: { minX: -3, maxX: 3, minZ: -3, maxZ: 3 } } as never,
-    player: { ...game.player }, billet: { place() {} }, hands, findTarget: () => null, restoredAt: game.location,
+    player: { ...game.player }, billet: { place() {} }, hands, findTarget: () => null, plunge: () => 'edge', restoredAt: game.location,
   });
   return { hands, roam };
 }
@@ -139,7 +142,7 @@ describe('a reload in a 3 cm dip (through the sim core)', () => {
         sim.handle({ type: 'restore', state: { ...game.sim, geometry: chisel(), carbonPct: STEELS.highCarbon.carbonPct } });
         ({ hands, roam } = restored(game));
         first = tubPlacement(hands.state.quenchDepthM);
-        prompt = roam.hud(frame(piece, sim, 'tub')).prompt;
+        prompt = offered(roam.hud(frame(piece, sim, 'tub')).prompt);
       }
       sim.handle({ type: 'placement', placement: tubPlacement(hands.state.quenchDepthM) });
       roam?.step(frame(piece, sim, 'tub'));

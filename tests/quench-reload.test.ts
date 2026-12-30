@@ -14,7 +14,7 @@ import type { StationFrame } from '../src/core/stations/station';
 import { newPiece } from '../src/core/workpiece';
 import { forge } from '../src/forge';
 import { TANG_GRIP } from '../src/game/grip';
-import { COOLED_REMARK } from '../src/game/quench';
+import { COOLED_REMARK, newQuenchWatch, quenchEntry, stepQuench } from '../src/game/quench';
 import { placementFor } from '../src/game/session';
 import { SimEngine } from '../src/sim/simCore';
 
@@ -25,6 +25,7 @@ function roamAfterLoad(restoredAt?: PieceLocation) {
     billet: { place() {} },
     hands: createHands(),
     findTarget: () => null,
+    plunge: () => 'edge',
     ...(restoredAt ? { restoredAt } : {}),
   });
   const frame = (piece: Workpiece, sim: SimEngine | null, location: PieceLocation, active = true): StationFrame => ({
@@ -71,6 +72,20 @@ describe('a reload part way through a quench (docs/18 Q2)', () => {
     const said = watchOn(roamAfterLoad('oil'), inOilFor(9));
     expect(said).not.toContain(COOLED_REMARK);
     expect(said.at(-1)).toMatch(/It stayed soft\./);
+  });
+
+  it('nobody saw how hot it went in, so in a Journey nothing is said of that', () => {
+    const n = 4, all = (value: number) => new Float32Array(n).fill(value);
+    const steel = { ac1K: 1000, msK: 600, noseK: 800 };
+    const half = { surfaceK: all(500), austenite: all(0.4), martensite: all(0.5), incubation: all(0) };
+    const said = (restored: boolean) => {
+      const entry = quenchEntry(half as never, all(1e-4), { first: 0, last: n - 1 }, steel, restored);
+      const now = { settled: true, hardestHRC: 24, settledHRC: 24, hottestK: 350, lateSoftM: 0 };
+      const facts = { maxSurfaceK: 350, status: { worked: true, finished: false, decorativeGrip: true }, inHand: false, journey: true };
+      return stepQuench(newQuenchWatch({ ...entry, hardening: true }), now, facts, steel).effects.map((one) => (one.type === 'remark' ? one.text : one.type));
+    };
+    expect(said(false)).toEqual(['Harder than it was, but a file still bites. It wanted more heat, up to a full orange.']);
+    expect(said(true)).toEqual(['Harder than it was, but a file still bites.']);
   });
 
   it('without the restored location (as before the fix) the same frame read stations as gone in late', () => {

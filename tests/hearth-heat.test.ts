@@ -16,15 +16,17 @@ import { forge } from '../src/forge';
 import { TANG_GRIP } from '../src/game/grip';
 import { buryInHearth, HEARTH_HELD_M, hearthStandOffM, JAW_CLEAR_M, lengthInFireM, restingHands } from '../src/game/hands';
 import { BELLOWS_NOTE } from '../src/game/bellows';
-import { alongLength, drawRemark, FORGING_HEAT_K, hearthPrompt, heatLabel, heatName } from '../src/game/heat';
+import { alongLength, drawRemark, FORGING_HEAT_K, hearthHints, heatLabel, heatName, type HearthHold } from '../src/game/heat';
 import {
-  stationSpan, COOLED_REMARK, LEAVE_IN_REMARK, LIFTED_GLOWING_REMARK, LIFTED_HARDENING_REMARK, STILL_HARDENING_REMARK,
+  stationSpan, COOLED_REMARK, LIFTED_GLOWING_REMARK, LIFTED_HARDENING_REMARK, STILL_HARDENING_REMARK,
 } from '../src/game/quench';
-import { placementFor, promptFor } from '../src/game/session';
+import { NOTHING_LEARNT, told } from '../src/game/lessons';
+import { placementFor } from '../src/game/session';
 import { magnetRemark } from '../src/game/stations/roam';
 import { SimEngine } from '../src/sim/simCore';
 import { createHud } from '../src/ui';
 import { coalsEdgePx, HEAT_W, heatColour } from '../src/ui/anvilDraw';
+import { offered } from './helpers/prompts';
 
 const N = BILLET.stations;
 const C = (celsius: number) => celsius + 273.15;
@@ -89,15 +91,14 @@ describe('heat names and the hearth label', () => {
 });
 
 describe('the hearth prompt and the wheel', () => {
-  it('names only the directions that move the bar, and the length in the fire', () => {
-    expect(hearthPrompt({ inFireM: 0.21, canDeeper: false, canDrawBack: true }))
-      .toBe('LMB — pump bellows   ·   Wheel down — draw it back   ·   Shift — look closer   ·   E — take the bar   ·   21 cm in the fire');
-    expect(hearthPrompt({ inFireM: 0.1, canDeeper: true, canDrawBack: true })).toContain('Wheel up — deeper, down — draw back');
-    expect(hearthPrompt({ inFireM: 0.03, canDeeper: true, canDrawBack: false })).toContain('Wheel up — push it deeper');
-    expect(hearthPrompt({ inFireM: 0.03, canDeeper: false, canDrawBack: false })).not.toContain('Wheel');
-    // The prompt the readouts report has no hold to read: the same words without the wheel or the length.
-    expect(promptFor({ location: 'hearth', lit: true }, 'hearth')).toBe(hearthPrompt());
-    expect(hearthPrompt()).not.toContain('Wheel');
+  it('names only the directions that move the bar, and the length in the fire once some is out of it', () => {
+    const hints = (hold: HearthHold) => offered(hearthHints(hold));
+    expect(hints({ inFireM: 0.21, canDeeper: false, canDrawBack: true }))
+      .toBe('Left mouse, in a slow rhythm — pump the bellows   ·   Shift — look closer   ·   Wheel down — draw it back   ·   E — take the bar');
+    // How much of it is in is worth saying once some of it is out.
+    expect(hints({ inFireM: 0.1, canDeeper: true, canDrawBack: true })).toMatch(/Wheel up — deeper, down — draw back.*10 cm in the fire/);
+    expect(hints({ inFireM: 0.03, canDeeper: true, canDrawBack: false })).toContain('Wheel up — push it deeper');
+    expect(hints({ inFireM: 0.03, canDeeper: false, canDrawBack: false })).not.toContain('Wheel');
   });
 
   it('says what changed, or why nothing did', () => {
@@ -139,6 +140,7 @@ function roamRig() {
     billet: { place() {} },
     hands,
     findTarget: () => null,
+    plunge: () => 'edge',
   });
   const frame = (f: { location: StationFrame['location']; target: StationFrame['target'];
     piece?: Workpiece; sim?: SimEngine | null; press?: string; wheel?: number; active?: boolean }): StationFrame => ({
@@ -192,7 +194,7 @@ describe('the roam controller at the hearth', () => {
     const piece = { ...newPiece(), shape: forge.createStock({ ...STOCK, lengthM: 0.06 }) };
     expect(remarks(roam.step(frame({ location: 'hearth', target: 'hearth', piece, wheel: 1 })).effects))
       .toEqual(['Too short to draw back: 3 cm in the coals.']);
-    expect(roam.hud(frame({ location: 'hearth', target: 'hearth', piece })).prompt).not.toContain('Wheel');
+    expect(offered(roam.hud(frame({ location: 'hearth', target: 'hearth', piece })).prompt)).not.toContain('Wheel');
   });
 
   // docs/18 H2 (regression): a bar sawn to 17 cm, its bite clamped to 6.8 cm up, went only 3 cm into the fire: the
@@ -217,10 +219,11 @@ describe('the roam controller at the hearth', () => {
     expect(drawRemark(-0.01, 0, 0.195, 0.165, 0)).toBe('That is as deep as the tongs allow: 20 cm in the coals.');
   });
 
-  it('the hearth prompt names the direction and the length in the fire', () => {
+  it('the hearth prompt names the direction, and no length while all of it is in', () => {
     const { roam, frame } = roamRig();
-    expect(roam.hud(frame({ location: 'hearth', target: 'hearth' })).prompt)
-      .toBe('LMB — pump bellows   ·   Wheel down — draw it back   ·   Shift — look closer   ·   E — take the bar   ·   20 cm in the fire');
+    const prompt = offered(roam.hud(frame({ location: 'hearth', target: 'hearth' })).prompt);
+    expect(prompt).toContain('Wheel down — draw it back');
+    expect(prompt).toMatch(/E — take the bar$/);
   });
 
   it('shows the heat strip only while the bar is in the hearth and a snapshot exists', () => {
@@ -271,11 +274,11 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     const { roam, frame } = roamRig();
     const sim = hotBar('highCarbon', 1100);
     const step = roam.step(frame({ location: 'oil', target: 'oil', sim }));
-    expect(step.effects).toContainEqual({ type: 'remark', key: 'quenchLeaveIn', everyS: 8, text: expect.stringMatching(/still above the hardening point/) });
+    expect(step.effects).toContainEqual({ type: 'remark', key: 'quenchLeaveIn', everyS: 8, text: expect.stringMatching(/still too hot to be hard/) });
     // docs/18 Q1: a full dip of stock puts 21 cm under; the wheel can only lift it.
-    expect(roam.hud(frame({ location: 'oil', target: 'oil', sim })).prompt)
-      .toBe('E — take the bar in the tongs   ·   Wheel down — lift it   ·   21 cm under   ·   hottest 830 °C');
-    expect(roam.hud(frame({ location: 'held', target: 'tub', sim })).prompt).toContain('·   hottest 830 °C');
+    expect(told(roam.hud(frame({ location: 'oil', target: 'oil', sim })).prompt, NOTHING_LEARNT))
+      .toBe('E — take the bar in the tongs   ·   hottest 830 °C   ·   Q — only the tip (3 cm)   ·   K — every key');
+    expect(told(roam.hud(frame({ location: 'held', target: 'tub', sim })).prompt, NOTHING_LEARNT)).toContain('·   hottest 830 °C');
   });
 
   it('a blade that sat below critical heat before it went in is told why once it turns soft, once a quench', () => {
@@ -285,15 +288,15 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     const sim = hotBar('highCarbon', 934, 0.92);
     sim.phases.incubation.fill(2.1);
     const tub = () => remarks(roam.step(frame({ location: 'tub', target: 'tub', piece, sim })).effects);
-    expect(tub()).toEqual([expect.stringMatching(/still above the hardening point/)]);
+    expect(tub()).toEqual([expect.stringMatching(/still too hot to be hard/)]);
     sim.bar.surfaceK.fill(700);
     sim.phases.austenite.fill(0.1);
     expect(tub()).toEqual([COOLED_REMARK]);
     // Said once: the watch goes on to the rest, still above Ms.
-    expect(tub()).toEqual([expect.stringMatching(/still above the hardening point/)]);
+    expect(tub()).toEqual([expect.stringMatching(/still too hot to be hard/)]);
     // Round 3: taken out before its verdict and put back, it is the same quench going on: not said again.
     expect(remarks(roam.step(frame({ location: 'held', target: 'tub', piece, sim })).effects)).toEqual([]);
-    expect(tub()).toEqual([expect.stringMatching(/still above the hardening point/)]);
+    expect(tub()).toEqual([expect.stringMatching(/still too hot to be hard/)]);
     // Back in the fire, the quench is over; a dip of what is left (no austenite to speak of) is a new one and says
     // nothing of a late quench (review C5).
     roam.step(frame({ location: 'hearth', target: null, piece, sim }));
@@ -321,11 +324,17 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     const settled = oil();
     expect(settled).toContainEqual({ type: 'status', patch: { finished: true, decorativeGrip: false } });
     expect(remarks(settled)).toEqual([expect.stringMatching(/^Hard: about \d+ HRC at the edge\. Finished — H adds a grip at the anvil\.$/)]);
+    // Dipped 3 cm deep (Q), it is the tip that is hard: an edge along the bar is not (review of round 6).
+    const dipped = roamRig();
+    dipped.roam.step(dipped.frame({ location: 'held', target: 'oil', piece, sim, press: 'KeyQ' }));
+    const hot = hotBar('highCarbon', 1100);
+    dipped.roam.step(dipped.frame({ location: 'oil', target: 'oil', piece, sim: hot }));
+    expect(remarks(dipped.roam.step(dipped.frame({ location: 'oil', target: 'oil', piece, sim })).effects))
+      .toEqual([expect.stringMatching(/^Hard: about \d+ HRC at the tip\. Finished/)]);
     // Once the store has the finish, nothing more is said.
     sim.tick += 20;
     const finished = { ...piece, status: { worked: true, finished: true, decorativeGrip: false } };
     expect(roam.step(frame({ location: 'oil', target: 'oil', piece: finished, sim })).effects).toEqual([]);
-    expect(LEAVE_IN_REMARK).toMatch(/leave it in/);
   });
 
   it('on the frame the piece is taken out, no "leave it in" follows it, only what lifting it means (C9, round 3)', () => {
@@ -440,7 +449,7 @@ describe('the roam controller at the quench (replay fix Q1)', () => {
     }
     sim.tick += 1;
     const again = remarks(roam.step(frame({ location: 'tub', target: 'tub', piece: byTip, sim })).effects);
-    expect(again).toEqual([expect.stringMatching(/still above the hardening point/)]);
+    expect(again).toEqual([expect.stringMatching(/still too hot to be hard/)]);
   });
 
   it('back in the fire before its verdict, the watch in hand ends (round 3)', () => {
@@ -474,6 +483,7 @@ describe('the HUD heat strip', () => {
       constructor(readonly tag: string, readonly ownerDocument: unknown) {}
       get classList() { return { toggle() {}, remove() {}, add() {} }; }
       append(...nodes: Node[]) { this.children.push(...nodes); }
+      replaceChildren(...nodes: Node[]) { this.children = nodes; }
       setAttribute() {}
       addEventListener() {}
       getContext() {

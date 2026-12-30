@@ -16,11 +16,13 @@ const ALLOWED: Record<string, readonly string[]> = {
   audio: ['contracts'],
   ui: ['contracts'],
   game: ['contracts'],
-  core: ['contracts', 'sim', 'forge', 'render', 'world', 'audio', 'ui', 'game'],
+  rock: ['contracts'],
+  smelt: ['contracts'],
+  core: ['contracts', 'sim', 'forge', 'rock', 'smelt', 'render', 'world', 'audio', 'ui', 'game'],
 };
 
 /** Layers that must run without a renderer. */
-const NO_THREE = new Set(['sim', 'forge', 'audio', 'ui']);
+const NO_THREE = new Set(['sim', 'forge', 'rock', 'smelt', 'audio', 'ui']);
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

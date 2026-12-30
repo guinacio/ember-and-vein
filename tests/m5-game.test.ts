@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { BILLET, IMMERSION_FROM, OIL_REACH_M, PLATE_CONTACT_M, STOCK } from '../src/contracts/constants';
 import type { Hud } from '../src/contracts/presentation';
-import type { GameSettings } from '../src/contracts/settings';
+import { DEFAULT_SETTINGS, type GameSettings } from '../src/contracts/settings';
 import type { SimCommand, SimSnapshot } from '../src/contracts/sim';
 import type { StationEffect, StationId } from '../src/contracts/station';
 import { createSettings } from '../src/core/settings';
@@ -108,9 +108,9 @@ describe('oil pot, temper plate and magnet', () => {
   it('places and takes the piece at the oil and the plate, with their prompts', () => {
     expect(use({ location: 'held', lit: true }, 'oil').state.location).toBe('oil');
     expect(use({ location: 'plate', lit: true }, 'plate')).toMatchObject({ state: { location: 'held' } });
-    expect(promptFor({ location: 'held', lit: true }, 'oil')).toBe('E — quench it in the oil   ·   Shift+E — lay it in flat');
+    expect(promptFor({ location: 'held', lit: true }, 'oil')).toBe('E — quench it in the oil');
     expect(promptFor({ location: 'held', lit: true }, 'plate')).toBe('E — lay it on the temper plate');
-    expect(promptFor({ location: 'held', lit: true }, 'tub')).toBe('E — plunge it in the tub   ·   Shift+E — lay it in flat');
+    expect(promptFor({ location: 'held', lit: true }, 'tub')).toBe('E — plunge it in the tub');
     expect(placementFor('oil', 0)).toMatchObject({ medium: 'oil', to01: 1 });
     expect(placementFor('plate', 0)).toMatchObject({ medium: 'plate', from01: 0.2, to01: 1 });
   });
@@ -189,7 +189,7 @@ describe('oil pot, temper plate and magnet', () => {
   it('a worked piece quenched cold in the oil counts as finished, as in the tub', () => {
     const status = { worked: true, finished: false, decorativeGrip: true };
     // The oil pot's watch finishes it as the tub's does (review C8 moved the finish there from the narration).
-    const watch = newQuenchWatch({ hardening: false, late: new Uint8Array(1), thickEnd: false });
+    const watch = newQuenchWatch({ hardening: false, late: new Uint8Array(1), thickEnd: false, hotEnough: false, wentInK: 0 });
     const step = stepQuench(watch, { hottestK: 340, hardestHRC: 10, settledHRC: 10, lateSoftM: 0, settled: true },
       { maxSurfaceK: 340, status, inHand: false }, { ac1K: 1000, msK: 496, noseK: 820 });
     expect(step.effects).toContainEqual({ type: 'status', patch: { finished: true, decorativeGrip: false } });
@@ -303,11 +303,23 @@ describe('settings', () => {
       },
     };
     const settings = createSettings(hud, { send: (c) => void sent.push(c) });
-    expect(shown).toEqual({ heatingPace: 'workshop', realDamage: false });
+    expect(shown).toEqual({ ...DEFAULT_SETTINGS, heatingPace: 'workshop', realDamage: false });
     expect(sent).toEqual([{ type: 'settings', heatGain: 3.5, realDamage: false }]);
-    change!({ heatingPace: 'realistic', realDamage: true });
-    expect(settings.current()).toEqual({ heatingPace: 'realistic', realDamage: true });
+    change!({ ...DEFAULT_SETTINGS, heatingPace: 'realistic', realDamage: true });
+    expect(settings.current()).toEqual({ ...DEFAULT_SETTINGS, heatingPace: 'realistic', realDamage: true });
     expect(sent.at(-1)).toEqual({ type: 'settings', heatGain: 1, realDamage: true });
-    expect(shown).toEqual({ heatingPace: 'realistic', realDamage: true });
+    expect(shown).toEqual({ ...DEFAULT_SETTINGS, heatingPace: 'realistic', realDamage: true });
+  });
+
+  it('tells a worker that joins later where the settings stand, and every change after that', () => {
+    const first: SimCommand[] = [], second: SimCommand[] = [];
+    let change: (next: GameSettings) => void = () => {};
+    const settings = createSettings({ setSettings: (_current, onChange) => void (change = onChange) }, { send: (c) => void first.push(c) });
+    change({ ...DEFAULT_SETTINGS, heatingPace: 'realistic', realDamage: false });
+    settings.follow({ send: (c) => void second.push(c) });
+    expect(second).toEqual([{ type: 'settings', heatGain: 1, realDamage: false }]);
+    change({ ...DEFAULT_SETTINGS, heatingPace: 'realistic', realDamage: true });
+    expect(second.at(-1)).toEqual({ type: 'settings', heatGain: 1, realDamage: true });
+    expect(first).toHaveLength(3);
   });
 });

@@ -4,9 +4,10 @@
  * other grade, LMB works the bellows, and I turns a held piece over in the hand. Pure rule: no DOM, no three.js.
  */
 import type { StationEffect } from '../../contracts/station';
+import type { WalkSpace } from '../../contracts/place';
 import type { FloorBox, InteractableId } from '../../contracts/world';
 import type { Grip, PieceLocation, SteelGrade } from '../../contracts/workpiece';
-import { stepPlayer } from '../movement';
+import { floorBoxes, stepPlayer } from '../movement';
 import { freeSpan } from '../grip';
 import { hardOffRemark, plateRemark, type PlateReading } from '../temper';
 import { FOCUS_STATION, QUENCHES, use } from '../session';
@@ -16,6 +17,8 @@ export const MAX_PITCH = 1.45;
 
 export interface PlayerPose {
   x: number;
+  /** The floor under them (m). Absent: 0, the smithy's. */
+  y?: number;
   z: number;
   yaw: number;
   pitch: number;
@@ -52,6 +55,8 @@ export interface RoamFacts {
   target: InteractableId | null;
   colliders: readonly FloorBox[];
   walkBounds: FloorBox;
+  /** Base game: the floor of a Journey, in place of the room's boxes. */
+  walk?: WalkSpace;
   /** M5: the piece's grade (default mild) and whether it has been struck or cut (default false). */
   steel?: SteelGrade;
   worked?: boolean;
@@ -135,6 +140,32 @@ export interface RoamStep {
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
+/** How far off the plate the smith may look (rad) and stand (m, over the floor) and still lean over it. */
+const LEAN = { offRad: 0.6, withinM: 1.7 } as const;
+
+/**
+ * Round 6 F3: whether the smith's head is turned to something at (x, z). It goes by the smith, not by the eye, which is
+ * over the plate while they lean: looking or walking away stands them up again.
+ */
+export function leansTo(player: Readonly<PlayerPose>, x: number, z: number): boolean {
+  const dx = x - player.x, dz = z - player.z;
+  const off = Math.atan2(-dx, -dz) - player.yaw;
+  return Math.hypot(dx, dz) < LEAN.withinM && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < LEAN.offRad;
+}
+
+/** One frame of looking round and walking, the same in every place. */
+export function lookAndWalk(
+  from: Readonly<PlayerPose>,
+  intents: Pick<RoamIntents, 'lookDx' | 'lookDy' | 'forward' | 'strafe'>,
+  dtS: number,
+  walk: WalkSpace,
+): { player: Required<PlayerPose>; speed: number; crouching: boolean } {
+  const yaw = from.yaw - intents.lookDx * LOOK_RAD_PER_PX;
+  const pitch = clamp(from.pitch - intents.lookDy * LOOK_RAD_PER_PX, -MAX_PITCH, MAX_PITCH);
+  const { x, y, z, speed, crouching } = stepPlayer({ x: from.x, y: from.y ?? 0, z: from.z }, yaw, intents, dtS, walk);
+  return { player: { x, y, z, yaw, pitch }, speed, crouching };
+}
+
 /** One frame of walking the smithy. */
 export function stepRoam(state: RoamState, intents: RoamIntents, facts: RoamFacts): RoamStep {
   const still = (next: RoamState, effects: StationEffect[], location: PieceLocation): RoamStep => ({
@@ -178,20 +209,11 @@ export function stepRoam(state: RoamState, intents: RoamIntents, facts: RoamFact
     return still({ ...state, pumping: false }, effects, location);
   }
 
-  const yaw = state.player.yaw - intents.lookDx * LOOK_RAD_PER_PX;
-  const pitch = clamp(state.player.pitch - intents.lookDy * LOOK_RAD_PER_PX, -MAX_PITCH, MAX_PITCH);
-  const moved = stepPlayer(
-    state.player,
-    yaw,
-    { forward: intents.forward, strafe: intents.strafe },
-    facts.dtS,
-    facts.colliders,
-    facts.walkBounds,
-  );
+  const moved = lookAndWalk(state.player, intents, facts.dtS, facts.walk ?? floorBoxes(facts.colliders, facts.walkBounds));
   const canPump = facts.target === 'bellows' || (facts.target === 'hearth' && location === 'hearth');
   const pumping = canPump && intents.pumpHeld && (state.pumping || intents.pumpPressed);
   return {
-    state: { player: { x: moved.x, z: moved.z, yaw, pitch }, pumping },
+    state: { player: moved.player, pumping },
     effects,
     walkSpeed: moved.speed,
     camera: { anvilFocus: false, watchHearth: location === 'hearth' && facts.target === 'hearth' && intents.lookCloser },

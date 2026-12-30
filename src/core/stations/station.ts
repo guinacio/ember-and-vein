@@ -5,9 +5,10 @@
  * Drafted by the lead session for M0 (docs/10) and refined while moving today's code in. It is frozen when M0
  * merges, before the M1, M5 and M6 tracks start.
  *
- * A frame runs in this order (today's `engine.ts` order, kept so behaviour does not change):
- *   1. Global keys (F2 quality, F3 debug, Backspace twice for fresh stock). Their effects go through the same applier, so fresh
- *      stock hands control to `roam` before any station reads input.
+ * A frame runs in this order. 1 to 3 are the smithy's `step` and 4 to 7 its `update` (`core/smithy.ts`; the loop's own
+ * part of the frame is in `core/place.ts`):
+ *   1. Keys that work at every station (Backspace twice for fresh stock). Their effects go through the same applier, so
+ *      fresh stock hands control to `roam` before any station reads input.
  *   2. `step` on the active controller: input, rules, hammer timing. Its effects are applied in order.
  *   3. Station changes asked for by `enter` effects: `exit` on the old controller, then `enter` on the new one.
  *      The new controller first steps on the next frame.
@@ -20,11 +21,12 @@
  * Focus loss can arrive between frames (a hidden tab gets none), so it calls `release` directly.
  */
 import type * as THREE from 'three';
-import type { AnvilReadout, HeatReadout } from '../../contracts/presentation';
+import type { AnvilReadout, HeatReadout, Prompt } from '../../contracts/presentation';
 import type { SimSnapshot } from '../../contracts/sim';
 import type { StationEffect, StationId } from '../../contracts/station';
 import type { InteractableId } from '../../contracts/world';
-import type { PieceLocation, Workpiece } from '../../contracts/workpiece';
+import type { ToolResult } from '../../forge/hotWork';
+import type { Eye, PieceLocation, Workpiece } from '../../contracts/workpiece';
 import type { Input } from '../input';
 
 /** Facts about this frame that every station may read. Controllers never write to them. */
@@ -45,21 +47,42 @@ export interface StationFrame {
   readonly snapshot: SimSnapshot | null;
 }
 
+/**
+ * A blow through a tool of the anvil (docs/04 §8.4 and §8.5), worked out by the forge. Only a Journey has these, so they
+ * are the core's own and not in the shared list of effects.
+ */
+export interface ToolBlowEffect {
+  type: 'toolBlow';
+  atM: number;
+  energyJ: number;
+  energy01: number;
+  result: ToolResult;
+  eyes?: Eye[];
+}
+export type CoreEffect = StationEffect | ToolBlowEffect;
+
 /** The first half of a frame: input, rules and effects. */
 export interface StationStep {
-  /** Applied by the engine in order, before the camera moves. */
+  /** Applied by the smithy in order, before the camera moves. */
   effects: StationEffect[];
+  /** A blow through a tool of the anvil, applied before `effects`. */
+  toolBlow?: ToolBlowEffect;
   /** The smith's hand is on the bellows lever this frame. */
   pumping: boolean;
   /** Walking speed this frame (m/s): air past a carried bar. */
   walkSpeed: number;
   /** Camera framing for this frame. */
-  camera: { anvilFocus: boolean; watchHearth: boolean };
+  camera: {
+    anvilFocus: boolean;
+    watchHearth: boolean;
+    /** Round 6 F3: leaning over the temper plate to read the colours. Only `roam` sets it. */
+    overPlate?: boolean;
+  };
 }
 
 /** The HUD a station describes, after the camera moved and narration ran. */
 export interface StationHud {
-  prompt: string | null;
+  prompt: Prompt;
   reticle: 'idle' | 'active' | 'hidden';
   /** Hammer wind-up 0..1, or null when not winding up. */
   charge01: number | null;

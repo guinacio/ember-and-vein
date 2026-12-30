@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember &amp; Vein · The base game</title>
+<style>:root {
+  --bg: #13100e; --panel: #1c1815; --panel2: #241f1b; --line: #3a322b; --line2: #4c4239;
+  --text: #ece4d8; --muted: #a8998a; --faint: #74685c;
+  --ember: #ff7a2f; --ember2: #ffb15e; --brass: #c9a35a; --steel: #9aa6b0; --wood: #9b6b3e;
+  --ok: #8fbf7a; --warn: #e0b04a; --bad: #e0644a; --blue: #6f9bd8;
+  --glow: #2c1a0f; --navbg: rgba(19,16,14,.92); --stage: #181411; --well: #0f0d0b; --selbg: #3b2a17; --prim: #5a2b12;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f6f1e8; --panel: #fffaf1; --panel2: #f0e8da; --line: #ddd2c0; --line2: #c9bba4;
+    --text: #2a221a; --muted: #6b5d4e; --faint: #8f8271;
+    --ember: #d9560f; --ember2: #b4500f; --brass: #8a6a22; --steel: #5d6a75; --wood: #8a5a2e;
+    --ok: #3f7a2c; --warn: #9a6d0a; --bad: #b8402a; --blue: #2f64b0;
+    --glow: #f8dcc0; --navbg: rgba(246,241,232,.94); --stage: #efe7d8; --well: #f3ecdf; --selbg: #f6dcc0; --prim: #f6c9a4;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+body {
+  margin: 0; color: var(--text);
+  background: radial-gradient(1200px 700px at 15% -10%, var(--glow) 0%, transparent 60%), var(--bg);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+h1, h2, h3 { font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif; font-weight: 600; letter-spacing: .01em; }
+h1 { font-size: 34px; margin: 0 0 6px; }
+h2 { font-size: 24px; margin: 0 0 4px; }
+h3 { font-size: 17px; margin: 0 0 6px; }
+p { margin: 0 0 10px; }
+a { color: var(--ember2); }
+code, kbd { font: 12.5px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+nav {
+  position: sticky; top: 0; z-index: 10; display: flex; gap: 4px; flex-wrap: wrap; align-items: center;
+  padding: 10px 24px; background: var(--navbg); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line);
+}
+nav .brand { font-family: Georgia, serif; color: var(--ember2); margin-right: 12px; font-size: 15px; }
+nav a { color: var(--muted); text-decoration: none; padding: 4px 10px; border-radius: 99px; font-size: 13px; }
+nav a:hover { color: var(--text); background: var(--panel2); }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 80px; }
+section { margin: 44px 0; }
+.lede { color: var(--muted); max-width: 820px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; overflow-x: auto; }
+.panel + .panel { margin-top: 16px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+@media (max-width: 900px) { .grid2, .grid3 { grid-template-columns: 1fr; } .grid4 { grid-template-columns: 1fr 1fr; } }
+.tag { display: inline-block; font-size: 11.5px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line2); color: var(--muted); white-space: nowrap; font-family: system-ui, sans-serif; font-weight: 400; letter-spacing: 0; vertical-align: 2px; }
+.tag.ok { color: var(--ok); border-color: var(--ok); } .tag.warn { color: var(--warn); border-color: var(--warn); }
+.tag.bad { color: var(--bad); border-color: var(--bad); } .tag.ember { color: var(--ember2); border-color: var(--ember); }
+.tag.brass { color: var(--brass); border-color: var(--brass); } .tag.blue { color: var(--blue); border-color: var(--blue); }
+.hint { color: var(--faint); font-size: 13px; }
+.note { color: var(--faint); font-size: 12px; border-left: 2px solid var(--line2); padding-left: 8px; margin: 10px 0 0; max-width: 900px; }
+.status { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 500; font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; }
+td:first-child { font-weight: 600; }
+tr.diff td:first-child { box-shadow: inset 3px 0 0 var(--ember); }
+tr.diff { background: var(--panel2); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 10px 0; }
+.controls .lab { color: var(--muted); font-size: 13px; }
+button {
+  font: inherit; font-size: 13px; color: var(--text); background: var(--panel2); border: 1px solid var(--line2);
+  border-radius: 8px; padding: 6px 12px; cursor: pointer;
+}
+button:hover { border-color: var(--ember); }
+.seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
+.seg button { border: 0; border-radius: 0; border-right: 1px solid var(--line2); }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: var(--selbg); color: var(--ember2); }
+svg { display: block; max-width: 100%; width: 100%; height: auto; }
+svg.stage { background: var(--stage); border-radius: 8px; }
+svg text { font: 11px system-ui, sans-serif; fill: var(--muted); }
+svg text.lbl { fill: var(--text); }
+.hud { font: 13px ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--well); border: 1px solid var(--line2);
+  border-radius: 8px; padding: 8px 10px; color: var(--text); margin-top: 8px; }
+.hud.stuck { border-color: var(--bad); } .hud.good { border-color: var(--ok); }
+.sum { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.sum .n { font: 600 34px Georgia, serif; line-height: 1.1; }
+.sum .l { font-size: 13px; color: var(--muted); }
+.sum.bad .n { color: var(--bad); } .sum.warn .n { color: var(--warn); } .sum.ember .n { color: var(--ember2); } .sum.ok .n { color: var(--ok); }
+.card { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.card .id { font-weight: 600; font-family: ui-monospace, Consolas, monospace; color: var(--ember2); }
+.card .t { font-weight: 600; margin: 2px 0 4px; }
+.card .s { color: var(--muted); font-size: 12.5px; }
+.card .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.agent { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.agent h3 { color: var(--ember2); }
+.agent ul { margin: 6px 0 0; padding-left: 18px; } .agent li { margin: 3px 0; font-size: 13px; }
+ul.tight { margin: 6px 0 0; padding-left: 20px; } ul.tight li { margin: 4px 0; }
+
+input[type=range] { accent-color: var(--ember); width: 220px; }
+.depth { cursor: pointer; } .depth:focus { outline: none; }
+.depth .hit { fill: transparent; stroke: transparent; stroke-width: 2; }
+.depth:hover .hit, .depth:focus .hit { stroke: var(--line2); } .depth.on .hit { stroke: var(--ember); }
+.bar { height: 10px; border-radius: 6px; background: var(--well); border: 1px solid var(--line2); position: relative; margin: 6px 0 14px; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--ember); transition: width .15s; }
+.bar b { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); }
+.row { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; }
+.lane { fill: var(--panel2); stroke: var(--line2); }
+.lane.lead { stroke: var(--brass); } .lane.w1 { stroke: var(--ember); } .lane.w2 { stroke: var(--blue); }
+</style>
+</head>
+<body>
+<nav><span class="brand">Ember &amp; Vein · base game</span>
+<a href="#loop">Loop</a><a href="#hill">The hill</a><a href="#hearth">Hearth</a><a href="#roof">Roof</a><a href="#tracks">Who builds what</a><a href="#decisions">Decisions</a></nav>
+<main>
+<h1>The base game: mining and crafting</h1>
+<p class="lede">A companion to <a href="./19_base_game_plan.md">docs/19</a>. A Journey runs from a ruined smithy to a blade of your own steel over the hearth. All of it is built and joined. What is left is to play it from the ruin to the blade.</p>
+<div class="status"><span class="tag ok">16 decisions made</span><span class="tag ok">contracts frozen</span><span class="tag ok">walking skeleton stands</span><span class="tag ok">6 of 6 tracks merged</span><span class="tag ok">in main</span><span class="tag ember">next: a person plays it through</span></div>
+
+<section id="loop"><h2>The loop</h2>
+<p class="lede">Each arrow is a real object the player carries, with its mass and its chemistry.</p>
+<div class="panel"><svg viewBox="0 0 1100 250" role="img" aria-label="The hill gives ore and stone to the yard, the yard gives ore and charcoal to the bloomery, the bloomery gives bars to the forge, and the forge gives tools back to the hill and parts to the smithy">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 8 4 0 8z" fill="var(--steel)"/></marker></defs>
+<g fill="var(--panel2)" stroke="var(--line2)"><rect x="20" y="40" width="180" height="70" rx="10"/><rect x="310" y="40" width="180" height="70" rx="10"/><rect x="600" y="40" width="180" height="70" rx="10"/><rect x="900" y="40" width="180" height="70" rx="10"/><rect x="600" y="170" width="180" height="60" rx="10"/></g>
+<g text-anchor="middle"><text class="lbl" x="110" y="70">The hill</text><text x="110" y="90">read, drill, split, timber</text>
+<text class="lbl" x="400" y="70">The yard</text><text x="400" y="90">wash, roast, burn charcoal</text>
+<text class="lbl" x="690" y="70">Bloomery and stump</text><text x="690" y="90">smelt, tap, fold</text>
+<text class="lbl" x="990" y="70">Hearth and anvil</text><text x="990" y="90">forge, harden, temper</text>
+<text class="lbl" x="690" y="196">The smithy</text><text x="690" y="214">chimney, bench, racks, roof</text>
+<text x="255" y="66">ore, stone</text><text x="545" y="66">ore, charcoal</text><text x="840" y="66">bars</text>
+<text x="550" y="22">drills, wedges, pick</text><text x="905" y="194">nails, straps, hinges</text><text x="745" y="145">more heat</text></g>
+<g fill="none" stroke="var(--steel)" stroke-width="1.6" marker-end="url(#a)"><path d="M200 76H306"/><path d="M490 76H596"/><path d="M780 76H896"/><path d="M990 40V28H110V36"/><path d="M990 110V200H784"/><path d="M690 170V114"/></g></svg></div></section>
+
+<section id="hill"><h2>The hill</h2>
+<p class="lede">One designed hill with three depths. Choose a depth.</p>
+<div class="panel"><svg class="stage" viewBox="0 0 1100 380" role="group" aria-label="Section through the hill">
+<path d="M0 230 L250 230 L330 190 L450 110 L640 50 L860 40 L1100 80 L1100 380 L0 380Z" fill="var(--panel2)" stroke="var(--line2)"/>
+<g stroke="var(--line2)" fill="none"><path d="M330 190 L1100 330"/><path d="M400 145 L1100 272"/><path d="M700 380 L770 44" stroke-dasharray="6 5"/></g>
+<path d="M0 230H250L262 246H60L40 240H0Z" fill="var(--blue)" opacity=".35"/>
+<path d="M322 200H560V232H322Z" fill="var(--well)" stroke="var(--line2)"/>
+<path d="M560 232 L700 262 L870 290 L870 320 L690 292 L560 258Z" fill="none" stroke="var(--faint)" stroke-dasharray="4 4"/>
+<path d="M775 150 L795 150 L800 44 L782 44Z" fill="var(--well)" stroke="var(--line2)"/><rect x="778" y="60" width="22" height="12" fill="var(--wood)"/>
+<g stroke="var(--wood)" stroke-width="4"><path d="M370 202V232M420 202V232M470 202V232M520 202V232"/></g>
+<path d="M80 246 q40 -8 90 0 t70 0 v10 h-160z" fill="var(--brass)"/>
+<path d="M585 186 l70 13 -6 14 -70 -12z M610 214 l54 10 -5 10 -52 -9z" fill="var(--bad)"/>
+<path d="M880 270 q28 -22 56 0 q-10 26 -34 24 q-24 0 -22 -24z M960 250 q18 -14 36 2 q-8 16 -22 14z" fill="var(--steel)"/>
+<g class="depth on" data-d="0" tabindex="0" role="button" aria-label="Depth 1"><rect class="hit" x="40" y="212" width="250" height="110" rx="10"/><text class="lbl" x="60" y="304">1 · The bog and the cut</text></g>
+<g class="depth" data-d="1" tabindex="0" role="button" aria-label="Depth 2"><rect class="hit" x="312" y="150" width="372" height="172" rx="10"/><text class="lbl" x="332" y="304">2 · The old drift</text></g>
+<g class="depth" data-d="2" tabindex="0" role="button" aria-label="Depth 3"><rect class="hit" x="764" y="140" width="290" height="216" rx="10"/><text class="lbl" x="784" y="344">3 · The hard ground</text></g>
+<text x="812" y="66">old air shaft, blocked</text><text x="380" y="192">old adit, 12 m</text><text x="716" y="374">fault</text></svg>
+<div class="grid3" id="dinfo" style="margin-top:14px" aria-live="polite"></div>
+<p class="note">Rock is real blocks cut by bedding and joints. The player can dig anywhere, and nothing marks the ore except what rock would show: rust stains, damp, weight and sound.</p></div></section>
+
+<section id="hearth"><h2>The hearth sets what the forge can do</h2>
+<p class="lede">Chimney and firepot set how hot the bed gets. Try the builds.</p>
+<div class="panel"><div class="controls"><div class="seg" id="hset"><button data-h="0.9" data-p="8" class="on">Ruin</button><button data-h="3" data-p="14">Rebuilt</button><button data-h="4.5" data-p="18">Finished</button><button data-h="4.5" data-p="8">Tall chimney, shallow pot</button></div>
+<label class="lab">Chimney <input type="range" id="ch" min="0.9" max="4.5" step="0.3" value="0.9"> <span id="chv"></span></label>
+<label class="lab">Firepot <input type="range" id="pot" min="8" max="18" step="1" value="8"> <span id="potv"></span></label></div>
+<div class="row"><span>Bed at a steady rhythm</span><span id="st"></span></div><div class="bar"><i id="stb"></i><b style="left:63.75%"></b></div>
+<div class="row"><span>Bed blown hard</span><span id="hd"></span></div><div class="bar"><i id="hdb"></i><b style="left:63.75%"></b></div>
+<p class="hint">The upright line is 1480 K, where a weld begins to take.</p><div class="hud" id="hhud" aria-live="polite"></div></div></section>
+
+<section id="roof"><h2>The roof follows a beam rule</h2>
+<p class="lede">A thick bed spans far and a thin one does not. Water weakens it, and timber shortens the span.</p>
+<div class="panel"><div class="controls"><div class="seg" id="rk"><button data-k="lime" class="on">Limestone</button><button data-k="shale">Shale</button></div>
+<label class="lab">Width <input type="range" id="w" min="0.6" max="4" step="0.1" value="1.6"> <span id="wv"></span></label>
+<label class="lab"><input type="checkbox" id="wet"> Soaked</label><label class="lab"><input type="checkbox" id="prop"> Timber set in the middle</label></div>
+<svg class="stage" viewBox="0 0 1100 230" id="rs" role="img" aria-label="A drift with its roof bed"></svg><div class="hud" id="rhud" aria-live="polite"></div>
+<p class="note">Safety factor = 2 · thickness · strength ÷ (rock weight · width²). The game never drops a roof on fewer than 20 seconds of warning, unless the player knocks out the prop holding it.</p></div></section>
+
+<section id="tracks"><h2>Who builds what</h2>
+<p class="lede">The lead freezes the contracts and builds an empty walking version first. Then six agents work at once, each in its own folders. Their reviews confirmed 179 findings, and all are fixed.</p>
+<div class="panel"><svg viewBox="0 0 1100 300" role="img" aria-label="Three stages: wave 0 by the lead, six tracks at once, then joining and polish">
+<g><rect class="lane lead" x="10" y="20" width="230" height="260" rx="10"/><text class="lbl" x="26" y="48">Wave 0 · the lead</text><text x="26" y="80">Freeze the contracts</text><text x="26" y="104">Split the engine into places</text><text x="26" y="128">Build the empty walk-through</text><text x="26" y="152">Run the browser tests on Linux</text><text x="26" y="176">Send one cloud probe</text><text class="lbl" x="26" y="256">Gate: the probe passes</text></g>
+<g><rect class="lane w1" x="270" y="20" width="180" height="120" rx="10"/><text class="lbl" x="284" y="46">R · Rock</text><text x="284" y="70">Blocks, joints, drilling</text><text x="284" y="88">Splitting, roof, air</text>
+<rect class="lane w1" x="462" y="20" width="180" height="120" rx="10"/><text class="lbl" x="476" y="46">M · Mine</text><text x="476" y="70">The mine you see, walk</text><text x="476" y="88">and hear, by lamplight</text>
+<rect class="lane w1" x="654" y="20" width="180" height="120" rx="10"/><text class="lbl" x="668" y="46">S · Smelting</text><text x="668" y="70">Charcoal, roast, bloomery</text><text x="668" y="88">Folding, steel</text>
+<rect class="lane w1" x="270" y="160" width="180" height="120" rx="10"/><text class="lbl" x="284" y="186">A · Anvil</text><text x="284" y="210">Round 6 fixes first</text><text x="284" y="228">Chemistry, bends, eyes</text>
+<rect class="lane w1" x="462" y="160" width="180" height="120" rx="10"/><text class="lbl" x="476" y="186">W · Workshop</text><text x="476" y="210">Ruin, chimney, timber</text><text x="476" y="228">Storage, yard, daylight</text>
+<rect class="lane w1" x="654" y="160" width="180" height="120" rx="10"/><text class="lbl" x="668" y="186">J · Journey</text><text x="668" y="210">Saves, clock, ledger</text><text x="668" y="228">Commissions, tools, wear</text></g>
+<g><rect class="lane w2" x="860" y="20" width="230" height="260" rx="10"/><text class="lbl" x="876" y="48">Wave 2 · joining</text><text x="876" y="80">Play it from ruin to blade</text><text x="876" y="104">Fix what breaks between tracks</text><text x="876" y="128">Pace, look, sound, speed</text><text x="876" y="152">Playtest with fresh players</text><text class="lbl" x="876" y="238">Gate: someone finishes a</text><text class="lbl" x="876" y="256">Journey, and you say so</text></g></svg></div></section>
+
+<section id="decisions"><h2>Your 16 decisions</h2><div class="panel"><table><thead><tr><th>Question</th><th>Decision</th></tr></thead><tbody id="dec"></tbody></table></div>
+<p class="hint">Everything that was decided without you is in <a href="./20_design_choices.html">docs/20</a>, with the options that were considered.</p></section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const D = [
+ [['Ore','Bog iron. Easy to dig, high in phosphorus'],['Won by','The worn pick you start with'],['Teaches','Iron that is brittle in the cold']],
+ [['Ore','Hematite, in bands inside ironstone blocks'],['Won by','Undercutting, drilling and wedging, with tools from bog iron. Timber where the shale is'],['Teaches','Reading joints. A whole block gives three times the ore of a smashed one']],
+ [['Ore','Magnetite with pyrite in it'],['Won by','Fire-setting, then the pick, or a steel drill. A second opening to clear the smoke'],['Teaches','The best iron, if its sulphur is roasted out']]];
+function depth(i) { document.querySelectorAll('.depth').forEach((g, k) => g.classList.toggle('on', k === i));
+  $('dinfo').innerHTML = D[i].map(([t, x]) => `<div class="card"><div class="t">${t}</div>${x}</div>`).join(''); }
+document.querySelectorAll('.depth').forEach((g, i) => { g.onclick = () => depth(i);
+  g.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); depth(i); } }; });
+depth(0);
+const lerp = (x, pts) => { for (let i = 1; i < pts.length; i++) if (x <= pts[i][0] + 1e-9) { const [a, b] = pts[i-1], [c, d] = pts[i]; return b + (d - b) * (x - a) / (c - a); } return pts.at(-1)[1]; };
+function hearth() { const h = +$('ch').value, p = +$('pot').value;
+  const peak = Math.min(lerp(h, [[.9,1350],[3,1575],[4.5,1720]]), lerp(p, [[8,1400],[14,1575],[18,1720]])), steady = 950 + (peak - 950) * 580 / 770;
+  $('chv').textContent = h.toFixed(1) + ' m'; $('potv').textContent = p + ' cm';
+  for (const [k, v] of [['st', steady], ['hd', peak]]) { $(k).textContent = Math.round(v) + ' K'; $(k + 'b').style.width = Math.max(0, (v - 970) / 8) + '%'; }
+  $('hhud').textContent = steady >= 1480 ? 'Welds and folds at a steady rhythm.' : peak >= 1480 ? 'A weld takes only while you blow hard, and is hard to hold.' : 'Forges and hardens. Too cold to weld.';
+  $('hhud').className = 'hud' + (steady >= 1480 ? ' good' : peak < 1480 ? ' stuck' : '');
+  document.querySelectorAll('#hset button').forEach((b) => b.classList.toggle('on', +b.dataset.h === h && +b.dataset.p === p)); }
+document.querySelectorAll('#hset button').forEach((b) => b.onclick = () => { $('ch').value = b.dataset.h; $('pot').value = b.dataset.p; hearth(); });
+$('ch').oninput = $('pot').oninput = hearth; hearth();
+let rock = 'lime';
+function roof() { const w = +$('w').value, r = { lime: [.35, 200], shale: [.12, 80] }[rock], span = $('prop').checked ? w / 2 : w;
+  const fs = 2 * r[0] * r[1] * ($('wet').checked ? 2 / 3 : 1) / (26 * span * span), s = 170, x0 = 550 - w * s / 2, x1 = 550 + w * s / 2, t = r[0] * s;
+  $('wv').textContent = w.toFixed(1) + ' m';
+  const sag = fs < 1 ? 16 : fs < 1.2 ? 8 : fs < 1.5 ? 3 : 0, mid = $('prop').checked;
+  const low = mid ? `M${x0} ${40+t} Q${(x0+550)/2} ${40+t+sag} 550 ${40+t} Q${(x1+550)/2} ${40+t+sag} ${x1} ${40+t}` : `M${x0} ${40+t} Q550 ${40+t+2*sag} ${x1} ${40+t}`;
+  $('rs').innerHTML = `<rect width="1100" height="230" fill="var(--panel2)"/><path d="${low} V215 H${x0}Z" fill="var(--well)"/><path d="M0 40H1100M0 ${40+t}H${x0}M${x1} ${40+t}H1100" stroke="var(--line2)"/><path d="${low}" fill="none" stroke="${fs < 1 ? 'var(--bad)' : fs < 1.5 ? 'var(--warn)' : 'var(--ok)'}" stroke-width="3"/>` +
+   (mid ? `<path d="M550 ${40+t}V215" stroke="var(--wood)" stroke-width="12"/>` : '') + `<text class="lbl" x="16" y="30">${rock === 'lime' ? 'Limestone bed, 35 cm' : 'Shale bed, 12 cm'}</text>`;
+  const msg = fs > 1.5 ? 'It rings clear. Safe.' : fs > 1.2 ? 'Grit trickles now and then. A tapped slab rattles. Time to set timber.' : fs > 1 ? 'Steady dust and cracking sounds. Set a prop now, or leave.' : 'After 20 seconds of warning: a loud crack, and it falls.';
+  $('rhud').textContent = `Safety factor ${fs.toFixed(2)}. ${msg}`; $('rhud').className = 'hud' + (fs > 1.5 ? ' good' : fs <= 1 ? ' stuck' : ''); }
+document.querySelectorAll('#rk button').forEach((b) => b.onclick = () => { rock = b.dataset.k; document.querySelectorAll('#rk button').forEach((x) => x.classList.toggle('on', x === b)); roof(); });
+$('w').oninput = $('wet').onchange = $('prop').onchange = roof; roof();
+const dec = [['When is it finished?','Ore, smelt, tool, deeper ore, ending in a blade of your own steel. Plus commissions'],['What does crafting cover?','The full workshop restoration'],['How does rock break?','Along its joints. Dig anywhere'],['Do forged tools do the mining?','Yes, the real piece'],['How deep is the restoration?','The fire is real, building is simple'],['The free steel?','Two modes: Journey and Free forge'],['How does time pass?','Shortened real time. Rest moves to the next morning'],['Bends and eyes?','Both for real'],['Ore chemistry?','Iron ores with slag, carbon, sulphur and phosphorus. More ores later, as data'],['Roof falls?','Warnings, then you wake outside and the tunnel is blocked'],['Commissions?','Four, judged by use'],['The existing forge?','Fix the round 6 findings first'],['The hill?','One designed hill'],['Air and water?','Air yes, water light'],['GitHub?','Pull requests into base-game. Main only on your word'],['Agents?','Six on Opus 5.6, two waves']];
+$('dec').innerHTML = dec.map(([q, a]) => `<tr><td>${q}</td><td>${a}</td></tr>`).join('');
+</script>
+</body>
+</html>
