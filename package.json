@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "journey": "vitest run --mode journey --bail 1 --reporter verbose",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "film": "node tools/film/film.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

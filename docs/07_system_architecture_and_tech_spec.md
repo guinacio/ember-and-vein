@@ -218,7 +218,7 @@ The first budget said 380 k triangles for the smithy. Nobody had measured it, an
 | --- | --- | --- |
 | Rules and cores | The physical claims at the end of docs 03 to 06, conservation, determinism, golden results for Free forge | Vitest, no browser |
 | Contracts | Each fake used by one track is run through the same tests as the real thing | Vitest |
-| A Journey without a browser | `tests/helpers/journeyRig.ts` plays the real places, areas, item store, clock and both cores with a fake page: walk, use, swing, save, reload. Test an area with it first; it takes seconds | Vitest |
+| A Journey without a browser | `tests/helpers/journeyRig.ts` plays the real places, areas, item store, clock and both cores with a fake page: walk, use, swing, save, reload. Test an area with it first; it takes seconds. `npm run film` watches the same rig in a page, with the real picture, HUD and sound, and films it | Vitest |
 | Browser | One scenario for each track with real input, and the existing suite | Playwright |
 | Journey | A scripted run from ruin to hung blade | Vitest on the rules, then once in the browser |
 | People | Playtests between waves | The lead |

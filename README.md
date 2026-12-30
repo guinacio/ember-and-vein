@@ -278,6 +278,7 @@ Later come:
 | `npm run build` | Typecheck and produce the production build in `dist/` |
 | `npm run preview` | Serve the production build locally |
 | `npm run e2e` | Run the browser suite in Chromium: the forge from cold hearth to finished piece, heat treatment, the bench, bends and eyes, the rock face and the mine, ore to bar, a day in the workshop, and saves |
+| `npm run film` | Cut a film of the Journey, played by the script. How: [tools/film](./tools/film/README.md) |
 
 Install Chromium once with `npx playwright install chromium`. Stop the local Vite dev server before running the default browser suite. Playwright starts its own server on port 5199; set `EV_E2E_PORT` to run a second suite from another checkout at the same time. On Windows the suite runs full Chromium on the GPU through Direct3D 11. Elsewhere, or with `EV_E2E_GL=software`, it draws on the CPU, which is much slower ([playwright.config.ts](./playwright.config.ts)). It plays in real time, so a busy machine can make its timing-sensitive checks fail. Import `test` from [the browser fixtures](./e2e/fixtures.ts) to fake pointer lock and keep automated tests from capturing the desktop cursor.
 

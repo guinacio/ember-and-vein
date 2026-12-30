@@ -22,7 +22,7 @@ const AT = {
 } as const;
 const LAID: Laid = { sledge: [18.5, 5.2], heaps: { buildingStone: AT.quarry, limestone: AT.lime, hematite: [16, 4.75], rubble: [16, 5.65] }, other: [15.2, 5.6] };
 
-const CHAPTERS: readonly (readonly [name: string, play: (p: Player, rig: JourneyRig) => void])[] = [
+export const CHAPTERS: readonly (readonly [name: string, play: (p: Player, rig: JourneyRig) => void])[] = [
   ['the letter, the first fire, and a point for the pick', (p, rig) => {
     p.use('letter');
     rig.press('Tab');

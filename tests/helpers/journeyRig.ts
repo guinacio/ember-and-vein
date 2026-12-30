@@ -7,6 +7,7 @@ import type * as THREE from 'three';
 import { vi } from 'vitest';
 import type { JourneySave } from '../../src/contracts/journey';
 import type { PlaceId, Stance } from '../../src/contracts/place';
+import type { AudioApi, Hud } from '../../src/contracts/presentation';
 import { SIM } from '../../src/contracts/constants';
 import type { SimSnapshot, WorkerMessage } from '../../src/contracts/sim';
 import type { InteractableId, SmithyWorld } from '../../src/contracts/world';
@@ -85,15 +86,36 @@ function threads() {
   };
 }
 
-/** The last value given to each method of a part of the host, and every line said. */
-function recorder() {
+/** What a rig needs to be watched (`tools/film`). Without it nothing is drawn or heard, and a step is one frame. */
+export interface Watched {
+  hud: Partial<Hud>;
+  audio: Partial<AudioApi>;
+  /** Frames of the game in one step. */
+  frames: number;
+  /** So much time passes. Before each frame. */
+  elapse(s: number): void;
+  before(rig: Pick<JourneyRig, 'player' | 'hands'>, active: boolean): void;
+  after(rig: JourneyRig): void;
+}
+/** The player's hands, as `host.input` gives them in the next frame. */
+export interface Hands {
+  pressed: Set<string>;
+  held: Set<string>;
+  left: { held: boolean; pressed: boolean; released: boolean };
+  right: { held: boolean; pressed: boolean };
+  mouse: { dx: number; dy: number; notches: number };
+}
+
+/** The last value given to each method of a part of the host, and every line said. `real` is told as well. */
+function recorder(real: object = {}) {
   const last: Record<string, unknown> = {};
   const said: string[] = [];
   const api = new Proxy({}, {
-    get: (_t, key: string) => (value: unknown) => {
+    get: (_t, key: string) => (...given: unknown[]) => {
+      const [value] = given;
       last[key] = value;
       if ((key === 'remark' || key === 'caption') && value) said.push(value as string);
-      return key === 'stage' ? null : undefined;
+      return (real as Record<string, (...given: unknown[]) => unknown>)[key]?.(...given) ?? (key === 'stage' ? null : undefined);
     },
   });
   return { last, said, api };
@@ -114,7 +136,10 @@ export interface JourneyRig {
   saves: { written: JourneySave | null; count: number };
   place(): Place;
   state(): Record<string, unknown>;
-  /** Runs frames. `active` false: the player is on the title card. */
+  hands: Hands;
+  /** One step of the script, `FRAME_S` long. It stops after every frame of the game in it. */
+  step(active: boolean): Generator<void>;
+  /** Runs steps. `active` false: the player is on the title card. */
   frame(count?: number, active?: boolean): void;
   seconds(s: number): void;
   /** A key goes down, stays down for so many frames, which are run, and is up from the next one on. */
@@ -145,14 +170,15 @@ export interface JourneyRig {
   close(): void;
 }
 
-export function openJourney({ saved = null, canSave = true }: { saved?: JourneySave | null; canSave?: boolean } = {}): JourneyRig {
+export function openJourney({ saved = null, canSave = true, watched }: { saved?: JourneySave | null; canSave?: boolean; watched?: Watched } = {}): JourneyRig {
   const smithyWorld = world ??= createSmithy();
   const before = new Set(smithyWorld.scene.children);
   const workers = threads();
-  const hud = recorder(), audio = recorder();
+  const hud = recorder(watched?.hud), audio = recorder(watched?.audio);
   const pressed = new Set<string>(), held = new Set<string>();
   const left = { held: false, pressed: false, released: false }, right = { held: false, pressed: false };
   const mouse = { dx: 0, dy: 0, notches: 0 };
+  const hands: Hands = { pressed, held, left, right, mouse };
   const saves: JourneyRig['saves'] = { written: null, count: 0 };
   let timeS = 0;
   let wasActive = false;
@@ -172,7 +198,7 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
     renderer: { info: { render: { calls: 0, triangles: 0 } } } as never,
     timeS: () => timeS, fps: () => 60, quality: () => 'Balanced',
     go: (id, at) => void (next = { id, at }),
-    prompt: (prompt) => void (hud.last.setPrompt = teacher.words(prompt)),
+    prompt: (prompt) => (hud.api as Hud).setPrompt(teacher.words(prompt)),
     remark: (text) => current.remark(text),
   };
   const teacher = createTeacher(host.input, { mode: 'journey', fresh: !saved, storage: undefined });
@@ -189,26 +215,32 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
   let current = places[journey.start?.place ?? 'smithy'];
   current.enter(journey.start?.at ?? smithy.start);
 
-  /** One frame, in the engine's order. */
-  const run = (active: boolean) => {
+  /** Every frame of it in the engine's order. */
+  function* step(active: boolean): Generator<void> {
     // As `core/input.ts`: losing the pointer lets go of everything, and no button counts as released.
     if (!active && wasActive) {
       held.clear();
       left.held = left.pressed = right.held = right.pressed = false;
     }
-    workers.elapse(FRAME_S);
-    workers.deliver();
-    timeS += FRAME_S;
-    if (active) teacher.practise(FRAME_S);
-    const now: PlaceFrame = { dtS: FRAME_S, timeS, active, showDebug: false };
-    current.step(now);
-    if (active !== wasActive) current.presence(active);
-    wasActive = active;
-    current.update(now);
-    for (const scene of [smithyWorld.scene, mineScene]) scene.updateMatrixWorld();
-    pressed.clear();
-    left.pressed = left.released = right.pressed = false;
-    mouse.dx = mouse.dy = mouse.notches = 0;
+    const frames = watched?.frames ?? 1, dtS = FRAME_S / frames, { dx, dy } = mouse;
+    for (let i = 0; i < frames; i++) {
+      Object.assign(mouse, { dx: dx / frames, dy: dy / frames });
+      workers.elapse(dtS);
+      workers.deliver();
+      timeS += dtS;
+      watched?.elapse(dtS);
+      if (active) teacher.practise(dtS);
+      const now: PlaceFrame = { dtS, timeS, active, showDebug: false };
+      current.step(now);
+      if (active !== wasActive) current.presence(active);
+      wasActive = active;
+      current.update(now);
+      for (const scene of [smithyWorld.scene, mineScene]) scene.updateMatrixWorld();
+      pressed.clear();
+      left.pressed = left.released = right.pressed = false;
+      mouse.dx = mouse.dy = mouse.notches = 0;
+      yield;
+    }
     if (!next) return;
     const to = next;
     next = null;
@@ -217,6 +249,11 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
     current = places[to.id];
     current.enter(to.at);
     if (active) current.presence(true);
+  }
+  const run = (active: boolean) => {
+    watched?.before(rig, active);
+    for (const _ of step(active));
+    watched?.after(rig);
   };
   const frame = (count = 1, active = true) => {
     for (let i = 0; i < count; i++) run(active);
@@ -229,7 +266,7 @@ export function openJourney({ saved = null, canSave = true }: { saved?: JourneyS
   };
 
   const rig: JourneyRig = {
-    journey, rock: journey.rock, host, world: smithyWorld, player, scenes: { smithy: smithyWorld.scene, mine: mineScene }, hud: hud.last, said: hud.said, saves, frame, lookAt,
+    journey, rock: journey.rock, host, world: smithyWorld, player, scenes: { smithy: smithyWorld.scene, mine: mineScene }, hud: hud.last, said: hud.said, saves, hands, step, frame, lookAt,
     place: () => current,
     state: () => ({ place: current.id, ...current.state() }),
     seconds: (s) => frame(Math.round(s / FRAME_S)),

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>film</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #141214; }
+  #view { display: block; width: 100vw; height: 100vh; }
+  /* Larger than in the game: a film is often seen small. */
+  #hud { position: fixed; inset: 0; pointer-events: none; zoom: 1.35; }
+</style>
+<script>
+  // Time is the film's, not the clock's on the wall. What waits longer than a moment waits by it.
+  window.filmMs = 0;
+  performance.now = () => window.filmMs;
+  const waiting = new Map(), start = window.setTimeout.bind(window), stop = window.clearTimeout.bind(window);
+  let last = 1e9;
+  window.setTimeout = (run, ms = 0, ...given) => {
+    if (ms < 300) return start(run, ms, ...given);
+    waiting.set(++last, { run, at: window.filmMs + ms });
+    return last;
+  };
+  window.clearTimeout = (id) => { if (!waiting.delete(id)) stop(id); };
+  window.runDue = () => {
+    for (const [id, { run, at }] of waiting) if (at <= window.filmMs) { waiting.delete(id); run(); }
+  };
+</script>
+</head>
+<body><canvas id="view"></canvas><div id="hud"></div><script type="module" src="./main.ts"></script></body>
+</html>

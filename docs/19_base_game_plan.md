@@ -1,6 +1,6 @@
 # 19 · The base game: mining and crafting
 
-**Status** — Decisions 1 to 16 were made by the user on 2026-12-28. The user gave the go-ahead the same day. Waves 0 and 1 are done: all six tracks went through the gate below and are merged into `base-game`, the last on 2026-12-29. In wave 2 a scripted player has gone from the ruin to the hung blade (`npm run journey`), the first ten minutes were built anew, and the mine's rock is drawn as rock (#24). What is left before `main` is a person who plays a Journey to its end. There is a [visual companion](./19_base_game_plan.html).
+**Status** — Decisions 1 to 16 were made by the user on 2026-12-28. The user gave the go-ahead the same day. Waves 0 and 1 are done: all six tracks went through the gate below and are merged into `base-game`, the last on 2026-12-29. In wave 2 a scripted player has gone from the ruin to the hung blade (`npm run journey`), the first ten minutes were built anew, and the mine's rock is drawn as rock (#24). All of it went to `main` on 2026-12-30, on the user's word. What is still missing is a person who plays a Journey to its end. There is a [visual companion](./19_base_game_plan.html).
 
 The request: "finish the base game to have the mining + crafting part, keeping the authenticity and simulation/reality style for the mining. Crafting could be a bit simpler, although not very basic", built by cloud agents.
 
@@ -203,7 +203,7 @@ A PR merges into `base-game` when all of this holds:
 3. An adversarial review ran: separate reviewers for correctness, architecture, performance and physical truth, then a sceptic for each finding. Only confirmed findings are fixed, and each bug gets a regression test.
 4. Free forge plays as before. After the round 6 fixes merge, its golden results are frozen and no later PR may change them.
 
-`base-game` goes to `main` only when a playtester has finished a Journey and the user says so.
+`base-game` goes to `main` only when a playtester has finished a Journey and the user says so. (The user said so on 2026-12-30, when only the scripted player had finished one.)
 
 ## Risks
 
