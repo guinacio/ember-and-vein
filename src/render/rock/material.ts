@@ -176,10 +176,14 @@ Rock rockAt(vec3 p) {
     rock.colour *= 1. - .55 * black;
     if (turf > 0.) rock.colour = mix(rock.colour, mix(vec3(.022, .018, .009), vec3(.048, .05, .018), smoothstep(.25, .75, .5 * ev_vnoise(p * 31.) + .3 * ev_vnoise(p * 9.) + .4 * mid.b)), turf);
     rock.height += .012 * turf;
-    float pool = smoothstep(.40, .30, broad.g + (mid.r - .5) * .3) * (1. - turf);
-    rock.colour *= 1. - .45 * pool;
-    rock.rough = mix(rock.rough, .8, pool);
-    rock.height *= 1. - .6 * pool;
+    // Shallow films follow the low seams of peat. Leave the rusty ore visible between them.
+    float peat = smoothstep(.32, .66, .54 * mid.b + .26 * fine.g + .2 * ev_vnoise(p * 26.));
+    float hollow = broad.g + (mid.r - .5) * .46 + (fine.a - .5) * .13;
+    float pool = (1. - smoothstep(.348, .425, hollow)) * (1. - turf);
+    rock.colour *= mix(vec3(.54, .66, .72), vec3(.98, .94, .83), peat);
+    rock.colour = mix(rock.colour, vec3(.014, .016, .011), .72 * pool);
+    rock.rough = mix(rock.rough, .26 + .12 * fine.r, pool);
+    rock.height = mix(rock.height + .003 * peat, .001, pool);
   }
 
   // Between two blocks: a tight joint is a hair, lost here and there. One that the rock says is open is a dark gap, whose sides

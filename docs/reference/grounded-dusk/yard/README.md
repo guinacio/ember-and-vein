@@ -12,6 +12,17 @@ These are captures from the Journey renderer, with the HUD hidden. Left is main 
 | Drying rack and ore bin | ![Drying rack and ore bin before](before/rack.jpg) | ![Drying rack and ore bin after](after/rack.jpg) |
 | Partially stacked clamp | ![Partially stacked clamp before](before/stack.jpg) | ![Partially stacked clamp after](after/stack.jpg) |
 
+## Ground and stream
+
+These matched views compare the first exterior pass at `55dfd6f` with the follow-up. Both use the prepared Journey scene above, starting at 09:00. The water keeps moving while the camera settles.
+
+| View | First pass | Follow-up |
+| --- | --- | --- |
+| Worn path and grass | ![Worn path before](before/yard.jpg) | ![Worn path after](after/yard.jpg) |
+| Fieldstone ford | ![Ford before](before/ford.jpg) | ![Ford after](after/ford.jpg) |
+| Stream and rushes | ![Stream before](before/bank.jpg) | ![Stream after](after/bank.jpg) |
+| Bog edge | ![Bog before](before/bog.jpg) | ![Bog after](after/bog.jpg) |
+
 ## Interaction checks
 
 The comparisons use prepared construction states. The browser tests exercise the work itself with keyboard and mouse input after setting up tools and stock. They use the project’s pointer-lock substitute.

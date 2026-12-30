@@ -4,7 +4,7 @@
  */
 import {
   BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh,
-  MeshStandardMaterial, Quaternion, Vector2, Vector3,
+  MeshStandardMaterial, Quaternion, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SITE } from '../../contracts/site';
@@ -15,6 +15,7 @@ import { mulberry32, range } from '../rng';
 import { cliffTextures, fbm } from '../textures';
 import type { PartBatch } from '../workshop/parts';
 import type { Room } from '../workshop/room';
+import { streamSurface } from './stream';
 import { cliffMaterial } from './cliff';
 
 const { yard, bog, hill, adit, door } = SITE;
@@ -51,7 +52,7 @@ const noise = (x: number, z: number, seed: number) => fbm(((x / 32) % 1 + 1) % 1
 
 /** Where the stream's banks begin to slope, the near one and the far one: no straighter than water leaves them. */
 const banks = (x: number): readonly [near: number, far: number] =>
-  [Math.max(bog.maxZ + 0.04, 13.8 + 0.6 * (noise(x * 1.5, 2, 41) - 0.5)), 14.97 + 0.7 * (noise(x * 1.5, 9, 43) - 0.5)];
+  [Math.max(bog.maxZ + 0.04, 13.8 + 0.75 * (noise(x * 1.5, 2, 41) - 0.5) + smooth(2.8, 3.5, x) * (0.085 + 0.09 * Math.sin(x * 4.1))), 14.97 + 0.7 * (noise(x * 1.5, 9, 43) - 0.5)];
 /** West of the fence the land falls away, and the stream with it. */
 const drop = (x: number): number => -0.7 * Math.max(0, yard.minX - 0.25 - x);
 /** Height of the ground as drawn. Where the player walks it is level; the stream's bed is a hand deep. */
@@ -81,7 +82,8 @@ const ZS = joined(lines(-5, bog.minZ, 0.32, [door.minZ + 0.5]), lines(bog.minZ -
 function ground(): BufferGeometry {
   const xs = XS, zs = ZS;
   const pos: number[] = [], uv: number[] = [], col: number[] = [], index: number[] = [];
-  const trackClay = new Color(1.26, 0.89, 0.82), grass = new Color(0.78, 0.86, 0.62), dry = new Color(1.05, 0.95, 0.66), earth = new Color(2.05, 1.38, 1.02), gravel = new Color(2.1, 1.75, 1.6), mud = new Color(0.62, 0.4, 0.3), turf = new Color(0.67, 0.6, 0.45), c = new Color();
+  const masks: number[] = [];
+  const trackClay = new Color(1.26, 0.89, 0.82), grass = new Color(0.56, 0.74, 0.47), dry = new Color(1.05, 0.95, 0.66), earth = new Color(1.85, 1.12, 0.91), gravel = new Color(2.1, 1.75, 1.6), mud = new Color(0.62, 0.4, 0.3), turf = new Color(0.67, 0.6, 0.45), c = new Color();
   for (const z of zs) for (const x of xs) {
     pos.push(x, groundY(x, z), z);
     uv.push(x / 2.2, z / 2.2);
@@ -89,6 +91,11 @@ function ground(): BufferGeometry {
     c.copy(grass).lerp(dry, smooth(0.45, 0.7, n));
     c.lerp(earth, (1 - smooth(0.25, 0.95, wayOff(x, z) + 0.7 * (n - 0.5))) * 0.95);
     const [near, far] = banks(x), rough = 0.5 * (noise(x * 4, z * 4, 13) - 0.5);
+    const bank = Math.min(z - near, far - z);
+    const meadow = smooth(0.37, 0.94, wayOff(x, z) + rough) * smooth(0, 0.5, -bank) * smooth(0, 0.5, offBog(x, z));
+    const damp = smooth(-0.38, 0.1, bank + rough * 0.53);
+    masks.push(meadow, damp, smooth(0.28, 0.69, noise(x * 2, z * 2, 64)));
+    c.lerp(mud, damp);
     c.lerp(gravel, smooth(near - 0.1, near + 0.25, z + rough) * (1 - smooth(far - 0.3, far + 0.15, z + rough)) * 0.8);
     // Round the bog, and between it and the stream, the ground is black and wet.
     c.lerp(mud, (1 - smooth(0.1, 0.75, offBog(x, z) + 1.4 * (noise(x * 2.4, z * 2.4, 15) - 0.5))) * (1 - smooth(near, near + 0.2, z)) * 0.95);
@@ -113,6 +120,7 @@ function ground(): BufferGeometry {
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new Float32BufferAttribute(col, 3));
+  g.setAttribute('cover', new Float32BufferAttribute(masks, 3));
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
@@ -237,7 +245,9 @@ function wornGround(room: Room): MeshStandardMaterial {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.grit = { value: room.textures.block.map };
     shader.uniforms.grain = { value: room.textures.block.normalMap };
-    shader.fragmentShader = 'uniform sampler2D grit, grain;\n' + shader.fragmentShader
+    shader.vertexShader = 'attribute vec3 cover; varying vec3 turf;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nturf = cover;');
+    shader.fragmentShader = 'varying vec3 turf; uniform sampler2D grit, grain;\n' + shader.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 at = vMapUv * 2.2;
         vec3 gravel = texture2D(grit, at * 1.32).rgb;
@@ -247,12 +257,19 @@ function wornGround(room: Room): MeshStandardMaterial {
         diffuseColor.rgb *= mix(vec3(1.), vec3(.82, .71, .78) * (1. - rut * .32), wear);
         float wet = smoothstep(6., 9., at.x) * (1. - smoothstep(0.45, 1.7, abs(at.y - 7.)))
                     * (1. - smoothstep(.04, .18, texture2D(grit, at * .43).g));
-        diffuseColor.rgb *= clamp(.52 + gravel * 3.8, .4, 1.8) * (1. - wet * .44);`)
+        vec3 chips = texture2D(grit, mat2(2.8, -2.1, 2.1, 2.8) * at).rgb;
+        float bank = smoothstep(.14, .86, turf.y + (gravel.g - .12) * 2.6);
+        wet = max(wet, bank);
+        float moss = smoothstep(.32, .71, turf.x + (gravel.g - .12) * 3. - .11);
+        float sward = smoothstep(.18, .83, turf.z + (chips.g - .12) * 3.);
+        diffuseColor.rgb *= mix(vec3(1.), mix(vec3(1.24, 1.08, .92), vec3(.62, .86, .7), sward), moss);
+        diffuseColor.rgb *= clamp(.38 + gravel * 2.7 + chips * 2.6, .35, 2.1) * (1. - wet * .38);
+        diffuseColor.rgb *= mix(vec3(1.), vec3(.84, .88, .96), bank);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, .31, wet);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         vec2 dents = texture2D(grain, at * 1.32).xy - .5;
-        normal = normalize(normal + tbn * vec3(dents * (1.25 - wet), 0.));`);
+        normal = normalize(normal + tbn * vec3(dents * (1.45 - wet), 0.));`);
   };
   mat.customProgramCacheKey = () => 'yard.track';
   return mat;
@@ -367,52 +384,130 @@ function conifers(rng: () => number): InstancedMesh[] {
   });
 }
 
-/** Tufts of grass and nettles where nobody walks. */
-function tufts(rng: () => number): InstancedMesh {
-  const blades: BufferGeometry[] = [];
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2, h = range(rng, 0.1, 0.24), lean = range(rng, 0.05, 0.14), w = 0.008;
-    const g = new BufferGeometry();
-    const [c, s] = [Math.cos(a), Math.sin(a)];
-    g.setAttribute('position', new Float32BufferAttribute([-s * w + c * 0.02, 0, c * w + s * 0.02, s * w + c * 0.02, 0, -c * w + s * 0.02, c * lean, h, s * lean], 3));
-    // Lit as the ground is, whichever way a blade faces.
-    g.setAttribute('normal', new Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
-    blades.push(g);
+/** A bent fan of blades. The short, spent leaves at its foot hide the joins with the turf. */
+function tufts(rng: () => number, breeze: { value: number }): InstancedMesh {
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], index: number[] = [];
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.4 + rng() * 0.5, c = Math.cos(a), s = Math.sin(a);
+    const tall = i < 6, h = range(rng, 0.12, 0.23) * (tall ? 1 : 0.42);
+    const lean = range(rng, 0.05, 0.17), w = range(rng, 0.006, 0.014);
+    const r = range(rng, 0.005, 0.06), straw = tall ? rng() * 0.27 : 0.43;
+    const blade = (out: number, y: number, across: number, light: number) => {
+      pos.push(c * (r + out) - s * across, y, s * (r + out) + c * across);
+      nor.push(0.32 * c, 0.95, 0.32 * s);
+      col.push(light * (0.86 + straw), light, light * 0.76);
+    };
+    const j = pos.length / 3;
+    for (const side of [-1, 1]) blade(0, -0.012, side * w, 0.24);
+    if (tall) {
+      for (const side of [-1, 1]) blade(lean * 0.27, h * 0.73, side * w * 0.68, 0.91);
+      index.push(j, j + 1, j + 2, j + 1, j + 3, j + 2, j + 2, j + 3, j + 4);
+    } else index.push(j, j + 1, j + 2);
+    blade(lean, h, 0, tall ? 1.68 : 1.05);
   }
-  const at: [number, number][] = [];
-  while (at.length < 560) {
-    const x = range(rng, yard.minX - 0.2, hill.minX), z = range(rng, 3, 17.5);
-    const inBog = x > bog.minX - 0.15 && x < bog.maxX + 0.15 && z > bog.minZ - 0.15 && z < bog.maxZ + 0.15;
-    const inStream = z > 13.7 && z < 15;
-    // Thick along the walls and the hill's foot.
-    const edge = Math.min(x - yard.minX, hill.minX - x, z - 2.9) < 0.6;
-    if (!inBog && !inStream && wayOff(x, z) > 0.8 && (edge || rng() < 0.55)) at.push([x, z]);
+  const blades = new BufferGeometry();
+  blades.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  blades.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+  blades.setAttribute('color', new Float32BufferAttribute(col, 3));
+  blades.setIndex(index);
+  const plants: [number, number, number, boolean][] = [];
+  const digs = Object.values(DIGS);
+  const sow = (x: number, z: number, sedge: boolean) => {
+    const [near, far] = banks(x);
+    if (offBog(x, z) < 0.12 || (z > near + 0.04 && z < far - 0.07)) return;
+    if (z > 12.9 && digs.some(p => Math.hypot(p.x - x, p.z - z) < 0.62)) return;
+    const edge = Math.min(x - yard.minX, hill.minX - x, z - 2.9) < 0.63;
+    const path = smooth(0.46, 1, wayOff(x, z));
+    const patch = smooth(0.28, 0.69, noise(x * 2, z * 2, 64));
+    if (rng() > path * (sedge || edge ? 1 : 0.11 + 0.82 * patch)) return;
+    const h = range(rng, 0.46, 1.12) * (sedge ? 1.82 : edge ? 1.16 : 0.45 + 0.67 * patch) * (0.5 + path * 0.5);
+    plants.push([x, z, h, sedge]);
+  };
+  for (let i = 0; i < 3550; i++) sow(range(rng, yard.minX - 0.2, hill.minX), range(rng, 3, 17.5), false);
+  // The low ledge between stream and bog supports narrow, broken rows of rushes.
+  for (let i = 0; i < 155; i++) {
+    const x = range(rng, 3.05, 8.11), [near] = banks(x);
+    if (noise(x * 2.6, 1, 67) > 0.4) sow(x, near - range(rng, 0, 0.13), true);
   }
-  const meadow = at.length;
-  // Sedge, taller and yellower, wherever the ground is wet: round the bog and along the banks. None where one digs.
-  while (at.length < meadow + 200) {
-    const byBog = at.length % 3 > 0, x = byBog ? range(rng, bog.minX - 0.6, bog.maxX + 0.6) : range(rng, -4.5, hill.minX), [near, far] = banks(x);
-    const z = byBog ? range(rng, bog.minZ - 0.6, bog.maxZ) : rng() < 0.4 ? near - range(rng, 0, 0.12) : far + range(rng, -0.05, 0.3);
-    const off = offBog(x, z);
-    if (off > 0.06 && (!byBog || off < 0.15 + 0.4 * rng()) && noise(x * 3, z * 3, 17) > 0.5 && wayOff(x, z) > 0.45 && Math.abs(x - DIGS.sand.x) > 0.7 && Math.abs(x - DIGS.clay.x) > 0.7) at.push([x, z]);
+  // Separate colonies of rushes, leaving gravel bars and the three digging spots open.
+  for (let i = 0; i < 100; i++) {
+    const x = range(rng, -4.5, hill.minX), [near, far] = banks(x);
+    const z = i < 48 ? (i % 2 ? near - 0.1 : far + 0.14) : i < 72 ? bog.minZ - 0.28 : range(rng, bog.minZ, bog.maxZ);
+    const centre = i < 48 ? x : i < 72 ? range(rng, bog.minX, bog.maxX) : (i % 2 ? bog.minX - 0.27 : bog.maxX + 0.27);
+    for (let j = 0; j < 8; j++) sow(centre + range(rng, -0.26, 0.26), z + range(rng, -0.2, 0.2), true);
   }
-  const mesh = new InstancedMesh(mergeGeometries(blades), new MeshStandardMaterial({ color: 0x434c28, roughness: 1, side: DoubleSide }), at.length);
+  const mat = new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide });
+  // Both sides take their light from the sky, including the back of the curved blades.
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.breeze = breeze;
+    shader.vertexShader = 'uniform float breeze;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+      vec2 foot = instanceMatrix[3].xz;
+      float gust = sin(foot.x * 1.7 + foot.y * .6 + breeze) + .36 * sin(foot.y * 3. + breeze * 2.);
+      transformed.x += gust * position.y * position.y * .38;
+      #include <project_vertex>`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
+      '#include <normal_fragment_begin>\nnormal *= faceDirection;');
+  };
+  const mesh = new InstancedMesh(blades, mat, plants.length);
   const m = new Matrix4(), q = new Quaternion(), up = v3(0, 1, 0);
-  at.forEach(([x, z], i) => {
-    const s = range(rng, 0.7, 1.7), sedge = i >= meadow;
-    mesh.setMatrixAt(i, m.compose(v3(x, groundY(x, z), z), q.setFromAxisAngle(up, rng() * 6.3), v3(s, sedge ? s * 1.5 : s, s)));
-    mesh.setColorAt(i, new Color().setRGB(range(rng, 0.7, 1.2) * (sedge ? 1.5 : 1), range(rng, 0.8, 1.15), range(rng, 0.6, 1) * (sedge ? 0.7 : 1)));
+  const green = new Color(0x53602c), straw = new Color(0x89763b), rush = new Color(0x5c622d);
+  plants.forEach(([x, z, h, sedge], i) => {
+    const width = range(rng, 0.62, 1.2);
+    mesh.setMatrixAt(i, m.compose(v3(x, groundY(x, z), z), q.setFromAxisAngle(up, rng() * 6.3), v3(width, h, width)));
+    const tint = (sedge ? rush : green).clone().lerp(straw, rng() ** 3 * 0.65);
+    mesh.setColorAt(i, tint.multiplyScalar(range(rng, 0.58, 1.23)));
   });
   mesh.name = 'yard:grass';
+  mesh.receiveShadow = true;
   mesh.computeBoundingSphere();
   return mesh;
+}
+
+/** Water rounds and sorts the debris. Gravel gathers in pockets around larger, part-buried stones. */
+function streamBed(far: PartBatch, batch: PartBatch): void {
+  const rng = mulberry32(4431), pick = (a: number, b: number) => range(rng, a, b);
+  const basalt = new Color(0.65, 0.73, 0.75), sandstone = new Color(1.27, 1.03, 0.78);
+  const cobble = (x: number, z: number, r: number, into = far) => {
+    if (offBog(x, z) < r * 1.2) return;
+    const y = groundY(x, z), wet = smooth(0, -0.09, y);
+    const tint = basalt.clone().lerp(sandstone, rng()).multiplyScalar(1 - wet * 0.42);
+    const shape = jitterGeometry(new IcosahedronGeometry(1, r > 0.085 ? 1 : 0), 0.15, rng);
+    shape.scale(r * pick(0.93, 1.3), r * pick(0.39, 0.78), r * pick(0.65, 1));
+    into.add('hearthStone', shape, trs(x, y + r * 0.12, z, pick(-0.3, 0.3), rng() * 3, pick(-0.21, 0.21)), { tint, vary: 0.36 });
+  };
+  for (let i = 0; i < 110; i++) {
+    const ford = i < 15, x = ford ? DIGS.fieldstone.x + pick(-0.58, 0.57) : pick(-3.7, 9.1);
+    const [near, farBank] = banks(x);
+    const z = ford ? DIGS.fieldstone.z + pick(-0.33, 0.38) : (i % 2 ? near + pick(-0.06, 0.29) : farBank - pick(-0.09, 0.32));
+    const r = ford ? pick(0.13, 0.22) : 0.045 + 0.235 * rng() ** 2;
+    cobble(x, z, r);
+    for (let j = 0; j < 6; j++) cobble(x + pick(-0.39, 0.26), z + pick(-0.24, 0.24), pick(0.018, 0.076));
+  }
+  // The smaller stones of the same beds are scattered along the trampled margins.
+  for (let i = 0; i < 540; i++) {
+    const x = pick(-3.3, 8.45), z = pick(3.25, 13.46);
+    if (wayOff(x, z) < pick(0.28, 1.08)) cobble(x, z, pick(0.009, 0.038), batch);
+  }
+  // Fine material spreads out in low shelves at the two digging spots.
+  for (const clay of [true, false]) {
+    const spot = clay ? DIGS.clay : DIGS.sand;
+    for (let i = 0; i < 62; i++) cobble(spot.x + pick(-0.78, 0.78), spot.z + pick(-0.42, 0.42), pick(0.015, 0.089));
+    for (let i = 0; i < 22; i++) {
+      const a = rng() * 6.28, r = Math.sqrt(rng()), x = spot.x + 0.61 * r * Math.cos(a), z = spot.z + 0.3 * r * Math.sin(a);
+      const size = pick(0.12, 0.29) * (1.39 - r * 0.66);
+      const g = jitterGeometry(new IcosahedronGeometry(size, 1), size * 0.17, rng);
+      g.scale(1.28, clay ? 0.52 : 0.32, 0.88);
+      batch.add(clay ? 'clay' : 'floor', g, trs(x, groundY(x, z), z, 0, rng() * 3), {
+        tint: clay ? new Color(1.45, 2.15, 2.6) : 0x806346, vary: 0.24,
+      });
+    }
+  }
 }
 
 /** Stones, timbers and the trees that can be felled: into the workshop's batches, `far` for all that is by the stream and beyond it. */
 function inBatches(batch: PartBatch, far: PartBatch): void {
   const rng = mulberry32(8080);
-  const stone = (x: number, y: number, z: number, size: number, tint: Color | number = new Color(1.25, 1.22, 1.15)) =>
-    far.add('hearthStone', bevelBox(size * 1.4, size * 0.75, size, size * 0.2, 1), trs(x, y, z, range(rng, -0.2, 0.2), rng() * 3, range(rng, -0.2, 0.2)), { tint, vary: 0.2 });
+
   // A low dry wall along the north side, with the gate in it.
   for (let r = 0; r < 4; r++) for (let x = 3.62 + 0.1 * (r % 2); x < 8.9; x += 0.3) {
     if (x > GATE.x0 - 0.16 && x < GATE.x1 + 0.16) continue;
@@ -424,16 +519,7 @@ function inBatches(batch: PartBatch, far: PartBatch): void {
   // Posts and a rail where the ground falls away to the west.
   for (let z = 3.6; z < 13.4; z += 1.9) timber(batch, 'timber', v3(-3.62, -0.1, z), v3(-3.6 + range(rng, -0.05, 0.05), 1, z), 0.09, 0.09, { tint: new Color(1.35, 1.33, 1.28) });
   for (const y of [0.5, 0.88]) timber(batch, 'timber', v3(-3.58, y, 3.4), v3(-3.6, y - 0.03, 13.3), 0.05, 0.08, { tint: new Color(1.35, 1.33, 1.28) });
-  // The stream's stones, more where they are gathered.
-  for (let i = 0; i < 60; i++) {
-    const near = i < 18, x = near ? DIGS.fieldstone.x + range(rng, -0.6, 0.6) : range(rng, -3.4, 8.9);
-    const [bankN, bankF] = banks(x);
-    const z = near ? DIGS.fieldstone.z + range(rng, -0.35, 0.3) : (i % 2 ? bankN + range(rng, 0, 0.25) : bankF - range(rng, 0, 0.32));
-    stone(x, groundY(x, z) + 0.02, z, range(rng, 0.09, near ? 0.24 : 0.2));
-  }
-  // The dug bank of clay, and the spit of sand.
-  for (let i = 0; i < 7; i++) batch.add('clay', jitterGeometry(new IcosahedronGeometry(range(rng, 0.14, 0.24), 1), 0.03, rng).scale(1.3, 0.5, 1), trs(DIGS.clay.x + range(rng, -0.45, 0.45), 0.02, DIGS.clay.z + range(rng, -0.12, 0.18), 0, rng() * 3), { tint: new Color(1.5, 2.3, 3), vary: 0.12 });
-  batch.add('floor', jitterGeometry(new IcosahedronGeometry(0.6, 2), 0.03, rng).scale(1, 0.1, 0.5), trs(DIGS.sand.x, 0, DIGS.sand.z), { tint: 0xb09468 });
+  streamBed(far, batch);
   // Round the bend it is dark: a black sleeve stands just behind the rock of the old drift, where there is no scene.
   const toX = adit.line[3][0] + 0.6, driftZ = adit.line[2][1], midY = adit.floorY + adit.heightM / 2;
   const [wide, high] = [adit.widthM + 0.2, adit.heightM + 0.2];
@@ -516,17 +602,16 @@ export function createYard(room: Room, near: PartBatch, far: PartBatch, into: Gr
   const face = new Mesh(hillside(), cliffMaterial(cliffTextures() ?? room.textures.block));
   face.name = 'yard:hillside';
   face.receiveShadow = true;
-  const ripples = room.textures.water.clone();
-  ripples.repeat.set(9, 1.2);
-  const runs = new Mesh(
-    water(),
-    new MeshStandardMaterial({ color: 0x27343a, vertexColors: true, roughness: 0.12, normalMap: ripples, normalScale: new Vector2(0.35, 0.35), envMapIntensity: 0.9, transparent: true, opacity: 0.82 }),
-  );
+  const stream = streamSurface(room.textures.water);
+  const runs = new Mesh(water(), stream.material);
+  runs.receiveShadow = true;
   runs.name = 'yard:stream';
-  into.add(floor, face, runs, ...conifers(rng), tufts(rng), buildAdit());
+  const breeze = { value: 0 };
+  into.add(floor, face, runs, ...conifers(rng), tufts(rng, breeze), buildAdit());
   return {
     update(dtS) {
-      ripples.offset.x = (ripples.offset.x + dtS * 0.22) % 1;
+      stream.update(dtS);
+      breeze.value = (breeze.value + dtS * 1.36) % (Math.PI * 2);
     },
   };
 }

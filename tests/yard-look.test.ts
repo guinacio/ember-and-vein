@@ -5,6 +5,7 @@ import { SITE } from '../src/contracts/site';
 import { createSmithy } from '../src/world';
 import { NEAR_WOOD, PANORAMA } from '../src/world/architecture';
 import { STONE_TOP_M, stoneView } from '../src/world/smelting/units';
+import { DIGS } from '../src/world/yard';
 import { open, rig } from './helpers/workshop';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
@@ -62,17 +63,19 @@ describe('the yard', () => {
     expect(Math.min(...nearBank)).toBeGreaterThan(SITE.bog.maxZ);
   });
 
-  it('grows nothing where the bog is dug', () => {
+  it('keeps the bog and the three stream digs free of grass', () => {
     const grass = named('yard:grass') as InstancedMesh, matrix = new Matrix4(), at = new Vector3(), { bog } = SITE;
     const dug = new Box3(new Vector3(bog.minX, -9, bog.minZ), new Vector3(bog.maxX, 9, bog.maxZ));
-    let sedge = 0;
+    let sedge = 0, closest = Infinity;
     for (let i = 0; i < grass.count; i++) {
       grass.getMatrixAt(i, matrix);
       at.setFromMatrixPosition(matrix);
       expect(dug.containsPoint(at)).toBe(false);
+      for (const p of Object.values(DIGS)) closest = Math.min(closest, Math.hypot(p.x - at.x, p.z - at.z));
       sedge += Number(dug.distanceToPoint(at) < 0.5);
     }
     expect(sedge).toBeGreaterThan(60);
+    expect(closest).toBeGreaterThan(0.6);
   });
 });
 
