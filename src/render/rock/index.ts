@@ -93,6 +93,8 @@ export function createRockView(): RockView {
       for (const body of snapshot.bodies) {
         seen.add(body.id);
         let mesh = bodies.get(body.id);
+        // It is told once, when the block comes loose.
+        const shape = body.mesh ?? mesh?.userData.shape;
         if (!mesh || (body.mesh && mesh.userData.shape !== body.mesh) || mesh.userData.massKg !== body.massKg) {
           drop(mesh);
           mesh = solidMesh(bodyGeometry(body, rowOf));
@@ -101,7 +103,7 @@ export function createRockView(): RockView {
           bodies.set(body.id, mesh);
           group.add(mesh);
         }
-        mesh.userData = { body: body.id, heap: body.kind === 'heap', massKg: body.massKg, shape: body.mesh };
+        mesh.userData = { body: body.id, heap: body.kind === 'heap', massKg: body.massKg, shape };
         mesh.position.fromArray(body.position);
         mesh.quaternion.fromArray(body.rotation);
         mesh.updateMatrix();

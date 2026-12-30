@@ -6,6 +6,8 @@ import type { Stance } from '../contracts/place';
 const WALK_FOV = 70;
 const FOCUS_FOV = 52;
 const HEARTH_FOV = 55;
+/** Of somebody pressed against a wall of the drift, the corners of the view stay out of the rock's relief (m). */
+const NEAR_M = 0.02;
 
 /** A view to glide to while working: where the eye is and what it looks at. */
 export interface FocusView {
@@ -17,7 +19,7 @@ export type CameraRig = ReturnType<typeof createCameraRig>;
 
 /** `defaultFocus` is the view a focus glides to when `update` names none. */
 export function createCameraRig(defaultFocus: FocusView, aspect: number) {
-  const camera = new THREE.PerspectiveCamera(WALK_FOV, aspect, 0.05, 120);
+  const camera = new THREE.PerspectiveCamera(WALK_FOV, aspect, NEAR_M, 120);
   const walkPosition = new THREE.Vector3();
   const walkRotation = new THREE.Quaternion();
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');

@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { WalkSpace } from '../src/contracts/place';
-import { ROCK, type RockChunk } from '../src/contracts/rock';
+import { ROCK, type RockChunk, type Vec3 } from '../src/contracts/rock';
 import { LINING_ENDS_X, SITE } from '../src/contracts/site';
+import { createCameraRig } from '../src/core/cameraRig';
 import { createAim, passes } from '../src/core/mine/aim';
 import { AIR, bodyIn, flameIn } from '../src/core/mine/breath';
 import { onRock, newPose } from '../src/core/mine/grips';
@@ -292,6 +293,20 @@ describe('what the mine leaves out of a picture', () => {
       expect(Math.min(x, z)).toBeLessThan(0.07);
     });
   });
+  it('leaves the eye its own triangles of the rock again once the shadow is drawn', () => {
+    const core = createRockCore({ scene: 'hill', drillGain: 1 }), view = createRockView();
+    core.handle({ type: 'player', at: [19, 0, 5.2], heightM: 1.75, lampLit: true });
+    view.apply(core.snapshot(), core.hello().layers);
+    let others = 0;
+    for (const chunk of view.solid.children as THREE.Mesh[]) {
+      const { drawRange } = chunk.geometry, own = { ...drawRange };
+      (chunk.onBeforeShadow as unknown as () => void)();
+      others += Number(drawRange.start !== own.start || drawRange.count !== own.count);
+      (chunk.onAfterShadow as unknown as () => void)();
+      expect(drawRange).toEqual(own);
+    }
+    expect(others).toBeGreaterThan(3);
+  });
   it('is the shadow of rock far from the lamp', () => {
     const core = createRockCore({ scene: 'hill', drillGain: 1 });
     core.handle({ type: 'player', at: [19, 0, 5.2], heightM: 1.75, lampLit: true });
@@ -416,6 +431,9 @@ describe('the relief on the rock', () => {
       for (let k = 0; k < 6; k++) core.step();
     }
     dug.apply(core.snapshot(), core.hello().layers);
+    // The shape of a loose block is told once, and has to last.
+    core.step();
+    dug.apply(core.snapshot(), core.hello().layers);
     dug.group.updateMatrixWorld(true);
     return dug;
   };
@@ -448,6 +466,66 @@ describe('the relief on the rock', () => {
     expect(met).toBeGreaterThan(10_000);
     expect(onLoose).toBeGreaterThan(100);
     expect(off / met).toBeLessThan(0.01);
+  });
+  it('tells the core the true place and the true slope of what the reticle rests on, on a wall and on a loose block', () => {
+    const dug = hacked(), camera = new THREE.PerspectiveCamera();
+    const aim = createAim({ rock: { near: () => ({ holes: [], props: [] }), hello: () => null }, camera } as never, dug);
+    let walls = 0, blocks = 0, slanted = 0;
+    for (let i = 0; i < 6000; i++) {
+      const { from, way } = glance(i);
+      camera.position.copy(from);
+      camera.lookAt(from.clone().add(way));
+      camera.updateMatrixWorld();
+      const hit = aim.look();
+      if (!hit || !hit.seen) continue;
+      eye.set(from, way);
+      const met = eye.intersectObject(dug.group, true)[0]!, { chunk, shape } = met.object.userData, { rest } = (chunk ?? shape ?? {}) as Partial<RockChunk>;
+      if (!rest) continue;
+      const [a, b, c] = [0, 3, 6].map((k) => met.object.localToWorld(new THREE.Vector3().fromArray(rest, met.faceIndex! * 9 + k))) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+      const flat = b.sub(a).cross(c.sub(a));
+      // The sides that run back into the rock are for the core a mere rim.
+      if (flat.length() < 1e-5) continue;
+      flat.normalize();
+      const normal = new THREE.Vector3().fromArray(hit.normal);
+      expect(normal.dot(flat), `${i}`).toBeGreaterThan(0.999);
+      expect(Math.abs(new THREE.Vector3().fromArray(hit.at).sub(a).dot(flat)), `${i}`).toBeLessThan(1e-3);
+      if (chunk) walls++;
+      else blocks++;
+      slanted += Number(met.face!.normal.clone().applyQuaternion(met.object.quaternion).dot(flat) < 0.99);
+    }
+    expect(walls).toBeGreaterThan(1000);
+    expect(blocks).toBeGreaterThan(50);
+    expect(slanted, 'the drawn slope is another one').toBeGreaterThan(300);
+  });
+  it('shows a hole where its rock is drawn now, also where a blow has worn the rock before it', () => {
+    const at: Vec3 = [0.1, 0.1, 0], dir: Vec3 = [0, 0, -1], rest = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+    const wall = new THREE.Object3D(), solid = new THREE.Group().add(wall);
+    const drawnBack = (byM: number) => void (wall.userData.chunk = { rest, positions: rest.map((v, i) => (i % 3 === 2 ? v - byM : v)), seen: 1, key: [0, 0, 0] });
+    const aim = createAim({ rock: {}, camera: new THREE.PerspectiveCamera() } as never, { solid, bodies: new Map(), group: solid } as never);
+    const seat = (z = 0) => aim.seat([{ id: 7, at: [at[0], at[1], z], dir, depthM: 0.1, radiusM: 0.014, wedge: null }])[0]!.at[2];
+    drawnBack(0.02);
+    expect(seat()).toBeCloseTo(-0.02, 6);
+    drawnBack(0.03);
+    expect(seat(), 'drawn anew').toBeCloseTo(-0.03, 6);
+    expect(aim.mouth({ id: 7, at })[2]).toBeCloseTo(-0.03, 6);
+    expect(seat(0.02), 'worn').toBeCloseTo(-0.03, 6);
+    expect(seat(0.05), 'of rock that is gone').toBe(0.05);
+  });
+  it('stays out of the eye of somebody pressed against the wall', () => {
+    const { camera } = createCameraRig({ position: new THREE.Vector3(), target: new THREE.Vector3(1, 0, 0) }, 16 / 9);
+    const to = new THREE.Vector3(), cut: string[] = [];
+    // Along the north wall, as near as the body gets to it.
+    for (let x = 16.4; x < 19.6; x += 0.05) for (let yaw = 0; yaw < 8; yaw++) for (const pitch of [-0.5, 0, 0.5]) {
+      camera.position.set(x, 1.68, 4.65);
+      camera.rotation.set(pitch, (yaw * Math.PI) / 4, 0, 'YXZ');
+      camera.updateMatrixWorld();
+      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+        to.set(u, v, -1).unproject(camera).sub(camera.position);
+        eye.set(camera.position, to.clone().normalize());
+        if ((eye.intersectObject(view.solid, true)[0]?.distance ?? Infinity) < to.length()) cut.push(`${x.toFixed(2)}, yaw ${yaw}, pitch ${pitch}`);
+      }
+    }
+    expect(cut).toEqual([]);
   });
   it('leaves no gap to look through, wherever one looks, in the old drift and where somebody dug', () => {
     const gaps: string[] = [];
