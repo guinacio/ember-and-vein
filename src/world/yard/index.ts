@@ -3,18 +3,19 @@
  * edge beyond the water. Stone and timber go into the workshop's own batch, so the yard adds few draw calls.
  */
 import {
-  BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh,
-  MeshStandardMaterial, Quaternion, Vector3,
+  BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh,
+  MeshStandardMaterial, Quaternion, Sphere, Vector3,
 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SITE } from '../../contracts/site';
 import { buildAdit } from '../adit';
 import { timber } from '../architecture';
-import { alongSegment, bevelBox, jitterGeometry, trs } from '../kit';
+import { bevelBox, jitterGeometry, trs } from '../kit';
 import { mulberry32, range } from '../rng';
 import { cliffTextures, fbm } from '../textures';
 import type { PartBatch } from '../workshop/parts';
 import type { Room } from '../workshop/room';
+import { pineShape, standingTree } from './trees';
+import { canopyMaterial } from './sprays';
 import { streamSurface } from './stream';
 import { cliffMaterial } from './cliff';
 
@@ -28,7 +29,6 @@ export const TREES = {
   oak: [[3.9, 15.5], [4.9, 16], [3.2, 16.5]],
 } as const;
 export type TreeWood = keyof typeof TREES;
-const LEAF: Readonly<Record<TreeWood, Color>> = { larch: new Color(0.115, 0.125, 0.04), ash: new Color(0.075, 0.105, 0.03), oak: new Color(0.085, 0.085, 0.028) };
 /** Where clay, sand and fieldstone are dug: in the stream's near bank and its bed. */
 export const DIGS = { clay: { x: -2.7, z: 13.55 }, sand: { x: 2.3, z: 13.6 }, fieldstone: { x: -0.4, z: 14.3 } } as const;
 export type DigStuff = keyof typeof DIGS;
@@ -302,63 +302,12 @@ function water(): BufferGeometry {
   return g;
 }
 
-const tinted = (g: BufferGeometry, tint: Color): BufferGeometry => {
-  const flat = g.index ? g.toNonIndexed() : g;
-  flat.deleteAttribute('uv');
-  const n = flat.getAttribute('position').count, rgb = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) tint.toArray(rgb, i * 3);
-  flat.setAttribute('color', new BufferAttribute(rgb, 3));
-  return flat;
-};
-
-/**
- * Leaves or needles as many small blades, turned every way and lit as the whole crown is. `at` gives each blade's place, the
- * way it leans and its size.
- */
-function foliage(count: number, at: (i: number) => { p: Vector3; out: Vector3; size: number; shade: number }, tint: Color, rng: () => number): BufferGeometry {
-  const pos: number[] = [], nor: number[] = [], col: number[] = [];
-  const side = new Vector3(), tip = new Vector3(), n = new Vector3();
-  for (let i = 0; i < count; i++) {
-    const { p, out, size, shade } = at(i);
-    side.set(rng() - 0.5, rng() - 0.5, rng() - 0.5).cross(out).normalize().multiplyScalar(size * 0.26);
-    tip.copy(out).multiplyScalar(size);
-    pos.push(p.x - side.x, p.y - side.y, p.z - side.z, p.x + side.x, p.y + side.y, p.z + side.z, p.x + tip.x, p.y + tip.y, p.z + tip.z);
-    n.copy(out).setY(out.y + 0.7).normalize();
-    for (let k = 0; k < 3; k++) {
-      nor.push(n.x, n.y, n.z);
-      const c = shade * (k === 2 ? 1.25 : 0.8);
-      col.push(tint.r * c, tint.g * c, tint.b * c);
-    }
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new Float32BufferAttribute(nor, 3));
-  g.setAttribute('color', new Float32BufferAttribute(col, 3));
-  return g;
-}
-/** Drooping tiers round a trunk, thick with needles, narrowing to the top. */
-const needles = (count: number, height: number, from: number, radius: number, tint: Color, rng: () => number) => foliage(count, (i) => {
-  const t = i < count / 8 ? 0.13 + 0.25 * rng() : Math.sqrt(rng()), up = 1 - t, a = rng() * Math.PI * 2;
-  const tier = 0.72 + 0.28 * Math.abs(Math.sin(up * 26)), r = radius * (0.06 + 0.94 * t) * tier * range(rng, 0.12, 1);
-  const out = v3(Math.cos(a), -0.45, Math.sin(a)).normalize();
-  return { p: v3(Math.cos(a) * r, from + (height - from) * up - 0.25 * r, Math.sin(a) * r), out, size: range(rng, 0.38, 0.64) * (0.5 + 0.6 * t), shade: 0.45 + 0.75 * (r / (radius * (0.06 + 0.94 * t))) };
-}, tint, rng);
-/** A rounded crown of leaves in a few boughs. */
-const leaves = (count: number, y: number, tint: Color, rng: () => number) => {
-  const boughs = Array.from({ length: 9 }, (_, i) => v3(Math.cos(i * 2.4) * 0.95 * Math.sqrt(i / 9), y + range(rng, -0.5, 0.9), Math.sin(i * 2.4) * 0.95 * Math.sqrt(i / 9)));
-  return foliage(count, (i) => {
-    const out = v3(rng() - 0.5, rng() - 0.42, rng() - 0.5).normalize(), r = range(rng, 0.45, 0.85);
-    return { p: boughs[i % boughs.length]!.clone().addScaledVector(out, r), out: out.clone().setY(out.y - 0.25).normalize(), size: range(rng, 0.14, 0.26), shade: 0.45 + 0.5 * r + 0.3 * Math.max(0, out.y) };
-  }, tint, rng);
-};
-
 /**
  * The wood behind the first trees, on the hill, and down in the valley beyond the fence: one shape, drawn many times. Each
  * stand is a mesh of its own, so that what is out of view is not drawn.
  */
 function conifers(rng: () => number): InstancedMesh[] {
-  const trunk = tinted(new CylinderGeometry(0.03, 0.14, 6.4, 6).translate(0, 3.2, 0), new Color(0.05, 0.037, 0.028));
-  const shape = mergeGeometries([trunk, needles(420, 7.2, 0.7, 1.35, new Color(0.026, 0.044, 0.022), rng)]);
+  const shape = pineShape();
   const wood = Array.from({ length: 58 }, () => {
     const x = range(rng, -7, 11), z = 16.9 + 7 * Math.sqrt(rng());
     return v3(x, groundY(x, Math.min(z, 24)) - 0.1, z);
@@ -369,7 +318,7 @@ function conifers(rng: () => number): InstancedMesh[] {
   });
   // Their tops stand below the fence: one looks out over them.
   const valley = Array.from({ length: 34 }, () => v3(range(rng, -17, -7.5), range(rng, -8.6, -7.1), range(rng, -7, 22)));
-  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide });
+  const material = canopyMaterial();
   const m = new Matrix4(), q = new Quaternion(), up = v3(0, 1, 0);
   return Object.entries({ wood, hill: onHill, valley }).map(([name, stand]) => {
     const trees = new InstancedMesh(shape, material, stand.length);
@@ -379,7 +328,9 @@ function conifers(rng: () => number): InstancedMesh[] {
       trees.setColorAt(i, new Color().setRGB(range(rng, 0.75, 1.2), range(rng, 0.8, 1.1), range(rng, 0.7, 1)));
     });
     trees.name = `yard:${name}`;
-    trees.computeBoundingSphere();
+    // A union of individual spheres extends well beyond these narrow stands. Fit to the stand as a whole.
+    trees.computeBoundingBox();
+    trees.boundingSphere = trees.boundingBox!.getBoundingSphere(new Sphere());
     return trees;
   });
 }
@@ -562,26 +513,8 @@ function inBatches(batch: PartBatch, far: PartBatch): void {
   outcrop(batch);
   bracken(batch);
   // Trees one can fell, each over the stump it leaves.
-  const bark: Record<TreeWood, Color> = { larch: new Color(1.15, 0.85, 0.66), ash: new Color(1.3, 1.28, 1.15), oak: new Color(1, 0.9, 0.8) };
   for (const wood of Object.keys(TREES) as TreeWood[]) TREES[wood].forEach(([x, z], n) => {
-    const y = groundY(x, z), r = wood === 'larch' ? 0.13 : 0.15;
-    const trunk = (from: number, to: number, r0: number, r1: number, lean = 0) => {
-      const a = v3(x, y + from, z), b = v3(x + lean, y + to, z);
-      far.add('timber', new CylinderGeometry(r0, r1, to - from, 9).rotateZ(Math.PI / 2), alongSegment(a, b), { tint: bark[wood], vary: 0.1 });
-    };
-    trunk(-0.15, 0.32, r * 1.45, r * 1.12);
-    far.part(`tree:${wood}:${n}`, () => {
-      trunk(0.32, wood === 'larch' ? 6.5 : 3.2, r * 1.1, wood === 'larch' ? 0.03 : r * 0.75, range(rng, -0.12, 0.12));
-      if (wood !== 'larch') for (let i = 0; i < 6; i++) {
-        const a = i * 1.05 + n;
-        timber(far, 'timber', v3(x, y + 2.5, z), v3(x + Math.cos(a) * 0.95, y + 3.7, z + Math.sin(a) * 0.95), 0.06, 0.06, { tint: bark[wood] });
-      }
-      // The batch gives a piece one colour, so dark, middle and light leaves are three pieces.
-      for (const shade of [0.55, 1, 1.6]) {
-        const crown = wood === 'larch' ? needles(230, 7, 1.7, 1.25, LEAF.larch, rng) : leaves(260, 4, LEAF[wood], rng);
-        far.add('leaf', crown, trs(x, y, z), { tint: LEAF[wood].clone().multiplyScalar(shade), vary: 0.1 });
-      }
-    });
+    standingTree(far, wood, n, v3(x, groundY(x, z), z));
   });
 }
 
@@ -591,7 +524,8 @@ export interface Yard {
 }
 
 export function createYard(room: Room, near: PartBatch, far: PartBatch, into: Group): Yard {
-  const rng = mulberry32(4242);
+  // Keep the existing stand and tussock layout independent of how a tree is drawn.
+  const rng = mulberry32(3209472574);
   inBatches(near, far);
   // From the smithy's window one sees less far down than from the fence.
   room.sky.material.defines.YARD = 1;

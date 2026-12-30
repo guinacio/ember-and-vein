@@ -498,6 +498,19 @@ describe('timber and stone', () => {
     rig.walkTo(0.9, 11.6);
   };
 
+  it.each([['ash', 0.6], ['oak', 3.9]] as const)('fells the %s with its whole crown and leaves six lengths', (wood, x) => {
+    open();
+    toBank();
+    for (const thing of ['axe', 'woodSaw']) bring({ thing }, x, 13.2);
+    const leaves = (rig.place().scene.getObjectByName('static:leaf') as Mesh).geometry;
+    const before = leaves.drawRange.count;
+    rig.use(`tree:${wood}`);
+    workOn();
+    expect(leaves.drawRange.count).toBeLessThan(before);
+    expect(leaves.drawRange.count).toBeGreaterThan(0);
+    expect(items().all().filter(item => item.kind === 'timber' && item.wood === wood && item.form === 'log')).toHaveLength(6);
+  });
+
   it('a larch is felled with axe and saw, sawn on the trestles, and dries under cover', () => {
     open();
     toBank();

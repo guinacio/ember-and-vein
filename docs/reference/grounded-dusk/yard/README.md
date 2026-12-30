@@ -23,6 +23,26 @@ These matched views compare the first exterior pass at `55dfd6f` with the follow
 | Stream and rushes | ![Stream before](before/bank.jpg) | ![Stream after](after/bank.jpg) |
 | Bog edge | ![Bog before](before/bog.jpg) | ![Bog after](after/bog.jpg) |
 
+## Trees
+
+These views compare `862affe` with the tree pass. Each pair uses the same prepared 09:00 Journey save setup and camera position, with the clock running. The same three stands still cover the hillside, far bank and valley. The trees by the stream carry their foliage on individual branches so the entire crown goes with the trunk when the player fells it.
+
+| View | Before | After |
+| --- | --- | --- |
+| Wood across the stream | ![Wood across the stream before](before/grove.jpg) | ![Wood across the stream after](after/grove.jpg) |
+| Ridge above the adit | ![Ridge above the adit before](before/crest.jpg) | ![Ridge above the adit after](after/crest.jpg) |
+| Larch boughs | ![Larch boughs before](before/larch.jpg) | ![Larch boughs after](after/larch.jpg) |
+| Ash forks | ![Ash forks before](before/ash.jpg) | ![Ash forks after](after/ash.jpg) |
+| Bark and roots | ![Bark and roots before](before/bark.jpg) | ![Bark and roots after](after/bark.jpg) |
+
+### Felling in the browser
+
+A separate run placed an axe and saw near each species and used the test harness to position the player. Pressing E and using the mouse felled one larch, one ash and one oak. The timber count rose from zero to six, twelve and eighteen. These two views show the prompt and the result of cutting the first larch, with the HUD on. The second camera steps back to show the stump.
+
+| Ready to fell | After cutting |
+| --- | --- |
+| ![Larch prompt](larch-ready.jpg) | ![Larch stump and log message](larch-cut.jpg) |
+
 ## Interaction checks
 
 The comparisons use prepared construction states. The browser tests exercise the work itself with keyboard and mouse input after setting up tools and stock. They use the project’s pointer-lock substitute.

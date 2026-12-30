@@ -81,7 +81,7 @@ const hex = (h: number): [number, number, number] => [((h >> 16) & 255) / 255, (
 
 // ---------------------------------------------------------------- texture assembly
 
-function dataTexture(data: Uint8Array, w: number, h: number, srgb: boolean, name: string): DataTexture {
+export function dataTexture(data: Uint8Array, w: number, h: number, srgb: boolean, name: string): DataTexture {
   const tex = new DataTexture(data, w, h, RGBAFormat, UnsignedByteType);
   tex.wrapS = RepeatWrapping;
   tex.wrapT = RepeatWrapping;
@@ -633,6 +633,26 @@ function noiseSet(
     },
     opts.bump,
   );
+}
+
+let bark: TextureSet | undefined;
+
+/** Tall flaking plates, short transverse breaks, pale lichen on the raised faces. */
+export function barkTextures(): TextureSet {
+  return bark ??= buildSet('bark', 512, 768, (u, v, _x, _y, out) => {
+    const twist = fbm(u, v, 5, 6, 3, 31);
+    const across = u + 0.038 * (twist - 0.5) + 0.016 * (fbm(u, v, 18, 23, 3, 29) - 0.5);
+    const ridge = fbm(across, v, 38, 9, 3, 37);
+    const grain = fbm(across, v, 147, 82, 3, 99);
+    const plate = smooth(0.08, 0.25, Math.abs(ridge - 0.5) * 1.8 + (grain - 0.5) * 0.18);
+    const moss = smooth(0.68, 0.87, fbm(u, v, 18, 46, 4, 58) + (grain - 0.5) * 0.32);
+    const tone = (0.67 + 0.25 * plate + 0.11 * ridge) * (0.45 + 0.71 * grain + 0.32 * twist);
+    out[0] = mix(0.39 * tone, 0.44, moss);
+    out[1] = mix(0.31 * tone, 0.43, moss);
+    out[2] = mix(0.25 * tone, 0.33, moss);
+    out[3] = 0.86 + grain * 0.13;
+    out[4] = plate * 0.0028 + grain * 0.0034 + twist * 0.005;
+  }, 205);
 }
 
 /** Animated-friendly ripple normal map for water (tileable). */
