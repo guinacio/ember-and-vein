@@ -53,11 +53,11 @@ export function bevelBox(w: number, h: number, d: number, r = 0.015, seg = 2): B
 }
 
 /** Cut the UVs on the flat faces before rounding and chipping the edges. */
-export function fieldstone(w: number, h: number, d: number, rng: Rng, tileSize?: number): BufferGeometry {
+export function fieldstone(w: number, h: number, d: number, rng: Rng, tileSize?: number, spacing = 0.024): BufferGeometry {
   // Spend subdivisions on the visible plane. Along the buried axis we
   // only need the two bevel bands and the flat span between them.
   const slab = h < .1;
-  const segments = (span: number) => Math.max(4, Math.ceil(span / (slab ? .016 : .024)));
+  const segments = (span: number) => Math.max(4, Math.ceil(span / (slab ? .016 : spacing)));
   const block = new BoxGeometry(w, h, d, segments(w), slab ? 3 : segments(h), slab ? segments(d) : 3);
   const pos = block.getAttribute('position');
   const radius = Math.min(.026, .29 * Math.min(w,h,d));

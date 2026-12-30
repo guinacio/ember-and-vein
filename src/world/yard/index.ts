@@ -75,13 +75,13 @@ function lines(from: number, to: number, step: number, at: readonly number[]): n
 
 /** The grid of the ground, closer by the bog's rim and across the stream. */
 const joined = (...parts: number[][]) => [...new Set(parts.flat())].sort((a, b) => a - b);
-const XS = joined([-18, -14, -12, -10, -8.5, -7, -6, -5], lines(-4, hill.minX + 0.7, 0.32, [-3.5, bog.minX, bog.maxX, 3.5, hill.minX]), lines(bog.minX - 0.6, bog.minX, 0.15, []), lines(bog.maxX, bog.maxX + 0.6, 0.15, []));
+const XS = joined([-18, -14, -12, -10, -8.5, -7, -6, -5], lines(-4, hill.minX + 1.8, 0.19, [-3.5, bog.minX, bog.maxX, 3.5, hill.minX]), lines(bog.minX - 0.6, bog.minX, 0.15, []), lines(bog.maxX, bog.maxX + 0.6, 0.15, []));
 const ZS = joined(lines(-5, bog.minZ, 0.32, [door.minZ + 0.5]), lines(bog.minZ - 0.6, bog.minZ, 0.15, []), lines(bog.minZ, bog.maxZ, 0.32, []), lines(bog.maxZ, 15.2, 0.1, []), lines(15.2, 24, 0.32, []));
 
 function ground(): BufferGeometry {
   const xs = XS, zs = ZS;
   const pos: number[] = [], uv: number[] = [], col: number[] = [], index: number[] = [];
-  const grass = new Color(0.78, 0.86, 0.62), dry = new Color(1.05, 0.95, 0.66), earth = new Color(2.05, 1.38, 1.02), gravel = new Color(2.1, 1.75, 1.6), mud = new Color(0.62, 0.4, 0.3), turf = new Color(0.67, 0.6, 0.45), c = new Color();
+  const trackClay = new Color(1.26, 0.89, 0.82), grass = new Color(0.78, 0.86, 0.62), dry = new Color(1.05, 0.95, 0.66), earth = new Color(2.05, 1.38, 1.02), gravel = new Color(2.1, 1.75, 1.6), mud = new Color(0.62, 0.4, 0.3), turf = new Color(0.67, 0.6, 0.45), c = new Color();
   for (const z of zs) for (const x of xs) {
     pos.push(x, groundY(x, z), z);
     uv.push(x / 2.2, z / 2.2);
@@ -95,6 +95,9 @@ function ground(): BufferGeometry {
     // The turf that creeps in over the bog's rim (`render/rock/material.ts`) comes from here: at the rim it has the same colour.
     c.lerp(turf, (1 - smooth(0.05, 0.5, offBog(x, z) + 0.9 * (noise(x * 4.3, z * 4.3, 17) - 0.4))) * (1 - smooth(near - 0.1, near + 0.1, z)));
     c.multiplyScalar(0.92 + 0.3 * (noise(x * 3, z * 3, 5) - 0.5));
+    const track = smooth(3, 8.7, x) * (1 - smooth(0.42, 1.24, Math.abs(z - mouthZ) + rough));
+    c.lerp(trackClay, track);
+    c.multiplyScalar(1 - 0.58 * smooth(8.1, 9.25, x));
     // Under the wood little light gets down.
     c.multiplyScalar(1 - 0.45 * smooth(15.5, 18, z));
     col.push(c.r, c.g, c.b);
@@ -115,28 +118,45 @@ function ground(): BufferGeometry {
   return g;
 }
 
-/** The hill's west face, leaning back and broken, with the adit's mouth in it and turf along its top. */
+// The same tilted beds run through the high spur, the notch and the scree at their foot.
+const mouthZ = adit.line[0][1], half = adit.widthM / 2, lintel = adit.floorY + adit.heightM;
+const ridge = (z: number) => 6.4 + 1.5 * Math.cos(z * 0.48 - 1.1) + 0.78 * Math.cos(z * 1.33)
+  + 2.2 * (noise(z * 1.6, 7, 29) - 0.5) + 0.48 * (noise(z * 5, 11, 33) - 0.5);
+const bedAt = (z: number, y: number) => y + 0.21 * z + 0.24 * Math.sin(z * 0.86) + 0.14 * noise(z * 3, y, 54);
+function relief(z: number, y: number) {
+  const bed = bedAt(z, y), course = noise(z * 0.72, bed * 3.7, 23);
+  const joint = noise((z - y * 0.32) * 2.6, y * 0.65, 21);
+  const shelf = smooth(0.39, 0.61, course);
+  const edge = Math.hypot(Math.max(0, Math.abs(z - mouthZ) - half), Math.max(0, y - lintel));
+  const rise = smooth(0, 1.8, y);
+  const back = smooth(0.48, 1, y / ridge(z));
+  const cut = Math.max(0, 0.05 + 0.89 * joint + 0.59 * shelf + 0.21 * noise(z * 5, y * 6, 27) - rise * 0.51);
+  const x = hill.minX + smooth(0, 0.72, edge) * (cut + back * (2.7 + 1.7 * joint));
+  return { x, joint, shelf, back };
+}
+
+/** The slot cut in the hill ends exactly on the first four edges of the shared lining. */
 function hillside(): BufferGeometry {
-  const [, mouthZ] = adit.line[0]!;
-  const [z0, z1] = [mouthZ - adit.widthM / 2, mouthZ + adit.widthM / 2], top = adit.floorY + adit.heightM;
-  const zs = lines(hill.minZ, hill.maxZ + 6, 0.24, [z0, z1]), ys = lines(0, 9.2, 0.25, [top]);
+  const z0 = mouthZ - half, z1 = mouthZ + half;
+  const zs = lines(hill.minZ, hill.maxZ + 6, 0.14, [z0, z1]), ys = lines(0, 7, 0.135, [lintel]);
   const pos: number[] = [], col: number[] = [], uv: number[] = [], index: number[] = [];
-  const rock = new Color(0.86, 0.85, 0.82), rust = new Color(1.05, 0.78, 0.56), turf = new Color(0.44, 0.5, 0.3), c = new Color();
-  ys.forEach((y, r) => {
+  const rock = new Color(1.12, 1.12, 1.15), rust = new Color(1.32, 0.82, 0.51), turf = new Color(0.39, 0.53, 0.24), c = new Color();
+  ys.forEach((row, r) => {
     for (const z of zs) {
-      const n = noise(z * 1.7, y * 1.7 + 40, 21), beds = noise(z * 0.4, y * 5, 23);
-      // Never out into the yard, and flush with the lining at the mouth.
-      const atMouth = Math.min(1, Math.hypot(Math.max(z0 - z, 0, z - z1), Math.max(0, y - top)) / 0.8);
-      const x = hill.minX + 0.02 + atMouth * (0.5 * n + 0.22 * beds + 0.14 * noise(z * 4, y * 5, 27)) + 0.16 * Math.max(0, y - 1.5) + 1.6 * Math.max(0, y - 6);
-      pos.push(x, r === 0 ? -0.05 : y + (y > 7 ? 0.8 * (noise(z, 7, 29) - 0.5) : 0), z);
-      uv.push(z / 2.2, (y + 0.4 * x) / 2.2);
-      c.copy(rock).lerp(rust, smooth(0.6, 0.75, noise(z * 0.8, y * 0.7, 31)) * 0.6).lerp(turf, Math.max(smooth(5.4, 7, y + 2 * n), smooth(0.62, 0.74, n) * 0.5));
+      const y = row <= lintel ? row : lintel + (row - lintel) * (ridge(z) - lintel) / (7 - lintel);
+      const { x, joint, shelf, back } = relief(z, y);
+      pos.push(x, r === 0 ? -0.08 : y, z);
+      uv.push(z / 2.9, (bedAt(z, y) + 0.56 * x) / 2.9);
+      const stain = smooth(0.48, 0.74, noise(z * 1.5, y * 0.6, 31));
+      const moss = smooth(0.49, 0.72, noise(z * 2.6, y * 3, 65) + 0.26 * back + 0.14 * (1 - smooth(0, 1, y)));
+      c.copy(rock).lerp(rust, stain * 0.8).lerp(turf, moss);
+      c.multiplyScalar((1.4 - 0.7 * joint - 0.39 * shelf) * (0.42 + 0.58 * smooth(0, 0.78, y)));
       col.push(c.r, c.g, c.b);
     }
   });
   for (let r = 0; r < ys.length - 1; r++) for (let i = 0; i < zs.length - 1; i++) {
     const z = (zs[i]! + zs[i + 1]!) / 2;
-    if (z > z0 && z < z1 && ys[r + 1]! <= top) continue;
+    if (z > z0 && z < z1 && ys[r + 1]! <= lintel) continue;
     const a = r * zs.length + i, b = a + 1, d = a + zs.length;
     index.push(a, b, d, b, d + 1, d);
   }
@@ -147,6 +167,95 @@ function hillside(): BufferGeometry {
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
+}
+
+/** Fractured plates. Flatten the broad faces, shear the ends, then expose one edge of each in a common bed. */
+function outcrop(batch: PartBatch): void {
+  const rng = mulberry32(9182), pick = (a: number, b: number) => range(rng, a, b);
+  const shale = (x: number, y: number, z: number, w: number, h: number, d: number, dip: number, yaw: number) => {
+    const g = new IcosahedronGeometry(1, d > 0.35 ? 1 : 0);
+    const p = g.getAttribute('position'), skew = pick(-0.45, 0.45), seed = rng() * 19;
+    for (let i = 0; i < p.count; i++) {
+      const a = p.getX(i), b = p.getY(i), c = p.getZ(i);
+      const chip = 1 + 0.13 * Math.sin(7 * a + 9 * b + seed) * Math.cos(5 * c + seed);
+      p.setXYZ(i, w * (a * chip + 0.18 * c), h * Math.tanh(2.8 * b) * chip, d * (c * chip + skew * b));
+    }
+    g.computeVertexNormals();
+    const tint = new Color(0.92, 0.88, 0.82).lerp(new Color(0.63, 0.72, 0.74), rng());
+    if (y < 0.3) tint.multiplyScalar(0.71);
+    batch.add('hearthStone', g, trs(x, y, z, dip, yaw, pick(-0.18, 0.18)), { tint, vary: 0.27, tile: [1.2, 1.2] });
+  };
+  for (let i = 0; i < 72; i++) {
+    const z = pick(2.6, 13), y = pick(0.16, ridge(z) * 0.77);
+    const size = pick(0.48, 1.34);
+    if (Math.abs(z - mouthZ) < half + 1.45 * size && y < lintel + 0.95 * size) continue;
+    const x = relief(z, y).x + 0.33 * size;
+    shale(Math.max(hill.minX + 0.63 * size, x), y, z, size * 0.68, pick(0.23, 0.66) * size, size, pick(0.06, 0.36), pick(-0.31, 0.31));
+  }
+  // Larger fallen flakes catch at the toe, fines wash out along the margins of the track.
+  for (let i = 0; i < 490; i++) {
+    const toe = i < 260, x = toe ? hill.minX + 0.54 - 1.48 * rng() ** 2 : pick(3.1, hill.minX);
+    const z = toe ? pick(3, 13.4) : 6 + (x - 1.6) / 7.4 + (i % 2 ? 1 : -1) * pick(0.1, 1.13);
+    if (offBog(x, z) < 0.1 || (toe && Math.abs(z - mouthZ) < 1.23)) continue;
+    const size = toe ? pick(0.075, 0.48) * smooth(7.75, 9.34, x) + 0.025 : pick(0.012, 0.056);
+    shale(x, 0, z, size * 0.8, size * pick(0.23, 0.49), size, pick(-0.21, 0.38), rng() * 6);
+  }
+}
+
+/** Bracken in fans at damp joints. Pairs of pointed leaflets get shorter towards the tip. */
+function bracken(batch: PartBatch): void {
+  const rng = mulberry32(836), p = new Vector3(), side = new Vector3();
+  for (let i = 0; i < 46; i++) {
+    const z = range(rng, 3.1, 13.38);
+    if (Math.abs(z - mouthZ) < 1.04) continue;
+    const high = i > 28, y = high ? range(rng, 0.65, ridge(z) * 0.83) : 0;
+    const x = high ? relief(z, y).x + 0.05 : range(rng, 8.43, 9.08);
+    const verts: number[] = [];
+    for (let j = 0; j < 7; j++) {
+      const a = (j + rng()) * 0.9, length = range(rng, 0.2, 0.51);
+      const dx = high ? -Math.abs(Math.cos(a)) : Math.cos(a), dz = Math.sin(a);
+      side.set(-dz, 0, dx);
+      const at = (t: number) => v3(x + dx * t * length, y + (1.95 - 1.64 * t) * t * length, z + dz * t * length);
+      for (let k = 0; k < 9; k++) {
+        const t = k / 9, base = at(t), tip = at(t + 1 / 9);
+        for (const s of [-1, 1]) {
+          p.copy(tip).addScaledVector(side, s * length * (0.019 + 0.13 * Math.sin(2.75 * t + 0.65)));
+          const stem = base.clone().lerp(tip, 0.51);
+          p.y -= length * 0.04;
+          verts.push(...base.toArray(), ...stem.toArray(), ...p.toArray());
+        }
+      }
+    }
+    const g = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(verts, 3));
+    batch.add('bracken', g, undefined, { tint: i % 4 ? 0x43532a : 0x68602b, vary: 0.31 });
+  }
+}
+
+/** Fine grit breaks up the broad ground colours. Dark wet patches reflect more sky than the trampled clay. */
+function wornGround(room: Room): MeshStandardMaterial {
+  const mat = room.mats.ground.clone();
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.grit = { value: room.textures.block.map };
+    shader.uniforms.grain = { value: room.textures.block.normalMap };
+    shader.fragmentShader = 'uniform sampler2D grit, grain;\n' + shader.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 at = vMapUv * 2.2;
+        vec3 gravel = texture2D(grit, at * 1.32).rgb;
+        float track = abs(at.y - 6. - (at.x - 1.6) / 7.4 + .12 * sin(at.x * 1.7) + .12 * gravel.g);
+        float rut = 1. - smoothstep(.018, .12, abs(track - .28));
+        float wear = smoothstep(2.5, 6., at.x) * (1. - smoothstep(.55, 1., track));
+        diffuseColor.rgb *= mix(vec3(1.), vec3(.82, .71, .78) * (1. - rut * .32), wear);
+        float wet = smoothstep(6., 9., at.x) * (1. - smoothstep(0.45, 1.7, abs(at.y - 7.)))
+                    * (1. - smoothstep(.04, .18, texture2D(grit, at * .43).g));
+        diffuseColor.rgb *= clamp(.52 + gravel * 3.8, .4, 1.8) * (1. - wet * .44);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, .31, wet);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        vec2 dents = texture2D(grain, at * 1.32).xy - .5;
+        normal = normalize(normal + tbn * vec3(dents * (1.25 - wet), 0.));`);
+  };
+  mat.customProgramCacheKey = () => 'yard.track';
+  return mat;
 }
 
 /** The stream's water: thin over its banks, and beyond the fence white down the slope into the wood. */
@@ -194,7 +303,7 @@ function foliage(count: number, at: (i: number) => { p: Vector3; out: Vector3; s
   const side = new Vector3(), tip = new Vector3(), n = new Vector3();
   for (let i = 0; i < count; i++) {
     const { p, out, size, shade } = at(i);
-    side.set(rng() - 0.5, rng() - 0.5, rng() - 0.5).cross(out).normalize().multiplyScalar(size * 0.42);
+    side.set(rng() - 0.5, rng() - 0.5, rng() - 0.5).cross(out).normalize().multiplyScalar(size * 0.26);
     tip.copy(out).multiplyScalar(size);
     pos.push(p.x - side.x, p.y - side.y, p.z - side.z, p.x + side.x, p.y + side.y, p.z + side.z, p.x + tip.x, p.y + tip.y, p.z + tip.z);
     n.copy(out).setY(out.y + 0.7).normalize();
@@ -215,7 +324,7 @@ const needles = (count: number, height: number, from: number, radius: number, ti
   const t = i < count / 8 ? 0.13 + 0.25 * rng() : Math.sqrt(rng()), up = 1 - t, a = rng() * Math.PI * 2;
   const tier = 0.72 + 0.28 * Math.abs(Math.sin(up * 26)), r = radius * (0.06 + 0.94 * t) * tier * range(rng, 0.12, 1);
   const out = v3(Math.cos(a), -0.45, Math.sin(a)).normalize();
-  return { p: v3(Math.cos(a) * r, from + (height - from) * up - 0.25 * r, Math.sin(a) * r), out, size: range(rng, 0.42, 0.72) * (0.5 + 0.6 * t), shade: 0.45 + 0.75 * (r / (radius * (0.06 + 0.94 * t))) };
+  return { p: v3(Math.cos(a) * r, from + (height - from) * up - 0.25 * r, Math.sin(a) * r), out, size: range(rng, 0.38, 0.64) * (0.5 + 0.6 * t), shade: 0.45 + 0.75 * (r / (radius * (0.06 + 0.94 * t))) };
 }, tint, rng);
 /** A rounded crown of leaves in a few boughs. */
 const leaves = (count: number, y: number, tint: Color, rng: () => number) => {
@@ -232,12 +341,15 @@ const leaves = (count: number, y: number, tint: Color, rng: () => number) => {
  */
 function conifers(rng: () => number): InstancedMesh[] {
   const trunk = tinted(new CylinderGeometry(0.03, 0.14, 6.4, 6).translate(0, 3.2, 0), new Color(0.05, 0.037, 0.028));
-  const shape = mergeGeometries([trunk, needles(230, 7.2, 0.7, 1.35, new Color(0.026, 0.044, 0.022), rng)]);
+  const shape = mergeGeometries([trunk, needles(420, 7.2, 0.7, 1.35, new Color(0.026, 0.044, 0.022), rng)]);
   const wood = Array.from({ length: 58 }, () => {
     const x = range(rng, -7, 11), z = 16.9 + 7 * Math.sqrt(rng());
     return v3(x, groundY(x, Math.min(z, 24)) - 0.1, z);
   });
-  const onHill = Array.from({ length: 20 }, () => v3(range(rng, 12.6, 17), 8.1, range(rng, -5, 22)));
+  const onHill = Array.from({ length: 20 }, () => {
+    const z = range(rng, -5, 22);
+    return v3(relief(z, ridge(z)).x - 0.22, ridge(z) - 0.8, z);
+  });
   // Their tops stand below the fence: one looks out over them.
   const valley = Array.from({ length: 34 }, () => v3(range(rng, -17, -7.5), range(rng, -8.6, -7.1), range(rng, -7, 22)));
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide });
@@ -334,7 +446,35 @@ function inBatches(batch: PartBatch, far: PartBatch): void {
   // The timber frame of the mouth.
   const [, mouthZ] = adit.line[0]!, mx = hill.minX - 0.02;
   for (const s of [-1, 1]) timber(batch, 'oak', v3(mx, -0.05, mouthZ + s * 0.82), v3(mx, 2, mouthZ + s * 0.82), 0.2, 0.18, { tint: new Color(1.2, 1.15, 1.08) });
-  timber(batch, 'oak', v3(mx, 2.08, mouthZ - 1.1), v3(mx, 2.08, mouthZ + 1.1), 0.22, 0.22, { tint: new Color(1.2, 1.15, 1.08) });
+  // Only the outside frame. Nothing added here narrows the lined passage.
+  const seasoned = new Color(1.23, 1.19, 1.12);
+  for (const s of [-1, 1]) {
+    const z = mouthZ + s * 0.82, outer = mouthZ + s * 1.33;
+    // Lagging holds back loose stones where the cut meets the face.
+    for (let i = 0; i < 5; i++) {
+      const y = 0.1 + i * 0.184;
+      timber(batch, 'timber', v3(mx + 0.14, y, z), v3(mx + 0.5, y + s * 0.04, outer + s * (0.72 - i * 0.09)), 0.085, 0.178, { tint: 0xb0a590 });
+    }
+    timber(batch, 'oak', v3(mx + 0.1, 0, outer), v3(mx + 0.15, 1.09, outer + s * 0.06), 0.12, 0.14, { tint: seasoned });
+    timber(batch, 'oak', v3(mx, 1.34, z), v3(mx, 2, outer), 0.15, 0.14, { tint: seasoned });
+    batch.add('hearthStone', jitterGeometry(bevelBox(0.34, 0.24, 0.32, 0.04, 1), 0.016, rng), trs(mx, 0.1, z + s * 0.05), { tint: 0xaaa59a });
+    for (const y of [0.29, 1.79, 2.08]) {
+      const cap = y > 2;
+      batch.add('iron', bevelBox(cap ? 0.235 : 0.22, cap ? 0.24 : 0.074, cap ? 0.095 : 0.205, 0.005, 1),
+        trs(mx, y, z, 0, 0, s * 0.018), { tint: 0x898076 });
+      for (const offset of cap ? [-0.065, 0.065] : [0]) {
+        batch.add('iron', new CylinderGeometry(0.016, 0.023, 0.019, 6).rotateZ(Math.PI / 2),
+          trs(mx - (cap ? 0.124 : 0.117), y + offset, z), { tint: 0xbcb3a7 });
+      }
+    }
+  }
+  timber(batch, 'oak', v3(mx, 2.084, mouthZ - 1.54), v3(mx, 2.084, mouthZ + 1.54), 0.22, 0.216, { tint: seasoned });
+  for (let i = 0; i < 3; i++) {
+    const y = lintel + 0.26 + i * 0.135;
+    timber(batch, 'timber', v3(mx + 0.16, y, mouthZ - 1.27 + 0.12 * i), v3(mx + 0.19, y - 0.016, mouthZ + 1.22 - i * 0.15), 0.14, 0.13, { tint: 0xb8ada4 });
+  }
+  outcrop(batch);
+  bracken(batch);
   // Trees one can fell, each over the stump it leaves.
   const bark: Record<TreeWood, Color> = { larch: new Color(1.15, 0.85, 0.66), ash: new Color(1.3, 1.28, 1.15), oak: new Color(1, 0.9, 0.8) };
   for (const wood of Object.keys(TREES) as TreeWood[]) TREES[wood].forEach(([x, z], n) => {
@@ -370,7 +510,7 @@ export function createYard(room: Room, near: PartBatch, far: PartBatch, into: Gr
   // From the smithy's window one sees less far down than from the fence.
   room.sky.material.defines.YARD = 1;
   room.sky.material.needsUpdate = true;
-  const floor = new Mesh(ground(), room.mats.ground);
+  const floor = new Mesh(ground(), wornGround(room));
   floor.name = 'yard:ground';
   floor.receiveShadow = true;
   const face = new Mesh(hillside(), cliffMaterial(cliffTextures() ?? room.textures.block));

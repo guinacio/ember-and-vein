@@ -10,7 +10,7 @@ import { forge } from '../../forge';
 import { createBilletView } from '../../render';
 import type { RockView } from '../../render/rock';
 import { createFittings, createLampModel, createMineAir, createVeil } from '../../world/mine';
-import { matt } from '../../world/smelting/parts';
+import { dressed, matt } from '../../world/smelting/parts';
 import { noShape } from '../../world/workshop/warm';
 
 const nothingIn = (material: THREE.Material): THREE.Mesh => {
@@ -28,7 +28,11 @@ function pictured(): THREE.Material {
 export function createAhead(view: RockView): THREE.Object3D {
   // All shadows share one material, and three asks which shader it needs only when a thing drawn once follows one drawn many
   // times. So the first after the fittings has a picture, and the first after the loose rock has none.
+  // Ore in the barrow uses the same lit grit as the dressing stone, on both sides of the bend.
+  const ore = dressed(new THREE.Mesh(noShape(), matt(0)), 'block', 0.28);
+  ore.castShadow = ore.receiveShadow = true;
   const all = new THREE.Group().add(
+    ore,
     createFittings().group, nothingIn(pictured()), view.primer(), nothingIn(matt(0)), nothingIn(new THREE.MeshStandardMaterial({ vertexColors: true })),
     createLampModel().object, createBilletView(forge.createMeshBuffers()).mesh, createMineAir().group, createVeil().mesh,
   );

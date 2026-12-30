@@ -38,6 +38,7 @@ export function createWorkshopWorld(scenes: Readonly<Record<PlaceId, Scene>>, sp
   outdoors.define('blob', createBlobMaterial(), [1, 1], { cast: false, receive: false });
   far.define('hearthStone', room.mats.hearthStone, TILES.hearthStone, { cast: false, receive: true });
   far.define('timber', room.mats.timber, TILES.timber);
+  outdoors.define('bracken', new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide }), [1, 1], { cast: false, receive: true });
   far.define('leaf', new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide }), [1, 1]);
   const yard = createYard(room, outdoors, far, group);
   buildFixedParts(indoors, outdoors, room.roofGap, spots);
