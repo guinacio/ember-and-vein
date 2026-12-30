@@ -87,7 +87,8 @@ export async function begin(page: Page): Promise<Item> {
   expect((await state(page)).work).toBeNull();
   const bar = (await items(page)).find((item) => item.name === 'Bar')!;
   await expect.poll(() => call<boolean>(page, 'standAtFixture', `item:${bar.id}`)).toBe(true);
-  await expect.poll(async () => (await state(page)).aimed).toBe(`item:${bar.id}`);
+  // `standAtFixture` aims by itself. Until the next frame the target is still the hearth, and `E` would light it.
+  await expect.poll(async () => (({ aimed, target }) => ({ aimed, target }))(await state(page))).toEqual({ aimed: `item:${bar.id}`, target: null });
   await press(page, 'e');
   await expect.poll(async () => (await state(page)).hands?.id).toBe(bar.id);
   // Flint first: at a cold hearth the bar waits in the hand.

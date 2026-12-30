@@ -493,6 +493,8 @@ it('the name of the pick in the fire is not given to the bars on the rack', () =
   expect(prompt()).toMatch(/E — pick up the (?!pick)/);
   rig.press('KeyE');
   rig.frame(2);
+  // Close before the rack there may be no room to set it down.
+  rig.walkTo(1, 0.6);
   Object.assign(rig.player, { pitch: 0.5 });
   rig.frame(2);
   expect(prompt()).toMatch(/E — set down the (?!pick)/);
