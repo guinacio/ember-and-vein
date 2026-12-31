@@ -5,6 +5,7 @@ import { SITE } from '../src/contracts/site';
 import { createSmithy } from '../src/world';
 import { NEAR_WOOD, PANORAMA } from '../src/world/architecture';
 import { STONE_TOP_M, stoneView } from '../src/world/smelting/units';
+import { DIGS } from '../src/world/yard';
 import { open, rig } from './helpers/workshop';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
@@ -29,6 +30,20 @@ describe('the yard', () => {
     for (const left of ['map_fragment', 'roughnessmap_fragment', 'normal_fragment_maps']) expect(shader.fragmentShader).not.toContain(`#include <${left}>`);
   });
 
+  it('the cut in the hillside meets the shared lining on both jambs and the lintel', () => {
+    const face = named('yard:hillside'), { line: [[x, z]], widthM, heightM, floorY } = SITE.adit;
+    const east = new Vector3(1, 0, 0);
+    const hit = (across: number, up: number) => new Raycaster(new Vector3(x - 2, floorY + up, z + across), east).intersectObject(face)[0];
+    for (const y of [0.05, 1, heightM - 0.01]) for (const s of [-1, 1]) {
+      expect(hit(s * (widthM / 2 - 0.01), y)).toBeUndefined();
+      expect(hit(s * (widthM / 2 + 0.01), y)?.point.x).toBeCloseTo(x, 1);
+    }
+    for (const offset of [-0.6, 0, 0.6]) {
+      expect(hit(offset, heightM - 0.01)).toBeUndefined();
+      expect(hit(offset, heightM + 0.01)?.point.x).toBeCloseTo(x, 1);
+    }
+  });
+
   it('has a stream that lies in its bed all the way, down the slope beyond the fence too', () => {
     const water = named('yard:stream'), at = water.geometry.getAttribute('position'), seen = water.geometry.getAttribute('color'), ground = named('yard:ground');
     const down = new Vector3(0, -1, 0), from = new Vector3();
@@ -48,17 +63,19 @@ describe('the yard', () => {
     expect(Math.min(...nearBank)).toBeGreaterThan(SITE.bog.maxZ);
   });
 
-  it('grows nothing where the bog is dug', () => {
+  it('keeps the bog and the three stream digs free of grass', () => {
     const grass = named('yard:grass') as InstancedMesh, matrix = new Matrix4(), at = new Vector3(), { bog } = SITE;
     const dug = new Box3(new Vector3(bog.minX, -9, bog.minZ), new Vector3(bog.maxX, 9, bog.maxZ));
-    let sedge = 0;
+    let sedge = 0, closest = Infinity;
     for (let i = 0; i < grass.count; i++) {
       grass.getMatrixAt(i, matrix);
       at.setFromMatrixPosition(matrix);
       expect(dug.containsPoint(at)).toBe(false);
+      for (const p of Object.values(DIGS)) closest = Math.min(closest, Math.hypot(p.x - at.x, p.z - at.z));
       sedge += Number(dug.distanceToPoint(at) < 0.5);
     }
     expect(sedge).toBeGreaterThan(60);
+    expect(closest).toBeGreaterThan(0.6);
   });
 });
 

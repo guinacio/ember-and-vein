@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { blackbodyRGB, type RGB } from '../../render';
-import { jitterGeometry } from '../kit';
+import { ROOM } from '../layout';
+import { smithyTextures } from '../textures';
+import { boxUV, jitterGeometry } from '../kit';
 import { mulberry32, type Rng } from '../rng';
 
 const rgb: RGB = { r: 0, g: 0, b: 0 };
@@ -29,11 +31,41 @@ export function mottle(geometry: THREE.BufferGeometry, rng: Rng, by = 0.18): THR
 export function matt(color: number, roughness = 0.95, metalness = 0): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true });
   material.onBeforeCompile = (shader) => {
+    if (material.map) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+      `vec3 pigment = texture2D(map, vMapUv).rgb;
+       diffuseColor.rgb *= clamp(.36 + 4.9 * dot(pigment, vec3(.4, .45, .15)), .4, 2.25);`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb * vColor.rgb * (0.4 + 0.6 * abs(dot(normal, normalize(vViewPosition))));');
   };
   material.customProgramCacheKey = () => 'smelt:matt';
   return material;
+}
+
+/** Keep the colours (including wet clay) and the heat shader. Only borrow small-scale relief from the smithy. */
+export function dressed<T extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>>(
+  part: T, grain: 'block' | 'timber' | 'leather', tile: number, bumps = 0.65,
+): T {
+  const m = part.material, surface = smithyTextures(ROOM)[grain];
+  if (!part.geometry.hasAttribute('uv')) boxUV(part.geometry, tile, grain === 'timber' ? tile * 0.3 : tile);
+  m.map = surface.map;
+  m.normalMap = surface.normalMap;
+  m.normalScale.setScalar(bumps);
+  m.roughnessMap = surface.roughnessMap;
+  return part;
+}
+
+/** The skins have already been expanded to triangles. Wrap around Y without interpolating across the back seam. */
+export function wrapSkin(part: THREE.Mesh, end: number, turns: number, heightM: number, dome = false) {
+  const p = part.geometry.getAttribute('position'), uv = part.geometry.getAttribute('uv');
+  for (let i = 0; i < end; i += 3) {
+    const start = Math.atan2(p.getX(i), p.getZ(i));
+    for (let k = i; k < i + 3; k++) {
+      const x = p.getX(k), z = p.getZ(k), y = p.getY(k);
+      const r = Math.hypot(x, z), angle = r < 1e-6 ? start : Math.atan2(x, z);
+      const turn = (angle - start) / (Math.PI * 2);
+      uv.setXY(k, turns * (angle / (Math.PI * 2) - Math.round(turn)), (y - r * (dome ? 0.74 : 0.36)) / heightM);
+    }
+  }
 }
 
 const paint = (geometry: THREE.BufferGeometry, { r, g, b }: RGB) => {
@@ -53,7 +85,7 @@ export function endsOf(parts: readonly THREE.BufferGeometry[]): number[] {
   return parts.map((part) => (end += (part.index ?? part.getAttribute('position')).count));
 }
 
-export function mesh(parts: THREE.BufferGeometry | THREE.BufferGeometry[], material: THREE.Material, rng: Rng, by?: number): THREE.Mesh {
+export function mesh<M extends THREE.Material>(parts: THREE.BufferGeometry | THREE.BufferGeometry[], material: M, rng: Rng, by?: number) {
   const list = [parts].flat().map((part) => {
     const plain = part.index ? part.toNonIndexed() : part;
     for (const name of Object.keys(plain.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'color') plain.deleteAttribute(name);
@@ -83,7 +115,7 @@ export function stoneRing(radius: number, count: number, size: number, rng: Rng,
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2;
     if (gap?.(angle)) continue;
-    stones.push(placed(lump(size * (0.85 + 0.3 * rng()), rng), Math.sin(angle) * radius, size * 0.55, Math.cos(angle) * radius, rng() * 6, 0.75));
+    stones.push(placed(lump(size * (0.85 + 0.3 * rng()), rng, i % 2, 0.23).scale(1.18, 1, 0.94), Math.sin(angle) * radius, size * 0.55, Math.cos(angle) * radius, rng() * 6, 0.75));
   }
   return stones;
 }
@@ -145,7 +177,7 @@ export function heapLook(stuff: string, volumeM3: number, size01 = 0.5): THREE.O
   const kind = HEAPS[stuff];
   if (!kind) return null;
   const { lumpM } = kind, r = Math.cbrt((3 * volumeM3) / (Math.PI * 0.7));
-  const heap = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>(undefined, matt(kind.colour, kind.rough, kind.metal ?? 0));
+  const heap = new THREE.Mesh(undefined, matt(kind.colour, kind.rough, kind.metal ?? 0));
   if (kind.brick) {
     const count = Math.min(60, Math.max(1, Math.round(volumeM3 / 0.0023)));
     heap.geometry = shapeOf(stuff, count, stack(count));
@@ -157,6 +189,7 @@ export function heapLook(stuff: string, volumeM3: number, size01 = 0.5): THREE.O
     heap.geometry = shapeOf(stuff, step, cone(builtR, lumpM));
     heap.scale.setScalar(r / builtR);
   }
+  dressed(heap, 'block', kind.brick ? 0.46 : 0.28);
   heap.receiveShadow = true;
   heap.castShadow = r > CASTS_R_M;
   return new THREE.Group().add(heap);

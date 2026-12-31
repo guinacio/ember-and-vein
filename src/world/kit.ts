@@ -53,11 +53,11 @@ export function bevelBox(w: number, h: number, d: number, r = 0.015, seg = 2): B
 }
 
 /** Cut the UVs on the flat faces before rounding and chipping the edges. */
-export function fieldstone(w: number, h: number, d: number, rng: Rng, tileSize?: number): BufferGeometry {
+export function fieldstone(w: number, h: number, d: number, rng: Rng, tileSize?: number, spacing = 0.024): BufferGeometry {
   // Spend subdivisions on the visible plane. Along the buried axis we
   // only need the two bevel bands and the flat span between them.
   const slab = h < .1;
-  const segments = (span: number) => Math.max(4, Math.ceil(span / (slab ? .016 : .024)));
+  const segments = (span: number) => Math.max(4, Math.ceil(span / (slab ? .016 : spacing)));
   const block = new BoxGeometry(w, h, d, segments(w), slab ? 3 : segments(h), slab ? segments(d) : 3);
   const pos = block.getAttribute('position');
   const radius = Math.min(.026, .29 * Math.min(w,h,d));
@@ -281,6 +281,8 @@ export interface BatchAddOptions {
   tile?: [number, number];
   /** Keep the geometry's own UVs instead of box-projecting. */
   keepUV?: boolean;
+  /** Retain the colours already painted on the vertices. */
+  keepColor?: boolean;
 }
 
 interface BatchEntry {
@@ -308,6 +310,7 @@ export class StaticBatch {
     const rng = options.rng ?? this.rng;
     let g = geometry;
     if (!g.getAttribute('normal')) g.computeVertexNormals();
+    const painted = options.keepColor && g.getAttribute('color');
     for (const name of Object.keys(g.attributes)) {
       if (name !== 'position' && name !== 'normal' && !(options.keepUV && name === 'uv')) g.deleteAttribute(name);
     }
@@ -321,17 +324,20 @@ export class StaticBatch {
       for (let i = 0; i < n; i++) ix[i] = i;
       g.setIndex(new BufferAttribute(ix, 1));
     }
-    const count = g.getAttribute('position').count;
-    const vary = options.vary ?? 0.08;
-    _c.set(options.tint ?? 0xffffff);
-    const k = 1 + (rng() * 2 - 1) * vary;
-    const col = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      col[i * 3] = _c.r * k;
-      col[i * 3 + 1] = _c.g * k;
-      col[i * 3 + 2] = _c.b * k;
+    if (painted) g.setAttribute('color', painted);
+    else {
+      const count = g.getAttribute('position').count;
+      const vary = options.vary ?? 0.08;
+      _c.set(options.tint ?? 0xffffff);
+      const k = 1 + (rng() * 2 - 1) * vary;
+      const col = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        col[i * 3] = _c.r * k;
+        col[i * 3 + 1] = _c.g * k;
+        col[i * 3 + 2] = _c.b * k;
+      }
+      g.setAttribute('color', new BufferAttribute(col, 3));
     }
-    g.setAttribute('color', new BufferAttribute(col, 3));
     if (matrix) g.applyMatrix4(matrix);
     // Normalise index type so mergeGeometries does not choke on mixed widths.
     entry.pieces.push(g);

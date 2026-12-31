@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { bevelBox as rounded, taperTube } from '../kit';
 import { mulberry32 } from '../rng';
 import { drawnFirst, noShape } from '../workshop/warm';
-import { endsOf, glow, inner, lump, matt, mesh, placed, stoneRing, target, tint } from './parts';
+import { CLAMP_H, CLAMP_R, TOP_M, coverRadius, earthCover, shaftLift } from '../kiln';
+import { dressed, endsOf, glow, inner, lump, matt, mesh, placed, stoneRing, target, tint, wrapSkin } from './parts';
 
 /** What the views are told; every field is something seen. */
 export interface ClampView { shut: boolean; glow01: number; cracks: readonly { angleRad: number; up01: number; open: boolean }[] }
@@ -31,40 +32,55 @@ const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
  */
 const show = ({ geometry }: THREE.Mesh, from: number, to: number) => geometry.setDrawRange(from, to - from);
 
-export const CLAMP_R = 0.92, CLAMP_H = 0.95;
+export { CLAMP_R, CLAMP_H };
 /** Where a crack is on the cover, in the clamp's own frame. Angle 0 is the side it is worked from. */
 export function crackAt(angleRad: number, up01: number): THREE.Vector3 {
   const out = CLAMP_R * Math.sqrt(1 - up01 * up01) * 1.01;
   return v(-Math.sin(angleRad) * out, CLAMP_H * up01, -Math.cos(angleRad) * out);
 }
-/** The cracks of a clamp are drawn many at once, as nothing else here is. Their shader is made before the first clamp stands. */
-export const crackFirst = () => drawnFirst(new THREE.InstancedMesh(noShape(), matt(0), 1));
+/** Prime the instanced splits, exposed coals and inside and outside of the shaft before the first build. */
+export function firstFires() {
+  const splits = drawnFirst(new THREE.InstancedMesh(noShape(), matt(0), 1));
+  const coals = drawnFirst(new THREE.Mesh(noShape(), matt(0)));
+  const flue = drawnFirst(new THREE.Mesh(noShape(), matt(0)));
+  flue.material.side = THREE.BackSide;
+  const clay = drawnFirst(dressed(new THREE.Mesh(noShape(), matt(0)), 'block', 0.5));
+  clay.material.side = THREE.DoubleSide;
+  return [splits, coals, flue, clay];
+}
 
 export function clampView(): UnitView<ClampView> {
   const rng = mulberry32(31), group = new THREE.Group();
-  const earth = matt(0x4a3d2c);
-  const dome = new THREE.SphereGeometry(1, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-  const position = dome.getAttribute('position');
-  for (let i = 0; i < position.count; i++) {
-    const wave = 1 + 0.03 * Math.sin(position.getX(i) * 9) * Math.cos(position.getZ(i) * 11);
-    position.setXYZ(i, position.getX(i) * CLAMP_R * wave, position.getY(i) * CLAMP_H, position.getZ(i) * CLAMP_R * wave);
+  const earth = matt(0x594633);
+  const onCover = (a: number, up: number) => {
+    const r = coverRadius(a, up);
+    return v(-Math.sin(a) * r, up * CLAMP_H, -Math.cos(a) * r);
+  };
+  const cover: THREE.BufferGeometry[] = [earthCover()];
+  // Wisps of the bracken layer show between the last shovelfuls and the short stakes at the foot.
+  for (let i = 0; i < 25; i++) {
+    const a = i * 2.4, up = 0.04 + 0.88 * rng() ** 2;
+    const at = onCover(a, up), tilt = -Math.asin(up);
+    cover.push(tint(lump(0.068 + 0.064 * rng(), rng, 0, 0.19).scale(1.4, 0.71, 0.47)
+      .rotateX(tilt).rotateY(a).translate(at.x, at.y, at.z), i % 3 ? 0x504333 : 0x46432b, earth));
   }
-  dome.computeVertexNormals();
-  const clods = Array.from({ length: 40 }, (_, i) => {
-    const at = crackAt(i * 2.4, 0.05 + 0.85 * ((i * 0.618) % 1));
-    return placed(lump(0.045 + 0.04 * rng(), rng, 0, 0.3), at.x * 0.98, at.y, at.z * 0.98, rng() * 6, 0.6);
-  });
-  const fern = Array.from({ length: 28 }, (_, i) => {
-    const at = crackAt(i * 0.2244, 0.03);
-    return new THREE.BoxGeometry(0.02, 0.22, 0.012).rotateX(-0.7).rotateY(Math.atan2(at.x, at.z)).translate(at.x, 0.07, at.z);
-  });
-  // Billets show at the vents round its foot, until they are closed.
-  const vents = Array.from({ length: 6 }, (_, i) => {
-    const at = crackAt(i * (Math.PI / 3) + 0.25, 0.09);
-    return new THREE.BoxGeometry(0.15, 0.12, 0.06).rotateY(Math.atan2(at.x, at.z)).translate(at.x * 1.01, at.y, at.z * 1.01);
-  });
-  const cover = [dome, ...clods, ...tint(fern, 0x5a5226, earth)], all = [...cover, ...tint(vents, 0x0c0a08, earth)], ends = endsOf(all);
-  const clamp = mesh(all, earth, rng, 0.3);
+  for (let i = 0; i < 16; i++) {
+    const a = i * 2.4, p = onCover(a, 0.08);
+    cover.push(tint(new THREE.CylinderGeometry(0.022, 0.034, 0.24 + rng() * 0.12, 5, 1, true)
+      .rotateX(0.19).rotateY(a).translate(p.x, 0.13, p.z), 0x755339, earth));
+  }
+  // Short, split billets edge the dark draught holes. Closing the vents hides the whole run.
+  const vents: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = i * (Math.PI / 3) + 0.25, at = onCover(a, 0.087);
+    for (const dx of [-0.09, 0, 0.09]) {
+      const block = new THREE.BoxGeometry(dx ? 0.044 : 0.15, dx ? 0.155 : 0.105, dx ? 0.16 : 0.085);
+      vents.push(tint(block.rotateZ(dx).translate(dx, 0, -0.016).rotateY(a).translate(at.x, at.y, at.z), dx ? 0x836044 : 0x100e0a, earth));
+    }
+  }
+  const all = [...cover, ...vents], ends = endsOf(all);
+  const clamp = dressed(mesh(all, earth, rng, 0.26), 'block', 0.58, 1.12);
+  wrapSkin(clamp, ends[0]!, 8, 0.54, true);
   const embers = matt(0x120c08);
   const split = mesh([new THREE.BoxGeometry(0.03, 0.22, 0.03).rotateZ(0.3), new THREE.BoxGeometry(0.025, 0.16, 0.03).rotateZ(-0.6).translate(0.05, -0.1, 0)], embers, rng);
   const splits = new THREE.InstancedMesh(split.geometry, embers, 4);
@@ -104,7 +120,7 @@ export function pitView(): UnitView<PitView> {
   const logs = Array.from({ length: LOGS }, (_, i) =>
     new THREE.CylinderGeometry(0.035, 0.04, 0.85, 7).rotateZ(Math.PI / 2).rotateY(i % 2 ? 0.2 : 1.7).translate(i % 2 ? 0 : ((i >> 1) - 2) * 0.13, 0.09 + 0.07 * (i % 2), i % 2 ? ((i >> 1) - 2) * 0.13 : 0));
   const parts = [...stoneRing(0.62, 15, 0.15, rng), tint(new THREE.CylinderGeometry(0.56, 0.56, 0.03, 20).translate(0, 0.015, 0), 0x17130f, stone), ...tint(logs, 0x6b5236, stone)];
-  const ends = endsOf(parts), ring = mesh(parts, stone, rng, 0.25);
+  const ends = endsOf(parts), ring = dressed(mesh(parts, stone, rng, 0.25), 'block', 0.71);
   const coals = matt(0x1c1714);
   const bed = inner(mesh(Array.from({ length: 34 }, (_, i) => {
     const out = 0.46 * Math.sqrt((i + 0.5) / 34);
@@ -134,31 +150,16 @@ export function pitView(): UnitView<PitView> {
 }
 
 /** The furnace in its own frame: the throat, the tuyere's peep hole, and the mouth of the slag hole. */
-export const FURNACE = { throat: [0, 1.36, 0], eye: [0.36, 0.42, 0.06], slag: [0, 0.14, -0.37], run: [0, 0.03, -0.75], topM: 1.34 } as const;
+export const FURNACE = { throat: [0, 1.36, 0], eye: [0.36, 0.42, 0.06], slag: [0, 0.14, -0.37], run: [0, 0.03, -0.75], topM: TOP_M } as const;
 export function furnaceView(): UnitView<FurnaceView> {
   const rng = mulberry32(73), group = new THREE.Group();
   const clay = matt(0x9a7250), inside = matt(0x1a1310), stone = matt(0x6d675d);
-  // A shaft 0.3 m across inside, thick at the foot, open toward the player where the breast wall stands.
-  const levels = [[0, 0.42], [0.3, 0.4], [0.75, 0.31], [1.15, 0.26], [1.34, 0.25]] as const;
-  const gap = 0.62;
-  const wall = new THREE.LatheGeometry(levels.map(([y, r]) => new THREE.Vector2(r, y)), 30);
-  const lip = new THREE.RingGeometry(0.15, 0.25, 26).rotateX(-Math.PI / 2).translate(0, FURNACE.topM, 0);
-  const foot = new THREE.LatheGeometry([[0, 0.425], [0.31, 0.402]].map(([y, r]) => new THREE.Vector2(r!, y!)), 6, Math.PI - gap / 1, 2 * gap);
-  // The breast is cut out of the shaft below 0.3 m, and stands there as a wall of its own.
-  const position = wall.getAttribute('position'), index = wall.getIndex()!, kept: number[] = [];
-  for (let i = 0; i < index.count; i += 3) {
-    let y = 0, x = 0, z = 0;
-    for (let k = 0; k < 3; k++) {
-      const p = index.getX(i + k);
-      y += position.getY(p) / 3;
-      x += position.getX(p) / 3;
-      z += position.getZ(p) / 3;
-    }
-    if (!(y < 0.3 && z < 0 && Math.abs(Math.atan2(x, -z)) < gap * 0.8)) kept.push(i);
-  }
-  wall.setIndex(kept.flatMap((i) => [index.getX(i), index.getX(i + 1), index.getX(i + 2)]));
+  const foot = shaftLift(0, 'breast');
+  const wall = [shaftLift(0, 'back'), shaftLift(1), shaftLift(2), shaftLift(3)];
   clay.side = THREE.DoubleSide;
-  group.add(mesh([wall, lip], clay, rng, 0.14));
+  const shaft = dressed(mesh(wall, clay, rng, 0.16), 'block', 0.5, 0.46);
+  wrapSkin(shaft, shaft.geometry.getAttribute('position').count, 4, 0.49);
+  group.add(shaft);
   const flue = inner(mesh(new THREE.CylinderGeometry(0.155, 0.16, 1.3, 18, 1, true).translate(0, 0.68, 0), inside, rng));
   inside.side = THREE.BackSide;
   group.add(flue);
@@ -175,34 +176,44 @@ export function furnaceView(): UnitView<FurnaceView> {
   const [ex, ey, ez] = FURNACE.eye, [sx, sy, sz] = FURNACE.slag, [rx, ry, rz] = FURNACE.run;
   group.add(inner(mesh([
     new THREE.CircleGeometry(0.028, 14).rotateY(Math.PI).translate(ex + 0.06, ey + 0.012, ez - 0.05),
-    new THREE.CircleGeometry(0.034, 12).rotateY(Math.PI).translate(sx, sy, sz - 0.052),
+    new THREE.CircleGeometry(0.034, 12).rotateY(Math.PI).translate(sx, sy, sz - 0.066),
   ], eye, rng, 0)));
   // The tuyere comes in from the right, with its peep hole toward whoever works the furnace.
   const tuyere = taperTube([v(0.3, 0.38, 0.06), v(0.46, 0.42, 0.06), v(0.72, 0.5, 0.06)], [0.045, 0.05, 0.035], 10);
-  const channel = placed(lump(0.24, rng, 2, 0.12), rx, ry - 0.03, rz + 0.12, 0, 0.12);
+  const channel = placed(lump(0.24, rng, 1, 0.14), rx, ry - 0.03, rz + 0.12, 0, 0.12);
+  // A clay collar around the tap, a shallow slag run with banks of burnt stone and chips along its edges.
+  const collar = new THREE.TorusGeometry(0.055, 0.018, 5, 13).translate(0, sy, sz - 0.045);
+  const run = [tint(channel, 0x342e2c, stone)];
+  for (const side of [-1, 1]) for (let i = 0; i < 6; i++) {
+    const r = 0.06 + 0.035 * rng();
+    run.push(tint(placed(lump(r, rng, 0, 0.3), side * (0.125 + 0.016 * i), 0.021, -0.44 - 0.083 * i, rng() * 6, 0.68),
+      i % 2 ? 0x413734 : 0x5e4c3b, stone));
+  }
   // The yard's small bellows: two boards and a leather between them, on a block.
   const board = matt(0x5a4028), leather = matt(0x3a2418), hinge = v(0.72, 0.52, 0.06);
   const under = [bevelBox(0.72, 0.025, 0.42, 0.01).translate(1.08, 0.42, 0.06), bevelBox(0.3, 0.4, 0.3, 0.02).translate(1.12, 0.2, 0.06)];
   // The cracks and the breast come and go, so they are the two ends of all that stands still.
   const still = [
     ...tint(cracks, 0x0a0705, stone), ...stoneRing(0.5, 13, 0.12, rng, (a) => Math.abs(a - Math.PI) < 0.75 || Math.abs(a - Math.PI / 2) < 0.3),
-    tint(tuyere, 0xa06a45, stone), tint(channel, 0x3a3129, stone), ...tint(under, 0x5a4028, stone), tint(foot, 0x5d4433, stone),
+    tint(tuyere, 0xa06a45, stone), ...run, ...tint(under, 0x5a4028, stone), tint(collar, 0x34241e, stone), tint(foot, 0x5d4433, stone),
   ];
-  const ends = endsOf(still), standing = mesh(still, stone, rng, 0.22);
+  const ends = endsOf(still), standing = dressed(mesh(still, stone, rng, 0.22), 'block', 0.56);
   stone.side = THREE.DoubleSide;
   const upper = inner(mesh([bevelBox(0.72, 0.025, 0.42, 0.01).translate(0.36, 0, 0), new THREE.CylinderGeometry(0.014, 0.014, 0.3, 7).rotateZ(Math.PI / 2).translate(0.84, 0, 0)], board, rng));
   const body = inner(mesh(taperTube([v(0, 0, 0), v(0.3, 0, 0), v(0.68, 0, 0)], [0.03, 0.11, 0.22], 12, 0.8), leather, rng));
+  dressed(upper, 'timber', 0.95);
+  dressed(body, 'leather', 0.31);
   upper.position.copy(hinge);
   body.position.copy(hinge);
   group.add(standing, upper, body);
   const box = target(0.8, 1.35, 0.8);
   group.add(box);
-  const dry = clay.color.clone(), damp = new THREE.Color(0x4e3a2c);
+  const dry = clay.color.clone(), damp = new THREE.Color(0x674a37);
   return {
     group, target: box, halfM: 0.48,
     update({ wet01, cracked01, open, eyeK, throatK, stack01, bellows01, hearthK }) {
       clay.color.lerpColors(dry, damp, wet01);
-      show(standing, cracked01 > 0.05 ? 0 : ends[cracks.length - 1]!, ends.at(open ? -2 : -1)!);
+      show(standing, cracked01 > 0.05 ? 0 : ends[cracks.length - 1]!, ends.at(open ? -3 : -1)!);
       glow(eye, eyeK);
       glow(inside, open ? hearthK - 120 : throatK, 0.6);
       glow(stackSkin, throatK);
@@ -230,7 +241,11 @@ export function stumpView(): UnitView<null> {
   const wood = matt(0x5d452d);
   // Burnt hollow where hot iron has lain before.
   const burnt = new THREE.CircleGeometry(0.2, 20).rotateX(-Math.PI / 2).translate(0, STUMP_TOP_M + 0.002, 0);
-  group.add(mesh([trunk.translate(0, STUMP_TOP_M / 2, 0), tint(burnt, 0x1f1712, wood)], wood, rng, 0.3));
+  const stump = dressed(mesh([trunk.translate(0, STUMP_TOP_M / 2, 0), tint(burnt, 0x1f1712, wood)], wood, rng, 0.3), 'timber', 0.85);
+  // Carry the grain up the bark, leaving the cross-cut top alone.
+  const uv = stump.geometry.getAttribute('uv');
+  for (let i = 0; i < trunk.groups[0]!.count; i++) uv.setXY(i, uv.getY(i) * 0.3, uv.getX(i) / 0.3);
+  group.add(stump);
   const box = target(0.5, STUMP_TOP_M + 0.02, 0.5);
   group.add(box);
   return { group, target: box, halfM: 0.26, update() {} };
@@ -261,7 +276,7 @@ export function stoneView(): UnitView<null> {
     const a = i * 2.4 + rng(), far = 1.25 + 0.35 * rng();
     return tint(placed(lump(0.018 + 0.022 * rng(), rng, 0, 0.3), Math.cos(a) * far * 0.55, 0.012, Math.sin(a) * far * 0.43, rng() * 6, 0.7), i % 3 ? 0x5a3d26 : 0x5f5a50, rock);
   });
-  group.add(mesh([boulder, ...others, ...chips], rock, rng, 0.16));
+  group.add(dressed(mesh([boulder, ...others, ...chips], rock, rng, 0.16), 'block', 0.86));
   const box = target(1, 0.2, 0.7, STONE_TOP_M - 0.1);
   group.add(box);
   return { group, target: box, halfM: 0.42, update() {} };
@@ -279,7 +294,7 @@ export function steelBoxView(): UnitView<BoxView> {
   const seams = [seam(0, 0.007 - d / 2, w, 0.014), seam(0, d / 2 - 0.007, w, 0.014), seam(0.007 - w / 2, 0, 0.014, d), seam(w / 2 - 0.007, 0, 0.014, d)];
   // Bars before the box and seams after it, so that however many there are is one run.
   const parts = [...tint(bars, 0x4a4744, clay), ...body, tint(dust, 0x1a1816, clay), lid, ...tint(seams, 0x54402f, clay)];
-  const ends = endsOf(parts), whole = mesh(parts, clay, rng);
+  const ends = endsOf(parts), whole = dressed(mesh(parts, clay, rng), 'block', 0.44, 0.36);
   const LID = bars.length + body.length + 1, coals = matt(0x1a1816);
   const heap = inner(mesh(Array.from({ length: 40 }, (_, i) => {
     const out = Math.sqrt((i + 0.5) / 40), angle = i * 2.4;
