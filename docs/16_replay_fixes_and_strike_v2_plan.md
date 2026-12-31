@@ -1,6 +1,8 @@
 # Replay fixes, strike v2 and material failure
 
-Status: approved on 2026-12-13, against `main` at `4411a7d`; see [Decisions](#decisions). Part 1 implemented on 2026-12-14, with the [replay round 3](#replay-round-3-and-its-follow-ups) follow-ups; Part 2 phases A to C implemented, D to F to come. Parent plan: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md). Follows the [playtest fixes](./15_playtest_fixes_plan.md). The full strike design is in [17 · Strike v2 design](./17_strike_v2_design.md). Visual companion: [16_replay_fixes_and_strike_v2_plan.html](./16_replay_fixes_and_strike_v2_plan.html).
+Status: approved on 2026-12-13, against `main` at `4411a7d`; see [Decisions](#decisions). Part 1 implemented on 2026-12-14, with the [replay round 3](#replay-round-3-and-its-follow-ups) follow-ups; Part 2 phases A to C implemented, D to F were proposals. Parent plan: [End-to-end smithing plan](./09_end_to_end_smithing_plan.md). Follows the [playtest fixes](./15_playtest_fixes_plan.md). The full strike design is in [17 · Strike v2 design](./17_strike_v2_design.md). Visual companion: [16_replay_fixes_and_strike_v2_plan.html](./16_replay_fixes_and_strike_v2_plan.html).
+
+> This is the replay record. See [the working forge](04_metallurgy_and_smithing_system.md#8-the-forge) for the later Journey implementation of bends, eyes and parting.
 
 ## What the replay found
 

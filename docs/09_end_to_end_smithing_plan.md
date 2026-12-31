@@ -1,6 +1,8 @@
 # 09 · End-to-end smithing — realism roadmap
 
-**Status** — Accepted on 2026-12-13 (see [Decisions](#decisions)). Shipped: M0 (#5), M1 (#8), M5 (#7) and M6 (#9), then the [playtest fixes](./15_playtest_fixes_plan.md) (#10), which also carry the first slice of M2: the set-down, the horn's spread, the shoulder and cooling only where the bar touches. **M2 is next**: the angled blow and drawing across the horn. Supersedes the [continuous handling plan](./08_freehand_forging_plan.md), whose five steps become milestones M1–M3 here. Written against `main` at `dad6397` (typecheck clean, 154 unit tests passing).
+**Status** — Accepted on 2026-12-13 (see [Decisions](#decisions)). Shipped: M0 (#5), M1 (#8), M5 (#7) and M6 (#9), then the [playtest fixes](./15_playtest_fixes_plan.md) (#10), which also carry the first slice of M2: the set-down, the horn's spread, the shoulder and cooling only where the bar touches. The remaining M2 proposals include the angled blow and drawing across the horn. Supersedes the [continuous handling plan](./08_freehand_forging_plan.md), whose five steps become milestones M1–M3 here. Written against `main` at `dad6397` (typecheck clean, 154 unit tests passing).
+
+> **Roadmap history.** Journey later added bending, eyes, straight hot parting, handles and piece records across several milestones. See [what shipped](development.md#what-the-simulation-models) for the current split and the [player’s guide](players-guide.md#controls) for controls.
 
 ## Player outcome
 

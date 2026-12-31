@@ -1,6 +1,8 @@
 # 19 · The base game: mining and crafting
 
-**Status** — Decisions 1 to 16 were made by the user on 2026-12-28. The user gave the go-ahead the same day. Waves 0 and 1 are done: all six tracks went through the gate below and are merged into `base-game`, the last on 2026-12-29. In wave 2 a scripted player has gone from the ruin to the hung blade (`npm run journey`), the first ten minutes were built anew, and the mine's rock is drawn as rock (#24). All of it went to `main` on 2026-12-30, on the user's word. What is still missing is a person who plays a Journey to its end. There is a [visual companion](./19_base_game_plan.html).
+**Status** — Decisions 1 to 16 were made by the user on 2026-12-28. The user gave the go-ahead the same day. Waves 0 and 1 are done: all six tracks went through the gate below and are merged into `base-game`, the last on 2026-12-29. In wave 2 a scripted player has gone from the ruin to the hung blade (`npm run journey`), the first ten minutes were built anew, and the mine's rock is drawn as rock (#24). All of it went to `main` on 2026-12-30, on the user's word. [PR #25](https://github.com/guinacio/ember-and-vein/pull/25) records the scripted run and the outstanding human playtest. There is a [visual companion](./19_base_game_plan.html).
+
+> **Integration record.** The decisions below explain the scope. Branches, ownership, frozen contracts and merge gates describe the original integration. For current behaviour see the [index](00_master_index.md#what-to-read-now), [ending](06_gameplay_loop_progression_and_originality.md#1-how-it-goes) and [parting rules](04_metallurgy_and_smithing_system.md#85-parting).
 
 The request: "finish the base game to have the mining + crafting part, keeping the authenticity and simulation/reality style for the mining. Crafting could be a bit simpler, although not very basic", built by cloud agents.
 
@@ -8,7 +10,7 @@ The request: "finish the base game to have the mining + crafting part, keeping t
 
 A new player starts a **Journey** in a ruined smithy with a worn pick, a hammer and two old bars. They dig bog iron, burn charcoal, smelt their first bloom and hammer it into bar. They forge a drill and wedges from their bars and split their way to better ore. They rebuild the hearth so it runs hotter, learn from four broken tools that villagers bring, make their own steel, and hang a blade of it over the hearth. Every step is done by hand, and every result follows from what the player did.
 
-**Free forge** is today's game with the round 6 fixes, one choice away on the title screen.
+**Free forge** preserves the working smithy with the round 6 fixes, one choice away on the title screen.
 
 ## Decisions
 
@@ -203,7 +205,7 @@ A PR merges into `base-game` when all of this holds:
 3. An adversarial review ran: separate reviewers for correctness, architecture, performance and physical truth, then a sceptic for each finding. Only confirmed findings are fixed, and each bug gets a regression test.
 4. Free forge plays as before. After the round 6 fixes merge, its golden results are frozen and no later PR may change them.
 
-`base-game` goes to `main` only when a playtester has finished a Journey and the user says so. (The user said so on 2026-12-30, when only the scripted player had finished one.)
+The original gate called for a completed human playthrough and approval. On 2026-12-30 the user approved integration with only the scripted run complete. That leaves the [first-time player targets](01_prd.md#how-we-will-know-it-works) to verify.
 
 ## Risks
 

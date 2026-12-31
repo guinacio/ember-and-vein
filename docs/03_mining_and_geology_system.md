@@ -81,7 +81,7 @@ The player should be able to plan a cut by looking and listening. There are no o
 - pyrite glints brassy, magnetite blue-black
 - wet rock is dark and shines
 
-**By compass.** A pocket compass swings within about 4 m of magnetite. It is found in the old smith's box.
+**By compass.** A pocket compass swings within about 4 m of magnetite. Clearing the fallen hood recovers it with the oil pot and temper plate.
 
 **By ear.** A light tap with the hammer sounds the rock behind the point, out to 1.5 m:
 
@@ -267,11 +267,13 @@ Percent of dry ore by mass. The rest of an iron ore is oxygen, water and carbona
 | Input | |
 | --- | --- |
 | Left mouse, hold and release | Swing, strike or tap: a quick tap sounds the rock, a full swing works it |
-| Right mouse, hold | Lean in close. With the bar in a crack, push |
+| Left mouse with wedges (`4`) | Aim at a drilled hole and tap to seat a wedge, then strike to drive it. Carry the hammer on your belt |
+| Right mouse, hold | Lean in close, draw the drill to clear dust, or push with the bar in a crack |
 | Wheel | Turn the drill |
 | `1` to `5` | Pick or sledge, hammer, drill, wedges, bar: those you brought |
-| `E` | Take, load, set down, set a wedge |
-| `L` | Hang the lamp or take it back. Held: hold it out |
+| `Shift` | Fine control |
+| `E` | Take, load, set down |
+| `L` | Hang or retrieve the lamp, or light prepared wood for fire-setting. Hold to offer the lamp out |
 | `Space` | Climb a ledge or out of a hole |
 
 What you bring matters: one long tool in the hands, three small ones on the belt, a basket on the back.

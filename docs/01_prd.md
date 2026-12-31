@@ -18,7 +18,7 @@ Ember & Vein sits between them. The simulation decides what happens, and the gam
 
 ## What a finished base game means
 
-One player can start a Journey and, without outside help, do all of this:
+The intended playtest covers the whole loop. A player should be able to do all of this unaided. The list is one test route. In play the old bars can supply the first drill and wedges, and the [ending](06_gameplay_loop_progression_and_originality.md#1-how-it-goes) checks the blade independently of the four jobs.
 
 1. Dig bog iron and smelt it into a bar.
 2. Forge a drill and wedges from that bar and split hematite with them.
@@ -30,7 +30,7 @@ Target length is six to ten hours, playable in sittings of fifteen minutes or mo
 
 ## Requirements
 
-Priority: **P0** must ship in the base game. **P1** should, and can move if a track runs late. "Today" marks what already works in Free forge.
+P0 and P1 record the original priorities. “Today” refers to Free forge at the start of base-game work. These are acceptance targets. See [the index](00_master_index.md#what-to-read-now) for current scope.
 
 ### Mining (`MIN`) · design in [03](./03_mining_and_geology_system.md)
 
@@ -84,7 +84,7 @@ Priority: **P0** must ship in the base game. **P1** should, and can move if a tr
 | JRN-5 | Rest and time | P0 | Light follows the clock. Resting moves to morning and finishes slow jobs |
 | JRN-6 | A first ten minutes that teaches by doing | P0 | A new player clears and lights the hearth, forges something and finds the bog without a pop-up tutorial. Each key is named where it is first needed, never in a list to learn beforehand |
 | JRN-7 | The ending | P0 | Hanging a blade of your own steel over the hearth closes the Journey, and play can go on |
-| JRN-8 | Touchmark | P1 | The player cuts a simple mark into a punch and stamps it on their work |
+| JRN-8 | Touchmark (cutting and stamping deferred) | P1 | The player cuts a simple mark into a punch and stamps it on their work |
 
 ### Whole game (`SYS`)
 
@@ -94,7 +94,7 @@ Priority: **P0** must ship in the base game. **P1** should, and can move if a tr
 | SYS-2 | Sound carries information | P0 | Each sound the player must act on also has a visible sign or a caption |
 | SYS-3 | Captions | P1 | Captions for working sounds are on by default. Heat and temper colours are always named in words where they matter |
 | SYS-4 | Speed | P0 | The budgets in [docs/07](./07_system_architecture_and_tech_spec.md) hold in the smithy, the yard and the mine |
-| SYS-5 | Moving a save between machines | P1 | A Journey can be written to a file and read back |
+| SYS-5 | Moving a save between machines (deferred) | P1 | A Journey can be written to a file and read back |
 
 ## Out of scope
 
@@ -102,25 +102,25 @@ The later list in [docs/00](./00_master_index.md). It is closed for the base gam
 
 ## Controls
 
-The forge keeps its controls. The same habits carry into the mine and yard:
+Use the [player’s guide](players-guide.md#controls) for bindings at each station. These are the conventions for designing new interactions.
 
-| Input | Everywhere |
+| Input | Common uses |
 | --- | --- |
 | `W A S D`, mouse | Walk, look |
 | `E` | Use what you look at, take, put down |
-| Left mouse, hold and release | The working hand: swing, strike, saw, pump |
-| Right mouse, hold | The other hand: steady, tilt, turn |
+| Left mouse | Hold and release to swing. Click to pump the bellows or seat a wedge |
+| Right mouse | Hold to lean or tilt. At the bloomery click to charge charcoal |
 | Wheel | Fine adjustment of what you hold |
-| Number keys | Pick from the tools you carry |
-| `Shift` | Slower and finer |
-| `Tab` | The ledger |
+| Number keys | Select tools in the mine, blow strength at the anvil or cuts in the Free forge preview |
+| `Shift` | Fine control, zoom or a second action with `E`, depending on the station |
+| `Tab` | Journey ledger |
 | `Esc` | Pause and free the mouse |
 
 A new station uses these before it invents a key.
 
 ## How we will know it works
 
-Measured in playtests between waves, with players who have not seen the docs:
+Targets for first-time players who have not seen the docs. [PR #25](https://github.com/guinacio/ember-and-vein/pull/25) used a scripted Journey for the full run. A human playthrough is still needed to assess pacing and whether players can find their way unaided.
 
 | Measure | Target |
 | --- | --- |

@@ -78,7 +78,7 @@ Walk with **W A S D** and look with the mouse. Press **E** to read the letter, p
 | Input | On your back and in your hands |
 | --- | --- |
 | Tab / B / V | Ledger / belt / basket |
-| Shift + V / Shift + E | Set down the basket / remove an unbuilt plan |
+| Shift + V / Shift + E | Set down the basket / take down unfinished or empty movable furniture |
 | Left mouse / wheel / right mouse | Work / rotate placement / cancel |
 
 | Input | In the hill |

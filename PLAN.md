@@ -1,5 +1,7 @@
 # POC Plan — "Cold Hearth → Glowing Taper"
 
+> **Archived prototype.** This was the first Free forge experiment. For the current modes, controls and setup, see the [player’s guide](docs/players-guide.md), [development guide](docs/development.md) and [design index](docs/00_master_index.md).
+
 ## Goal
 
 Prove the core feel of the game in a browser: light the hearth, pump the bellows, heat a bar until it

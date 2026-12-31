@@ -2,6 +2,8 @@
 
 `npm run journey` plays the whole Journey without a browser. This plays the same script again in a page, with the game's picture, words and sound, and cuts a film out of it. No one sits at the mouse, and nothing is recorded in real time: each picture takes as long as it needs.
 
+The `saves` step generates chapter fixtures from the script. It has no access to a player’s [browser saves](../../docs/players-guide.md#saving-your-work).
+
 It needs a graphics card and [ffmpeg](https://ffmpeg.org), on the path or with its file in the environment variable `FFMPEG`. Everything it makes goes into `tools/film/out/`, which git ignores.
 
 ```sh
