@@ -191,7 +191,7 @@ A broken piece shows its cause: a cold break is bright and a hot tear dark, and 
 
 ### 8.1 As it is today
 
-Heat, hearth, shape, blows, cracks, breaking, quench, temper, bench and grindstone work as the [README](../README.md) describes. The design is in docs 09 to 18: handling in [12](./12_m1_handling_plan.md), heat treatment in [13](./13_m5_heat_treatment_plan.md), bench tools in [14](./14_m6_bench_tools_plan.md), the strike in [17](./17_strike_v2_design.md).
+Heat, hearth, shape, blows, cracks, breaking, quench, temper, bench and grindstone work as the [player’s guide](players-guide.md) describes. The design is in docs 09 to 18: handling in [12](./12_m1_handling_plan.md), heat treatment in [13](./13_m5_heat_treatment_plan.md), bench tools in [14](./14_m6_bench_tools_plan.md), the strike in [17](./17_strike_v2_design.md).
 
 ### 8.2 First: fixes from the round 6 playtest
 
