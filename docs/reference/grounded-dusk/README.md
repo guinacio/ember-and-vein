@@ -30,7 +30,9 @@ Ripples start at the entry point. Keep the water dark enough to catch both cool 
 
 ## Comparing a build
 
-Run the Chromium loop described in the [development guide](../../development.md#development). Compare captures 1, 4, 5 and 8 under `test-results/loop-cold-hearth-to-glowing-taper/` with the four views above. The numbered PNGs show gameplay with the HUD. Each matching `-clean.png` hides the HUD for one capture while the simulation keeps running. Fire and steam can move slightly between the two frames. Check the same camera positions, preset and viewport between builds. Record FPS and draw counts from the test output. Also review the cold-to-hot transition in motion, including changes in flame height and the decay of steam.
+After [browser setup](../../development.md#development), run `npm run e2e -- loop.spec.ts -g "cold hearth to glowing taper"` with the default output directory. Compare captures 1, 4, 5 and 8 under `test-results/loop-cold-hearth-to-glowing-taper/` with the four views above. The numbered PNGs show gameplay with the HUD. Each matching `-clean.png` hides the HUD for one capture while the simulation keeps running. Fire and steam can move slightly between the two frames. Check the same camera positions, preset and viewport between builds. Record FPS and draw counts from the test output. Also review the cold-to-hot transition in motion, including changes in flame height and the decay of steam.
+
+For the exterior, see the [yard comparisons](yard/README.md). Those use prepared construction states. The [README](../../../README.md) shows the game itself.
 
 ## Material workflow
 

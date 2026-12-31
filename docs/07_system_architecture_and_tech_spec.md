@@ -1,6 +1,6 @@
 # 07 · Architecture
 
-**Status** — Rewritten on 2026-12-28 for the base game. The walking skeleton of section 3 stands: every track fills in a part of it. `src/contracts` and `src/core/areas/area.ts` are frozen. **They are the truth**, and this doc explains them.
+**Implementation guide** — The base game is integrated. Check [contracts](../src/contracts/), the [area interface](../src/core/areas/area.ts) and [layer tests](../tests/boundaries.test.ts) when changing it. The original track boundaries and freeze were for the [integration plan](19_base_game_plan.md).
 
 The first version of this doc planned Rapier, an ECS, Preact and a voxel mine. None of them exists and none is needed.
 
@@ -33,13 +33,13 @@ Four rules have carried the code this far, and the new systems keep them:
 
 ## 2. What the base game adds
 
-`rock` and `smelt` are new layers. They have no `three`, no DOM and no knowledge of the player. Everything else goes into subfolders of the layers above, one for each track ([19](./19_base_game_plan.md)).
+`rock` and `smelt` run without Three.js or the DOM. These are the main modules and their counterparts in the other layers.
 
 ```
 src/
   contracts/   + item, stuff, rock, mining, building, tool, place, site, journey
-  rock/        blocks, bonds, cut, split, roof, air, hill data, rockCore, rock.worker
-  smelt/       clamp, roast, shaft, bloom, steeling, smeltCore, smelt.worker
+  rock/        cells, work, hold, roof, air, fire, hill, mesh, relief, rockCore, rock.worker
+  smelt/       clamp, roast, shaft, bloom, steeling, index, smelt.worker
   game/        + mining/  smelting/  building/  tools/  journey/
   core/        + areas/   mine/      smelting/  building/  journey/
   world/       + mine/    smelting/  workshop/  yard/  journey/
@@ -52,10 +52,10 @@ src/
 
 **A place** (`core/place.ts`) is a scene the player can be in, with everything that happens there. There are two: the smithy with its yard, and the mine. The engine is the loop around whichever is current: time, input, the HUD, sound and drawing.
 
-- The yard is part of the smithy's scene, and is seen through the door and window as the valley backdrop is today.
+- The yard is part of the smithy scene and visible through the door and window.
 - Both scenes use the same coordinates. `contracts/site.ts` says where the door, the yard, the bog cut, the adit and the hill are.
 - Walking round the bend in the adit changes the place. Both sides build the same few metres of adit (`world/adit.ts`), so nothing jumps. Tongs with a bar in them stay on the smithy's side.
-- Only the current place is drawn and stepped. The rock worker is awake **wherever the player can reach rock**: in the mine, and at the bog cut in the yard. The rest of the time it sleeps, and catches up on air and fires when it wakes: the save keeps the hour it has lived up to (`rockAtH`). The fire in the hearth burns on while the player is in the mine.
+- Only the current place is drawn. [Journey](../src/core/areas/journey.ts) updates all areas in either place. A paused frame is flagged inactive. The hearth burns on while the player is in the mine. The rock worker serves both the mine and bog cut, catching up on air and fires after it sleeps (`rockAtH`).
 - The rock's view is a part that moves into whichever scene the player is in.
 
 In the mine the player steps up to 0.3 m, crouches under 1.75 m and fits through gaps 0.7 m wide and 1.2 m high. A `WalkSpace` (`contracts/place.ts`) answers for the floor and for what is in the way.
@@ -68,7 +68,7 @@ In the mine the player steps up to 0.3 m, crouches under 1.75 m and fits through
 | `inHand(item, place)` | What it does with the thing in the hands while the player walks: a pick at rock |
 | An `Activity` | Work that takes the hands, and the eyes if it has a view of its own. Begun with `host.begin`, over with `host.end` |
 | `elsewhere(place)` | What `E` does on nothing: set down what is held |
-| `colliders()`, `ground()` | What is in the way, and floor that is not level |
+| `colliders()`, `ground(place)` | What is in the way, and floor that is not level |
 | `solid(place)` | What the reticle cannot reach through: walls, solid rock |
 | `look(item)` | How its items are drawn, in the hands, on a rack and on the ground |
 | `update`, `advance(hours)`, `save()` | What goes on by itself, what a rest does to it, and its part of the save. `save()` gives null while a worker of its own is behind, and the whole save waits |
@@ -136,17 +136,17 @@ The same shape: `handle`, `step`, `snapshot`, `save`, at 20 Hz.
 
 ## 7. Changes to the bar
 
-All optional, and absent data must give **bit-identical** results. The baseline is today's code plus the round 6 fixes, which merge first as their own PR. The existing tests check it.
+Bends, composition and eyes are optional. A straight, ordinary bar must still give the same results as the Free forge baseline. See the [billet](../src/contracts/billet.ts) and [workpiece](../src/contracts/workpiece.ts) contracts.
 
 ```ts
 interface BilletShape {
-  // ...today's fields
+  // ...other fields
   /** Turn of each station against the one before: about u, about v (rad), length stations * 2. Absent: straight. */
   bend?: Float32Array;
 }
 
 interface Workpiece {
-  // ...today's fields
+  // ...other fields
   composition?: Composition;
   /** Oval holes through the bar, punched hot. */
   eyes?: Eye[];
@@ -161,31 +161,33 @@ interface Workpiece {
 
 - A **build** is data: parts with poses, materials, steps, where it may stand, and what it changes. The rule walks the steps. The world draws whichever parts are done.
 - Finished builds publish **what they give**, such as a hearth curve, a holder with slots, a station that now works or a draught factor. Other systems read that, never the name of the build.
-- `world/layout.ts` stays the place where fixed things have their positions.
+- Fixed positions are shared through [layout](../src/world/layout.ts) and [site](../src/contracts/site.ts). The [builds](../src/game/building/builds.ts) define the work and materials.
 
 ## 9. The Journey
 
-- `game/journey` holds the clock, the commissions, what has been noted and the ending. It learns of things through one stream of **happenings** that every track emits: `{ type: 'tore', piece, tempK }`, `{ type: 'split', plane }`. It never looks inside another system.
+- [Journey rules](../src/game/journey/) use [happenings](../src/contracts/journey.ts) such as `{ type: 'tore', item, tempK, look }` and `{ type: 'split', plane, clean, tools }`. The [controller](../src/core/journey/) connects the rules to the world and item store.
 - The ledger is a DOM view, in `ui/ledger`, over a plain data model.
-- A trial is played by the same cores with the player's real piece: the wedge trial is a rock core of its own with one block, the spring trial is the bend rule.
+- The [wedge trial](../src/core/journey/wedgeTrial.ts) runs a rock core. The [other trials](../src/game/journey/trials.ts) evaluate the player's piece using the hook, hinge and spring rules.
 
 ## 10. Saves
 
+Both modes use the `saves` store in IndexedDB database `ember-and-vein`, scoped to the browser profile and origin.
+
 | Save | Key | Version |
 | --- | --- | --- |
-| Free forge | `current`, as today | 3, unchanged |
-| Journey | `journey` | its own, from 1 |
+| Free forge | `current` | 3 |
+| Journey | `journey` | 1 |
 
 A Journey save is a header and **one part for each owner**: `items`, `smithy`, `rock`, `mine`, `smelting`, `building`, `journey`. Each part has its own version and its own parser, so a track can change its part without touching another's.
 
-- The rock saves only what was changed. A hill with 500 worked blocks takes under 200 KB.
+- The rock saves changes to the hill. The target for 500 worked blocks is under 200 KB.
 - All parts come from the same moment. The save waits until every worker has handled every command sent, as the sim already does.
-- A part that cannot be read stops the save from being overwritten. The player is told, and the save is kept. The same holds when the store cannot be read at all, and when the rock or its worker breaks in play. Free forge still **deletes** a save it cannot read (`checked()` in `core/save.ts`). J changes that: the bad save is set aside under another key.
-- Autosave as today, and at every rest.
+- [Free forge](../src/core/save.ts) archives an unreadable record under `current-unread-<ISO timestamp>` before clearing the active slot. [Journey](../src/core/areas/journeySaves.ts) keeps the original in place and blocks writes if the header or a part cannot be loaded. A failed storage read also blocks writes. See [save tests](../tests/save.test.ts).
+- A rest requests a save. During play the usual interval is ten seconds, shortened to one second for hot work, the bath or the temper plate. See [Saving your work](players-guide.md#saving-your-work).
 
 ## 11. Performance
 
-At 1080p on a laptop with integrated graphics, in Balanced:
+Targets at 1080p on a laptop with integrated graphics, in Balanced. Check the current scene on the target hardware before reporting a frame rate.
 
 | | Smithy and yard | Mine |
 | --- | --- | --- |
@@ -201,7 +203,7 @@ At 1080p on a laptop with integrated graphics, in Balanced:
 
 The browser tests check draw calls and triangles, because those are the same on every machine. Frame rate is checked by the lead on a real GPU.
 
-**Measured on 2026-12-29**, the whole frame with both shadow maps:
+**Historical measurements from 2026-12-29**, including both shadow maps. These predate the [exterior changes](https://github.com/guinacio/ember-and-vein/pull/26).
 
 | | Draw calls | Triangles |
 | --- | --- | --- |
@@ -220,9 +222,9 @@ The first budget said 380 k triangles for the smithy. Nobody had measured it, an
 | Contracts | Each fake used by one track is run through the same tests as the real thing | Vitest |
 | A Journey without a browser | `tests/helpers/journeyRig.ts` plays the real places, areas, item store, clock and both cores with a fake page: walk, use, swing, save, reload. Test an area with it first; it takes seconds. `npm run film` watches the same rig in a page, with the real picture, HUD and sound, and films it | Vitest |
 | Browser | One scenario for each track with real input, and the existing suite | Playwright |
-| Journey | A scripted run from ruin to hung blade | Vitest on the rules, then once in the browser |
-| People | Playtests between waves | The lead |
+| Journey | [Scripted route](../tests/journey-whole.test.ts) from ruin to hung blade, run separately with `npm run journey` | Vitest without a browser |
+| People | First-time navigation, pacing and recovery still need playtesting against [01](01_prd.md#how-we-will-know-it-works) | Human playthrough |
 
 - Browser tests take `test` from `e2e/fixtures.ts`. It replaces pointer lock with a fake, so a run never takes the real mouse. Never run headed.
 - The suite runs on Windows with a GPU and on Linux without one. `playwright.config.ts` picks the graphics and uses the machine's own Chromium where it has one. Without a GPU the game draws a small picture once a second and the rest keeps real time, so wait for states, never for a number of milliseconds.
-- In development, `window.__ev` gives tests a way to read state and stand somewhere. Each area adds its own part to it. It never changes the game's state in a way a player could not.
+- Development tests use `window.__ev` to inspect state and position the player. Distinguish prepared scenarios from paths played entirely by hand.

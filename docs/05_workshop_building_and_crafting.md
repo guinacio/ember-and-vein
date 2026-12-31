@@ -4,7 +4,7 @@
 
 **The fire is simulated. Building is simple.** A build uses the right materials in the right order, by hand, in a few steps. It does not grade each cut. What a build changes, it changes for a physical reason.
 
-If the track runs late, it ships in this order: hearth and chimney, storage, bench and grindstone, timber sets for the mine, then the roof and the rest.
+For play, see the [first day in Journey](players-guide.md#your-first-day-on-a-journey). For exact materials and dependencies, use the [build definitions](../src/game/building/builds.ts).
 
 ## 1. The ruin
 
@@ -24,16 +24,17 @@ The same room as today, 6.0 × 4.8 m, as it was found. Today's room is the targe
 
 ### 1.1 What is there at the start
 
-This is the only list of salvage. Other docs point here. **Whatever a build or a step needs that the player cannot make must be on it.**
+[Starting items](../src/core/journey/start.ts) include loose tools and the salvage recovered by clearing the hearth.
 
 | Where | What |
 | --- | --- |
-| On and by the anvil | The worn pick, hammer, sledge, tongs, a hardy, an eye punch and a drift, a nail plate, two short bars |
-| On the wall | Pry bar, wood saw, axe, wood chisel, drawknife, basket, water flask, lamp |
-| In the yard | A small bellows and a clay tuyere under a lean-to, 300 kg of cordwood, 30 kg of charcoal, a stack of roof slates, a brick mould, a heap of old brick and fieldstone, 30 kg of clay, 15 kg of sand |
-| Under the fallen hood | The temper plate, and the old smith's iron box: the oil pot, a crock of oil, the compass, saw blades and files |
+| On the floor | A worn pick with an ash handle, hammer, sledge, hardy, eye punch, drift, nail plate and basket |
+| In the rack | Two old bars, 300 and 260 mm long, both 24 mm square |
+| On the wall | Pry bar, wood saw, axe, wood chisel, drawknife, water flask and lamp |
+| In the yard | 300 kg cordwood, 30 kg charcoal, 200 kg slate, a brick mould, 80 kg old brick, 400 kg fieldstone, 30 kg clay and 15 kg sand |
+| Under the fallen hood | Temper plate, oil pot and compass |
 
-The oil, the saw blades and the files count with the oil pot and the bench: they are there once those are mended, and nobody carries them. The small bellows and the tuyere belong to the lean-to and stay there. Lamp oil is not counted. The salvaged tools are enough for the first depth, and the hammer and sledge last the whole game.
+Oil and the bench tools come with the working stations. The tuyere and small bellows are part of the bloomery. None of these needs a separate search.
 
 ## 2. Materials
 
@@ -74,7 +75,7 @@ More pull means the bellows' air burns more fuel, deeper in the bed. The hearth 
 
 ### 3.2 Building it
 
-1. **Clear** the rubble. Good stones go to the pile. The temper plate and the old smith's iron box are under it.
+1. **Clear** the rubble to uncover the temper plate, oil pot and compass.
 2. **Firepot.** Set firebricks in clay round the tuyere. Dry it with a small fire before a big one, or it cracks and must be patched.
 3. **Hood and flue.** Lift a stone, spread mortar, set it, tap it down. One course of 0.3 m at a time. The player sets the building stones at the corners, two or three to a course, and the fieldstone between them follows.
 4. **Wait a night.** A full fire on wet mortar blows the joints. They can be repointed.
@@ -97,14 +98,14 @@ More pull means the bellows' air burns more fuel, deeper in the bed. The hearth 
 
 ## 5. What can be built
 
-Each opens with materials at hand, from the plans in the ledger. No build is locked behind another except by what it is made of. Earth, bracken and the tuyere are there for the taking and are not counted.
+Check Plans in the ledger for the materials and work still needed. Some jobs need earlier repairs. Clear the hearth before starting the 14 cm firepot, 3 m chimney or steeling box. Fit the 14 cm firepot before the 18 cm upgrade or temper plate. Raise the 3 m chimney before extending it to 4.5 m.
 
 | Build | Made of | What it changes |
 | --- | --- | --- |
 | **Yard** | | |
-| Charcoal clamp | Cordwood, earth | Charcoal ([04](./04_metallurgy_and_smithing_system.md)) |
-| Roast pit | Fieldstone | Roasting ore, burning lime, firing brick |
-| Bloomery | Clay, sand, fieldstone, the tuyere and small bellows from the yard. A night to dry | Iron |
+| Charcoal clamp | 300 kg cordwood, covered with earth | Charcoal ([04](./04_metallurgy_and_smithing_system.md)) |
+| Roast pit | 120 kg fieldstone | Roasting ore, burning lime, firing brick |
+| Bloomery | 60 kg fieldstone, 120 kg clay, 60 kg sand. Dry the shaft with a small fire | Iron |
 | Barrow | Larch, an oak wheel, two iron pins | 80 kg a trip |
 | Drying rack | Larch | Straight, dry timber |
 | **Hearth** | | |
@@ -114,16 +115,16 @@ Each opens with materials at hand, from the plans in the ledger. No build is loc
 | Chimney to 4.5 m | 12 building stones, fieldstone, mortar | Section 3 |
 | **Bench corner** | | |
 | Roof | Larch purlins, three planks for the gable, the stacked slates, 20 nails | Ends half the draught |
-| Workbench | Oak, pegs, the old vise screw, the files from the iron box | Saw, file, drill, stones |
+| Workbench | Two oak posts, four oak planks and one oak beam | Saw, file, drill, stones |
 | Grindstone frame | Oak, a forged crank with a bend and an eye | Grinding |
 | Door and shutter | Larch, two strap hinges with eyes, nails | Ends the draught |
 | **Steel corner** | | |
-| Oil pot | The pot from the iron box, an oak stand | Gentle quench |
+| Oil pot | Recovered pot and one oak plank for its stand | Gentle quench |
 | Temper plate | The plate from under the hood, on the rebuilt hearth's shoulder | Even tempering |
-| Steeling box | Clay, sand | Steel, once the chimney is 3.0 m |
+| Steeling box | 20 kg clay and 10 kg sand | [Carbon uptake depends on heat](04_metallurgy_and_smithing_system.md#6-steel) |
 | **Storage** | | |
-| Bar rack | Oak posts, forged arms | Bars by kind |
-| Tool rack | An oak board, pegs | Tools on the wall |
+| Bar rack | Two oak posts and two brackets | Bars and blades |
+| Tool rack | One oak plank | Tools on the wall |
 | Shelf | A larch plank, two brackets | Small things, up to 15 kg |
 | Ore bin, charcoal bunker | Larch, nails | Loose stuff off the floor, and dry |
 | Pegs over the hearth | There from the start, empty | The end of the Journey ([06](./06_gameplay_loop_progression_and_originality.md)) |
@@ -132,10 +133,10 @@ Each opens with materials at hand, from the plans in the ledger. No build is loc
 
 ### 5.1 Placing
 
-- **Fixed things** (hearth, chimney, roof, bench, grindstone, pot, plate, door, bloomery, roast pit) have one place, the one they have in the finished room or a marked flat spot in the yard.
+- **Fixed work** includes the hearth, chimney, roof, door and stations. The yard has marked construction spots for the bloomery, roast pit, clamps and barrow. The finished barrow rolls.
 - **Racks, shelves, bins** go where the player wants. The piece is shown in the hands' reach in its own material, faint, and settles where it would rest. If it cannot go there, it says why: "It would block the door."
-- Walls take racks and shelves. Floors take bins. Paths to the door and the stations stay at least 0.7 m wide.
-- Placed furniture can be taken down and moved. Its iron and wood come back.
+- Hang tool racks and shelves on walls. Stand the bar rack against a wall. Drying racks, bins and bunkers need floor space. Keep access to the door and stations clear.
+- With empty hands, use `Shift + E` to take down movable furniture and recover its materials. You can cancel a marked or partly built piece. Empty a completed holder first. Fixed structures stay put.
 
 ### 5.2 Steps, not a bar
 
@@ -153,7 +154,7 @@ A build is a short list of physical acts on parts that are visibly there: lift t
 | Wedges and feathers | A taper, and a half-round | 3 and 6 |
 | Pins, straps, crank | As their shape | 1 |
 
-**Forge the first one for real.** If more are wanted, the smith makes the rest to match it: it costs the iron and a stretch of the day, and they come out **as good or as bad as the first**. A set of soft wedges is a set of soft wedges.
+**Forge the first one for real.** If more are wanted, the smith makes the rest to match it: it costs the iron and [two hours](../src/core/journey/sets.ts), and they come out **as good or as bad as the first**. A set of soft wedges is a set of soft wedges.
 
 ### 6.2 Tools
 

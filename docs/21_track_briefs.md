@@ -1,6 +1,6 @@
 # 21 · The six briefs
 
-**Status** — Wave 1 of [docs/19](./19_base_game_plan.md). One agent per section, all at once. Each reads "For every track", then its own section.
+**Archived assignments** — The six briefs below were issued for wave 1 of [the base game](19_base_game_plan.md). The tracks are integrated. Branch names, ownership, priorities and working instructions apply to that wave only. For current work use the [index](00_master_index.md#what-to-read-now) and [development guide](development.md).
 
 ## For every track
 

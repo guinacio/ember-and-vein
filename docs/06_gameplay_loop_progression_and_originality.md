@@ -8,7 +8,7 @@ If the track runs late, it ships in this order: modes and saves, tools as items,
 
 ## 1. How it goes
 
-| Part | The player | Opens because |
+| One possible route | The player | Why go further |
 | --- | --- | --- |
 | **1 · Cold ash** | Clears the fallen hood off the hearth, lights it, draws the old pick out again, finds the bog | It is what is there |
 | **2 · First iron** | Digs bog iron, burns charcoal, builds the bloomery, makes a slaggy bar | The two old bars run out |
@@ -18,9 +18,9 @@ If the track runs late, it ships in this order: modes and saves, tools as items,
 | **6 · Steel** | Steels bars in the box, hardens, tempers | Everything so far makes it possible |
 | **The blade** | Forges a blade from ore they dug and steel they made, and hangs it on the empty pegs. The pegs want it straight, whole, hard and ground to an edge, and say which it is not | It is what the pegs are for |
 
-Parts overlap. A player who goes straight for the hard ground can, and will find out why it is hard.
+These stages overlap. The [scripted Journey](../tests/journey-whole.test.ts) uses the old bars to make a drill and wedges before the first smelt. Builds have [physical prerequisites](05_workshop_building_and_crafting.md#5-what-can-be-built) and letters arrive in order.
 
-**Nothing is locked.** What the player lacks is a thing, an ability of a tool, or a piece of knowledge.
+**What ends the Journey.** The [pegs](../src/game/journey/ending.ts) accept a Knife or Short sword with a smelt in its record, at least 0.3% carbon, at most 0.35 radians of turn, every crack below 0.3, peak hardness of at least 392 HV and an edge along at least 10% of the blade. The check requires neither a particular steeling method nor completed commissions. The ledger opens and play can continue.
 
 ## 2. The first ten minutes
 
@@ -28,7 +28,7 @@ They give a reason to look round, one thing to mend, and something to see for it
 
 1. **The first look.** The hearth is the only thing in the middle of the picture. Its hood has come down on the fire bed, and a letter is nailed to the post beside it. The worn pick lies on the floor below. After fifteen seconds without the letter the player is told once that it is there.
 2. **The letter** is from the smith who left. It says what to do with the hearth, and names what else there is: the pick with its rolled point, the stream that runs rusty, his drift into the hill, the split bench, a sound grindstone without a frame, the empty pegs. Each is a reason to go and look.
-3. **The repair.** Six strokes lift the stones off. It wants no material and no tool, and nobody can do it wrong. Until then nothing can be lit. The dry kindling comes to light, and with it what went down under the hood: the temper plate, the oil pot and the compass.
+3. **The repair.** Six strokes lift the stones off. It wants no material and no tool, and nobody can do it wrong. Until then the hearth cannot be lit. The dry kindling comes to light, and with it what went down under the hood: the temper plate, the oil pot and the compass.
 4. **The payoff.** The flint, and tall flames that light the whole room. They burn down in a minute and a half, and by then the player has found the bellows.
 5. **The pick.** Its point is as thick as a finger, and in the bog about one blow in three brings nothing up. The fire points to it: "That is fire enough for the pick." Drawn out at the anvil it wins about half as much again. This is the first forging, and it matters at once. To the forge it is an ordinary tapered bar, held by the eye, so it needs no new rule. Who goes digging first hears from the pick what it wants.
    - Its outline is there when it comes to the anvil, and the pick lies along it but for its end. So there is one thing to do, and it takes one heat. What it is to come to is said when it is laid down: "Its end is 13 mm thick. Drawn out to 7, it is a point again."
@@ -40,7 +40,7 @@ They give a reason to look round, one thing to mend, and something to see for it
    - Its handle waits on the chopping block under the window. Whoever carries the bare head about hears so, once the head has been worked, and the block takes the head straight out of the tongs. It may still be warm, up to about 200 °C, where wood begins to char.
 6. **The stream runs rusty** where the bog is, and the mended pick points to it. The pick goes in.
 
-The ledger opens by itself once, when the letter is read, and never again unasked.
+The letter opens the ledger. `Tab` brings it back, and hanging a qualifying blade opens it at the ending.
 
 ### 2.1 Help at the station
 
@@ -68,7 +68,7 @@ Each comes as a parcel at the gate in the morning: a broken tool and a letter. E
 | **3** | **The miller**: a sluice-gate hinge | Torn at the bend while it was being made, ragged and dark | **Sulphur.** Ore that was never roasted | Clean iron, an eye, a hook bent without a crack |
 | **4** | **Corin**, clockmaker: a flat spring | Split along its length, then stayed bent | **Slag**, and too soft a temper | Iron folded clean, steeled, drawn even, tempered blue |
 
-The first comes after the first bar, as a question: the answer is in the drift the player has yet to open. The others are spaced over parts 3 to 6. A letter says what happened to the tool and never the cause. Letters wait. Nobody is angry about time.
+[Deliveries](../src/game/journey/commissions.ts) come in order on mornings at least two days apart. Alden writes after a smelt, Mara after a split, the miller after a fold or four builds, and Corin after steeling. After Alden, finishing the previous job also satisfies the next milestone. Letters can wait.
 
 ### 3.1 Judged by use
 
@@ -92,7 +92,7 @@ Not money. Each owner sends something useful from their trade, and a page for th
 | Alden | A set of good old feathers, and where he would drive the drift |
 | Mara | Ash billets, seasoned three years |
 | The miller | 60 kg of firebrick, out of an old bread oven |
-| Corin | A graver and a touchmark blank, so the player can mark their work |
+| Corin | A graver and touchmark blank. Stamping is still planned |
 
 ## 4. The ledger
 
@@ -104,13 +104,13 @@ Not money. Each owner sends something useful from their trade, and a page for th
 | **What I have seen** | Notes that appear after the thing happens: "Red heat, and it tore at the edge. The haze was still on that ore." Each has a small drawing |
 | **Plans** | A drawing for each build and tool, with what it needs and what is still missing |
 | **Pieces** | The record of each finished piece |
-| **The hill** | A sketch map that fills in as the player digs, with what the taps told them |
+| **The hill** | A sketch of the old drift with the last 60 soundings |
 
-Notes give the observation and leave the conclusion to the player for the first time. If the same mistake happens three times, the note says what to change.
+Notes start with what the player observed. Some repeated mistakes have a further hint.
 
 ### 4.1 The record of a piece
 
-Built from what really happened, never invented:
+An illustrative record, drawn from the history of the piece.
 
 > **Drill, the second.** Red ore from the first lens, second smelt. Folded twice, a little slag left. Steeled one night. 212 blows in nine heats, hottest a bright yellow. Water, tempered to bronze. Dressed once. Split eleven blocks.
 
@@ -118,9 +118,9 @@ The numbers behind it, such as carbon and hardness, sit on the back of the page 
 
 ### 4.2 The touchmark (later)
 
-Corin's blank and graver arrive. Cutting and stamping the mark is not built yet.
+Corin's blank and graver arrive. The Touchmark guide can help shape a punch. Even if the prompt suggests cutting a mark, engraving and stamping are still design proposals.
 
-A small steel punch, Corin's blank or one the player forges. At the bench they cut a simple mark into its face with a few strokes on a coarse grid, then harden it. One blow at a dull red heat stamps a piece, and the mark stays in the metal and in the ledger.
+**Proposed interaction.** A small steel punch, Corin's blank or one the player forges. At the bench they cut a simple mark into its face with a few strokes on a coarse grid, then harden it. One blow at a dull red heat stamps a piece, and the mark stays in the metal and in the ledger.
 
 ## 5. Time
 
@@ -134,25 +134,25 @@ Free forge has no clock. It is always dusk.
 
 ## 6. When things go wrong
 
-Every failure can be recovered from, and costs material and time, never the Journey.
+Recovery should cost materials and time. These are the known ways back from common setbacks.
 
 | | Then |
 | --- | --- |
-| A bar burns or breaks | A piece of 10 cm or more is still a bar. Smaller scrap goes into the next bloomery charge |
-| All tools broken | The salvaged pick can always be drawn out again and is never lost, and the bog needs nothing better |
+| A bar parts or breaks | Ordinary offcuts of at least 10 cm are reusable. Shorter scrap cannot be charged into the [bloomery](../src/core/smelting/furnace.ts) |
+| A fall catches the smith | [Mine mishaps](../src/core/mine/mishaps.ts) protect a pick in hand or nearby and the lamp. A worn pick can be drawn out again |
 | Out of charcoal | The wood is there. The hearth burns it badly, but hot enough to sharpen the pick |
 | The drift falls in | It can be cleared, or a new one started beside it |
 | A commission fails | It comes back. Try again |
 | Buried or out of air | Wake at the adit the next morning ([03](./03_mining_and_geology_system.md)) |
 
-**There must be no state from which the Journey cannot be finished.** A test proves it for materials and for tools.
+**Design goal.** A Journey should always be recoverable. Completing one route does not establish that every possible loss of tools or materials leaves a way back.
 
 ## 7. Help and settings
 
 | Setting | |
 | --- | --- |
 | **Pace** | Workshop (default) or Realistic: heating and drilling rates |
-| **Real damage** | As today, off by default in Free forge. **On in a Journey**, because the commissions rest on it. It can be turned off, and then a break is only announced |
+| **Tools really break** (Journey) / **Real damage** (Free forge) | On by default in Journey, off by default in Free forge. With damage off, the game announces a break and keeps the piece intact |
 | **Captions** | On. Words for the sounds that matter: "Hollow behind" |
 | **Steady view** | Off. Turned on, the view does not jolt with blows at the rock or the anvil, landings and falling rock |
 

@@ -2,16 +2,24 @@
 
 *A tactile study in stone, iron, and ash*
 
-**Status** — Rewritten on 2026-12-28 for the base game ([docs/19](./19_base_game_plan.md)). The first version of docs 00 to 07 described a much larger game; it is in the git history at `17f22bd`. Comments in the code that cite a section of docs 00 to 07, such as "doc 02 §6.1", mean that version.
+**Scope** — The base game described in [19](./19_base_game_plan.md). The original, larger designs for 00–07 are in Git at `17f22bd`. Use that revision for old section references that predate the 2026-12-28 rewrite.
 
 Ember & Vein is a first-person mining and smithing simulator for desktop browsers. You take over a ruined smithy below an old mine. You read the rock, split ore out of the hill, smelt it, and hammer the bloom into bar. You forge that bar into the tools that take you deeper, and rebuild the smithy as you go. Nothing is made by pressing a button and waiting for a bar to fill.
+
+## What to read now
+
+- **Playing** — [Player’s guide](players-guide.md) for controls, saves and a route through each mode. [Development](development.md) for running and testing the game.
+- **Design** — [01](01_prd.md) sets acceptance targets. [02](02_art_and_audio_direction.md) sets the visual and sound direction. 03–07 explain the systems. For exact rules, check the linked code and tests.
+- **History** — [19](19_base_game_plan.md) records the approved scope and [20](20_design_choices.md) the choices made during implementation. [PR #25](https://github.com/guinacio/ember-and-vein/pull/25) brought Journey to main. [PR #26](https://github.com/guinacio/ember-and-vein/pull/26) followed with the exterior and construction art pass.
+
+Two P1 targets remain outside the playable loop. Corin supplies a graver and blank, but you cannot cut and stamp a touchmark. Saves are local to the browser with no player-facing file transfer.
 
 ## Two ways to play
 
 | Mode | What it is |
 | --- | --- |
-| **Journey** | The whole game. A ruined smithy, a worn pick and two old bars. All other iron comes out of the hill. It ends when a blade of your own steel hangs over the hearth, and you can keep working after that |
-| **Free forge** | The smithy as it plays today: every station working, and mild and high-carbon bar on the rack without end |
+| **Journey** | Restore a ruined smithy with a worn pick and two old bars. Dig bog iron in the yard and work the seams in the hill. Hanging a blade of your own smelt over the hearth ends the story. You can keep working, including on any unfinished commissions |
+| **Free forge** | A working smithy at dusk with an endless supply of mild and high-carbon bar |
 
 Each mode has its own save.
 
@@ -50,7 +58,7 @@ Where a real process is shortened or simplified, its design doc says so.
 | Roof load, timber sets, bad air, damp | Flooding, pumps, firedamp |
 | Hearth, chimney, bloomery, bench, grindstone, storage, roof | Waterwheel, trip hammer, moving the heavy stations |
 | Water and oil quench, tempering by colour | Clay-coated quench, brine, etching |
-| Four commissions, a letter box, a ledger, a touchmark | More commissions, characters in person, trade and money |
+| Four commissions, a letter box, a ledger, Corin’s gift | Cutting and stamping a touchmark, more commissions, characters in person, trade and money |
 | Day and night | Weather and seasons |
 
 **Later things need no code now.** They need the base game not to stand in their way: ores, layers, builds and commissions are data, and composition is a record that can gain elements.
@@ -73,7 +81,7 @@ Every doc uses these. Code constants win if they ever differ: `src/contracts/con
   | Carbon: hardens in a quench | above 0.3 % partly | above 0.5 % well | above 0.9 % brittle |
 
 - **Clock.** One real minute is ten minutes of the day in a Journey. Heat, blows and rock always run in real seconds. Free forge stays at dusk.
-- **Pace.** The existing *Heating pace* setting becomes *Pace*. **Workshop**, the default, shortens heating (3.5×) and drilling (8×). **Realistic** uses true rates.
+- **Pace.** *Workshop*, the default, speeds up heating (3.5×) and drilling (8×). *Realistic* uses the baseline rates.
 - **Simulation.** Fixed 20 Hz steps in workers. Same input, same result, at any frame rate.
 - **Browser target.** 60 frames a second at 1080p on a mid-range laptop. Budgets are in [docs/07](./07_system_architecture_and_tech_spec.md).
 
@@ -104,6 +112,6 @@ flowchart LR
 | [07 · Architecture](./07_system_architecture_and_tech_spec.md) | Layers, workers, contracts, saves, budgets, tests |
 | [19 · Base game plan](./19_base_game_plan.md) | Decisions, tracks, briefs, gate |
 | [20 · Design choices](./20_design_choices.md) | Every choice made on the way that the user did not make, with the other options. [With a search and filters](./20_design_choices.html) |
-| [21 · The six briefs](./21_track_briefs.md) | What each agent is asked to build in wave 1 |
+| [21 · The six briefs](./21_track_briefs.md) | Archived assignments for the first wave of the base game |
 
-Docs 08 to 18 are the plans and records of what has shipped at the forge. They stay as written. [09](./09_end_to_end_smithing_plan.md) is still the roadmap for smithing: the base game takes its M3 (bending) and a simple form of its M7 (handles), and leaves the rest of M2 and M4 for later.
+Docs 08–18 record the forge milestones. [09](./09_end_to_end_smithing_plan.md) gives the original numbering. Work crossed milestone boundaries. The forge includes parts of M2 (set-down and shoulders) and M4 (straight cuts on the hardy), bending and eyes, simple handles and piece records. See [development](development.md#what-the-simulation-models) for what remains.

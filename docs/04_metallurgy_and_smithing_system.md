@@ -40,7 +40,7 @@ The only fuel for the bloomery, for welding and for steel. Made in the yard in a
 | The hearth, blown | About 2 kg for each hour of the day, six real minutes |
 | The hearth, banked overnight | About 3 kg |
 
-So one clamp is one smelt and an evening at the forge. A starting stock of 30 kg lets the first forging happen before the first clamp is ready.
+Journey starts with 30 kg of charcoal in the yard and 6 kg in the hearth. You can forge before the first clamp is ready.
 
 ## 3. Dressing the ore
 
@@ -74,7 +74,7 @@ A clay shaft 1.2 m tall and 0.3 m across inside, with a tuyere, a slag hole and 
 
 ### 4.1 The burn
 
-About five minutes of tending. One charge is 20 kg of dressed ore.
+Add ore by the scoop as the stack sinks. The [furnace](../src/core/smelting/furnace.ts) takes charcoal (right mouse, 2 kg), ore (`R`, 1.5 kg) and limestone (`T`, 1.5 kg). It has no scrap charge. Light a small fire first to dry fresh clay before blowing hard.
 
 1. **Dry it.** A small fire until the clay turns from dark to pale. A wet shaft cracks under blast.
 2. **Bring it up.** Fill with charcoal and blow until the coals at the top glow.
@@ -154,7 +154,7 @@ Bars of the size the anvil already uses, 300 × 24 × 24 mm, with their composit
 Plain bloomery iron will not harden. Two ways to get iron that does:
 
 - **A rich burn.** More charcoal, longer. Gives 0.3 to 0.5 %, uneven, good for drills and wedges once it has been folded.
-- **The steeling box.** Bars packed in charcoal dust in a clay box, sealed, and left **overnight** in a full charge of charcoal, about 8 kg. The chimney's own pull keeps that at about 1200 K, so the hearth needs its 3.0 m. In the ruin it sinks to 950 K, and iron takes up no carbon there. Carbon goes in from the surface, so thickness rules:
+- **The steeling box.** Pack bars in charcoal dust, seal the clay box and leave it in a full charge of charcoal overnight. The temperature rises with chimney height from about 950 K at 0.9 m to 1200 K at 3 m. [Carbon uptake](../src/smelt/steeling.ts) starts above 1000 K and reaches full rate at 1200 K. A poor seal and phosphorus reduce it. Carbon enters at the surface, so thickness matters.
 
 | Section | One night | Two nights |
 | --- | --- | --- |
@@ -189,11 +189,13 @@ A broken piece shows its cause: a cold break is bright and a hot tear dark, and 
 
 ## 8. The forge
 
-### 8.1 As it is today
+### 8.1 The working forge
 
 Heat, hearth, shape, blows, cracks, breaking, quench, temper, bench and grindstone work as the [player’s guide](players-guide.md) describes. The design is in docs 09 to 18: handling in [12](./12_m1_handling_plan.md), heat treatment in [13](./13_m5_heat_treatment_plan.md), bench tools in [14](./14_m6_bench_tools_plan.md), the strike in [17](./17_strike_v2_design.md).
 
-### 8.2 First: fixes from the round 6 playtest
+### 8.2 Round 6 playtest record
+
+The following list preserves the original problems and acceptance targets for the fixes integrated through [PR #22](https://github.com/guinacio/ember-and-vein/pull/22) and [PR #25](https://github.com/guinacio/ember-and-vein/pull/25). For current inputs see the [controls](players-guide.md#controls).
 
 | | Problem | Wanted |
 | --- | --- | --- |
@@ -239,8 +241,8 @@ An eye off the centre has one thin cheek, and that is where it will break. Punch
 Wedges, nails and hinges are made from the end of a bar, so a bar has to come apart, and in the ruin there is no bench yet.
 
 - **At the anvil, hot.** Lay the bar over the hardy, a chisel that stands in the anvil's square hole, and strike until it parts. It is one straight cut across, with the same result as the saw's.
-- **At the bench, cold.** The saw, as today.
-- **Both pieces are kept.** Today the offcut is only for show, and at least 16 cm must stay. In a Journey what falls is a bar like any other from 10 cm, and scrap below that, also the tip of a drill.
+- **At the bench, cold.** Saw across the bar.
+- **What falls.** In Free forge the fallen end is scenery. In Journey an ordinary offcut of at least 10 cm becomes stock and a shorter one becomes scrap. [Named parts](../src/core/stations/partedNames.ts) have their own rule.
 - **A part made on the end of a bar gets its name when it is cut off.** Wedge, Feather, Nail and Pin are the guides whose last step is parting. The piece that holds the whole shape is the part, whatever its length, when the bar was cut and did not break, the cut lies at or behind where the shape begins, and the bar was at least half way to its guide. Usually that is the piece that falls. Held by the tip, it is the one that stays in the tongs. The other piece is a bar again.
 - **A cut through an eye leaves two open forks**, and no eye on either. The line at the hardy says so before the blow. No iron is lost by it.
 

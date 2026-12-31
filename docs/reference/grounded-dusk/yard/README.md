@@ -1,6 +1,6 @@
 # Grounded Dusk in the yard
 
-These are captures from the Journey renderer, with the HUD hidden. Left is main at `899cba7`. Right is the exterior and construction pass. Both use 1600 × 900, Balanced, Chromium on Intel UHD Graphics via Direct3D 11 and a fresh browser profile with matching construction states prepared for 09:00. The clock runs while each camera settles. The second clamp has five of its six log sectors in place. The closer clamp, bloomery, roasting pit, chimney, rack and bin are complete.
+These are captures from the Journey renderer, with the HUD hidden. Left is the base game at `899cba7`. Right is the exterior and construction pass merged in [PR #26](https://github.com/guinacio/ember-and-vein/pull/26). Both use 1600 × 900, Balanced, Chromium on Intel UHD Graphics via Direct3D 11 and a fresh browser profile with matching construction states prepared for 09:00. The clock runs while each camera settles. The second clamp has five of its six log sectors in place. The closer clamp, bloomery, roasting pit, chimney, rack and bin are complete.
 
 | View | Before | After |
 | --- | --- | --- |

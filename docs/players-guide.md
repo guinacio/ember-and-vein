@@ -4,21 +4,29 @@
 
 ## Saving your work
 
-Journey and Free forge keep separate saves. The game saves itself in the browser a second after each change, every 10 seconds while you play (every second while the piece is in a quench, on the temper plate or still hot), and at once when you pause, switch to another window or leave the page, so a reload brings back the piece, its heat, where it lies (in the tub or the oil pot, as deep as you held it) and where you stand.
+Journey and Free forge have separate saves in this browser. Return to the same address and browser profile to resume. A new profile starts in Journey. After that the title remembers your choice. You can also open `?mode=journey` or `?mode=forge` at the game URL.
+
+With browser storage available, the game normally saves about a second after changes and every ten seconds during play. It saves more often while a piece is hot, in a bath or on the temper plate. Pausing, changing windows or leaving the page requests a save too. If the game warns that it cannot save, progress in that session may be lost. There is no in-game save export.
 
 ## Your first day on a Journey
 
-The game never tells you what to do next. This is one way to begin:
+The letter gives you a lead, and the smithy teaches the controls as you work. Here’s one route through the first few days.
 
-1. Read the letter on the hearth with `E`. It opens the ledger, the old smith's book. `Tab` opens it again whenever you like, and the world stands still while you read. It holds your letters, what you have seen so far, the plans of everything that can be built, a page for each piece you make, and the hill.
+1. Face the letter by the hearth and press `E`. It opens the old smith’s ledger. `Tab` reopens it and pauses the clock while you read. Look under **Plans** for materials and **The hill** for a sketch of the old drift and the places you’ve sounded.
 2. The hood has come down on the fire. Lift the stones off with `E` and a few strokes, then strike the flint. The old pick's point has rolled over: lay it in the coals, blow the fire, and draw the point out again at the anvil. Heat it once more and dip only its tip in the tub (`Q`, then `E`). Take it out while the rest still glows, and put it back in when its end shows bronze: hard, and no longer brittle. Once it is cool, drive it back on its handle at the chopping block.
-3. Follow the stream to where it runs rusty: that is bog iron. With the pick in your hands, hold the left mouse button and let go to swing. `E` takes up what comes loose. Put the basket on first, it holds far more than your hands.
+3. Follow the stream to the rusty patch of bog iron. With the pick in hand, hold the left mouse button and release to swing. Use `E` to pick up loose ore. Wear the basket and press `V` to stow a load and free your hands. The basket holds 25 kg. A barrow can move 80 kg once you’ve built it.
 4. Iron needs charcoal. Choose the clamp among the plans, set it out in the yard, stack it with cordwood, cover it and light it. Watch the smoke, stop the cracks, and close the vents when it runs thin and blue.
-5. Build the bloomery the same way. Break and sort your ore at the dressing stone, dry the furnace with a small fire, then charge charcoal and ore in turns and keep the bellows going. Tap the slag when it gurgles. When no ore is left in the shaft, break it open and carry the bloom to the stump while it is hot.
+5. Build the bloomery in its spot in the yard. Break and sort ore at the dressing stone. At the furnace, right-click to add charcoal and press `F` to light it. Dry the clay gently before blowing hard or it can crack. Alternate charcoal with ore (`R`) and pump the bellows. When the slag gurgles, tap it with `F`. Once the charge is through, hold `G` to break the furnace open and take the hot bloom to the stump.
 6. Beat it solid with light blows first, draw it out, fold it if there is still much slag in it, and cut it into bars.
-7. Those bars become your drill, your wedges and a better pick, and with them the hill opens. Tap the rock and listen before you strike it, and tap the roof before you walk under it. Take a lamp. When its flame sinks, the air is going: turn round.
+7. Make a drill and wedges to open the hill. You can do this **before your first smelt** with the two bars on the old rack. Take the lamp and belt the hammer. Tap the roof and listen before you walk under it. If the flame sinks, turn back.
 
-Rest on the cot to sleep until morning. Fires, clamps and drying timber go on meanwhile. There is no deadline, and no mistake ends a Journey: a broken bar goes back into the furnace, a fallen drift can be cleared, and the old pick can always be drawn out again.
+Rest on the cot to advance to the next morning. Slow work such as charcoal burning and timber drying continues. There’s no deadline. A fall can bury equipment, and a broken tool can cost you iron. In Journey, long enough offcuts can be worked again. The bloomery takes ore, charcoal and limestone. You can’t recharge it with scrap.
+
+### The gate and the pegs
+
+After your first smelt, check the gate in the morning. Four neighbours send broken tools over the course of a Journey. Read their letters, examine the breaks and try your replacements on the stand. Parcels can wait.
+
+To finish, hang a **Knife** or **Short sword** made from your own smelt on the pegs over the hearth. Use steel that can harden. Straighten the blade, check for cracks, harden it and grind an edge on both faces. The pegs tell you what still needs work. You can keep playing and finish outstanding commissions afterwards.
 
 ## Your first session in Free forge
 
@@ -73,8 +81,8 @@ Nobody has to learn these before they start. The game names a key where you firs
 | G | Tap to take the other end in the tongs. The aim stays on the same metal; if that leaves it hanging over the step, the bar slides toward the heel just far enough to lie on the face. Hold and move left or right to slide the tongs up the bar |
 | Hold V | Sight down the bar in the cross-section view |
 | R | Cycle the hammer: face, cross-peen across the bar (draws), cross-peen along the bar (spreads) |
-| P | Cycle through Spatula, Paddle, Knife, Short sword and Freehand. The remark names the guide now drawn and the next one. With the bar anywhere but on the anvil, `P` says how to get it there. On a Journey the guides are for tools and parts, and Shift + P goes back one |
-| F | Free forge only: mark any shape finished or reopen it while the hammer is idle. On a Journey nothing is ever finished: a tool is worked on for as long as it is used |
+| P / Shift + P | Cycle guides or return to Freehand. Free forge offers Spatula, Paddle, Knife and Short sword. Journey adds tools and parts, starting with the piece’s own guide when available. In Journey, Shift + P goes backwards |
+| F | Free forge only: mark any shape finished or reopen it while the hammer is idle. In Journey you can keep working on a tool throughout its life |
 | H | Free forge only: show or hide the decorative grip on a finished piece |
 | C | Enter or cancel the cut preview (Free forge only) |
 | T | On a Journey: take the hardy, the eye punch or the drift, or the hammer alone. The hardy cuts a bar in two, the punch opens an eye from both sides, the drift widens it |
@@ -110,18 +118,18 @@ The rest belongs to the Journey. The prompt names the keys for whatever you are 
 | Input | On your back and in your hands |
 | --- | --- |
 | Tab | Open or close the ledger. In it, A / D turn to another part of the book and W / S or the wheel to another page. F turns a page over, E does what the page offers, and T changes the handwriting to plain type |
-| B | Hang what you hold on your belt, or take the last thing from it. It has room for a few small tools |
+| B | Hang what you hold on your belt, or take the last thing from it. It has room for three small tools |
 | V / Shift + V | Put what you hold in the basket on your back, or take something out / set the whole basket down |
 | Hold left mouse, then release | One stroke with whatever the work needs: axe, saw, trowel, spade, drawknife |
 | Wheel | Turn what you are placing, or choose another cut at the trestles |
 | Right mouse | Leave off placing it |
-| Shift + E at something marked out or half built | Take it down again and get its materials back |
+| Shift + E at movable furniture | With empty hands, take down a plan, a partly built piece or an empty finished holder to recover its materials. Fixed structures stay put |
 
 | Input | In the hill |
 | --- | --- |
 | 1 / 2 / 3 / 4 / 5 | Pick or sledge / hammer / drill / wedges / pry bar, from your belt or from the ground beside you |
 | Left mouse, a quick tap | Listen to the rock. It rings, knocks, drums or rattles for what is really behind it |
-| Hold left mouse, then release | Swing. With the drill or a wedge you strike it with the hammer on your belt. With the hammer or the sledge you can knock out a prop |
+| Hold left mouse, then release | Strike with the tool in hand. Turn the drill between blows. With wedges selected, aim at a drilled hole and tap to seat one, then strike it to drive it. Keep the hammer on your belt for drilling and wedging |
 | Wheel | Turn the drill between blows, or it jams |
 | Hold right mouse | Lean on the pry bar at a crack or under a loose block. With the drill: draw it out, and its dust with it |
 | Shift | A lighter blow and a lighter push |
@@ -149,7 +157,9 @@ Settings are on the title (pause) screen, and each game shows its own:
 
 ### Editing the shape
 
-Press `C` at the anvil while the hammer is idle. The red overlay shows material that would come off. The small end view shows the retained cross-section in grey. The number keys temporarily select an edit instead of a power limit.
+The cut preview below belongs to **Free forge**. In Journey, use the bench saw or part the hot bar with the hardy at the anvil.
+
+In Free forge, press `C` at the anvil while the hammer is idle. The red overlay shows material that would come off. The small end view shows the retained cross-section in grey. The number keys temporarily select an edit instead of a power limit.
 
 | Key | Edit | Preview |
 | --- | --- | --- |
@@ -196,18 +206,18 @@ Part of each blow's strain pulls a free surface apart. Spreading a thin, wide se
 The bar parts in two ways:
 
 - **Driven through.** Under the cross-peen, either way round, a spot hammered thinner than 1.2 mm parts: you cut it. This happens whatever the Real damage setting. The advice line warns “A hair from parting here” when the next blow could part the web under the peen, with a guide or in Freehand. It warns from 1.7 mm at keys `1` and `2` and from 1.8 mm at `3`, the peen either way: a hot thin web takes the most a blow can do even at `1`. Near the end a blow thins a web less and less, so a full 90 J blow cannot drive even a 3.5 mm web through; that is why the warning comes so late. It reads the thinnest web the peen reaches, not only the spot under the aim.
-- **Snapped.** With **Real damage** on, a crack that reaches its end breaks the bar. With it off, the remark says “That would have broken it” and the bar holds.
+- **Snapped.** A severe crack can break the bar with **Real damage** in Free forge or **Tools really break** in Journey. Turning that setting off leaves the warning.
 
-Either way the tongs keep their side, and the rest drops nearly straight down: it lies on the anvil if any of it parted over it, or else falls to the floor beside it, where it bounces once or twice. It cools where it lands, glowing. A break so near the tongs that nothing would be left to hold is refused.
+The tongs keep their side. A break too close to the jaws is refused. In Free forge the fallen end is scenery. In Journey an ordinary offcut at least 10 cm long becomes usable stock and a shorter one becomes scrap. Cutting behind a sufficiently shaped wedge, feather, nail or pin can give you the named part instead.
 
-**Finished work** keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A piece changed by striking or cutting also finishes automatically, as bare metal, in the tub or the oil pot: with the quench's word on how hard it came out, or below about 220 °C if the quench does not harden it. The result line under a finished piece in hand or in a quench keeps its hardness, once it has settled (not while it is still hot from the fire or still hardening); `H` at the anvil adds the grip. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece for fresh stock and resets its settings; the guide you chose stays. There is no undo: the save holds only the current piece, so a discarded piece is gone.
+In **Free forge**, a finished piece keeps every dent, offset, cut and surface mark. The only addition is an optional wood and brass grip. Finishing never reshapes or polishes the metal. `F` works at any temperature, even with no guide. A worked piece finishes automatically as bare metal when the quench reports its hardness, or below about 220 °C if it stays soft. The result line under a finished piece in hand or in a quench keeps its hardness, once it has settled (not while it is still hot from the fire or still hardening); `H` at the anvil adds the grip. You can change guides, reheat, cut or hammer without losing the finish. `H` toggles the grip independently. The grip is hidden while the piece is in the hearth or tub. `Backspace`, pressed twice, discards the piece for fresh stock and resets its settings; the guide you chose stays. There is no undo: the save holds only the current piece, so a discarded piece is gone.
 
 ### Hardening and tempering
 
 Work in the order a smith would, because hardened steel refuses the soft-steel tools:
 
 1. **Shape it, then saw, file and drill while it is soft.** The saw, the files and the drill skate on hardened steel.
-2. **Harden.** Heat the working end until the magnet lets go at its tip (it reads the outer 3 cm; if only the tip lets go and further up still snaps, heat the rest with the bar deeper in the coals). Mild steel lets go near 770 °C. High-carbon steel lets go when it turns to austenite, at about 730–750 °C, and grabs again as it cools, so quench before it does: straight from the fire, not after waiting for a thick end. Water hardens hardest; oil is gentler and less likely to crack. To harden only the tip, as on a chisel, press `Q` at the tub: 3 cm go under, and the body cools in the air and stays soft. A knife's edge runs along its side, so a blade goes in whole. Only high-carbon steel gets truly hard (60–65 HRC); mild steel hardens only partly, to about 30–45 HRC in water and 10–25 in oil. The quench says when to leave the piece in (still too hot to be hard, then still hardening until less than about 1 HRC is still to come), how hard it came out, or why it stayed soft, and finishes a worked piece with that last word. Lift it out before then and it says what that means (still hot enough to go soft in the air, or finishing its hardening in the air), then watches it in hand and says how hard it will be once cold. Back in the fire, the watch ends.
+2. **Harden.** Heat the working end until the magnet lets go at its tip (it reads the outer 3 cm; if only the tip lets go and further up still snaps, heat the rest with the bar deeper in the coals). Mild steel lets go near 770 °C. High-carbon steel lets go when it turns to austenite, at about 730–750 °C, and grabs again as it cools, so quench before it does: straight from the fire, not after waiting for a thick end. Water hardens hardest; oil is gentler and less likely to crack. To harden only the tip, as on a chisel, press `Q` at the tub: 3 cm go under, and the body cools in the air and stays soft. A knife's edge runs along its side, so a blade goes in whole. Only high-carbon steel gets truly hard (60–65 HRC); mild steel hardens only partly, to about 30–45 HRC in water and 10–25 in oil. The quench says when to leave the piece in (still too hot to be hard, then still hardening until less than about 1 HRC is still to come), how hard it came out, or why it stayed soft, and, in Free forge, finishes a worked piece with that last word. Lift it out before then and it says what that means (still hot enough to go soft in the air, or finishing its hardening in the air), then watches it in hand and says how hard it will be once cold. Back in the fire, the watch ends.
 3. **Brighten a strip.** Temper colours show only on bright metal, never through scale or forge black. Stone or grind a strip bright before tempering.
 4. **Temper** on the plate and watch the strip. The smith leans over the plate while you face it; look away to stand up. The prompt names the colour, the one it is turning to, and the plate's heat (a scaled-over bar shows none, so stone or grind a strip bright first, on the part that lies on the plate): straw for a hard edge, purple to blue for a tougher one. On a plate heated by a working fire the colours run in seconds; a banked fire runs them slower. The plate touches 30 cm of the bar from 6 cm past the tongs; a bar longer than 36 cm slides back so its last 30 cm, the free end, lie on it, and the plate says when hardened metal by the tongs hangs off it. Once finished, the result line gives the hardness as a range (about 57–63 HRC) when the temper or a dry-ground patch has left it uneven. Lift the piece off when the colour you want reaches the edge, and dip it in the tub: hot off the plate, the colours keep running.
 5. **Grind and stone the edge.** Rough the bevels on the grindstone, wet so the edge stays cool; dry grinding heats it and can draw the temper. The stones and the strop are for the last fraction of a millimetre, not for cutting a bevel.

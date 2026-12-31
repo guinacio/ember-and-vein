@@ -1,5 +1,7 @@
 # Stack notes (checked 2026-12-07)
 
+> Historical research for the prototype. Versions below are the ones consulted. See the [lockfile](../../package-lock.json) for installed versions and [development](../development.md) for the current renderer and test setup.
+
 Versions: three 0.187.0, vite 8.4.1, typescript 7.0.2, vitest 5.1.2, playwright 1.65.2, Node 24.
 Context7 had no docs pinned to these exact versions; it served current docs.
 

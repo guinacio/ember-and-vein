@@ -1,6 +1,6 @@
 # 02 · Art and audio
 
-**Status** — Rewritten on 2026-12-28 for the base game. The smithy's look exists and is the standard: [Grounded Dusk](./reference/grounded-dusk/README.md). This doc extends it to the yard, the mine and the ledger.
+**Direction** — The smithy is the benchmark. [Grounded Dusk](./reference/grounded-dusk/README.md) collects the concept images. Compare them with the [yard studies](./reference/grounded-dusk/yard/README.md) and the [current game screenshots](../README.md). The checks below describe the intended result.
 
 ## 1. The look
 
@@ -54,6 +54,8 @@ Today's smithy is the target for everything in it, and each build moves the ruin
 ## 5. The yard
 
 Small and close: a stream, a bank of clay, the edge of a wood, the adit in the hill, the gate with its box. Seen through the smithy door it must sit well behind the anvil in value.
+
+The [yard](../src/world/yard/) now carries that treatment through the mine approach, damp banks, grass and trees. Keep the worn path legible through the scree. The [shared adit](../src/world/adit.ts) keeps the mouth and blind bend continuous as the scene changes. Preserve that geometry and the relief of the underground rock when revising the hillside.
 
 - Work leaves traces: a black ring where a clamp burned, slag by the bloomery, chips by the trestles.
 - Smoke is the yard's instrument, and its colour is information ([04](./04_metallurgy_and_smithing_system.md)): white and thick for water, yellow-grey for wood and sulphur, thin blue for done.

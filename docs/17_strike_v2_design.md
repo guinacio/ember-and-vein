@@ -1,6 +1,8 @@
 # Strike v2 and material failure: design
 
-Status: written on 2026-12-13 against `main` at `4411a7d` and approved with the plan that schedules it, [16 · Replay fixes, strike v2 and material failure](./16_replay_fixes_and_strike_v2_plan.md), which records the decisions. Phases A (fluidity), B (widening) and C (damage and parting) are implemented; D to F are not yet. The measurements and prototypes below are from `4411a7d`, before any phase, except where marked as built (§4.3).
+Status: written on 2026-12-13 against `main` at `4411a7d` and approved with the plan that schedules it, [16 · Replay fixes, strike v2 and material failure](./16_replay_fixes_and_strike_v2_plan.md), which records the decisions. Phases A (fluidity), B (widening) and C (damage and parting) are implemented; D to F describe proposed work. The measurements and prototypes below are from `4411a7d`, before any phase, except where marked as built (§4.3).
+
+> The later [Journey forge](04_metallurgy_and_smithing_system.md#8-the-forge) includes bends and straight cuts on the hardy. Those features alone do not implement all the die and contact mechanics proposed here.
 
 How to read the evidence:
 
